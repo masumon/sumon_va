@@ -21,7 +21,8 @@ def who(channel="whatsapp", phone="8801700000000", category="business", **kw):
 
 def test_every_platform_has_defaults():
     assert set(pf.KEYS) <= set(wc.DEFAULT_CONFIG["platforms"])
-    assert pf.settings_for(wc.DEFAULT_CONFIG, "messenger") == pf.DEFAULT
+    assert pf.settings_for(wc.DEFAULT_CONFIG, "messenger") == pf.default_block()["messenger"]
+    assert pf.settings_for(wc.DEFAULT_CONFIG, "linkedin")["phone_auto"] is False  # only WA/Messenger/Telegram default on
 
 
 def test_platform_key_from_channel_and_phone_app():

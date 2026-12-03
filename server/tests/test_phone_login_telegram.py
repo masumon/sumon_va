@@ -207,6 +207,11 @@ def test_sent_by_hand_records_the_owner_reply_and_steps_the_assistant_back(monke
     monkeypatch.setattr(wa, "_get_contact", fake_contact)
     monkeypatch.setattr(wa.wcfg, "load_config", fake_cfg)
     monkeypatch.setattr(wa, "_promise_task", fake_promise)
+
+    async def fake_clear(db, c):  # held-alert clean-up has its own tests; this fake DB has no settings table
+        return None
+
+    monkeypatch.setattr(wa.alerts_mod, "clear_held_for_contact", fake_clear)
     db = Db()
     asyncio.run(wa.sent_by_hand("c1", wa.TextIn(text="  ঠিক আছে ভাই  "), db, "admin"))
     msg = db.added[0]

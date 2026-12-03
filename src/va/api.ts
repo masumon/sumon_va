@@ -147,6 +147,50 @@ export type AssistantConfig = {
   reminders?: { unanswered_min: number; only_important: boolean; task_lead_min: number };
   limits?: Limits;
   promo?: { enabled: boolean; allow: string[]; block: string[] };
+  abo?: { enabled?: boolean; info?: boolean; orders?: boolean; prices?: boolean; facts?: string; api_base_url?: string; auto_sync?: boolean; sync_interval_minutes?: number };
+  voice?: { mode?: 'TEXT_ONLY' | 'VOICE_ONLY' | 'TEXT_AND_VOICE'; gender?: 'male' | 'female'; on_text_inbound?: boolean; fallback_to_text?: boolean };
+};
+
+export type CoexStatus = {
+  connected: boolean;
+  webhook_url: string;
+  verify_token: string;
+  last_webhook_at: string | null;
+  lost_reason: string | null;
+  history_state: { pct?: number; chunks?: number; messages?: number; contacts?: number; done?: boolean };
+  secrets: Record<string, string>;
+  voice: { mode: 'TEXT_ONLY' | 'VOICE_ONLY' | 'TEXT_AND_VOICE'; gender: 'male' | 'female'; on_text_inbound: boolean; fallback_to_text: boolean };
+  abo: { enabled?: boolean; info?: boolean; orders?: boolean; prices?: boolean; api_base_url?: string; auto_sync?: boolean; sync_interval_minutes?: number };
+  abo_cache: { synced_at: string | null; counts: Record<string, number>; last_error: string | null };
+  teach_count: number;
+  payments_total: number;
+};
+
+export type AboCacheData = {
+  synced_at: string | null;
+  source_url: string;
+  last_error: string | null;
+  is_stale: boolean;
+  counts: { products?: number; services?: number; combos?: number; categories?: number; delivery_zones?: number };
+};
+
+export type QuickCatalogItem = { kind: string; name: string; price: number; snippet: string };
+export type TeachRule = { id: string; category: string; title: string; rule_text: string; context_scope: 'PERSONAL' | 'BUSINESS' | 'BOTH'; active: boolean; created_at?: string };
+export type SylhetiItem = { term: string; meaning_bn: string; builtin?: boolean };
+export type PaymentRecord = {
+  id: string;
+  target_query: string;
+  contact_id: string | null;
+  contact_name: string | null;
+  contact_phone: string | null;
+  amount: number;
+  method: string;
+  note: string;
+  state: string;
+  draft_message?: string;
+  customer_reply?: string | null;
+  created_at?: string;
+  updated_at?: string;
 };
 
 export type HubModel = { id: string; label?: string; free?: boolean };
@@ -174,7 +218,7 @@ export type HistoryReport = {
 };
 export type F0Draft = { id: string; to: string; channel: string; body: string; warnings: string[] };
 export type F0Result = {
-  intent: 'reply' | 'remember' | 'add_task' | 'set_owner_wa' | 'ai_answer' | 'task_status' | 'missed_calls' | 'pending' | 'tasks' | 'person' | 'memory' | 'search' | 'alerts' | 'drafts' | 'history' | 'system' | 'rules' | 'help' | 'bulk_clean_spam' | 'bulk_organize' | 'bulk_approve_drafts' | 'smart_tasks' | 'send_report_wa' | 'switch_role' | 'toggle_auto' | 'unknown';
+  intent: 'reply' | 'remember' | 'add_task' | 'set_owner_wa' | 'ai_answer' | 'task_status' | 'missed_calls' | 'pending' | 'tasks' | 'person' | 'memory' | 'search' | 'alerts' | 'drafts' | 'history' | 'system' | 'rules' | 'help' | 'bulk_clean_spam' | 'bulk_organize' | 'bulk_approve_drafts' | 'smart_tasks' | 'send_report_wa' | 'switch_role' | 'toggle_auto' | 'sync_catalog' | 'unknown';
   answer: string; items: { title: string; subtitle?: string; contact_id?: string }[];
   choices: { contact_id: string; label: string }[]; draft: F0Draft | null;
   /** Present when auto mode sent it at once: the message's own stored status. */
@@ -255,4 +299,31 @@ export const va = {
   killSwitch: (on: boolean) => call<{ kill_switch_on: boolean }>('POST', '/admin/inbox/kill-switch', { on }),
   config: () => call<Record<string, unknown>>('GET', '/admin/wa/config'),
   saveConfig: (config: Record<string, unknown>) => call<unknown>('PUT', '/admin/wa/config', { config }),
+
+  coexStatus: () => cachedGet<CoexStatus>('/admin/wa/coex/status', 10000),
+  saveCoexSecrets: (d: Partial<{ token: string; phone_number_id: string; waba_id: string; app_secret: string; app_id: string; es_config_id: string; verify_token: string }>) =>
+    call<{ secrets: Record<string, string> }>('POST', '/admin/wa/coex/secrets', d),
+  testCoex: (syncHistory = false) =>
+    call<{ ok: boolean; phone?: string; name?: string; message?: string; sync?: unknown }>('POST', `/admin/wa/coex/test?sync_history=${syncHistory ? 'true' : 'false'}`, {}),
+  createCoexPairLink: () => call<{ pair_url: string; expires_in: number }>('POST', '/admin/wa/coex/pair-link', {}),
+  aboCache: () => cachedGet<AboCacheData>('/admin/wa/coex/abo-cache', 15000),
+  syncAboCache: (apiBaseUrl?: string) =>
+    call<{ ok: boolean; synced_at: string | null; counts: Record<string, number>; last_error: string | null }>('POST', '/admin/wa/coex/abo-sync', apiBaseUrl ? { api_base_url: apiBaseUrl } : {}),
+  catalogQuick: (q = '', limit = 15) =>
+    call<QuickCatalogItem[]>('GET', `/admin/wa/coex/catalog-quick?q=${encodeURIComponent(q)}&limit=${limit}`),
+  teachList: () => call<{ items: TeachRule[]; categories: string[] }>('GET', '/admin/wa/coex/teach'),
+  teachAdd: (d: { category?: string; title: string; rule_text: string; context_scope?: 'PERSONAL' | 'BUSINESS' | 'BOTH' }) =>
+    call<TeachRule>('POST', '/admin/wa/coex/teach', d),
+  teachRemove: (id: string) => call<{ deleted: boolean }>('DELETE', `/admin/wa/coex/teach/${id}`),
+  sylhetiList: () => call<{ items: SylhetiItem[] }>('GET', '/admin/wa/coex/sylheti'),
+  sylhetiSave: (term: string, meaning_bn: string) => call<{ items: SylhetiItem[] }>('POST', '/admin/wa/coex/sylheti', { term, meaning_bn }),
+  payments: (state = 'ALL') => call<{ items: PaymentRecord[]; total: number }>('GET', `/admin/wa/coex/payments?state=${encodeURIComponent(state)}`),
+  paymentCheck: (d: { target_query: string; amount: number; method?: string; note?: string; contact_id?: string }) =>
+    call<PaymentRecord>('POST', '/admin/wa/coex/payments/check', d),
+  paymentApprove: (id: string, d: { contact_id?: string; custom_message?: string } = {}) =>
+    call<PaymentRecord>('POST', `/admin/wa/coex/payments/${id}/approve`, d),
+  paymentResolve: (id: string, action: 'verify' | 'cancel', note = '') =>
+    call<PaymentRecord>('POST', `/admin/wa/coex/payments/${id}/resolve`, { action, note }),
+  voicePreview: (text: string, gender: 'male' | 'female' = 'male') =>
+    call<{ mime: string; audio_b64: string }>('POST', '/admin/wa/coex/voice-preview', { text, gender }),
 };

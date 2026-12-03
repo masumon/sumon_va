@@ -7,7 +7,7 @@ import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { Card, ChipGroup, Field, ToggleRow, useKit } from '../src/ui/AppKit';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { formatBangladeshDateTime } from '../src/i18n/date-time';
-import { va, type Contact, type Message, errTone } from '../src/va/api';
+import { va, type Contact, type Message, type QuickCatalogItem, errTone } from '../src/va/api';
 import { useAppActive, useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
 import { BrandLogo, brandFor, brandName } from '../src/va/BrandLogo';
@@ -150,6 +150,9 @@ export default function ContactScreen() {
   const [draftVariant, setDraftVariant] = useState(0);
   const [draftHint, setDraftHint] = useState('');
   const [discardId, setDiscardId] = useState<string | null>(null);
+  const [showCatalog, setShowCatalog] = useState(false);
+  const [catalogQ, setCatalogQ] = useState('');
+  const [catalogItems, setCatalogItems] = useState<QuickCatalogItem[]>([]);
   const [fallbacks, setFallbacks] = useState<FallbackMethod[]>(['app']);
   const a11yOn = appActive ? isAccessibilityEnabled() : isAccessibilityEnabled();
   const aliases = useLoad(() => va.aliases(String(id)), `aliases:${String(id)}`, 60000);
@@ -215,6 +218,14 @@ export default function ContactScreen() {
   const smsNumber = c ? (phoneNumberFor(chatName) || phoneNumberFor(c.phone.split(':').slice(-1)[0] ?? '')) : '';
 
   const clearComposer = () => { setText(''); setDraftMeta(null); setDraftAvoid([]); setDraftVariant(0); setDraftHint(''); };
+  const loadCatalog = async (q: string) => {
+    setCatalogQ(q);
+    try {
+      setCatalogItems(await va.catalogQuick(q.trim(), 10));
+    } catch {
+      // keep existing items quietly
+    }
+  };
 
   const sendViaOpenApp = (msgText: string, clearAfter = false) => {
     if (!c || !chatPkg || !msgText.trim()) return;
@@ -363,6 +374,21 @@ export default function ContactScreen() {
               <AppIcon name="auto-fix" size={14} color={colors.primary} />
               <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'খসড়া লিখুন' : 'Write draft'}</Text>
             </Pressable>
+            {!c.is_family ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={bn ? 'দোকানের পণ্যের দাম বসান' : 'Insert shop product price'}
+                onPress={() => {
+                  const next = !showCatalog;
+                  setShowCatalog(next);
+                  if (next && catalogItems.length === 0) void loadCatalog('');
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: showCatalog ? colors.primaryTint : colors.surface, borderWidth: 1, borderColor: showCatalog ? colors.primary : colors.border }}
+              >
+                <AppIcon name="tag-outline" size={14} color={colors.primary} />
+                <Text style={{ fontSize: 11.5, fontWeight: '700', color: showCatalog ? colors.primary : colors.textPrimary }}>{bn ? 'পণ্যের দাম' : 'Prices'}</Text>
+              </Pressable>
+            ) : null}
             {chatPkg ? (
               <Pressable
                 accessibilityRole="button"
@@ -374,6 +400,31 @@ export default function ContactScreen() {
               </Pressable>
             ) : null}
           </View>
+          {showCatalog && !c.is_family ? (
+            <Card icon="tag-outline" title={bn ? 'দোকানের তালিকা থেকে পণ্যের দাম বসান' : 'Insert product price from shop list'}>
+              <Field label={bn ? 'পণ্যের নাম খুঁজুন' : 'Search product'} value={catalogQ} onChangeText={(v) => void loadCatalog(v)} placeholder={bn ? 'যেমন: চার্জার, ব্যানার…' : 'Search…'} />
+              <View style={{ gap: 6, marginTop: 8 }}>
+                {catalogItems.length === 0 ? (
+                  <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'কোনো পণ্য পাওয়া যায়নি। দোকান ও পেমেন্ট পাতা থেকে তালিকা হালনাগাদ করুন।' : 'No items found. Refresh list from Shop & Payments.'}</Text>
+                ) : (
+                  catalogItems.map((it, idx) => (
+                    <Pressable
+                      key={`${it.name}-${idx}`}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setText((prev) => (prev.trim() ? `${prev.trim()}\n${it.snippet}` : it.snippet));
+                        setShowCatalog(false);
+                        showSnackbar(bn ? `✓ উত্তর বাক্সে বসানো হয়েছে: ${it.name}` : `✓ Inserted: ${it.name}`, 'success');
+                      }}
+                      style={{ padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted }}
+                    >
+                      <Text style={{ fontWeight: '700', fontSize: 13 }}>{it.snippet}</Text>
+                    </Pressable>
+                  ))
+                )}
+              </View>
+            </Card>
+          ) : null}
           <Card>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <BrandLogo brand={brandFor(c.channel, c.phone)} size={36} />

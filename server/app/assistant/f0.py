@@ -76,6 +76,7 @@ _SMART_TASKS = re.compile(r"(?:টাস্ক|কাজ)(?:গুলো)?\s*(?:
 _SEND_REPORT = re.compile(r"(?:২য়|দ্বিতীয়|হোয়াটসঅ্যাপ|অ্যাপ)?\s*রিপোর্ট\s*(?:পাঠাও|পাঠান|দাও|দিন|দেখাও)|send\s+report", re.I)
 _SWITCH_ROLE = re.compile(r"^\s*(?P<role>.+?)\s*(?:রোল|ভূমিকা)\s*(?:চালু\s*করো|বদলাও|সেট\s*করো)|(?:switch|set)\s+role\s+(?P<role2>.+)", re.I)
 _TOGGLE_AUTO = re.compile(r"অটো\s*(?:উত্তর|মোড)\s*(?P<state>চালু|অন|বন্ধ|অফ)|turn\s+(?P<state2>on|off)\s+auto", re.I)
+_SYNC_CATALOG = re.compile(r"(?:দোকানের\s*)?(?:ক্যাটালগ|ক্যাশ|পণ্যের\s*তালিকা)\s*(?:সিঙ্ক|আপডেট|হালনাগাদ|রিফ্রেশ)|sync\s+(?:abo|catalog|store|cache)", re.I)
 _HELP = re.compile(r"^\s*(?:হ্যালো|হাই|সালাম|আসসালামু\s*আলাইকুম|কেমন\s*আছো?|সাহায্য|কী\s*কী?\s*করতে\s*পারো?|hello|hi|hey|help)\s*[!?.।]*\s*$", re.I)
 _CONF_BN = {"high": "নিশ্চিত", "medium": "মাঝারি", "low": "কম"}
 UNKNOWN_HELP = "বুঝতে পারিনি। যেমন লিখতে পারেন: “রহিমকে বলো কাল জানাব”, “রহিম সম্পর্কে মনে রাখো সে মিরপুরে থাকে”, “কাজ যোগ করো কাল রহিমকে ফোন দিতে হবে”, “রহিমের কাজের কী হলো”, “মিসড কল”, “কার উত্তর বাকি”, “আমার কাজ”, “রহিম সম্পর্কে কী জানো”, “রহিম কী বলেছে”, “খুঁজো দাম”, “জরুরি”, “খসড়া”, “কী কী পাঠানো হয়েছে”, “সহকারীর অবস্থা”, “নিয়ম”"
@@ -133,6 +134,8 @@ def parse(text: str) -> dict[str, Any]:
         return {"intent": "smart_tasks", "name": "", "msg": "", "contact_id": cid}
     if _SEND_REPORT.search(t):
         return {"intent": "send_report_wa", "name": "", "msg": "", "contact_id": cid}
+    if _SYNC_CATALOG.search(t):
+        return {"intent": "sync_catalog", "name": "", "msg": "", "contact_id": cid}
     sr = _SWITCH_ROLE.search(t)
     if sr:
         return {"intent": "switch_role", "name": "", "msg": (sr.group("role") or sr.group("role2") or "").strip(), "contact_id": cid}
@@ -152,7 +155,7 @@ def parse(text: str) -> dict[str, Any]:
 AI_INTENTS = (
     "reply", "remember", "add_task", "search", "task_status", "memory", "person", "missed_calls", "pending",
     "tasks", "alerts", "drafts", "history", "system", "rules",
-    "bulk_clean_spam", "bulk_organize", "bulk_approve_drafts", "smart_tasks", "send_report_wa", "switch_role", "toggle_auto",
+    "bulk_clean_spam", "bulk_organize", "bulk_approve_drafts", "smart_tasks", "send_report_wa", "switch_role", "toggle_auto", "sync_catalog",
 )
 _AI_SYSTEM = (
     "You turn the owner's short command (Bangla, Banglish or English) into JSON for his personal assistant app. Reply with JSON only: "
@@ -387,7 +390,7 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
 
     if intent in (
         "alerts", "drafts", "history", "system", "rules",
-        "bulk_clean_spam", "bulk_organize", "bulk_approve_drafts", "smart_tasks", "send_report_wa", "switch_role", "toggle_auto",
+        "bulk_clean_spam", "bulk_organize", "bulk_approve_drafts", "smart_tasks", "send_report_wa", "switch_role", "toggle_auto", "sync_catalog",
     ) or (intent == "search" and p["msg"] and not p["name"]):
         return await _overview_intents(db, intent, p, now)
 
@@ -566,6 +569,13 @@ async def _overview_intents(db: AsyncSession, intent: str, p: dict[str, Any], no
         on = p.get("msg") == "on"
         await wcfg.save_config(db, {"enabled": True if on else cfg.get("enabled"), "mode": "auto" if on else "shadow"}, scope="app")
         return _reply("toggle_auto", "অটো-উত্তর চালু করা হয়েছে ✓" if on else "অটো-উত্তর বন্ধ করা হয়েছে (এখন শুধু খসড়া হবে)")
+    if intent == "sync_catalog":
+        from app.assistant import abo_store_sync
+        res = await abo_store_sync.sync_abo_store(db)
+        counts = res.get("counts") or {}
+        if res.get("ok"):
+            return _reply("sync_catalog", f"দোকানের ক্যাটালগ ক্যাশ হালনাগাদ হয়েছে ✓ (পণ্য {counts.get('products', 0)}টি, সেবা {counts.get('services', 0)}টি, কম্বো {counts.get('combos', 0)}টি)")
+        return _reply("sync_catalog", f"API সংযোগ হয়নি ({res.get('last_error') or 'ত্রুটি'}) — আগের ক্যাশ অক্ষত আছে")
     if intent == "rules":
         lim, rem = cfg.get("limits") or {}, cfg.get("reminders") or {}
         items = [

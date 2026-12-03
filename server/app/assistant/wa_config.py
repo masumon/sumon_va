@@ -114,6 +114,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "reply_by": "পরে সুযোগ পেলেই",  # said as {reply_by}; the owner usually sets e.g. "বিকেল ৪টার পর"
     "delay": {"min": 20, "max": 60},       # seconds to wait before an automatic reply
     "hold_hours": 12,              # after the owner replies himself, the assistant stays quiet this long
+    "hold_minutes": 15,            # quick hold window after manual activity
     "quiet_after_reply_min": 20,   # don't answer again within this time unless it is urgent or a new question
     "per_sender_hour": 10,         # at most this many automatic replies to one person per hour
     "scripts": {"bn": _BN, "en": _EN},
@@ -125,6 +126,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "p4": ["কই", "সিন করেন না", "রিপ্লাই দেন না", "কল ধরেন না", "ধরছেন না", "why no reply", "not replying"],
     },
     "never_auto_words": ["মামলা", "থানা", "পুলিশ", "ফতোয়া", "তালাক", "আইনজীবী", "lawyer", "police", "court"],
+    "legal_words": [
+        "আইনি", "নোটিশ", "উকিল", "কোর্ট", "মামলা", "আদালত", "থানা", "পুলিশ", "ট্যাক্স", "ভ্যাট", "জরিমানা", "চুক্তি",
+        "legal", "notice", "lawyer", "court", "case", "police", "tax", "vat", "fine", "summon", "agreement", "contract",
+    ],
     # Official / legal / government matters (Brain domain 6): never answered by the assistant, raised to priority 2,
     # and a dated one becomes a PROPOSED task. Words only, no AI. The owner can edit the list.
     "official_words": ["নোটিশ", "শুনানি", "সমন", "আদালত", "হাজিরা", "আয়কর", "ট্যাক্স রিটার্ন", "ভ্যাট", "এনবিআর", "পাসপোর্ট",
@@ -139,10 +144,52 @@ DEFAULT_CONFIG: dict[str, Any] = {
                      "wedding", "birthday party"],
     "call_words": ["কল দিলাম", "ফোন দিলাম", "ফোন ধরলেন না", "কল ধরলেন না", "ফোন করেছিলাম", "called you", "missed your call", "tried calling"],
     "identity_words": ["বট", "রোবট", "মেশিন", "এআই", "আপনি কি মানুষ", "সত্যিই সুমন", "are you a bot", "are you human", "real person", "chatbot"],
-    "abo": {"enabled": False, "info": True, "orders": False, "leads": False, "prices": False, "facts": ""},
-    "ai": {"enabled": True, "voice": True},
+    "abo": {
+        "enabled": False,
+        "info": True,
+        "orders": False,
+        "leads": False,
+        "prices": False,
+        "facts": "",
+        "api_base_url": "https://api.aboenterprise.com/api/v1",
+        "auto_sync": True,
+        "sync_interval_minutes": 360,
+    },
+    "free_only": True,
+    "voice": {
+        "mode": "TEXT_AND_VOICE",
+        "gender": "male",
+        "on_text_inbound": False,
+        "fallback_to_text": True,
+    },
+    "ai": {
+        "enabled": True,
+        "voice": True,
+        "voice_reply": True,
+        "family_ai": False,
+        "link_inspector": True,
+        "verifier_v2": True,
+        "financial_ledger": True,
+        "dna_v2": True,
+        "deep_memory": True,
+    },
+    "autonomy": {
+        "require_approval_l3": True,
+        "require_approval_l4": True,
+        "context_isolation": True,
+        "voice_min_confidence": 0.65,
+    },
+    "clone_dna": {
+        "enabled": True,
+        "tone": "সিলেটি-বাংলা মিশ্রিত, সংক্ষিপ্ত, ভদ্র ও সরাসরি। ব্যস্ত থাকলে 'সুমন ভাই' নামে প্রতিনিধিত্ব করে মার্জিত উত্তর।",
+        "phrases": ["আসসালামু আলাইকুম", "সুমন ভাই এখন একটু ব্যস্ত আছেন", "ধন্যবাদ", "ইনশাআল্লাহ"],
+        "values": "বড়দের প্রতি গভীর শ্রদ্ধা, ক্লায়েন্টদের সময়মতো সঠিক উত্তর, আর পরিবার ও ব্যক্তিগত কথা সম্পূর্ণ সুরক্ষিত রাখা।",
+        "by_relation": {},
+    },
+    "typing_indicator": True,
+    "emoji_reactions": True,
     "f0": {"auto_send": False},  # the owner's own "tell X ..." commands: False = preview + one tap (manual), True = sent at once (auto)
-    "notify": {"urgent": True, "digest": True, "digest_time": "08:00"},
+    "notify": {"urgent": True, "digest": True, "digest_time": "08:00", "all_inbound_push": False},
     "retention_days": 90,
     # Tags that mean "this person matters": their words raise the priority; client-like tags make the chat business.
     "tag_client_words": ["ক্লায়েন্ট", "গ্রাহক", "client", "customer", "কাস্টমার"],
@@ -152,13 +199,55 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "presence_draft_when_active": True,  # when the phone screen is on and touched within 90s, make a draft instead of auto-sending
     "call_tactical_reply": True,         # tactful status-aware & context-aware reply on missed/incoming calls + callback task
     "owner_whatsapp": "",                # owner's personal 2nd WhatsApp number for receiving organized updates & urgent alerts
-    # Business / personal / social / spam: what the assistant may do for each (owner-editable). Family is always personal.
-    "categories": {"business": {"auto": True}, "personal": {"auto": False}, "social": {"auto": False}, "spam": {"silent": True}},
-    # How long messages are kept (days). Personal chats go first; family has its own; business keeps the general period.
-    "retention_by_category": {"personal": 7, "social": 30, "spam": 3, "business": 90},
+    # All 15 unified categories across every channel (family/personal default auto=False for strict safety).
+    "categories": {
+        "business": {"auto": True},
+        "partner": {"auto": True},
+        "office": {"auto": False},
+        "service": {"auto": True},
+        "family": {"auto": False},
+        "relative": {"auto": False},
+        "friend": {"auto": False},
+        "personal": {"auto": False},
+        "social": {"auto": False},
+        "finance": {"auto": False},
+        "medical": {"auto": False},
+        "religious": {"auto": False},
+        "official": {"auto": False},
+        "expat": {"auto": False},
+        "spam": {"silent": True},
+    },
+    # How long messages are kept (days) per category across all channels.
+    "retention_by_category": {
+        "personal": 7,
+        "friend": 14,
+        "social": 30,
+        "office": 90,
+        "family": 30,
+        "relative": 30,
+        "partner": 90,
+        "finance": 90,
+        "medical": 90,
+        "religious": 30,
+        "official": 90,
+        "service": 30,
+        "expat": 60,
+        "spam": 3,
+        "business": 90,
+    },
     "retention_family_days": 30,
     "category_words": {
         "spam": ["লটারি", "জিতেছেন", "ফ্রি রিচার্জ", "অফার শেষ হচ্ছে", "ক্লিক করুন", "লোন পেতে", "ক্যাশব্যাক", "বিজ্ঞাপন", "unsubscribe", "lottery", "click here", "free gift", "winner", "loan approved", "promo code"],
+        "religious": ["হুজুর", "ইমাম", "মসজিদ", "মাদ্রাসা", "ওয়াজ", "ওয়াজ", "মাহফিল", "তাবলীগ", "এতিমখানা", "খতিব", "মুয়াজ্জিন", "hujur", "imam", "mosque", "madrasa"],
+        "medical": ["ডাক্তার", "ডা.", "ফার্মেসি", "ডায়াগনস্টিক", "ডায়াগনস্টিক", "প্রেসক্রিপশন", "ওষুধের দোকান", "ক্লিনিক", "ল্যাব টেস্ট", "রিপোর্ট রেডি", "doctor", "pharmacy", "diagnostic", "clinic", "prescription"],
+        "official": ["উকিল", "আইনজীবী", "কাজী", "চেয়ারম্যান", "চেয়ারম্যান", "মেম্বার", "থানা", "পুলিশ", "আদালত", "কোর্ট", "সরকারি নোটিশ", "শিক্ষক", "প্রিন্সিপাল", "হেডস্যার", "lawyer", "advocate", "chairman", "police", "court", "principal"],
+        "finance": ["ব্যাংক কর্মকর্তা", "ব্যাংক ম্যানেজার", "লোন কিস্তি", "কিস্তি", "ধার দিয়েছিলাম", "পাওনা টাকা", "হাওলাত", "বিকাশ এজেন্ট", "নগদ এজেন্ট", "bank manager", "loan installment", "agent"],
+        "partner": ["পাইকারি", "ডিলার", "সাপ্লায়ার", "সাপ্লায়ার", "প্রিন্টিং প্রেস", "স্টক পাঠিয়েছি", "মাল পাঠিয়েছি", "কুরিয়ার রাইডার", "ডেলিভারি ম্যান", "supplier", "dealer", "wholesale", "vendor"],
+        "service": ["বাড়িওয়ালা", "বাড়িওয়ালা", "ভাড়াটিয়া", "ভাড়াটিয়া", "ইলেকট্রিশিয়ান", "ইলেকট্রিশিয়ান", "মেকানিক", "ড্রাইভার", "ইন্টারনেট লাইন", "ওয়াইফাই", "গ্যাস সিলিন্ডার", "মিস্ত্রি", "প্লাম্বার", "electrician", "mechanic", "driver", "plumber", "wifi", "landlord"],
+        "expat": ["লন্ডন", "ইউকে", "আমেরিকা", "সৌদি", "দুবাই", "কাতার", "ওমান", "কুয়েত", "মালয়েশিয়া", "ইতালি", "প্রবাসী", "বিদেশ থেকে", "রেমিট্যান্স", "london", "uk", "usa", "dubai", "saudi", "qatar", "remittance"],
+        "office": ["স্যার", "ম্যাডাম", "বস", "অফিস", "ডিউটি", "হাজিরা", "ছুটির আবেদন", "অফিশিয়াল", "অফিশিয়াল", "সহকর্মী", "রিপোর্ট", "ডেডলাইন", "স্যালারি", "বেতন", "মিটিং আছে", "স্যার বলছেন", "sir", "madam", "boss", "colleague", "office", "duty", "attendance", "deadline", "hr", "manager", "salary", "official"],
+        "relative": ["মামা", "মামী", "মামি", "চাচা", "চাচী", "চাচি", "খালা", "খালু", "ফুফু", "ফুফা", "শ্বশুর", "শাশুড়ি", "শাশুড়ি", "শ্যালক", "ভায়রা", "চাচাতো", "মামাতো", "খালাতো", "ফুফাতো", "uncle", "aunty", "cousin"],
+        "friend": ["দোস্ত", "বন্ধু", "ফ্রেন্ড", "ব্যাচমেট", "আড্ডা", "কই আছস", "কেমন আছস", "তুই", "dost", "bondhu", "friend", "bro"],
         "social": ["দাওয়াত", "নিমন্ত্রণ", "আমন্ত্রণ", "বিয়ে", "বিবাহ", "জন্মদিন", "শুভেচ্ছা", "ঈদ মোবারক", "ঈদ মুবারক", "শুভ নববর্ষ", "অভিনন্দন", "দোয়া", "ইন্তেকাল", "জানাজা", "মিলাদ", "অনুষ্ঠান", "ওয়ালিমা", "happy birthday", "eid mubarak", "invitation", "congratulations", "condolence", "wedding"],
         "personal": ["কেমন আছ", "কেমন আছেন", "খেয়েছ", "কোথায় তুমি", "আম্মু", "আব্বু", "আপু", "বন্ধু", "দোস্ত", "মামা", "চাচা", "খালা", "how are you", "where are you", "miss you"],
     },

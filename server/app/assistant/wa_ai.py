@@ -179,6 +179,7 @@ async def suggest_reply(db: AsyncSession, contact_id: uuid.UUID, instruction: st
         + lang_rule
         + persona_rule
         + role_line
+        + _clone_dna_block(cfg, c)
         + brain.ai_context(cfg)
     )
     user = (f"PROFILE: সম্বোধন={address or c.name or ''}; সুর={p.get('tone', '')}; সম্পর্ক={c.relation or ''}; বৈশিষ্ট্য={p.get('style', '')}\n"
@@ -204,6 +205,30 @@ async def suggest_reply(db: AsyncSession, contact_id: uuid.UUID, instruction: st
             "warning": "" if ok else "এতে টাকা বা সংখ্যার কথা আছে যা আপনার নোট/নির্দেশে নেই — পাঠানোর আগে ভালো করে দেখে নিন।"}
 
 
+def _clone_dna_block(cfg: dict[str, Any], contact: WaContact) -> str:
+    """Format the owner's Clone DNA style & phrases for AI prompts across all channels."""
+    dna = cfg.get("clone_dna")
+    if not isinstance(dna, dict) or not dna.get("enabled", True):
+        return ""
+    parts: list[str] = []
+    tone = str(dna.get("tone") or "").strip()
+    if tone:
+        parts.append(f"মালিকের কথার ধরন: {tone[:240]}")
+    values = str(dna.get("values") or "").strip()
+    if values:
+        parts.append(f"মূল্যবোধ: {values[:200]}")
+    phrases = [str(p).strip() for p in (dna.get("phrases") or []) if str(p).strip()][:6]
+    if phrases:
+        parts.append("পছন্দের বাক্য: " + ", ".join(phrases))
+    by_rel = dna.get("by_relation")
+    if isinstance(by_rel, dict):
+        rel_key = "business_client" if (getattr(contact, "category", "") == "business") else ("elder_family" if getattr(contact, "is_family", False) else "")
+        rel_hint = str(by_rel.get(rel_key) or "").strip() if rel_key else ""
+        if rel_hint:
+            parts.append(f"সম্পর্ক অনুযায়ী ঢং: {rel_hint[:180]}")
+    return ("\n".join(parts) + "\n") if parts else ""
+
+
 async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, Any], msgs: list[WaMessage],
                            notes: list[str], open_tasks: list[str] | None = None) -> str | None:
     """Context-aware, custom-role-aligned auto-reply when mode == 'auto' and AI is enabled.
@@ -225,12 +250,13 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
         else "ভাষা নিয়ম: প্রেরক বাংলা/বাংলিশে লিখেছে, তাই স্বাভাবিক ভদ্র বাংলায় উত্তর দাও। প্রেরক সালাম না দিলে কখনোই 'ওয়ালাইকুম আসসালাম' লিখবে না।\n"
     )
     role_line = f"সক্রিয় রোল ({role.get('name', '')}): {role.get('instruction', '')}\n" if role.get("instruction") else ""
+    dna_line = _clone_dna_block(cfg, contact)
     system = (
         f"তুমি {cfg.get('assistant_name', 'সহকারী')}, {cfg.get('owner_name', 'সুমন ভাই')}-এর পেশাদার ও কৌশলী ব্যক্তিগত সহকারী। "
         + lang_rule
         + "কথোপকথনের পুরো প্রসঙ্গ বুঝে প্রেরকের শেষ বার্তার সরাসরি, ভদ্র ও প্রাসঙ্গিক উত্তর দাও (১–২ বাক্য)। "
         "নিজে থেকে দাম, তারিখ, টাকা বা কোনো প্রতিশ্রুতি বানাবে না; শুধু NOTES, বাকি কাজ ও বর্তমান অবস্থার তথ্য ব্যবহার করো।\n"
-        + role_line + brain.ai_context(cfg)
+        + role_line + dna_line + brain.ai_context(cfg)
     )
     user = (
         f"অবস্থা: {st['label']} ({st['say']}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"

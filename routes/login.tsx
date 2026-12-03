@@ -13,7 +13,7 @@ import { loginPassword, loginRequest, loginTelegramPoll, loginTelegramRequest, l
 import { SERVER } from '../src/va/config';
 import { bd } from '../src/va/bd';
 
-type Step = 'choose' | 'telegram' | 'mail' | 'mailcode' | 'password' | 'totp' | 'phone' | 'phonecode' | 'phonetotp';
+type Step = 'choose' | 'telegram' | 'mail' | 'mailcode' | 'password' | 'totp' | 'phone' | 'phonecode' | 'phonetotp' | 'reset_req' | 'reset_cfm';
 
 /** Bangla digits to Latin, so a number typed as ০১৭… is read like 017…. */
 const latin = (v: string) => v.replace(/[০-৯]/gu, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
@@ -43,6 +43,8 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const [totp, setTotp] = useState('');
   const [mailCode, setMailCode] = useState('');
+  const [resetOtp, setResetOtp] = useState('');
+  const [newPass, setNewPass] = useState('');
   const [busy, setBusy] = useState(false);
   const [phone, setPhone] = useState('');
   const [pkNone, setPkNone] = useState(false);
@@ -149,6 +151,53 @@ export default function LoginScreen() {
       if (r.needTotp && step !== 'phonetotp') { setStep('phonetotp'); showSnackbar(bn ? 'এবার অথেনটিকেটর কোড দিন' : 'Now enter your authenticator code', 'info'); return; }
       fail(r.error);
     } catch { fail(); } finally { setBusy(false); }
+  };
+
+  // ── 6-digit OTP password reset (Telegram / E-mail) ──
+  const requestResetOtp = async () => {
+    setBusy(true);
+    try {
+      const resp = await fetch(`${SERVER}/api/v1/device/otp-reset/request`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), channel: 'both' }),
+      });
+      const json = (await resp.json().catch(() => ({}))) as { message?: string; detail?: string };
+      if (resp.ok) {
+        setStep('reset_cfm');
+        showSnackbar(json.message || (bn ? '৬ সংখ্যার কোড পাঠানো হয়েছে' : '6-digit code sent'), 'success');
+      } else {
+        fail(json.detail || json.message);
+      }
+    } catch {
+      fail(bn ? 'সার্ভারে সংযোগ হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন' : 'Could not reach server');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const confirmResetOtp = async () => {
+    setBusy(true);
+    try {
+      const resp = await fetch(`${SERVER}/api/v1/device/otp-reset/confirm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), otp_code: latin(resetOtp).replace(/\D/g, ''), new_password: newPass }),
+      });
+      const json = (await resp.json().catch(() => ({}))) as { message?: string; detail?: string };
+      if (resp.ok) {
+        setPassword(newPass);
+        setResetOtp('');
+        setNewPass('');
+        setStep('password');
+        showSnackbar(json.message || (bn ? '✓ পাসওয়ার্ড বদলে গেছে! এবার ঢুকুন' : '✓ Password updated! Sign in now'), 'success');
+      } else {
+        fail(json.detail || json.message);
+      }
+    } catch {
+      fail(bn ? 'সার্ভারে সংযোগ হয়নি। আবার চেষ্টা করুন' : 'Could not reach server');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const isEmail = /.+@.+\..+/.test(email.trim());
@@ -258,6 +307,30 @@ export default function LoginScreen() {
             ) : null}
           </Card>
           <AppButton label={bn ? 'ঢুকুন' : 'Sign in'} icon="login" loading={busy} disabled={!(isEmail || isPhone) || !password || (step === 'totp' && totp.length !== 6)} onPress={() => void signIn()} />
+          <AppButton variant="ghost" icon="lock-reset" label={bn ? 'পাসওয়ার্ড ভুলে গেছেন? কোড দিয়ে বদলান' : 'Forgot password? Reset with code'} onPress={() => setStep('reset_req')} />
+          {back}
+        </View>
+      ) : null}
+
+      {step === 'reset_req' ? (
+        <View style={{ gap: 10 }}>
+          <Card>
+            <Field label={bn ? 'আপনার অ্যাডমিন ইমেইল' : 'Your admin e-mail'} value={email} onChangeText={setEmail} placeholder="you@example.com" autofill="email" autoFocus />
+            <View style={{ marginTop: 6 }}><InfoHint text={bn ? 'আপনার Telegram বট ও ইমেইলে একটি ৬ সংখ্যার কোড যাবে। সেটি দিয়ে নতুন পাসওয়ার্ড সেট করতে পারবেন।' : 'A 6-digit code will be sent to your Telegram bot & e-mail.'} /></View>
+          </Card>
+          <AppButton label={bn ? '৬ সংখ্যার কোড পাঠান' : 'Send 6-digit OTP'} icon="shield-key-outline" loading={busy} disabled={!isEmail} onPress={() => void requestResetOtp()} />
+          {back}
+        </View>
+      ) : null}
+
+      {step === 'reset_cfm' ? (
+        <View style={{ gap: 10 }}>
+          <Card>
+            <Text style={{ marginBottom: 6 }}>{bn ? `${email}-এর জন্য ৬ সংখ্যার কোড পাঠানো হয়েছে।` : `6-digit code sent for ${email}.`}</Text>
+            <Field label={bn ? '৬ সংখ্যার যাচাই কোড' : '6-digit code'} value={resetOtp} onChangeText={(v) => setResetOtp(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
+            <Field label={bn ? 'নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)' : 'New password (min 8 chars)'} value={newPass} onChangeText={setNewPass} secure autofill="password" />
+          </Card>
+          <AppButton label={bn ? 'নতুন পাসওয়ার্ড সংরক্ষণ করুন' : 'Save New Password'} icon="check" loading={busy} disabled={resetOtp.length !== 6 || newPass.length < 8} onPress={() => void confirmResetOtp()} />
           {back}
         </View>
       ) : null}

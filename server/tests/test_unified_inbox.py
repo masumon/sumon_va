@@ -348,8 +348,11 @@ def test_family_words_never_reach_the_ai_but_business_words_may(monkeypatch):
 
 
 def test_a_person_sorted_as_personal_is_not_read_by_the_ai_either(monkeypatch):
-    d, called = run_decide(person(category="personal", channel="notif"), "কাল দেখা হবে, কেমন আছো ভাই বলো তো", monkeypatch)
-    assert called == [] and d.summary == "ব্যক্তিগত বার্তা (লেখা সুরক্ষিত)"
+    # Family stays strictly off-AI; non-family personal/friend may use AI understanding while keeping sealed DB storage & default summary
+    d_fam, called_fam = run_decide(person(category="personal", is_family=True, channel="notif"), "কাল দেখা হবে, কেমন আছো ভাই বলো তো", monkeypatch)
+    assert called_fam == [] and d_fam.summary == "ব্যক্তিগত বার্তা (লেখা সুরক্ষিত)"
+    d_friend, called_friend = run_decide(person(category="personal", is_family=False, channel="notif"), "কাল দেখা হবে, কেমন আছো ভাই বলো তো", monkeypatch)
+    assert len(called_friend) == 1 and d_friend.summary == "ব্যক্তিগত বার্তা (লেখা সুরক্ষিত)"
 
 
 def test_retention_is_shortest_for_personal_and_spam_and_family_has_its_own():
