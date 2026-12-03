@@ -338,15 +338,16 @@ export default function DashboardScreen() {
         </View>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           {[
-            { bn: '📞 মিসড কল', en: '📞 Missed calls', cmd: 'মিসড কল' },
-            { bn: '⏳ কার উত্তর বাকি', en: '⏳ Who is waiting', cmd: 'কার উত্তর বাকি' },
-            { bn: '📋 আমার কাজ', en: '📋 My tasks', cmd: 'আমার কাজ' },
-            { bn: '🚨 জরুরি', en: '🚨 Urgent', cmd: 'জরুরি' },
+            { bn: '📞 মিসড কল', en: '📞 Missed calls', cmd: 'মিসড কল', href: '' },
+            { bn: '⏳ কার উত্তর বাকি', en: '⏳ Who is waiting', cmd: 'কার উত্তর বাকি', href: '' },
+            { bn: '📋 আমার কাজ', en: '📋 My tasks', cmd: 'আমার কাজ', href: '' },
+            { bn: '🏪 দোকান ও পেমেন্ট', en: '🏪 Shop & Pay', cmd: '', href: '/coex' },
+            { bn: '🚨 জরুরি', en: '🚨 Urgent', cmd: 'জরুরি', href: '' },
           ].map((q) => (
             <Pressable
-              key={q.cmd}
+              key={q.bn}
               accessibilityRole="button"
-              onPress={() => go('/f0', { cmd: q.cmd })}
+              onPress={() => (q.href ? go(q.href) : go('/f0', { cmd: q.cmd }))}
               style={{ paddingHorizontal: 11, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.surfaceMuted }}
             >
               <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.textPrimary }}>{bn ? q.bn : q.en}</Text>

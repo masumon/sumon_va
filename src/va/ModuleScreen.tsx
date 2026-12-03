@@ -18,6 +18,7 @@ import type { ModuleDef } from './modules';
 import { PlatformSettings } from './PlatformSettings';
 import { ConnectGuide } from './ConnectGuide';
 import { EmailFilterCard } from './EmailFilterCard';
+import { WhatsAppCoexCard } from './WhatsAppCoexCard';
 
 /** Last known answers, kept while the app runs, so a page never flips back to "not connected" while it re-checks. */
 const LAST_RECEIVED = new Map<string, number>();
@@ -91,6 +92,7 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
         </Card>
       ) : null}
       {mod.key === 'email' ? <EmailFilterCard /> : null}
+      {mod.key === 'whatsapp' ? <WhatsAppCoexCard onSynced={() => { void list.reload(); void info.reload(); }} /> : null}
 
       <PlatformSettings platform={mod.key} canAuto={mod.auto !== 'none' || mod.key === 'whatsapp'} phone={!!mod.apps} />
 

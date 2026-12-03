@@ -61,13 +61,15 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
 
   // Sync in-memory update when queryKey changes
   useEffect(() => {
-    if (!isCacheable(queryKey)) return;
+    if (!isCacheable(queryKey)) return undefined;
     const hit = memCache.get(queryKey) as T | undefined;
-    if (hit !== undefined) {
+    if (hit === undefined) return undefined;
+    const t = setTimeout(() => {
       hasDataRef.current = true;
       setData(hit);
       setLoading(false);
-    }
+    }, 0);
+    return () => clearTimeout(t);
   }, [queryKey]);
 
   // Offline read-cache: immediately hydrate last-synced summary/list data so Home, Tasks & Inbox remain readable without internet.

@@ -331,7 +331,8 @@ async def test_f0_without_ai_still_gives_the_help_text(Session, monkeypatch):
     monkeypatch.setattr(ai_hub, "run", no_ai)
     async with Session() as s:
         r = await f0.run(s, "এটা কোনো চেনা কথা না")
-    assert r["intent"] == "unknown" and r["answer"] == f0.UNKNOWN_HELP
+    # free text now goes to the AI; when the AI is down F0 says so honestly instead of pretending to understand
+    assert r["intent"] == "ai_answer" and "সাড়া দিতে পারেনি" in r["answer"] and "কমান্ড" in r["answer"]
 
 
 # -- Telegram bot = the same assistant as F0 ---------------------------------------------------

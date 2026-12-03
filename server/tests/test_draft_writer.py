@@ -37,7 +37,8 @@ async def Session():
     ("কাজের কী অবস্থা ভাই?", "status"),
     ("ফাইলটা একটু পাঠান প্লিজ", "request"),
     ("কাল দেখা করব?", "meet"),
-    ("আসসালামু আলাইকুম ভাই", "greeting"),
+    ("আসসালামু আলাইকুম ভাই", "salam"),  # salam is its own pattern since the 22-domain brain (af7ef20)
+    ("হ্যালো ভাই", "greeting"),
     ("এটা কি আজ খোলা?", "question"),
     ("ঠিক আছে বুঝলাম", "statement"),
     ("", "empty"),
@@ -89,7 +90,7 @@ async def test_suggest_reply_works_in_family_chat_masks_otp_and_uses_warm_prompt
         assert r["source"] == "ai" and r["pattern"] == "খোঁজখবর নিচ্ছে"
         assert r["text"] == "আলহামদুলিল্লাহ ভালো আছি আম্মু, তুমি কেমন আছ?"  # quotes stripped
         assert "482913" not in seen_user[0]  # OTP masked before reaching AI
-        assert "পরিবারের মানুষ" in seen_sys[0] and "আন্তরিক" in seen_user[0]
+        assert "পরিবারের/কাছের মানুষ" in seen_sys[0] and "আন্তরিক" in seen_user[0]
 
 
 @pytest.mark.asyncio

@@ -110,10 +110,12 @@ def test_blocked_and_owner_hold_stay_silent():
 
 def test_urgent_gets_only_the_fixed_acknowledgement_and_notifies():
     d = run(cfg(), person(), "আমার আম্মা অসুস্থ, হাসপাতালে")
-    assert d.priority == 1 and d.notify and d.handoff and d.reason == "urgent"
-    assert "জানানো হয়েছে" in d.reply
+    assert d.priority == 1 and d.notify and d.handoff and d.reason == "sick"  # sickness has its own caring reply
+    assert "জানাচ্ছি" in d.reply
     again = run(cfg(), person(), "আম্মা অসুস্থ", recent=[out("urgent", 5)])
     assert again.reply is None  # not repeated within 30 minutes
+    again_sick = run(cfg(), person(), "আম্মা এখনো অসুস্থ", recent=[out("sick", 5)])
+    assert again_sick.reply is None and again_sick.notify and again_sick.reason == "urgent_repeat"
 
 
 def test_family_is_never_auto_answered():

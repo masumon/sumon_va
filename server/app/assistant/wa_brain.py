@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 DHAKA = timezone(timedelta(hours=6))
 
 PROTECTED = {"urgent", "identity", "note", "blocked", "owner_active", "family"}  # never reworded by the AI
+_CARE_REASONS = ("urgent", "sick", "condolence")  # one caring acknowledgement per 30 minutes, whichever came first
 _SPLIT = re.compile(r"[\s,.!?;:।'\"()\-]+")
 _BANGLISH = {"ami", "apni", "apnar", "kemon", "bhai", "vai", "koren", "korben", "kobe", "lagbe", "ase", "achen", "achhen", "kaj",
              "dorkar", "valo", "bhalo", "kothay", "hobe", "hoyeche", "dite", "paben", "taka", "assalamu", "salam", "sumon",
@@ -209,8 +210,13 @@ def rule_priority(text: str, cfg: dict[str, Any], contact: Any, kind: str, repea
     return 5, "general"
 
 
-CATEGORIES = ("business", "personal", "social", "spam")
+CATEGORIES = (
+    "business", "partner", "office", "service",
+    "family", "relative", "friend", "personal", "social",
+    "finance", "medical", "religious", "official", "expat", "spam",
+)
 BUSINESS_KINDS = {"work", "update", "meet", "money"}
+_EXTRA_CAT_ORDER = ("religious", "medical", "official", "finance", "partner", "service", "expat", "office", "relative", "friend", "social", "personal")
 
 
 def is_one_way_sms(contact: Any, text: str = "") -> bool:
@@ -247,14 +253,18 @@ def category_for(text: str, cfg: dict[str, Any], contact: Any, kind: str, channe
     if any(any(w in str(t.get("label", "")).lower() for w in client_words) for t in tags):
         return "business"  # the owner himself marked this person as a client
     saved = getattr(contact, "category", None)
-    if saved in ("business", "personal") and saved:
+    if saved in CATEGORIES and saved:
         return saved  # the owner (or an earlier clear message) already decided
+    for extra_cat in _EXTRA_CAT_ORDER:
+        cat_terms = words.get(extra_cat) or []
+        if any(
+            (re.search(rf"\b{re.escape(w)}\b", text, re.I) if w.isascii() else has_any(text, [w]))
+            for w in cat_terms
+            if w
+        ):
+            return extra_cat
     if kind in BUSINESS_KINDS or getattr(contact, "is_vip", False):
         return "business"
-    if has_any(text, words.get("social") or []):
-        return "social"
-    if has_any(text, words.get("personal") or []):
-        return "personal"
     if ai_category in CATEGORIES:
         return ai_category
     return "business" if channel in ("whatsapp", "telegram", "webhook") else "personal"
@@ -398,7 +408,7 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
         return d
     mode = getattr(contact, "mode", "inherit")
     never = has_any(body, cfg.get("never_auto_words") or [])
-    official = has_any(body, cfg.get("official_words") or [])
+    official = has_any(body, [*(cfg.get("official_words") or []), *(cfg.get("legal_words") or [])])
     is_vip = bool(getattr(contact, "is_vip", False))
     if (official or is_vip) and d.priority > 2:
         p = d.priority = 2
@@ -479,8 +489,11 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
         return d
     if _CONDOLENCE.search(body):
         d.priority, d.handoff, d.notify = 1, True, True
-        d.reason = "condolence"
         d.summary = "শোকের খবর দিয়েছেন"
+        if _recent_out(recent, _CARE_REASONS, 30, now):  # already comforted & owner told — never repeat the same line
+            d.reason = "urgent_repeat"
+            return d
+        d.reason = "condolence"
         owner_n = cfg.get("owner_name_en") if en else cfg.get("owner_name", "সুমন ভাই")
         d.reply = (
             f"I'm deeply sorry to hear this. My sincere condolences and prayers. I am informing {owner_n} right away."
@@ -489,8 +502,11 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
         return d
     if _SICK.search(body):
         d.priority, d.handoff, d.notify = 1, True, True
-        d.reason = "sick"
         d.summary = "অসুস্থতা/দুর্ঘটনার খবর দিয়েছেন"
+        if _recent_out(recent, _CARE_REASONS, 30, now):
+            d.reason = "urgent_repeat"
+            return d
+        d.reason = "sick"
         owner_n = cfg.get("owner_name_en") if en else cfg.get("owner_name", "সুমন ভাই")
         d.reply = (
             f"So sorry to hear that. Please take care and get well soon. I am informing {owner_n} right away."
@@ -499,7 +515,7 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
         return d
     if p == 1:
         d.handoff = True
-        if not _recent_out(recent, ("urgent",), 30, now):
+        if not _recent_out(recent, _CARE_REASONS, 30, now):
             d.reply, d.reason = say("urgent_ack"), "urgent"
         else:
             d.reason = "urgent_repeat"
@@ -636,7 +652,7 @@ async def analyze(db: Any, cfg: dict[str, Any], body: str, recent: list[dict[str
         "\"answer\":\"<=2 warm, polite, tactful Bangla sentences answering ONLY from FACTS and matching the detected pattern (" + pat.label + "), else empty\"}. "
         "Never promise prices, times, money or availability. Empty string when unsure. urgent = health, accident, death, emergency, urgent deadline. upset = angry, complaining, frustrated.\n" + ai_context(cfg)
     )
-    user = f"PATTERN: {pat.key} ({pat.label})\nFACTS:\n{facts[:1100] or '(none)'}\n\nRECENT:\n{history or '(none)'}\n\nMESSAGE:\n{body[:600]}"
+    user = f"PATTERN: {pat.kind} ({pat.label})\nFACTS:\n{facts[:1100] or '(none)'}\n\nRECENT:\n{history or '(none)'}\n\nMESSAGE:\n{body[:600]}"
     try:
         out = await ai_hub.run(db, "json", system, user, json_mode=True, max_tokens=420)
     except Exception as exc:  # noqa: BLE001 — AI down/limit → rules only

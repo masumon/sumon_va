@@ -89,8 +89,58 @@ _STATUS_WORDS = ["অর্ডার", "order", "বুকিং", "booking", "�
 
 
 async def abo_order_facts(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, body: str) -> list[str]:
-    """Sumon VA keeps no ABO shop data: the person's order status is not looked up here (see docs/TRANSFER.md, ABO integration)."""
-    return []
+    """Context-firewalled local cached ABO catalog facts, order tracking, and owner teach/Sylheti rules (zero remote DB spam)."""
+    import re
+    from app.assistant import abo_store_sync, wa_context, wa_teach
+
+    text = (body or "").strip()
+    if not text:
+        return []
+    private = privacy.is_private(contact)
+    ctx_dec = wa_context.resolve_context(contact=contact, text=text, category=contact.category or "")
+    lines: list[str] = []
+
+    try:
+        teach_lines = await wa_teach.relevant_teach_facts(
+            db,
+            contact_id=str(contact.id) if getattr(contact, "id", None) else None,
+            context_type="PERSONAL" if private else ctx_dec.context_type,
+            text=text,
+        )
+        lines.extend(teach_lines)
+    except Exception:  # noqa: BLE001
+        pass
+
+    if private or not ctx_dec.allow_business_facts:
+        return lines
+
+    abo = cfg.get("abo") or {}
+    if abo.get("enabled") and abo.get("info"):
+        owner_facts = str(abo.get("facts") or "").strip()
+        if owner_facts:
+            lines.append(owner_facts[:400])
+        try:
+            cat_hits = await abo_store_sync.search_catalog_facts(
+                db,
+                text,
+                include_prices=bool(abo.get("prices")),
+                allow_auto_refresh=bool(abo.get("auto_sync", True)),
+                cfg=cfg,
+            )
+            lines.extend(cat_hits)
+        except Exception:  # noqa: BLE001
+            pass
+
+    if abo.get("enabled") and abo.get("orders"):
+        explicit_nums = re.findall(r"(?:#|order\s*#?\s*|অর্ডার\s*#?\s*)([A-Z]{2,5}[-_]\d[\w\-]{2,20})", text, re.I)
+        for num in explicit_nums[:2]:
+            try:
+                st_line = await abo_store_sync.lookup_order_status_cached(abo.get("api_base_url"), num, contact.phone or "")
+                if st_line:
+                    lines.append(st_line)
+            except Exception:  # noqa: BLE001
+                pass
+    return lines
 
 
 async def abo_lead(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, d: "brain.Decision") -> None:
@@ -165,7 +215,34 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
         msg.status, msg.error = "failed", "২৪ ঘণ্টা পার — এই সময়ের পর শুধু অনুমোদিত টেমপ্লেট পাঠানো যায়"
     else:
         try:
-            msg.wa_id = (await wa_send.send_text(await wcfg.get_secrets(db), contact.phone, privacy.unseal(msg.body) or "")) or msg.wa_id  # stored text of private people is encrypted: send the real words, never "enc1:..."
+            creds = await wcfg.get_secrets(db)
+            plain_body = privacy.unseal(msg.body) or ""
+            cfg_now = await wcfg.load_config(db)
+            from app.assistant import wa_voice_tts
+
+            last_in_kind = (
+                await db.execute(
+                    select(WaMessage.kind)
+                    .where(WaMessage.contact_id == contact.id, WaMessage.direction == "in")
+                    .order_by(WaMessage.created_at.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            vpol = wa_voice_tts.resolve_voice_policy(cfg_now, inbound_is_audio=(last_in_kind == "audio"))
+            sent_wa_id = ""
+            if vpol["should_send_voice"] and plain_body:
+                tts = await wa_voice_tts.synthesize_bangla_voice(plain_body, gender=vpol["gender"])
+                if tts:
+                    audio_bytes, audio_mime, audio_name = tts
+                    media_id = await wa_send.upload_media(creds, audio_bytes, audio_mime, audio_name)
+                    sent_wa_id = await wa_send.send_audio(creds, contact.phone, media_id)
+                    if vpol["mode"] == "TEXT_AND_VOICE":
+                        await wa_send.send_text(creds, contact.phone, plain_body)
+                elif vpol["fallback_to_text"]:
+                    sent_wa_id = await wa_send.send_text(creds, contact.phone, plain_body)
+            else:
+                sent_wa_id = await wa_send.send_text(creds, contact.phone, plain_body)
+            msg.wa_id = sent_wa_id or msg.wa_id
             msg.status, msg.sent_at, msg.delivery, msg.error = "sent", utcnow(), "sent", None
             contact.last_outbound_at = msg.sent_at
         except wa_send.SendError as exc:
@@ -406,6 +483,11 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     if msg.direction == "in" and not is_missed_call and not (msg.meta or {}).get("group") and d.reason not in ("blocked", "spam"):
         private = privacy.is_private(contact, d.category)
         asked = msg.body or transcript or ""
+        try:
+            from app.assistant import wa_payments
+            await wa_payments.match_inbound_reply(db, contact, text_in)
+        except Exception:  # noqa: BLE001
+            pass
         if not private and wcfg.scope_for_channel(contact.channel) == "app":  # what a business contact says about themselves, kept as an INFERRED fact
             try:
                 for line in extract_mod.extract(text_in):
@@ -734,6 +816,13 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
         from app.assistant import ai_hub
         out["ai_keepalive"] = await ai_hub.keep_alive(db, every_minutes=20)
     except Exception:  # noqa: BLE001 - AI keep-alive must never block cron
+        pass
+    try:
+        from app.assistant import abo_store_sync
+        sync_res = await abo_store_sync.sync_if_stale(db, app_cfg)
+        if sync_res is not None:
+            out["abo_synced"] = bool(sync_res.get("ok"))
+    except Exception:  # noqa: BLE001
         pass
     if (app_cfg.get("automation") or {}).get("auto_spam_clean", True):
         try:

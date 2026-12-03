@@ -12,6 +12,9 @@ import { CATEGORY, CATEGORY_KEYS } from '../src/va/labels';
 import { Page, Status } from '../src/va/Page';
 import { InfoHint } from '../src/va/InfoHint';
 import { num } from '../src/va/bd';
+import { SegmentedTabs } from '../src/va/SegmentedTabs';
+import { TeachAndSylhetiCards, VoiceSettingsCard } from '../src/va/VoiceAndTeachCards';
+import { typography } from '../src/theme';
 
 type RulesTab = 'main' | 'categories' | 'speed' | 'spam';
 const SECS = ['10', '20', '40', '60', '120'] as const;
@@ -60,40 +63,17 @@ export default function RulesScreen() {
             subtitle={c.enabled ? (c.mode === 'auto' ? (bn ? 'চালু, নিজে উত্তর দেয়' : 'On — replies by itself') : (bn ? 'চালু, শুধু খসড়া' : 'On — drafts only')) : (bn ? 'বন্ধ' : 'Off')}
           />
 
-          {/* 4 Category Tabs */}
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            {[
-              { k: 'main' as RulesTab, bn: '⚡ মূল ও কল', en: '⚡ Main' },
-              { k: 'categories' as RulesTab, bn: '🗂 বিভাগ', en: '🗂 Kinds' },
-              { k: 'speed' as RulesTab, bn: '⏱ রিমাইন্ডার', en: '⏱ Timing' },
-              { k: 'spam' as RulesTab, bn: '🛡 স্প্যাম', en: '🛡 Spam' },
-            ].map((t) => {
-              const active = tab === t.k;
-              return (
-                <Pressable
-                  key={t.k}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => setTab(t.k)}
-                  style={{
-                    flex: 1,
-                    minHeight: 40,
-                    paddingHorizontal: 4,
-                    borderRadius: 12,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    backgroundColor: active ? colors.primary : colors.surface,
-                    borderWidth: 1,
-                    borderColor: active ? colors.primary : colors.border,
-                  }}
-                >
-                  <Text numberOfLines={1} style={{ fontSize: 11.5, fontWeight: '800', color: active ? colors.onPrimary : colors.textPrimary }}>
-                    {bn ? t.bn : t.en}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+          {/* 4 Unified Tabs: Main · Categories & Teach · Voice & Timing · Spam */}
+          <SegmentedTabs<RulesTab>
+            value={tab}
+            onChange={setTab}
+            items={[
+              { key: 'main', label: bn ? '⚡ মূল ও কল' : '⚡ Main' },
+              { key: 'categories', label: bn ? '🗂 শেখানো' : '🗂 Teach' },
+              { key: 'speed', label: bn ? '🎙 কণ্ঠ ও সময়' : '🎙 Voice' },
+              { key: 'spam', label: bn ? '🛡 স্প্যাম' : '🛡 Spam' },
+            ]}
+          />
 
           {tab === 'main' ? (
             <>
@@ -140,16 +120,16 @@ export default function RulesScreen() {
                   return (
                     <View key={r.id} style={{ padding: 10, borderRadius: 12, borderWidth: 1, borderColor: active ? colors.primary : colors.border, backgroundColor: active ? colors.primaryTint : colors.surfaceMuted, gap: 4 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                        <Text style={{ fontWeight: '800', color: active ? colors.primary : colors.textPrimary, flex: 1 }}>{r.name}{active ? (bn ? ' (সক্রিয় ✓)' : ' (Active ✓)') : ''}</Text>
+                        <Text style={[typography.callout, { color: active ? colors.primary : colors.textPrimary, flex: 1 }]}>{r.name}{active ? (bn ? ' (সক্রিয় ✓)' : ' (Active ✓)') : ''}</Text>
                         <View style={{ flexDirection: 'row', gap: 6 }}>
                           {!active ? (
-                            <Pressable onPress={() => void save({ active_role: r.id })} style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: colors.primary }}>
-                              <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.onPrimary }}>{bn ? 'চালু করুন' : 'Activate'}</Text>
+                            <Pressable onPress={() => void save({ active_role: r.id })} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.primary }}>
+                              <Text style={[typography.label, { color: colors.onPrimary }]}>{bn ? 'চালু করুন' : 'Activate'}</Text>
                             </Pressable>
                           ) : null}
                           {!r.builtin ? (
-                            <Pressable onPress={() => setDropRole(r)} style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: colors.danger }}>
-                              <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.danger }}>{bn ? 'মুছুন' : 'Delete'}</Text>
+                            <Pressable onPress={() => setDropRole(r)} style={{ paddingHorizontal: 8, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.danger }}>
+                              <Text style={[typography.label, { color: colors.danger }]}>{bn ? 'মুছুন' : 'Delete'}</Text>
                             </Pressable>
                           ) : null}
                         </View>
@@ -220,11 +200,15 @@ export default function RulesScreen() {
                 <AppButton variant="secondary" icon="text-box-edit-outline" label={bn ? 'সহকারীর বাঁধা উত্তর বদলান' : 'Edit ready answers'} onPress={() => router.push('/scripts' as never)} />
                 <AppButton variant="secondary" icon="flask-outline" label={bn ? 'সহকারীকে পরখ করুন' : 'Try the assistant'} onPress={() => router.push('/simulate' as never)} />
               </Card>
+
+              <TeachAndSylhetiCards />
             </>
           ) : null}
 
           {tab === 'speed' ? (
             <>
+              <VoiceSettingsCard voice={c.voice} onSave={save} />
+
               <Card icon="speedometer" title={bn ? 'গতি ও সীমা' : 'Speed and limits'}>
                 <ChipGroup<(typeof SECS)[number]> label={bn ? 'উত্তরের আগে অপেক্ষা (সর্বোচ্চ সেকেন্ড)' : 'Wait before replying (max seconds)'} options={SECS} value={String(c.delay.max) as (typeof SECS)[number]} labelOf={(s) => num(s, bn)} onChange={(s) => { if (s) void save({ delay: { min: Math.min(20, Number(s)), max: Number(s) } }); }} />
                 <ChipGroup<(typeof PER_HOUR)[number]> label={bn ? 'একজনকে ঘণ্টায় সর্বোচ্চ অটো-উত্তর' : 'Max auto-replies to one person per hour'} options={PER_HOUR} value={String(c.per_sender_hour) as (typeof PER_HOUR)[number]} labelOf={(s) => num(s, bn)} onChange={(s) => { if (s) void save({ per_sender_hour: Number(s) }); }} />
