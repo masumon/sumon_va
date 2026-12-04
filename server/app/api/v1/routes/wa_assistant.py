@@ -193,6 +193,9 @@ async def put_config(body: ConfigIn, db: AsyncSession = Depends(get_db), admin_i
     if problem:
         raise HTTPException(status_code=400, detail=problem)
     cfg = await wcfg.save_config(db, body.config)
+    if wcfg.current_scope() == "app":
+        # Unified single-owner server: keep WhatsApp Coexistence (`web`) in sync with phone app (`app`) settings.
+        await wcfg.save_config(db, body.config, scope="web")
     changed = [k for k in cfg if cfg[k] != before.get(k)]
     _audit(db, admin_id, "wa_config", values={"changed": changed})
     await db.commit()
@@ -1131,6 +1134,17 @@ async def bulk_inbox_action(body: BulkInboxIn, db: AsyncSession = Depends(get_db
     await db.commit()
     return ApiResponse(data={"drafted": drafted, "spam_cleared": spam_cnt, "done": done_cnt},
                        message=f"সাজানো হয়েছে: {n(drafted)}টি নতুন খসড়া, {n(spam_cnt)}টি স্প্যাম আলাদা")
+
+
+@router.post("/admin/wa/tasks/clean-old", response_model=ApiResponse)
+async def clean_old_tasks(days: int = Query(7, ge=1, le=365), db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """Close open tasks whose due time passed more than `days` days ago (the old panel's \"পুরোনো কাজ পরিষ্কার\"). Nothing is deleted."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    rows = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.due_at.is_not(None), WaTask.due_at < cutoff))).scalars().all()  # noqa: E712
+    for t in rows:
+        t.is_done, t.done_at = True, datetime.now(timezone.utc)
+    await db.commit()
+    return ApiResponse(data={"closed": len(rows)}, message=f"{brain.bn_digits(len(rows))}টি পুরোনো কাজ বন্ধ করা হলো")
 
 
 @router.post("/admin/wa/tasks/smart-organize", response_model=ApiResponse)

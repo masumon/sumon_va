@@ -128,6 +128,16 @@ export default function TasksScreen() {
           showSnackbar(bn ? `✓ ${num(r.confirmed, true)}টি কাজ নিশ্চিত ও সাজানো হয়েছে` : `Organized ${r.confirmed} tasks`, 'success');
         })}
       />
+      <AppButton
+        variant="secondary"
+        icon="broom"
+        label={bn ? '🧹 ৭ দিনের পুরোনো কাজ পরিষ্কার' : '🧹 Close tasks overdue 7+ days'}
+        disabled={busy}
+        onPress={() => void act(async () => {
+          const r = await va.cleanOldTasks(7);
+          showSnackbar(bn ? `✓ ${num(r.closed, true)}টি পুরোনো কাজ বন্ধ হয়েছে` : `Closed ${r.closed} old tasks`, 'success');
+        })}
+      />
       <View style={{ flexDirection: 'row', gap: 6 }}>
         {[
           { k: 'open' as TaskTab, bn: `বাকি (${num(confirmedOpen.length, true)})`, en: `Open (${confirmedOpen.length})` },
