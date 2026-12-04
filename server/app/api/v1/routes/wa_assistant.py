@@ -359,8 +359,12 @@ async def contacts(view: str = Query("all", max_length=10), q: str = Query("", m
         like = f"%{q.strip()}%"
         stmt = stmt.where(or_(WaContact.name.ilike(like), WaContact.phone.like(like), WaContact.need.ilike(like)))
     total = (await db.execute(select(func.count()).select_from(stmt.order_by(None).subquery()))).scalar_one()
-    rows = (await db.execute(stmt.order_by((WaContact.unread > 0).desc(), WaContact.priority, WaContact.last_message_at.desc().nullslast())
-                             .offset((page - 1) * 30).limit(30))).all()
+    order = (
+        ((WaContact.unread > 0).desc(), WaContact.priority, WaContact.last_message_at.desc().nullslast())
+        if view == "urgent"
+        else (WaContact.last_message_at.desc().nullslast(), (WaContact.unread > 0).desc(), WaContact.priority)
+    )
+    rows = (await db.execute(stmt.order_by(*order).offset((page - 1) * 30).limit(30))).all()
     return ApiResponse(data={"items": [_contact(c, p, did, dbody) for c, p, did, dbody in rows], "total": total, "page": page})
 
 

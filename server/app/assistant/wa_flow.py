@@ -391,7 +391,13 @@ async def _group_gate(msg_id: uuid.UUID) -> bool:
         if urgent:
             return True
         contact_id, created = contact.id, msg.created_at
-    await asyncio.sleep(window * 60)
+        is_wa = (contact.channel or "whatsapp") == "whatsapp"
+        if is_wa and msg.wa_id and cfg.get("typing_indicator", True) and effective_mode(cfg, contact) == "auto":
+            try:
+                await wa_send.mark_read_and_typing(await wcfg.get_secrets(db), msg.wa_id, typing=True)
+            except Exception:  # noqa: BLE001
+                pass
+    await asyncio.sleep(min(window * 60, 5) if is_wa else window * 60)
     async with AsyncSessionLocal() as db:
         later = (await db.execute(select(WaMessage).where(WaMessage.contact_id == contact_id, WaMessage.direction == "in", WaMessage.created_at > created)
                                   .limit(20))).scalars().all()
@@ -457,6 +463,11 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     recent = [m for m in await recent_messages(db, contact.id) if m["id"] != msg.id]
     notes = await active_notes(db, contact.id) + await abo_order_facts(db, cfg, contact, msg.body or transcript or "")
     is_missed_call = msg.direction == "in" and call_ctx.is_call({"meta": msg.meta, "body": msg.body})
+    if (contact.channel or "whatsapp") == "whatsapp" and msg.wa_id and not is_missed_call and not (msg.meta or {}).get("group") and cfg.get("typing_indicator", True) and effective_mode(cfg, contact) == "auto":
+        try:
+            await wa_send.mark_read_and_typing(await wcfg.get_secrets(db), msg.wa_id, typing=True)
+        except Exception:  # noqa: BLE001
+            pass
     raw_body = (msg.body or "").strip()
     media_placeholder = raw_body in ("", "[ছবি]", "[ভিডিও]", "[ভয়েস]", "[অডিও]", "📷 Photo", "🎥 Video", "🎤 Voice")
     if is_missed_call or (msg.meta or {}).get("group") or transcript:
@@ -633,8 +644,10 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         if (contact.channel or "whatsapp") == "notif" and d.priority >= 5 and not brain.is_question(msg.body or transcript or "") and not via_tg and getattr(contact, "mode", None) != "draft":
             return
     delay = random.randint(int(cfg["delay"]["min"]), max(int(cfg["delay"]["min"]), int(cfg["delay"]["max"])))
+    if (contact.channel or "whatsapp") == "whatsapp":
+        delay = min(delay, 6)  # keep WhatsApp replies snappy while typing indicator is visible
     if d.priority == 1:
-        delay = min(delay, 5)  # the one place we answer fast: "your urgent message reached Sumon"
+        delay = min(delay, 3 if (contact.channel or "whatsapp") == "whatsapp" else 5)  # fast reply for urgent messages
     out = WaMessage(contact_id=contact.id, direction="out", kind="text", body=stored_reply, reason=d.reason,
                     status="queued" if mode == "auto" else "draft", send_after=now + timedelta(seconds=delay) if mode == "auto" else None,
                     meta={"source": d.source, "ai": d.ai_used, "mode": mode, "note": why, "rule": mode_rule})

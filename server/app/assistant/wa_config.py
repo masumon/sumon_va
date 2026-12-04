@@ -112,7 +112,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "owner_name_en": "Sumon",
     "reply_by_en": "as soon as he can",
     "reply_by": "পরে সুযোগ পেলেই",  # said as {reply_by}; the owner usually sets e.g. "বিকেল ৪টার পর"
-    "delay": {"min": 20, "max": 60},       # seconds to wait before an automatic reply
+    "delay": {"min": 2, "max": 6},        # seconds to wait before an automatic reply
     "hold_hours": 12,              # after the owner replies himself, the assistant stays quiet this long
     "hold_minutes": 15,            # quick hold window after manual activity
     "quiet_after_reply_min": 20,   # don't answer again within this time unless it is urgent or a new question
