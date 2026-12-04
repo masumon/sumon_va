@@ -25,8 +25,8 @@ from app.models.models import Setting
 
 CONFIG_KEY = "wa_config"
 SECRETS_KEY = "wa_secrets_enc"
-SECRET_FIELDS = ("token", "phone_number_id", "waba_id", "app_secret", "verify_token", "graph_version")
-PLAIN_FIELDS = ("phone_number_id", "waba_id", "graph_version")  # safe to show in full
+SECRET_FIELDS = ("token", "phone_number_id", "waba_id", "app_secret", "verify_token", "graph_version", "app_id", "es_config_id")
+PLAIN_FIELDS = ("phone_number_id", "waba_id", "graph_version", "app_id", "es_config_id")  # safe to show in full
 
 STATUSES = [
     {"key": "free", "label": "ফ্রি আছি", "say": ""},
