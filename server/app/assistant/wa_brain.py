@@ -522,8 +522,12 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
         return d
 
     # replies ---------------------------------------------------------------------
-    if notes and not _recent_out(recent, ("note",), cfg.get("quiet_after_reply_min", 20), now):
-        d.reply, d.reason, d.source = say("note_reply", note=" ".join(notes)), "note", "note"
+    # Only explicit per-contact manual notes may trigger verbatim `note_reply`.
+    # Internal AI context ([OWNER TEACH ...], ABO catalog facts, order lookups) MUST NEVER be echoed to customers.
+    _INTERNAL_PREFIXES = ("[OWNER TEACH", "[SYLHETI", "ABO ", "দোকান:", "পণ্য:", "সার্ভিস:", "অর্ডার #", "ক্যাটালগ:")
+    manual_notes = [n for n in notes if n and not str(n).lstrip().startswith(_INTERNAL_PREFIXES)]
+    if manual_notes and not _recent_out(recent, ("note",), cfg.get("quiet_after_reply_min", 20), now):
+        d.reply, d.reason, d.source = say("note_reply", note=" ".join(manual_notes)), "note", "note"
         d.note = "আপনার লেখা নোট থেকে উত্তর"
         if is_vip or official:
             d.handoff, d.notify = True, True

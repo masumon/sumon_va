@@ -352,6 +352,26 @@ async def _describe_media_telegram(db: AsyncSession, cfg: dict[str, Any], file_i
         return None
 
 
+async def _describe_media_wa(db: AsyncSession, cfg: dict[str, Any], media_id: str, kind: str, caption: str = "") -> str | None:
+    """WhatsApp (Coexistence) photo/video: the same Bangla analysis the Telegram path gives, so the owner sees what it is and what to do."""
+    if not (cfg.get("ai", {}).get("enabled") and media_id):
+        return None
+    try:
+        from app.assistant import ai_hub
+
+        mime, data = await wa_send.fetch_media(await wcfg.get_secrets(db), media_id)
+        prompt = (
+            "Analyze this image or video sent to Sumon Bhai. Describe in 2-3 short natural Bangla sentences what is inside "
+            "(any visible text, receipt amount, screenshot details, or scene) and what action or reply is needed."
+        )
+        user_q = f"Caption: {caption[:200]}" if caption and caption not in ("[ছবি]", "[ভিডিও]") else "Analyze."
+        out = await ai_hub.run(db, "vision", prompt, user_q, images=[(mime, data)], max_tokens=450)
+        return out.strip()[:1500] or None
+    except Exception as exc:  # noqa: BLE001 - never block the flow
+        logger.info("wa media describe skipped: %s", type(exc).__name__)
+        return None
+
+
 async def _group_gate(msg_id: uuid.UUID) -> bool:
     """True = go on now. Messages from one person inside the grouping window are answered ONCE: every message waits the window,
     and only the last one of the burst carries on (it reads the whole burst, see ts.grouped_text). Urgent ones, calls and group
@@ -430,6 +450,8 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         elif contact.channel == "telegram":
             transcript = msg.transcript = await _transcribe_telegram(db, cfg, (msg.meta or {}).get("file_id", ""))
     elif msg.kind in ("image", "video") and not transcript and not privacy.is_private(contact):
+        if (contact.channel or "whatsapp") == "whatsapp" and (msg.meta or {}).get("media_id"):
+            transcript = msg.transcript = await _describe_media_wa(db, cfg, (msg.meta or {}).get("media_id", ""), msg.kind, msg.body or "")
         if contact.channel == "telegram" and (msg.meta or {}).get("file_id"):
             transcript = msg.transcript = await _describe_media_telegram(db, cfg, (msg.meta or {}).get("file_id", ""), msg.kind, msg.body or "")
     recent = [m for m in await recent_messages(db, contact.id) if m["id"] != msg.id]
@@ -471,6 +493,11 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         late = call_ctx.after_call_note(recent, now)
         if late:
             d.note = f"{d.note} · {late}" if d.note else late
+    if msg.direction == "in" and not privacy.is_private(contact):
+        import re as _re
+        _links = _re.findall(r"https?://([^\s/]+)[^\s]*", msg.body or "")
+        if _links:  # a link is never opened by the assistant; the owner is told which site it points to
+            d.note = (d.note + " · " if d.note else "") + "লিংক এসেছে (" + ", ".join(dict.fromkeys(_links[:2])) + ") — না খুলেই আপনাকে জানানো হলো"
     plain = msg.body or transcript or ""  # before sealing: the owner's own Telegram card shows the words
     via_tg = getattr(contact, "mode", None) == "telegram"
 

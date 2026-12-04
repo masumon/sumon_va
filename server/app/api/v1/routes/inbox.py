@@ -895,7 +895,10 @@ class KillIn(BaseModel):
 
 @router.post("/admin/inbox/kill-switch", response_model=ApiResponse)
 async def kill_switch(body: KillIn, db: AsyncSession = Depends(get_db), admin_id: str = Depends(owner_or_device(OWNER))):
-    await wcfg.save_config(db, {"mode": "shadow" if body.on else "auto"})
+    patch = {"mode": "shadow" if body.on else "auto"}
+    await wcfg.save_config(db, patch)
+    if wcfg.current_scope() == "app":
+        await wcfg.save_config(db, patch, scope="web")
     _audit(db, admin_id, "inbox_kill_switch", values={"on": body.on})
     await db.commit()
     return ApiResponse(data={"kill_switch_on": body.on}, message="সব অটো-উত্তর বন্ধ — শুধু খসড়া" if body.on else "অটো-উত্তর চালু")

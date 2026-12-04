@@ -12,6 +12,16 @@ import { errTone, va } from './api';
 import { useLoad } from './hooks';
 import { InfoHint } from './InfoHint';
 
+const secretPreview = (v: unknown, fallback: string): string => {
+  if (typeof v === 'string' && v.trim()) return v;
+  if (v && typeof v === 'object') {
+    const o = v as { preview?: unknown; set?: unknown };
+    if (typeof o.preview === 'string' && o.preview.trim()) return o.preview;
+    if (o.set) return '••••••••';
+  }
+  return fallback;
+};
+
 /**
  * 24/7 WhatsApp Cloud (Coexistence) connection card inside the WhatsApp module (`/m/whatsapp`).
  * Keeps QR pairing, history sync, and connection keys in one place without duplicating screens.
@@ -317,12 +327,20 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
                 label={bn ? 'সংযোগ ঠিকানা কপি করুন' : 'Copy Link'}
                 onPress={() => void copyText(st.webhook_url, bn ? 'সংযোগ ঠিকানা' : 'Link')}
               />
-              <Field label={bn ? 'অ্যাপ পরিচিতি কোড' : 'App ID'} value={appId} onChangeText={setAppId} placeholder={st.secrets?.app_id || 'Meta App ID'} />
-              <Field label={bn ? 'সংযোগ কনফিগ নম্বর' : 'Embedded Config ID'} value={esConfigId} onChangeText={setEsConfigId} placeholder={st.secrets?.es_config_id || 'Config ID'} />
-              <Field label={bn ? 'গোপন যাচাই চাবি' : 'App Secret'} value={appSecret} onChangeText={setAppSecret} secure placeholder={st.secrets?.app_secret || '••••••••'} />
-              <Field label={bn ? 'ফোন নম্বর কোড (ঐচ্ছিক)' : 'Phone Number ID'} value={phoneId} onChangeText={setPhoneId} placeholder={st.secrets?.phone_number_id || 'Phone Number ID'} />
-              <Field label={bn ? 'বিজনেস অ্যাকাউন্ট কোড (ঐচ্ছিক)' : 'WABA ID'} value={wabaId} onChangeText={setWabaId} placeholder={st.secrets?.waba_id || 'WABA ID'} />
-              <Field label={bn ? 'অ্যাক্সেস চাবি (ঐচ্ছিক)' : 'Access Token'} value={accessToken} onChangeText={setAccessToken} secure placeholder={st.secrets?.token || '••••••••'} />
+              {st.verify_token ? (
+                <AppButton
+                  variant="secondary"
+                  icon="shield-key-outline"
+                  label={bn ? 'Verify Token কপি করুন' : 'Copy Verify Token'}
+                  onPress={() => void copyText(st.verify_token, 'Verify Token')}
+                />
+              ) : null}
+              <Field label={bn ? 'অ্যাপ পরিচিতি কোড' : 'App ID'} value={appId} onChangeText={setAppId} placeholder={secretPreview(st.secrets?.app_id, 'Meta App ID')} />
+              <Field label={bn ? 'সংযোগ কনফিগ নম্বর' : 'Embedded Config ID'} value={esConfigId} onChangeText={setEsConfigId} placeholder={secretPreview(st.secrets?.es_config_id, 'Config ID')} />
+              <Field label={bn ? 'গোপন যাচাই চাবি' : 'App Secret'} value={appSecret} onChangeText={setAppSecret} secure placeholder={secretPreview(st.secrets?.app_secret, '••••••••')} />
+              <Field label={bn ? 'ফোন নম্বর কোড (ঐচ্ছিক)' : 'Phone Number ID'} value={phoneId} onChangeText={setPhoneId} placeholder={secretPreview(st.secrets?.phone_number_id, 'Phone Number ID')} />
+              <Field label={bn ? 'বিজনেস অ্যাকাউন্ট কোড (ঐচ্ছিক)' : 'WABA ID'} value={wabaId} onChangeText={setWabaId} placeholder={secretPreview(st.secrets?.waba_id, 'WABA ID')} />
+              <Field label={bn ? 'অ্যাক্সেস চাবি (ঐচ্ছিক)' : 'Access Token'} value={accessToken} onChangeText={setAccessToken} secure placeholder={secretPreview(st.secrets?.token, '••••••••')} />
               <AppButton
                 icon="content-save-outline"
                 label={bn ? 'সংযোগ চাবি সংরক্ষণ করুন' : 'Save Connection Keys'}

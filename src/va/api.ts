@@ -154,6 +154,8 @@ export type AssistantConfig = {
 export type CoexHealthCheck = { key: string; label: string; ok: boolean; detail: string };
 type CoexHookEvent = { ts?: string; field?: string; detail?: string; pid_tail?: string };
 
+type CoexSecretEntry = string | { set?: boolean; preview?: string };
+
 type CoexStatus = {
   connected: boolean;
   webhook_url: string;
@@ -164,7 +166,7 @@ type CoexStatus = {
   history_state: { pct?: number; chunks?: number; messages?: number; contacts?: number; done?: boolean };
   recent_events?: CoexHookEvent[];
   health?: { ok_count: number; total: number; checks: CoexHealthCheck[] };
-  secrets: Record<string, string>;
+  secrets: Record<string, CoexSecretEntry>;
   voice: { mode: 'TEXT_ONLY' | 'VOICE_ONLY' | 'TEXT_AND_VOICE'; gender: 'male' | 'female'; on_text_inbound: boolean; fallback_to_text: boolean };
   abo: { enabled?: boolean; info?: boolean; orders?: boolean; prices?: boolean; api_base_url?: string; auto_sync?: boolean; sync_interval_minutes?: number };
   abo_cache: { synced_at: string | null; counts: Record<string, number>; last_error: string | null };
@@ -292,6 +294,7 @@ export const va = {
   sendOwnerReport: () => call<{ text: string; telegram: boolean; whatsapp_queued: boolean }>('POST', '/admin/wa/report/send-owner', {}),
   bulkInbox: (action: 'auto_organize' | 'approve_all_drafts' | 'mark_done' | 'delete_contacts', contact_ids: string[] = []) =>
     call<{ drafted?: number; spam_cleared?: number; sent?: number; total?: number; count?: number }>('POST', '/admin/wa/inbox/bulk', { action, contact_ids }),
+  cleanOldTasks: (days = 7) => call<{ closed: number }>('POST', `/admin/wa/tasks/clean-old?days=${days}`, {}),
   smartOrganizeTasks: () => call<{ confirmed: number; total_open: number }>('POST', '/admin/wa/tasks/smart-organize', {}),
   aliases: (contactId: string) => call<{ aliases: string[] }>('GET', `/admin/wa/contacts/${contactId}/aliases`),
   setAliases: (contactId: string, aliases: string[]) => call<{ aliases: string[] }>('PUT', `/admin/wa/contacts/${contactId}/aliases`, { aliases }),

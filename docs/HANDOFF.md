@@ -171,3 +171,20 @@ These are the ~24 uncommitted files in `git status`; they are REAL work, not str
 - The brain is SHARED with the live website assistant and the admin WhatsApp assistant (same repo/Render/DB): gate shared-code changes with scope == "app", run the FULL backend test suite, never change schema without manual SQL in chat. Details: memory `abo-shared-brain-and-sql-state.md`. SQL 0046 and 0055-0060 are all run; the release pass needs none.
 - Owner rules: show the plan and wait for his "start"; sign-out/unpair only from the admin (buttons removed); the app may take any access it uses; alerts are coloured by meaning with strong red vibration.
 - Waiting for his go: server batch 2 (app-scope-gated brain fixes, media/call labels, phone-silent alert) and phone capture fixes (SYSTEM_TEXT filter, dedupe, VoIP call ringing, revoked-device wipe, heartbeat). Passkey and phone-number sign-in need the server branch merged and deployed (assetlinks.json is 404 on live until then).
+
+## 7. Session 2026-12-04: Coexistence Cutover & Next Checklist
+- **Done & pushed in this batch:**
+  - Meta Webhook (`App ID: 1929647731745470`) verified on `https://va-api.aboenterprise.com/api/v1/wa/webhook` (fields `messages`, `smb_message_echoes`, `smb_app_state_sync`, `history` subscribed).
+  - Fixed `WhatsAppCoexCard` crash (`secretPreview()` for `{set, preview}` + 1-tap `Verify Token` copy).
+  - Added 10-point live Coexistence health check, privacy-safe webhook events log (`wa_recent_events`), and inline reply simulator (`/m/whatsapp`).
+  - Prevented `[OWNER TEACH` / ABO catalog internal lines from leaking into verbatim `note_reply` (`wa_brain.py`).
+  - Synced `app` & `web` config saves (`wa_assistant.py`, `inbox.py`) so phone Rules / Kill Switch apply to Cloud WhatsApp Coexistence too.
+  - Added WhatsApp photo/video Bangla vision analysis + link domain notice (`wa_flow.py`), `402` billing cooldown + 6-fallback depth (`ai_hub.py`), and `🧹 ৭ দিনের পুরোনো কাজ পরিষ্কার` (`routes/tasks.tsx`, `/admin/wa/tasks/clean-old`).
+- **Remaining for next session (after token reset):**
+  1. **Delta DB sync from old PWA Postgres (`.env_old database`, kept local & NEVER committed):** copy remaining rows (1748 contacts, 1282 messages, 187 tasks, `wa_history_state`, `wa_recent_events`, `wa_commitments_store`) into `Sumon_va` DB once `DATABASE_URL` + `SECRET_KEY` of `Sumon_va` are supplied in `_private/sumon_va.env`.
+  2. **Bring 3 remaining old PWA UI panels into app** (WA Group list NOT needed per owner):
+     - `কী পাঠিয়েছে (৳০)` outbound safety & audit screen
+     - Message Templates + Weekly Regular Schedule editor
+     - Missed Call manual lookup + MacroDroid 1-click `.mdr`/guide + Call Duration/Missed log (`talked/missed`) & bulk paste import
+  3. **Live auto-reply cutover:** Switch phone `রুলস` mode from `shadow` to `auto`, disable `Mistral` & `SambaNova` (`402`) in `AI সংযোগ`, verify 1 live reply, then remove old `admin.aboenterprise.com/sumon/whatsapp` (keep `_private/coex_archive/` as local backup).
+

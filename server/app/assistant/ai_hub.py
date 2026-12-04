@@ -310,7 +310,7 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
         system = system + "\n" + privacy.PLACEHOLDER_NOTE
     started = time.monotonic()
     last = ""
-    for conn, model in pairs[:5]:
+    for conn, model in pairs[:6]:
         left = budget - (time.monotonic() - started)
         if left < 3:
             break
@@ -332,9 +332,12 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
             if code in (401, 403):
                 _rest[conn["id"]] = time.time() + REST_BAD_KEY
                 conn["status"], conn["note"] = "bad", "কী কাজ করছে না — নতুন কী দিন"
-            elif code in (402, 429):
+            elif code == 402:
+                _rest[conn["id"]] = time.time() + REST_BAD_KEY
+                conn["status"], conn["note"] = "limit", "পেমেন্ট/বিলিং প্রয়োজন — অন্য ফ্রি AI চলছে"
+            elif code == 429:
                 _rest[conn["id"]] = time.time() + REST_LIMIT
-                conn["status"], conn["note"] = "limit", "ফ্রি সীমা/ব্যালান্স শেষ — কিছুক্ষণ পরে নিজে চালু হবে"
+                conn["status"], conn["note"] = "limit", "ফ্রি সীমা শেষ — ১৫ মিনিট পরে নিজে চালু হবে"
             elif code in (400, 404):
                 _rest[f"{conn['id']}|{model['id']}"] = time.time() + REST_BAD_KEY
             else:
