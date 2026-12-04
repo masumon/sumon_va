@@ -13,7 +13,7 @@ import { formatBangladeshRelativeDate, formatBangladeshTime } from '../i18n/date
 import { border, radius, spacing, type ThemeColors } from '../theme';
 import type { DesignTokens } from '../theme/designs';
 import type { Contact } from './api';
-import { CATEGORY, PRIORITY, displayName } from './labels';
+import { categoryMeta, PRIORITY, displayName } from './labels';
 import { ChatMenuButton } from './ChatMenu';
 import { sourceLabel } from './modules';
 import { num } from './bd';
@@ -93,7 +93,7 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
             <View style={styles.subRow}>
               <Text numberOfLines={1} style={styles.source}>
                 {contact.source_label || sourceLabel(contact.phone, contact.channel, bn)}
-                {contact.category ? ` · ${bn ? CATEGORY[contact.category].bn : CATEGORY[contact.category].en}` : ''}
+                {categoryMeta(contact.category) ? ` · ${bn ? categoryMeta(contact.category)!.bn : categoryMeta(contact.category)!.en}` : ''}
               </Text>
               {contact.unread > 0 ? (
                 <View style={[styles.unreadPill, { backgroundColor: colors.danger }]}>

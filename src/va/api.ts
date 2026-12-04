@@ -80,7 +80,7 @@ export type Channel = 'whatsapp' | 'telegram' | 'sms' | 'notif' | 'email' | 'web
 export type View = 'all' | 'urgent' | 'waiting' | 'drafts' | 'failed' | 'owner' | 'done' | 'blocked' | 'family' | 'vip' | 'work' | 'business' | 'personal' | 'social' | 'spam';
 
 export type Tag = { label: string; value: string; important: boolean };
-export type Category = 'business' | 'personal' | 'social' | 'spam';
+export type Category = 'business' | 'partner' | 'office' | 'service' | 'family' | 'relative' | 'friend' | 'personal' | 'social' | 'finance' | 'medical' | 'religious' | 'official' | 'expat' | 'spam';
 
 export type Contact = {
   id: string; channel: Channel; category: Category | null; tags: Tag[]; phone: string; name: string | null; relation: string | null; mode: 'inherit' | 'auto' | 'draft' | 'notify' | 'telegram';

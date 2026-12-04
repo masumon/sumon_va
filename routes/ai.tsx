@@ -13,12 +13,27 @@ import { Page, Status } from '../src/va/Page';
 import { num } from '../src/va/bd';
 import { guideOf } from '../src/va/aiGuides';
 
-const PROVIDERS = ['auto', 'gemini', 'groq', 'openrouter', 'mistral', 'nvidia', 'cloudflare', 'vercel', 'openai', 'anthropic', 'deepseek', 'xai', 'local', 'custom'] as const;
+const PROVIDERS = ['auto', 'gemini', 'groq', 'cerebras', 'sambanova', 'openrouter', 'huggingface', 'github', 'mistral', 'nvidia', 'cloudflare', 'cohere', 'vercel', 'openai', 'anthropic', 'deepseek', 'xai', 'local', 'custom'] as const;
 const PROVIDER_NAME: Record<(typeof PROVIDERS)[number], { bn: string; en: string }> = {
-  auto: { bn: 'স্বয়ংক্রিয় (auto)', en: 'Automatic (auto)' }, gemini: { bn: 'Gemini', en: 'Gemini' }, groq: { bn: 'Groq', en: 'Groq' }, openrouter: { bn: 'OpenRouter', en: 'OpenRouter' },
-  openai: { bn: 'OpenAI', en: 'OpenAI' }, deepseek: { bn: 'DeepSeek', en: 'DeepSeek' }, mistral: { bn: 'Mistral', en: 'Mistral' }, nvidia: { bn: 'NVIDIA', en: 'NVIDIA' }, cloudflare: { bn: 'Cloudflare', en: 'Cloudflare' },
-  vercel: { bn: 'Vercel', en: 'Vercel' }, anthropic: { bn: 'Claude (পেইড)', en: 'Claude (paid)' }, xai: { bn: 'Grok (পেইড)', en: 'Grok (paid)' },
-  local: { bn: 'নিজের কম্পিউটার', en: 'Own computer' }, custom: { bn: 'অন্য (ঠিকানাসহ)', en: 'Other (with address)' },
+  auto: { bn: 'স্বয়ংক্রিয় (সব চাবি চিনবে)', en: 'Automatic (auto)' },
+  gemini: { bn: 'Gemini (ফ্রি)', en: 'Gemini (Free)' },
+  groq: { bn: 'Groq (ফ্রি)', en: 'Groq (Free)' },
+  cerebras: { bn: 'Cerebras (ফ্রি)', en: 'Cerebras (Free)' },
+  sambanova: { bn: 'SambaNova (ফ্রি)', en: 'SambaNova (Free)' },
+  openrouter: { bn: 'OpenRouter (ফ্রি)', en: 'OpenRouter (Free)' },
+  huggingface: { bn: 'Hugging Face (ফ্রি)', en: 'Hugging Face (Free)' },
+  github: { bn: 'GitHub Models (ফ্রি)', en: 'GitHub Models (Free)' },
+  mistral: { bn: 'Mistral (ফ্রি)', en: 'Mistral (Free)' },
+  nvidia: { bn: 'NVIDIA (ফ্রি)', en: 'NVIDIA (Free)' },
+  cloudflare: { bn: 'Cloudflare (ফ্রি)', en: 'Cloudflare (Free)' },
+  cohere: { bn: 'Cohere (ফ্রি)', en: 'Cohere (Free)' },
+  vercel: { bn: 'Vercel (ফ্রি)', en: 'Vercel (Free)' },
+  openai: { bn: 'ChatGPT (পেইড)', en: 'ChatGPT (Paid)' },
+  deepseek: { bn: 'DeepSeek (পেইড)', en: 'DeepSeek (Paid)' },
+  anthropic: { bn: 'Claude (পেইড)', en: 'Claude (Paid)' },
+  xai: { bn: 'Grok (পেইড)', en: 'Grok (Paid)' },
+  local: { bn: 'নিজের কম্পিউটার', en: 'Own computer' },
+  custom: { bn: 'অন্য (ঠিকানাসহ)', en: 'Other (with URL)' },
 };
 const CAPS = ['0', '20', '50', '100', '300'] as const;
 const STATUS: Record<HubConn['status'], { bn: string; en: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
@@ -76,6 +91,26 @@ export default function AiScreen() {
           </Hero>
           {h.last_error?.text ? <Card title={bn ? 'শেষ সমস্যা' : 'Last problem'}><Text style={{ opacity: 0.85 }}>{h.last_error.text}</Text></Card> : null}
 
+          {h.connections.length > 0 && h.best ? (
+            <Card icon="auto-fix" title={bn ? 'কোন কাজে কোন AI এখন সেরা (স্বয়ংক্রিয় নির্বাচন)' : 'Best AI per task (auto-failover)'}>
+              <Text style={{ fontSize: 12.5, color: colors.textSecondary, marginBottom: 6 }}>
+                {bn ? 'একটি AI-এর সীমা শেষ হলে বা বন্ধ থাকলে সাথে সাথে পরের AI কাজ করবে। প্রতি ২০ মিনিটে স্বয়ংক্রিয় স্বাস্থ্য যাচাই হয়।' : 'If one AI hits a limit or fails, the next takes over automatically. Health is checked every 20 minutes.'}
+              </Text>
+              {([
+                ['chat', bn ? '💬 দ্রুত উত্তর ও চ্যাট' : '💬 Fast chat'],
+                ['writing', bn ? '✍️ বাংলা খসড়া লেখা' : '✍️ Writing drafts'],
+                ['vision', bn ? '📷 ছবি ও ভয়েস বোঝা' : '📷 Photo & voice'],
+                ['translate', bn ? '🌐 অনুবাদ ও ভাষা' : '🌐 Translation'],
+                ['json', bn ? '🧠 বার্তা ও কাজ বিশ্লেষণ' : '🧠 Message analysis'],
+              ] as const).map(([tk, lbl]) => (
+                <View key={tk} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 4, borderTopWidth: 1, borderTopColor: colors.border }}>
+                  <Text style={{ fontSize: 12.5, color: colors.textPrimary }}>{lbl}</Text>
+                  <Text numberOfLines={1} style={{ fontSize: 12, color: colors.primary, flexShrink: 1, textAlign: 'right' }}>{h.best?.[tk] || (bn ? 'অপেক্ষমাণ' : 'Pending')}</Text>
+                </View>
+              ))}
+            </Card>
+          ) : null}
+
           {h.connections.length === 0 ? <EmptyNote icon="key-outline" text={bn ? 'এখনও কোনো AI কী নেই। নিচে যোগ করুন। Gemini বা Groq-এর ফ্রি কী দিয়ে শুরু করতে পারেন।' : 'No AI key yet. Add one below (a free Gemini or Groq key is a good start).'} /> : null}
           {h.connections.length > 1 ? <Text style={{ opacity: 0.75, fontSize: 12 }}>{bn ? '↑ ওপরে তুললে আগে ব্যবহার হবে, ↓ নামালে পরে।' : '↑ moves a connection earlier in the order, ↓ later.'}</Text> : null}
           {h.connections.map((c, i) => {
@@ -113,9 +148,37 @@ export default function AiScreen() {
                 <AppButton variant="secondary" icon="open-in-new" label={guide.linkLabel} onPress={() => void Linking.openURL(guide.link).catch(() => showSnackbar(bn ? 'লিংক খোলা গেল না' : 'Could not open the link', 'danger'))} />
               </View>
             ) : provider === 'auto' ? <Text style={{ marginTop: 8, fontSize: 13, opacity: 0.85 }}>{bn ? 'কোন সেবার কী নেবেন জানতে ওপরে নাম বাছুন: নির্দেশনা ও লিংক দেখাবে। ফ্রি-র জন্য Gemini বা Groq সবচেয়ে সহজ।' : 'Pick a provider above to see the steps and the link. Gemini or Groq are the easiest free ones.'}</Text> : null}
-            <Text style={{ marginTop: 8, marginBottom: 4, fontSize: 12, opacity: 0.7 }}>{bn ? 'কী (গোপন, দেখা যাবে না)' : 'Key (secret — hidden)'}</Text>
-            <AppTextInput value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="sk-… / AIza…" style={{ minHeight: 50, borderWidth: 1, borderColor: '#8884', borderRadius: 12, paddingHorizontal: 12 }} />
-            <AppButton variant="secondary" icon="content-paste" label={bn ? 'পেস্ট করুন' : 'Paste'} onPress={() => void Clipboard.getStringAsync().then((v) => setKey(v.trim())).catch(() => {})} />
+            <Text style={{ marginTop: 8, marginBottom: 4, fontSize: 12, color: colors.textSecondary }}>{bn ? 'গোপন AI চাবি (দেখা যাবে না)' : 'Secret AI Key (hidden)'}</Text>
+            <AppTextInput value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="AIza… / gsk_… / csk-… / hf_…" style={{ minHeight: 50, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted, color: colors.textPrimary, borderRadius: 12, paddingHorizontal: 12, marginBottom: 8 }} />
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <View style={{ flex: 1 }}>
+                <AppButton variant="secondary" icon="content-paste" label={bn ? 'শুধু পেস্ট' : 'Paste only'} onPress={() => void Clipboard.getStringAsync().then((v) => setKey(v.trim())).catch(() => {})} />
+              </View>
+              {!needsUrl && provider !== 'cloudflare' ? (
+                <View style={{ flex: 1 }}>
+                  <AppButton
+                    icon="flash-auto"
+                    label={bn ? 'পেস্ট করে চালু করুন' : 'Paste & Connect'}
+                    loading={busy === 'add'}
+                    onPress={() => {
+                      void Clipboard.getStringAsync().then((raw) => {
+                        const pasted = raw.trim();
+                        if (pasted.length < 8) {
+                          showSnackbar(bn ? 'আগে ওপরের লিংক থেকে ফ্রি চাবি কপি করুন' : 'Copy a key first', 'info');
+                          return;
+                        }
+                        setKey(pasted);
+                        void act('add', async () => {
+                          await va.aiAdd({ key: pasted, provider, label: label.trim() });
+                          setKey('');
+                          setLabel('');
+                        }, bn ? '✓ নতুন AI চাবি যুক্ত ও পরীক্ষা সম্পন্ন' : '✓ AI key added & tested');
+                      }).catch(() => {});
+                    }}
+                  />
+                </View>
+              ) : null}
+            </View>
             {provider === 'cloudflare' ? <Field label={bn ? 'Cloudflare Account ID (৩২ অক্ষর, ড্যাশবোর্ডের ডান পাশে)' : 'Cloudflare Account ID (32 characters, right side of the dashboard)'} value={accountId} onChangeText={(v) => setAccountId(v.trim())} /> : null}
             {needsUrl ? <Field label={bn ? 'ঠিকানা (https:// দিয়ে শুরু)' : 'Address (starts with https://)'} value={baseUrl} onChangeText={(v) => setBaseUrl(v.trim())} placeholder="https://…" /> : null}
             <Field label={bn ? 'নাম (ঐচ্ছিক)' : 'Name (optional)'} value={label} onChangeText={setLabel} />

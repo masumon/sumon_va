@@ -25,6 +25,16 @@ PROVIDERS: dict[str, dict[str, Any]] = {
                    "models": ("openrouter/auto", "google/gemini-2.5-flash", "openai/gpt-4o-mini")},
     "groq": {"label": "Groq", "kind": "openai", "base": "https://api.groq.com/openai/v1",
              "models": ("llama-3.3-70b-versatile", "llama-3.1-8b-instant")},
+    "cerebras": {"label": "Cerebras", "kind": "openai", "base": "https://api.cerebras.ai/v1",
+                 "models": ("llama-3.3-70b", "llama3.1-8b", "qwen-3-32b")},
+    "sambanova": {"label": "SambaNova", "kind": "openai", "base": "https://api.sambanova.ai/v1",
+                  "models": ("Meta-Llama-3.3-70B-Instruct", "Meta-Llama-3.1-8B-Instruct", "DeepSeek-V3-0324")},
+    "huggingface": {"label": "Hugging Face", "kind": "openai", "base": "https://router.huggingface.co/v1",
+                    "models": ("meta-llama/Llama-3.3-70B-Instruct", "Qwen/Qwen2.5-72B-Instruct")},
+    "github": {"label": "GitHub Models", "kind": "openai", "base": "https://models.inference.ai.azure.com",
+               "models": ("gpt-4o-mini", "Meta-Llama-3.3-70B-Instruct")},
+    "cohere": {"label": "Cohere", "kind": "openai", "base": "https://api.cohere.ai/compatibility/v1",
+               "models": ("command-a-03-2025", "command-r-plus")},
     "deepseek": {"label": "DeepSeek", "kind": "openai", "base": "https://api.deepseek.com/v1", "models": ("deepseek-chat",)},
     "xai": {"label": "xAI Grok", "kind": "openai", "base": "https://api.x.ai/v1", "models": ("grok-4-fast", "grok-3-mini")},
     "mistral": {"label": "Mistral", "kind": "openai", "base": "https://api.mistral.ai/v1", "models": ("mistral-small-latest", "mistral-large-latest")},
@@ -50,6 +60,16 @@ def detect(key: str) -> str:
         return "openrouter"
     if k.startswith("gsk_"):
         return "groq"
+    if k.startswith("csk-"):
+        return "cerebras"
+    if k.startswith("hf_"):
+        return "huggingface"
+    if k.startswith(("github_pat_", "ghp_")):
+        return "github"
+    if k.startswith("nvapi-"):
+        return "nvidia"
+    if k.startswith("vck_"):
+        return "vercel"
     if k.startswith("xai-"):
         return "xai"
     if k.startswith("sk-"):

@@ -41,6 +41,7 @@ export default function RulesScreen() {
   const [newRoleInstr, setNewRoleInstr] = useState('');
   const [dropRole, setDropRole] = useState<CustomRole | null>(null);
   const [sendingReport, setSendingReport] = useState(false);
+  const [showAllCats, setShowAllCats] = useState(false);
 
   const save = async (patch: Record<string, unknown>): Promise<boolean> => {
     try { await va.saveAssistantConfig(patch); await cfg.reload(); showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success'); return true; }
@@ -179,12 +180,18 @@ export default function RulesScreen() {
 
           {tab === 'categories' ? (
             <>
-              <Card icon="shape-outline" title={bn ? 'কোন ধরনের বার্তায় কী করবে' : 'What to do with each kind of message'}>
-                <InfoHint text={bn ? 'সহকারী প্রতিটি বার্তা পড়ে ব্যবসায়িক, ব্যক্তিগত, সামাজিক বা স্প্যাম ঠিক করে। কোনগুলোতে নিজে উত্তর দেবে, তা এখানে ঠিক করুন।' : 'Choose where the assistant may answer by itself.'} />
-                {CATEGORY_KEYS.filter((k) => k !== 'spam').map((k) => (
+              <Card icon="shape-outline" title={bn ? 'কোন ধরনের বার্তায় কী করবে (১৫টি বিভাগ)' : 'What to do with each kind of message (15 categories)'}>
+                <InfoHint text={bn ? 'সহকারী প্রতিটি বার্তা পড়ে ১৫টি বিভাগে আলাদা করে। কোনগুলোতে নিজে উত্তর দেবে তা এখানে ঠিক করুন।' : 'Choose where the assistant may answer by itself.'} />
+                {(showAllCats ? CATEGORY_KEYS.filter((k) => k !== 'spam') : CATEGORY_KEYS.slice(0, 4)).map((k) => (
                   <ToggleRow key={k} icon={CATEGORY[k].icon} label={`${bn ? CATEGORY[k].bn : CATEGORY[k].en}: ${(c.categories?.[k]?.auto ?? k === 'business') ? (bn ? 'নিজে উত্তর দেবে' : 'replies by itself') : (bn ? 'শুধু খসড়া' : 'drafts only')}`}
                     hint={bn ? CATEGORY[k].hintBn : CATEGORY[k].hintEn} value={c.categories?.[k]?.auto ?? k === 'business'} onChange={(v) => void save({ categories: { [k]: { auto: v } } })} />
                 ))}
+                <AppButton
+                  variant="ghost"
+                  icon={showAllCats ? 'chevron-up' : 'chevron-down'}
+                  label={showAllCats ? (bn ? 'কম বিভাগ দেখুন' : 'Show fewer categories') : (bn ? 'আরও ১০টি বিভাগ দেখুন (পরিবার, প্রবাসী, মেডিকেল…)' : 'Show 10 more categories')}
+                  onPress={() => setShowAllCats((v) => !v)}
+                />
                 <InfoHint text={bn ? 'পরিবার সব সময় ব্যক্তিগত, সেখানে সহকারী কখনও নিজে উত্তর দেয় না। স্প্যাম আলাদা হয়ে যায়।' : 'Family never gets unapproved auto-replies.'} />
               </Card>
 
