@@ -115,8 +115,8 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
           <InfoHint
             text={
               bn
-                ? 'এটি সাধারণ ক্লাউড API নয় — এটি WhatsApp Coexistence। আপনার ফোনের WhatsApp Business অ্যাপ আগের মতোই চলবে, পাশাপাশি ফোন বন্ধ বা নেট না থাকলেও সহকারী ২৪ ঘণ্টা উত্তর ও সিঙ্ক চালু রাখবে।'
-                : 'This is WhatsApp Coexistence (not standalone Cloud API). Your phone WhatsApp Business keeps working normally while 24/7 replies run in parallel.'
+                ? 'এটি WhatsApp Coexistence (ফোন বন্ধ বা নেট না থাকলেও ২৪ ঘণ্টা সচল)। ফোনের WhatsApp ও SIM মিসড কল এবং কথার সময়ও এই অ্যাপেই সরাসরি আসবে — MacroDroid ছাড়াই।'
+                : 'This is WhatsApp Coexistence (runs 24/7 even when phone is off). WhatsApp & SIM missed calls and call durations are captured natively without MacroDroid.'
             }
           />
 

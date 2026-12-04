@@ -178,7 +178,7 @@ def explain_mode(cfg: dict[str, Any], contact: WaContact) -> tuple[str, str]:
         return "draft", "প্ল্যাটফর্ম: এই ব্যক্তি বা এই সময়ে নিজে উত্তরের অনুমতি নেই"
     if contact.mode == "draft":
         return "draft", "ব্যক্তি: এই ব্যক্তির জন্য আপনি শুধু খসড়া বেছেছেন"
-    if cfg.get("presence_draft_when_active", True) and (cfg.get("_presence") or {}).get("holding_phone"):
+    if cfg.get("presence_draft_when_active", True) and (cfg.get("_presence") or {}).get("holding_phone") and (cfg.get("status") or {}).get("key", "free") == "free" and not explicit:
         return "draft", "উপস্থিতি: ফোন এখন আপনার হাতে সচল, তাই খসড়া তৈরি করে রাখা হলো"
     return "auto", "সব নিয়ম অনুমতি দিয়েছে" + (" (এই ব্যক্তির জন্য আপনি ‘নিজে’ বেছেছেন)" if explicit else "")
 
