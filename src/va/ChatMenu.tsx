@@ -8,7 +8,7 @@ import { AppConfirmDialog, useAppFeedback } from '../ui/AppFeedback';
 import { useAppPreferences } from '../app/AppPreferences';
 import { border, radius, spacing } from '../theme';
 import { va, type Category, type Contact, errTone } from './api';
-import { CATEGORY, CATEGORY_KEYS, MODE, displayName } from './labels';
+import { CATEGORY, CATEGORY_KEYS, categoryMeta, MODE, displayName } from './labels';
 import { num } from './bd';
 import { BrandLogo, brandFor, brandName } from './BrandLogo';
 import { useShell } from './shell';
@@ -45,7 +45,7 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
       ? { key: 'mine', icon: 'hand-front-right-outline', bn: 'আমি দেখছি (সহকারী চুপ থাকবে)', en: "I'll handle it (assistant stays quiet)", run: () => patch({ state: 'owner' }, bn ? 'আপনি নিজে দেখছেন' : 'You took over') }
       : { key: 'give', icon: 'robot-outline', bn: 'সহকারীর হাতে দিন', en: 'Hand back to the assistant', run: () => patch({ state: 'assistant' }, bn ? 'সহকারীকে ফেরানো হয়েছে' : 'Handed back') },
     { key: 'mode', icon: 'tune-variant', bn: 'উত্তরের ধরন', en: 'Reply style', hintBn: MODE[c.mode].bn, hintEn: MODE[c.mode].en, run: () => setSub('mode') },
-    { key: 'category', icon: 'shape-outline', bn: 'ধরন: ব্যবসায়িক/ব্যক্তিগত/সামাজিক', en: 'Kind: business/personal/social', hintBn: c.category ? CATEGORY[c.category].bn : 'সহকারী নিজে ঠিক করবে', hintEn: c.category ? CATEGORY[c.category].en : 'decided by itself', run: () => setSub('category') },
+    { key: 'category', icon: 'shape-outline', bn: 'ধরন/বিভাগ বদলান', en: 'Change category', hintBn: categoryMeta(c.category)?.bn ?? 'সহকারী নিজে ঠিক করবে', hintEn: categoryMeta(c.category)?.en ?? 'decided by itself', run: () => setSub('category') },
     { key: 'family', icon: 'account-heart-outline', bn: 'পরিবার', en: 'Family', hintBn: 'সহকারী কখনও নিজে উত্তর দেবে না', hintEn: 'never answered by itself', on: c.is_family, run: () => patch({ is_family: !c.is_family }) },
     { key: 'vip', icon: 'star-outline', bn: 'VIP', en: 'VIP', on: c.is_vip, run: () => patch({ is_vip: !c.is_vip }) },
     { key: 'tags', icon: 'tag-outline', bn: 'ট্যাগ ও নোট (ক্লায়েন্ট, মামলা, NID…)', en: 'Tags and notes (client, case, NID…)', hintBn: `${num(c.tags?.length ?? 0, true)}টি`, hintEn: `${c.tags?.length ?? 0}`, run: () => go('/contact') },

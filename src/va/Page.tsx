@@ -37,7 +37,7 @@ export function Page({ title, subtitle, right, back, children, onRefresh, refres
     saw.current = false;
     setPulling(true);
     if (pullTimer.current) clearTimeout(pullTimer.current);
-    pullTimer.current = setTimeout(stop, 6000);
+    pullTimer.current = setTimeout(stop, 2500);
     onRefresh?.();
   };
   const pathname = usePathname();

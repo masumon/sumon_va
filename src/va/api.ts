@@ -80,7 +80,7 @@ export type Channel = 'whatsapp' | 'telegram' | 'sms' | 'notif' | 'email' | 'web
 export type View = 'all' | 'urgent' | 'waiting' | 'drafts' | 'failed' | 'owner' | 'done' | 'blocked' | 'family' | 'vip' | 'work' | 'business' | 'personal' | 'social' | 'spam';
 
 export type Tag = { label: string; value: string; important: boolean };
-export type Category = 'business' | 'personal' | 'social' | 'spam';
+export type Category = 'business' | 'partner' | 'office' | 'service' | 'family' | 'relative' | 'friend' | 'personal' | 'social' | 'finance' | 'medical' | 'religious' | 'official' | 'expat' | 'spam';
 
 export type Contact = {
   id: string; channel: Channel; category: Category | null; tags: Tag[]; phone: string; name: string | null; relation: string | null; mode: 'inherit' | 'auto' | 'draft' | 'notify' | 'telegram';
@@ -309,8 +309,24 @@ export const va = {
   aboCache: () => cachedGet<AboCacheData>('/admin/wa/coex/abo-cache', 15000),
   syncAboCache: (apiBaseUrl?: string) =>
     call<{ ok: boolean; synced_at: string | null; counts: Record<string, number>; last_error: string | null }>('POST', '/admin/wa/coex/abo-sync', apiBaseUrl ? { api_base_url: apiBaseUrl } : {}),
-  catalogQuick: (q = '', limit = 15) =>
-    call<QuickCatalogItem[]>('GET', `/admin/wa/coex/catalog-quick?q=${encodeURIComponent(q)}&limit=${limit}`),
+  catalogQuick: async (q = '', limit = 15): Promise<QuickCatalogItem[]> => {
+    const raw = await call<unknown>('GET', `/admin/wa/coex/catalog-quick?q=${encodeURIComponent(q)}&limit=${limit}`);
+    const list = Array.isArray(raw)
+      ? raw
+      : (raw && typeof raw === 'object' && Array.isArray((raw as { items?: unknown }).items) ? (raw as { items: unknown[] }).items : []);
+    return list.map((it) => {
+      const o = (it ?? {}) as Record<string, unknown>;
+      const name = String(o.name ?? o.title ?? 'পণ্য');
+      const snippet = String(o.snippet ?? o.share_text ?? name);
+      return {
+        kind: (o.kind === 'service' || o.kind === 'combo' ? o.kind : 'product') as QuickCatalogItem['kind'],
+        name,
+        price: typeof o.price === 'number' ? o.price : 0,
+        in_stock: o.in_stock !== false,
+        snippet,
+      };
+    });
+  },
   teachList: () => call<{ items: TeachRule[]; categories: string[] }>('GET', '/admin/wa/coex/teach'),
   teachAdd: (d: { category?: string; title: string; rule_text: string; context_scope?: 'PERSONAL' | 'BUSINESS' | 'BOTH' }) =>
     call<TeachRule>('POST', '/admin/wa/coex/teach', d),

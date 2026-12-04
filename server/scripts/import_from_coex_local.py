@@ -144,7 +144,7 @@ async def import_coex(
                 await dst.execute(stmt)
             print(f"Merged companion settings: {', '.join(k for k in MERGE_SETTING_KEYS if k in old_settings)}")
 
-            # 4. Re-encrypt WhatsApp Cloud & AI Hub secrets cleanly if both SECRET_KEYs are supplied
+            # 4. Re-encrypt & MERGE WhatsApp Coexistence & AI Hub secrets cleanly (never skipped by empty existing row!)
             if old_sec and new_secret:
                 f_old, f_new = _fernet_for(old_sec), _fernet_for(new_secret)
                 for ek in ENCRYPTED_SETTING_KEYS:
@@ -152,12 +152,30 @@ async def import_coex(
                     if not raw_enc:
                         continue
                     try:
-                        plain = f_old.decrypt(raw_enc.encode("utf-8"))
-                        re_enc = f_new.encrypt(plain).decode("utf-8")
-                        stmt = pg_insert(Setting.__table__).values([{"key": ek, "value": re_enc}])
-                        stmt = stmt.on_conflict_do_nothing(index_elements=["key"])
-                        await dst.execute(stmt)
-                        print(f"Re-encrypted and imported secret setting: {ek}")
+                        old_plain = json.loads(f_old.decrypt(raw_enc.encode("utf-8")).decode("utf-8"))
+                        cur_row = (await dst.execute(select(Setting).where(Setting.key == ek))).scalar_one_or_none()
+                        merged_plain: Any = old_plain
+                        if cur_row and cur_row.value:
+                            try:
+                                cur_plain = json.loads(f_new.decrypt(cur_row.value.encode("utf-8")).decode("utf-8"))
+                                if isinstance(cur_plain, dict) and isinstance(old_plain, dict):
+                                    merged_plain = dict(cur_plain)
+                                    for sk, sv in old_plain.items():
+                                        if sv and not merged_plain.get(sk):
+                                            merged_plain[sk] = sv
+                                elif isinstance(cur_plain, list) and isinstance(old_plain, list):
+                                    seen = {str(x.get("provider", "")) for x in cur_plain if isinstance(x, dict)}
+                                    merged_plain = list(cur_plain) + [
+                                        x for x in old_plain if isinstance(x, dict) and str(x.get("provider", "")) not in seen
+                                    ]
+                            except Exception:  # noqa: BLE001
+                                merged_plain = old_plain
+                        re_enc = f_new.encrypt(json.dumps(merged_plain, ensure_ascii=False).encode("utf-8")).decode("utf-8")
+                        if cur_row:
+                            cur_row.value = re_enc
+                        else:
+                            dst.add(Setting(key=ek, value=re_enc))
+                        print(f"Re-encrypted and merged secret setting: {ek}")
                     except Exception as exc:  # noqa: BLE001
                         print(f"Skipped secret {ek} (could not decrypt with old key: {type(exc).__name__})")
             else:

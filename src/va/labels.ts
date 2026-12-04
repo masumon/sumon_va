@@ -49,14 +49,35 @@ export const THEME_OPTIONS = [
 export type ThemeChoice = (typeof THEME_OPTIONS)[number]['value'];
 export const LANGUAGE_OPTIONS = [{ value: 'bn', label: 'বাংলা' }, { value: 'en', label: 'English' }] as const;
 
-/** The four kinds of message: what it is, a one-line meaning for a non-technical owner, and what the assistant does with it. */
+/** All 15 unified categories: plain Bangla name, icon, tone, and one-line explanation for a non-technical owner. */
 export const CATEGORY = {
   business: { bn: 'ব্যবসায়িক', en: 'Business', icon: 'briefcase-outline', tone: 'primary', hintBn: 'কাজ, দাম, অর্ডার, বুকিং। সহকারী উত্তর দিতে পারে', hintEn: 'Work, prices, orders — the assistant may reply' },
-  personal: { bn: 'ব্যক্তিগত', en: 'Personal', icon: 'account-heart-outline', tone: 'success', hintBn: 'পরিবার ও কাছের মানুষ। আপনি নিজে উত্তর দেন', hintEn: 'Family and close people — you answer yourself' },
-  social: { bn: 'সামাজিক', en: 'Social', icon: 'party-popper', tone: 'warning', hintBn: 'দাওয়াত, শুভেচ্ছা, দোয়া। আপনি যা ভালো মনে করেন', hintEn: 'Invitations, greetings — your call' },
+  partner: { bn: 'পার্টনার/সাপ্লায়ার', en: 'Partner', icon: 'handshake-outline', tone: 'primary', hintBn: 'পাইকারি, ডিলার, কুরিয়ার বা ব্যবসায়িক সহযোগী', hintEn: 'Suppliers, dealers and business partners' },
+  office: { bn: 'অফিস', en: 'Office', icon: 'office-building-outline', tone: 'primary', hintBn: 'অফিস, সহকর্মী, মিটিং ও কাজের আপডেট', hintEn: 'Office, colleagues and work updates' },
+  service: { bn: 'সার্ভিস/মিস্ত্রি', en: 'Service', icon: 'wrench-outline', tone: 'neutral', hintBn: 'ড্রাইভার, ইন্টারনেট, ইলেকট্রিশিয়ান, বাড়িওয়ালা', hintEn: 'Utility, repair and service contacts' },
+  family: { bn: 'পরিবার', en: 'Family', icon: 'home-heart', tone: 'success', hintBn: 'পরিবারের মানুষ। সহকারী কখনো নিজে উত্তর দেয় না', hintEn: 'Family — never auto-replied' },
+  relative: { bn: 'আত্মীয়', en: 'Relative', icon: 'account-group-outline', tone: 'success', hintBn: 'মামা, চাচা, খালা ও আত্মীয়স্বজন', hintEn: 'Extended family and relatives' },
+  friend: { bn: 'বন্ধু', en: 'Friend', icon: 'account-heart-outline', tone: 'success', hintBn: 'বন্ধু ও পরিচিতজন', hintEn: 'Friends and close acquaintances' },
+  personal: { bn: 'ব্যক্তিগত', en: 'Personal', icon: 'account-outline', tone: 'success', hintBn: 'ব্যক্তিগত পরিচিতি। আপনি নিজে উত্তর দেন', hintEn: 'Personal contacts — you answer yourself' },
+  social: { bn: 'সামাজিক', en: 'Social', icon: 'party-popper', tone: 'warning', hintBn: 'দাওয়াত, শুভেচ্ছা, দোয়া ও সামাজিক অনুষ্ঠান', hintEn: 'Invitations and greetings' },
+  finance: { bn: 'ব্যাংক/আর্থিক', en: 'Finance', icon: 'bank-outline', tone: 'warning', hintBn: 'ব্যাংক, কিস্তি, পাওনা ও আর্থিক বিষয়', hintEn: 'Banking, installments and payments' },
+  medical: { bn: 'ডাক্তার/মেডিকেল', en: 'Medical', icon: 'hospital-box-outline', tone: 'danger', hintBn: 'ডাক্তার, ফার্মেসি, ল্যাব রিপোর্ট ও চিকিৎসা', hintEn: 'Doctors, pharmacies and medical updates' },
+  religious: { bn: 'ধর্মীয়', en: 'Religious', icon: 'mosque', tone: 'success', hintBn: 'মসজিদ, মাদ্রাসা, ওয়াজ ও ধর্মীয় বিষয়', hintEn: 'Religious community and events' },
+  official: { bn: 'দাপ্তরিক/আইনি', en: 'Official', icon: 'shield-account-outline', tone: 'danger', hintBn: 'সরকারি নোটিশ, পাসপোর্ট, আইনি বিষয় — শুধু জানাবে', hintEn: 'Official and legal matters — notify only' },
+  expat: { bn: 'প্রবাসী', en: 'Expat', icon: 'airplane', tone: 'primary', hintBn: 'বিদেশে থাকা পরিচিত বা প্রবাসী গ্রাহক', hintEn: 'Contacts living abroad' },
   spam: { bn: 'প্রচার/স্প্যাম', en: 'Spam', icon: 'delete-empty-outline', tone: 'neutral', hintBn: 'বিজ্ঞাপন। চুপচাপ সরিয়ে রাখা হয়', hintEn: 'Ads — quietly set aside' },
 } as const;
-export const CATEGORY_KEYS = ['business', 'personal', 'social', 'spam'] as const;
+export const CATEGORY_KEYS = [
+  'business', 'partner', 'office', 'service',
+  'family', 'relative', 'friend', 'personal',
+  'social', 'finance', 'medical', 'religious',
+  'official', 'expat', 'spam',
+] as const;
+
+export function categoryMeta(cat: string | null | undefined) {
+  if (!cat) return null;
+  return (CATEGORY as Record<string, (typeof CATEGORY)[keyof typeof CATEGORY]>)[cat] ?? null;
+}
 
 /** What the phone's screen, touch and motion say about you right now (used for the automatic status). */
 export const PRESENCE = {

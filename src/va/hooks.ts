@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { useShell } from './shell';
+import { clearApiCache } from './api';
 import { useFocusEffect } from 'expo-router';
 import { onInboxChanged } from '../../modules/va-bridge';
 
@@ -89,8 +90,9 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
     return () => { active = false; };
   }, [db, queryKey]);
 
-  const run = useCallback(async (quiet = false) => {
-    if (!quiet && !hasDataRef.current) setLoading(true);
+  const run = useCallback(async (quiet = false, bust = false) => {
+    if (bust) clearApiCache();
+    if (!quiet) setLoading(true);
     try {
       const fresh = await loadRef.current();
       if (isCacheable(queryKey)) memCache.set(queryKey, fresh);
@@ -127,5 +129,5 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
   }, [run, everyMs]);
   useEffect(() => (always ? live() : undefined), [always, live]);
   useFocusEffect(useCallback(() => (always ? undefined : live()), [always, live]));
-  return { data, error, loading, fails, reload: () => run(), setData };
+  return { data, error, loading, fails, reload: () => run(false, true), setData };
 }
