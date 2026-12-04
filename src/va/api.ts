@@ -151,13 +151,19 @@ export type AssistantConfig = {
   voice?: { mode?: 'TEXT_ONLY' | 'VOICE_ONLY' | 'TEXT_AND_VOICE'; gender?: 'male' | 'female'; on_text_inbound?: boolean; fallback_to_text?: boolean };
 };
 
-export type CoexStatus = {
+export type CoexHealthCheck = { key: string; label: string; ok: boolean; detail: string };
+type CoexHookEvent = { ts?: string; field?: string; detail?: string; pid_tail?: string };
+
+type CoexStatus = {
   connected: boolean;
   webhook_url: string;
   verify_token: string;
+  hook_verified_at?: string | null;
   last_webhook_at: string | null;
   lost_reason: string | null;
   history_state: { pct?: number; chunks?: number; messages?: number; contacts?: number; done?: boolean };
+  recent_events?: CoexHookEvent[];
+  health?: { ok_count: number; total: number; checks: CoexHealthCheck[] };
   secrets: Record<string, string>;
   voice: { mode: 'TEXT_ONLY' | 'VOICE_ONLY' | 'TEXT_AND_VOICE'; gender: 'male' | 'female'; on_text_inbound: boolean; fallback_to_text: boolean };
   abo: { enabled?: boolean; info?: boolean; orders?: boolean; prices?: boolean; api_base_url?: string; auto_sync?: boolean; sync_interval_minutes?: number };

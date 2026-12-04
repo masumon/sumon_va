@@ -24,13 +24,34 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
   const n = (v: number) => formatBangladeshNumber(v, language);
 
   const [busy, setBusy] = useState(false);
+  const [showHealth, setShowHealth] = useState(false);
+  const [showEvents, setShowEvents] = useState(false);
+  const [showSim, setShowSim] = useState(false);
   const [showKeys, setShowKeys] = useState(false);
+  const [simText, setSimText] = useState('');
+  const [simBusy, setSimBusy] = useState(false);
+  const [simRes, setSimRes] = useState<{ reply: string | null; action: string; priority: number; reason: string; ai_used: boolean } | null>(null);
   const [appId, setAppId] = useState('');
   const [esConfigId, setEsConfigId] = useState('');
   const [appSecret, setAppSecret] = useState('');
   const [phoneId, setPhoneId] = useState('');
   const [wabaId, setWabaId] = useState('');
   const [accessToken, setAccessToken] = useState('');
+
+  const runSim = async (sample?: string) => {
+    const q = (sample ?? simText).trim();
+    if (!q) return;
+    if (sample !== undefined) setSimText(sample);
+    setSimBusy(true);
+    try {
+      const r = await va.simulate(q, '', true);
+      setSimRes({ reply: r.reply, action: r.action, priority: r.priority, reason: r.reason, ai_used: r.ai_used });
+    } catch (e) {
+      showSnackbar(e instanceof Error ? e.message : (bn ? 'পরীক্ষা করা যায়নি' : 'Simulation failed'), errTone(e));
+    } finally {
+      setSimBusy(false);
+    }
+  };
 
   const run = async (fn: () => Promise<unknown>, okMsg: string) => {
     setBusy(true);
@@ -67,6 +88,12 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
               tone={st.connected ? 'success' : 'warning'}
               label={st.connected ? (bn ? 'যুক্ত ও সচল ✓' : 'Connected ✓') : (bn ? 'যুক্ত করা বাকি' : 'Not linked yet')}
             />
+            {st.health ? (
+              <AppBadge
+                tone={st.health.ok_count >= st.health.total - 1 ? 'success' : st.health.ok_count >= 5 ? 'primary' : 'warning'}
+                label={bn ? `${n(st.health.ok_count)}/${n(st.health.total)} ঠিক আছে` : `${st.health.ok_count}/${st.health.total} OK`}
+              />
+            ) : null}
             {st.history_state?.messages ? (
               <AppBadge
                 tone="primary"
@@ -102,6 +129,159 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
               onPress={() => void run(() => va.testCoex(true), bn ? '✓ সংযোগ পরীক্ষা সম্পন্ন হয়েছে' : '✓ Connection tested')}
             />
           </View>
+
+          {st.health && st.health.checks.length > 0 ? (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showHealth }}
+                onPress={() => setShowHealth((v) => !v)}
+                style={({ pressed }) => [
+                  styles.disclosure,
+                  {
+                    borderColor: colors.border,
+                    backgroundColor: colors.surfaceMuted,
+                    borderRadius: design.radiusCard - 4,
+                    opacity: pressed ? 0.88 : 1,
+                  },
+                ]}
+              >
+                <AppIcon name="heart-pulse" size={icon.sm} color={colors.success} />
+                <Text style={[typography.callout, { flex: 1, color: colors.textPrimary }]}>
+                  {bn ? `সংযোগের স্বাস্থ্য পরীক্ষা (${n(st.health.ok_count)}/${n(st.health.total)})` : `Health check (${st.health.ok_count}/${st.health.total})`}
+                </Text>
+                <AppIcon name={showHealth ? 'chevron-up' : 'chevron-down'} size={icon.sm} color={colors.textSecondary} />
+              </Pressable>
+              {showHealth ? (
+                <View style={[styles.keysBox, { borderColor: colors.border }]}>
+                  {st.health.checks.map((c) => (
+                    <View key={c.key} style={styles.healthRow}>
+                      <AppIcon
+                        name={c.ok ? 'check-circle' : 'alert-circle-outline'}
+                        size={icon.sm}
+                        color={c.ok ? colors.success : colors.warning}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={[typography.bodySmall, { color: colors.textPrimary, fontWeight: '600' }]}>{c.label}</Text>
+                        <Text style={[typography.caption, { color: colors.textSecondary }]}>{c.detail}</Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </>
+          ) : null}
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showEvents }}
+            onPress={() => setShowEvents((v) => !v)}
+            style={({ pressed }) => [
+              styles.disclosure,
+              {
+                borderColor: colors.border,
+                backgroundColor: colors.surfaceMuted,
+                borderRadius: design.radiusCard - 4,
+                opacity: pressed ? 0.88 : 1,
+              },
+            ]}
+          >
+            <AppIcon name="radar" size={icon.sm} color={colors.primary} />
+            <Text style={[typography.callout, { flex: 1, color: colors.textPrimary }]}>
+              {bn ? `সর্বশেষ Webhook সিগন্যাল (${n(st.recent_events?.length ?? 0)})` : `Recent webhook signals (${st.recent_events?.length ?? 0})`}
+            </Text>
+            <AppIcon name={showEvents ? 'chevron-up' : 'chevron-down'} size={icon.sm} color={colors.textSecondary} />
+          </Pressable>
+          {showEvents ? (
+            <View style={[styles.keysBox, { borderColor: colors.border }]}>
+              {st.recent_events && st.recent_events.length > 0 ? (
+                st.recent_events.slice(0, 12).map((ev, idx) => (
+                  <View key={`${ev.ts || idx}-${idx}`} style={styles.healthRow}>
+                    <AppIcon name="circle-small" size={icon.sm} color={colors.primary} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={[typography.caption, { color: colors.textPrimary, fontWeight: '600' }]}>
+                        {ev.field || 'event'}{ev.detail ? ` · ${ev.detail}` : ''}{ev.pid_tail ? ` · …${ev.pid_tail}` : ''}
+                      </Text>
+                      {ev.ts ? <Text style={[typography.caption, { color: colors.textSecondary }]}>{ev.ts}</Text> : null}
+                    </View>
+                  </View>
+                ))
+              ) : (
+                <Text style={[typography.caption, { color: colors.textSecondary }]}>
+                  {bn ? 'এখনও Meta থেকে নতুন সিগন্যাল আসেনি। Meta-তে Webhook URL বসালেই এখানে লাইভ দেখাবে।' : 'No live signals yet. Point Meta Webhook here to see events.'}
+                </Text>
+              )}
+            </View>
+          ) : null}
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: showSim }}
+            onPress={() => setShowSim((v) => !v)}
+            style={({ pressed }) => [
+              styles.disclosure,
+              {
+                borderColor: colors.border,
+                backgroundColor: colors.surfaceMuted,
+                borderRadius: design.radiusCard - 4,
+                opacity: pressed ? 0.88 : 1,
+              },
+            ]}
+          >
+            <AppIcon name="flask-outline" size={icon.sm} color={colors.primary} />
+            <Text style={[typography.callout, { flex: 1, color: colors.textPrimary }]}>
+              {bn ? 'আগে পরীক্ষা করুন (রিপ্লাই সিমুলেটর)' : 'Test reply simulator'}
+            </Text>
+            <AppIcon name={showSim ? 'chevron-up' : 'chevron-down'} size={icon.sm} color={colors.textSecondary} />
+          </Pressable>
+          {showSim ? (
+            <View style={[styles.keysBox, { borderColor: colors.border }]}>
+              <View style={styles.chipRow}>
+                {(bn
+                  ? ['আসসালামু আলাইকুম', 'ব্যানার প্রিন্ট কত?', 'জরুরি বাসার খবর', 'তুমি কি বট?']
+                  : ['Assalamu Alaikum', 'Banner print price?', 'Urgent family news', 'Are you a bot?']
+                ).map((sample) => (
+                  <Pressable
+                    key={sample}
+                    onPress={() => void runSim(sample)}
+                    style={({ pressed }) => [
+                      styles.chip,
+                      { borderColor: colors.border, backgroundColor: colors.surfaceMuted, opacity: pressed ? 0.75 : 1 },
+                    ]}
+                  >
+                    <Text style={[typography.caption, { color: colors.textPrimary }]}>{sample}</Text>
+                  </Pressable>
+                ))}
+              </View>
+              <Field
+                label={bn ? 'একটা নমুনা বার্তা লিখুন' : 'Sample message'}
+                value={simText}
+                onChangeText={setSimText}
+                placeholder={bn ? 'যেমন: ভাই, ৫০০ ভিজিটিং কার্ড কত টাকা?' : 'e.g. How much for 500 cards?'}
+              />
+              <AppButton
+                variant="secondary"
+                icon="play-outline"
+                label={bn ? 'সহকারী কী উত্তর দিত দেখুন' : 'Simulate reply'}
+                loading={simBusy}
+                onPress={() => void runSim()}
+              />
+              {simRes ? (
+                <View style={[styles.simBox, { borderColor: colors.border, backgroundColor: colors.surfaceMuted, borderRadius: design.radiusCard - 6 }]}>
+                  <View style={styles.badgeRow}>
+                    <AppBadge
+                      tone={simRes.action === 'send' ? 'success' : simRes.action === 'draft' ? 'primary' : 'warning'}
+                      label={simRes.action === 'send' ? (bn ? 'নিজে পাঠাবে' : 'Auto send') : simRes.action === 'draft' ? (bn ? 'খসড়া রাখবে' : 'Draft') : (bn ? 'নীরব থাকবে' : 'Silent')}
+                    />
+                    <AppBadge tone="neutral" label={simRes.ai_used ? 'AI' : (bn ? 'নিয়ম' : 'Rule')} />
+                  </View>
+                  <Text style={[typography.bodySmall, { color: colors.textPrimary }]}>
+                    {simRes.reply || (bn ? '(কোনো উত্তর পাঠাবে না — সরাসরি আপনাকে জানাবে)' : '(No auto-reply — alerts owner)')}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : null}
 
           <Pressable
             accessibilityRole="button"
@@ -192,5 +372,26 @@ const styles = StyleSheet.create({
     paddingTop: spacing.smd,
     borderTopWidth: border.thin,
     gap: spacing.sm,
+  },
+  healthRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.sm,
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+  },
+  chip: {
+    borderWidth: border.thin,
+    borderRadius: 999,
+    paddingHorizontal: spacing.smd,
+    paddingVertical: spacing.xs,
+  },
+  simBox: {
+    borderWidth: border.thin,
+    padding: spacing.smd,
+    gap: spacing.xs,
   },
 });

@@ -97,6 +97,24 @@ def _text_of(m: dict[str, Any]) -> tuple[str, str, str]:
 
 # ── 1. Official Meta WhatsApp Cloud / Coexistence Webhook ────────────────────
 
+async def _record_hook_event(db: AsyncSession, field: str, detail: str, pid: str = "") -> None:
+    """Append a privacy-safe webhook event (no message bodies or full phone numbers) to `wa_recent_events`."""
+    try:
+        raw = await flow._get_val(db, "wa_recent_events")
+        events = json.loads(raw) if raw else []
+        if not isinstance(events, list):
+            events = []
+    except ValueError:
+        events = []
+    events.insert(0, {
+        "ts": _now().isoformat(timespec="seconds"),
+        "field": field[:40],
+        "detail": detail[:100],
+        "pid_tail": pid[-4:] if pid else "",
+    })
+    await flow._set_val(db, "wa_recent_events", json.dumps(events[:20], ensure_ascii=False))
+
+
 @router.get("/wa/webhook")
 async def verify_meta_webhook(request: Request, db: AsyncSession = Depends(get_db)):
     q = request.query_params
@@ -206,10 +224,23 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
 
             elif field == "history":
                 await coexist.history(db, cfg, val, _text_of)
+                await _record_hook_event(db, field, "পুরোনো চ্যাট সিঙ্ক", pid)
             elif field == "smb_app_state_sync":
                 await coexist.contacts_sync(db, val)
+                await _record_hook_event(db, field, "ফোনের কন্ট্যাক্ট সিঙ্ক", pid)
             elif field == "account_update":
                 await coexist.account_update(db, val)
+                await _record_hook_event(db, field, "অ্যাকাউন্ট অবস্থা পরিবর্তন", pid)
+
+            if field == "messages":
+                m_cnt = len(val.get("messages") or [])
+                s_cnt = len(val.get("statuses") or [])
+                if m_cnt:
+                    await _record_hook_event(db, field, f"নতুন বার্তা ({m_cnt}টি)", pid)
+                elif s_cnt:
+                    await _record_hook_event(db, field, f"ডেলিভারি অবস্থা ({s_cnt}টি)", pid)
+            elif field == "smb_message_echoes" and (val.get("message_echoes") or []):
+                await _record_hook_event(db, field, f"আপনার ফোন থেকে পাঠানো ({len(val.get('message_echoes') or [])}টি)", pid)
 
     await db.commit()
     wake.notify()
@@ -243,16 +274,49 @@ async def coex_status(db: AsyncSession = Depends(get_db), _a: str = Depends(owne
     except ValueError:
         hist = {}
     lost = await flow._get_val(db, coexist.LOST_KEY)
-    hook_ok = await flow._get_val(db, "wa_hook_last_ok_at")
+    hook_ok = await flow._get_val(db, "wa_hook_last_ok_at") or await flow._get_val(db, "wa_hook_ok_at")
+    hook_verified = await flow._get_val(db, "wa_hook_verified_at")
+    try:
+        raw_ev = await flow._get_val(db, "wa_recent_events")
+        recent_events = json.loads(raw_ev) if raw_ev else []
+        if not isinstance(recent_events, list):
+            recent_events = []
+    except ValueError:
+        recent_events = []
+
+    hist_dict = hist if isinstance(hist, dict) else {}
+    has_creds = bool(creds.get("phone_number_id") and creds.get("token"))
+    has_secret = bool(creds.get("app_secret"))
+    coex_ok = wa_send.ready(creds) and not bool(lost)
+    ai_on = bool((cfg.get("ai") or {}).get("enabled", True))
+    master_on = bool(cfg.get("enabled"))
+    voice_cfg = cfg.get("voice") or {"mode": "TEXT_AND_VOICE", "gender": "male", "on_text_inbound": False, "fallback_to_text": True}
+    checks = [
+        {"key": "creds", "label": "Phone Number ID ও Access Token", "ok": has_creds, "detail": "দুটোই বসানো আছে" if has_creds else "চাবি বসানো বাকি"},
+        {"key": "app_secret", "label": "App Secret যাচাই", "ok": has_secret, "detail": "সুরক্ষিতভাবে সংরক্ষিত" if has_secret else "App Secret বসানো বাকি"},
+        {"key": "coex_active", "label": "Coexistence সংযোগ (ফোন + সার্ভার)", "ok": coex_ok, "detail": "যুক্ত ও সচল" if coex_ok else (lost or "সংযোগ চালু হয়নি")},
+        {"key": "history", "label": "পুরোনো চ্যাটের ইতিহাস", "ok": bool(hist_dict.get("messages") or hist_dict.get("done")), "detail": f"{hist_dict.get('messages', 0)}টি বার্তা ({hist_dict.get('pct', 0)}%)" if hist_dict else "এখনও সিঙ্ক হয়নি"},
+        {"key": "webhook_verified", "label": "Meta Webhook যাচাই", "ok": bool(hook_verified), "detail": f"যাচাই হয়েছে: {hook_verified}" if hook_verified else "Meta-তে নতুন Webhook URL বসাতে হবে"},
+        {"key": "last_meta_msg", "label": "Meta থেকে লাইভ সিগন্যাল", "ok": bool(hook_ok), "detail": f"সর্বশেষ: {hook_ok}" if hook_ok else "এখনও সিগন্যাল আসেনি"},
+        {"key": "ai_ready", "label": "AI ব্রেইন ও সারাংশ", "ok": ai_on, "detail": "চালু আছে" if ai_on else "বন্ধ আছে"},
+        {"key": "abo_cache", "label": "ABO দোকান ক্যাটালগ সিঙ্ক", "ok": bool(abo_snap.get("synced_at")), "detail": f"হালনাগাদ: {abo_snap.get('synced_at')}" if abo_snap.get("synced_at") else "এখনও সিঙ্ক হয়নি"},
+        {"key": "teach_voice", "label": "শেখানো নিয়ম ও বাংলা ভয়েস", "ok": True, "detail": f"{len(rules)}টি নিয়ম · ভয়েস: {voice_cfg.get('mode', 'TEXT_AND_VOICE')}"},
+        {"key": "master_switch", "label": "সহকারী মূল সুইচ", "ok": master_on, "detail": f"চালু ({cfg.get('mode', 'auto')})" if master_on else "নিরাপদে বন্ধ (প্রস্তুত হলে চালু করবেন)"},
+    ]
+    ok_count = sum(1 for c in checks if c["ok"])
+
     return ApiResponse(data={
-        "connected": wa_send.ready(creds) and not bool(lost),
+        "connected": coex_ok,
         "webhook_url": f"{_api_base()}/api/v1/wa/webhook",
         "verify_token": verify_tok,
+        "hook_verified_at": hook_verified or None,
         "last_webhook_at": hook_ok or None,
         "lost_reason": lost or None,
-        "history_state": hist if isinstance(hist, dict) else {},
+        "history_state": hist_dict,
+        "recent_events": recent_events[:20],
+        "health": {"ok_count": ok_count, "total": len(checks), "checks": checks},
         "secrets": wcfg.masked(creds),
-        "voice": cfg.get("voice") or {"mode": "TEXT_AND_VOICE", "gender": "male", "on_text_inbound": False, "fallback_to_text": True},
+        "voice": voice_cfg,
         "abo": cfg.get("abo") or {},
         "abo_cache": {
             "synced_at": abo_snap.get("synced_at"),
