@@ -285,6 +285,10 @@ async def coex_status(db: AsyncSession = Depends(get_db), _a: str = Depends(owne
         recent_events = []
 
     hist_dict = hist if isinstance(hist, dict) else {}
+    hist_msgs = int(hist_dict.get("messages") or hist_dict.get("count") or 0)
+    hist_pct = int(hist_dict.get("pct") or hist_dict.get("progress") or (100 if hist_dict.get("done") else 0))
+    if "messages" not in hist_dict and hist_msgs:
+        hist_dict = {**hist_dict, "messages": hist_msgs, "pct": hist_pct}
     has_creds = bool(creds.get("phone_number_id") and creds.get("token"))
     has_secret = bool(creds.get("app_secret"))
     coex_ok = wa_send.ready(creds) and not bool(lost)
@@ -295,7 +299,7 @@ async def coex_status(db: AsyncSession = Depends(get_db), _a: str = Depends(owne
         {"key": "creds", "label": "Phone Number ID ও Access Token", "ok": has_creds, "detail": "দুটোই বসানো আছে" if has_creds else "চাবি বসানো বাকি"},
         {"key": "app_secret", "label": "App Secret যাচাই", "ok": has_secret, "detail": "সুরক্ষিতভাবে সংরক্ষিত" if has_secret else "App Secret বসানো বাকি"},
         {"key": "coex_active", "label": "Coexistence সংযোগ (ফোন + সার্ভার)", "ok": coex_ok, "detail": "যুক্ত ও সচল" if coex_ok else (lost or "সংযোগ চালু হয়নি")},
-        {"key": "history", "label": "পুরোনো চ্যাটের ইতিহাস", "ok": bool(hist_dict.get("messages") or hist_dict.get("done")), "detail": f"{hist_dict.get('messages', 0)}টি বার্তা ({hist_dict.get('pct', 0)}%)" if hist_dict else "এখনও সিঙ্ক হয়নি"},
+        {"key": "history", "label": "পুরোনো চ্যাটের ইতিহাস", "ok": bool(hist_msgs or hist_dict.get("done")), "detail": f"{hist_msgs}টি বার্তা ({hist_pct}%)" if hist_msgs else "এখনও সিঙ্ক হয়নি"},
         {"key": "webhook_verified", "label": "Meta Webhook যাচাই", "ok": bool(hook_verified), "detail": f"যাচাই হয়েছে: {hook_verified}" if hook_verified else "Meta-তে নতুন Webhook URL বসাতে হবে"},
         {"key": "last_meta_msg", "label": "Meta থেকে লাইভ সিগন্যাল", "ok": bool(hook_ok), "detail": f"সর্বশেষ: {hook_ok}" if hook_ok else "এখনও সিগন্যাল আসেনি"},
         {"key": "ai_ready", "label": "AI ব্রেইন ও সারাংশ", "ok": ai_on, "detail": "চালু আছে" if ai_on else "বন্ধ আছে"},
