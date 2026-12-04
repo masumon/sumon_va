@@ -233,10 +233,11 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
                     if not keep:
                         dropped += 1
                         continue
-                text = "[মিসড কল]" if it.type == "call" else text_in
+                is_talked = it.type == "call" and "কথা:" in text_in
+                text = (text_in or "[মিসড কল]") if it.type == "call" else text_in
                 at = datetime.fromtimestamp(it.at / 1000, tz=timezone.utc) if it.at and it.at > 10**11 else None
                 mid = await ingest(db, channel=it.channel, key=key, name=(name or sender), body=text, ext_id=ext,
-                                   meta={"app": app_, "call": it.type == "call", "device": str(dev.id), **({"group": True} if it.group else {})}, at=at)
+                                   meta={"app": app_, "call": (it.type == "call" and not is_talked), "talked": is_talked, "device": str(dev.id), **({"group": True} if it.group else {})}, at=at)
                 if mid:
                     ids.append(mid)
         except IntegrityError:  # the same ext_id arrived twice at once: already stored, nothing to do

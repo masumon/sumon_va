@@ -55,13 +55,31 @@ class VaNotificationListener : NotificationListenerService() {
       ensureSync()  // the phone killed the sync service? a new chat message brings it back
       val n = sbn.notification ?: return
       if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
-      // Not a message: a running/ongoing notification (backups, calls in progress, music, downloads) or one with a progress bar.
-      if (n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE or Notification.FLAG_NO_CLEAR) != 0) return
       val extras = n.extras ?: return
       if (extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)) return
-      if (n.category in NOT_MESSAGE_CATEGORIES) return
       val rawTitle = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
       val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
+      // Native replacement for MacroDroid: capture WhatsApp / Messenger missed call notifications before CATEGORY_CALL filter skips them.
+      if (rawTitle.isNotEmpty() && text.isNotEmpty() && !MISSED_SUMMARY.containsMatchIn(rawTitle) &&
+        (n.category == Notification.CATEGORY_CALL || MISSED_CALL_NOTIF.containsMatchIn(text)) && MISSED_CALL_NOTIF.containsMatchIn(text)) {
+        val (callChat, _) = chatOf(extras)
+        if (callChat.isNotEmpty() && callChat.lowercase() !in SELF_NAMES) {
+          val mcKey = "${sbn.packageName}|$callChat|${sbn.postTime / 60000}"
+          if (!Outbox.duplicate("mc|$mcKey")) {
+            val mcItem = item("call", "notif", callChat, sbn.packageName, "[মিসড কল]", "mc:" + sha(mcKey), null, false)
+            worker.execute {
+              try {
+                Outbox.add(ctx, mcItem)
+                Awake.hold(ctx, 30_000, "call") { Outbox.flush(ctx) }
+              } catch (_: Exception) {}
+            }
+          }
+        }
+        return
+      }
+      // Not a message: a running/ongoing notification (backups, calls in progress, music, downloads) or one with a progress bar.
+      if (n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE or Notification.FLAG_NO_CLEAR) != 0) return
+      if (n.category in NOT_MESSAGE_CATEGORIES) return
       if (rawTitle.isEmpty() || text.isEmpty() || SUMMARY.matches(text) || SYSTEM_TEXT.containsMatchIn(text)) return  // "3 new messages", "Preparing backup" are not messages
       if (MISSED_SUMMARY.containsMatchIn(rawTitle)) return  // "3 missed voice calls" is a count, not a person
       if (rawTitle.equals(appLabel(ctx, sbn.packageName), ignoreCase = true) && text.length < 40) return  // the app talking about itself
@@ -201,6 +219,7 @@ class VaNotificationListener : NotificationListenerService() {
       Notification.CATEGORY_TRANSPORT, Notification.CATEGORY_CALL, Notification.CATEGORY_ALARM, Notification.CATEGORY_RECOMMENDATION, Notification.CATEGORY_PROMO, Notification.CATEGORY_NAVIGATION)
     private val SYSTEM_TEXT = Regex("(preparing|creating|restoring|uploading|backup|checking for new messages|waiting for network|connecting|syncing|end-to-end encrypted|\\d+%|ব্যাকআপ)", RegexOption.IGNORE_CASE)
     private val MISSED_SUMMARY = Regex("^\\d+\\s+missed\\s+(voice\\s+|video\\s+)?calls?", RegexOption.IGNORE_CASE)
+    private val MISSED_CALL_NOTIF = Regex("(missed\\s+(?:voice\\s+|video\\s+|group\\s+)?call|মিসড\\s*(?:ভয়েস|ভয়েস|ভিডিও)?\\s*কল)", RegexOption.IGNORE_CASE)
     private val COUNT = Regex("\\s*\\(\\d+\\s+[^)]*\\)(:.*)?$")  // " (2 messages): ~ Rahim" -> ""
     private val SUMMARY = Regex("^\\d+\\s+(new\\s+)?(messages?|chats?|conversations?).*", RegexOption.IGNORE_CASE)
   }
@@ -294,31 +313,39 @@ class CallReceiver : BroadcastReceiver() {
         if (since == 0L) e.putLong(K_SINCE, now)
         e.putBoolean(K_ANSWERED, false).apply()
       }
-      TelephonyManager.EXTRA_STATE_OFFHOOK -> p.edit().putBoolean(K_ANSWERED, true).apply()
+      TelephonyManager.EXTRA_STATE_OFFHOOK -> {
+        val e = p.edit().putBoolean(K_ANSWERED, true)
+        if (since == 0L) e.putLong(K_SINCE, now)
+        e.apply()
+      }
       TelephonyManager.EXTRA_STATE_IDLE -> {
-        if (since != 0L && !p.getBoolean(K_ANSWERED, false)) {
+        if (since != 0L) {
+          val wasAnswered = p.getBoolean(K_ANSWERED, false)
           val guess = p.getString(K_NUMBER, null)
           val ctx = context.applicationContext
           val pending = goAsync()
           Thread {
             try {
-              // The phone's own call log is the truth: it knows the number, and whether the call was really MISSED (not
-              // declined by the owner). The ring-state guess is only the fallback when the log cannot be read.
+              // The phone's own call log is the truth: it knows the number, whether missed/rejected, and exact talk duration.
               Thread.sleep(2500)  // the call log is written a moment after the line goes idle
               var log = lastCallSince(ctx, since - 30_000L)
               val canRead = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALL_LOG) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
               if ((log == null || log.second == UNREADABLE) && canRead) { Thread.sleep(3000); log = lastCallSince(ctx, since - 30_000L) }  // slow phones write it late
-              // With the log readable, "no call in the log at all" means no real call happened (for example a forged broadcast):
-              // nothing is reported. Only when the log cannot be read at all does the ring-state guess stand in.
               val missed = when {
-                log == null -> !canRead
-                log.second == UNREADABLE -> true
+                log == null -> !wasAnswered && !canRead
+                log.second == UNREADABLE -> !wasAnswered
                 else -> log.second == android.provider.CallLog.Calls.MISSED_TYPE || log.second == android.provider.CallLog.Calls.REJECTED_TYPE
               }
+              val durSec = log?.third ?: 0L
               if (missed) {
                 val from = log?.first?.takeIf { it.isNotBlank() } ?: guess ?: "অজানা নম্বর"
                 Outbox.add(ctx, item("call", "sms", from, null, "", "c:" + sha("$from|$since"), contactName(ctx, from)))
+                Outbox.flush(ctx)
+              } else if (durSec > 0L && !log?.first.isNullOrBlank()) {
+                val from = log!!.first!!.trim()
+                val label = durLabel(durSec)
+                Outbox.add(ctx, item("call", "sms", from, null, "[কথা: $label]", "cd:" + sha("$from|$since|$durSec"), contactName(ctx, from)))
                 Outbox.flush(ctx)
               }
             } catch (_: Exception) {
@@ -331,13 +358,26 @@ class CallReceiver : BroadcastReceiver() {
   }
 
   companion object {
-    /** (number, type) of the newest call-log entry since `fromMs`, or null when there is none or the log may not be read. */
-    fun lastCallSince(ctx: Context, fromMs: Long): Pair<String?, Int>? = try {
-      ctx.contentResolver.query(android.provider.CallLog.Calls.CONTENT_URI, arrayOf(android.provider.CallLog.Calls.NUMBER, android.provider.CallLog.Calls.TYPE),
-        "${android.provider.CallLog.Calls.DATE} >= ?", arrayOf(fromMs.toString()), "${android.provider.CallLog.Calls.DATE} DESC")?.use { c ->
-        if (c.moveToFirst()) Pair(c.getString(0), c.getInt(1)) else null
+    private fun durLabel(sec: Long): String {
+      val m = sec / 60
+      val s = sec % 60
+      return when {
+        m > 0 && s > 0 -> "$m মিনিট $s সেকেন্ড"
+        m > 0 -> "$m মিনিট"
+        else -> "$s সেকেন্ড"
       }
-    } catch (_: Exception) { Pair(null, UNREADABLE) }  // a read error is "unknown", never "no call happened"
+    }
+
+    /** (number, type, durationSec) of the newest call-log entry since `fromMs`, or null when none / unreadable. */
+    fun lastCallSince(ctx: Context, fromMs: Long): Triple<String?, Int, Long>? = try {
+      ctx.contentResolver.query(
+        android.provider.CallLog.Calls.CONTENT_URI,
+        arrayOf(android.provider.CallLog.Calls.NUMBER, android.provider.CallLog.Calls.TYPE, android.provider.CallLog.Calls.DURATION),
+        "${android.provider.CallLog.Calls.DATE} >= ?", arrayOf(fromMs.toString()), "${android.provider.CallLog.Calls.DATE} DESC"
+      )?.use { c ->
+        if (c.moveToFirst()) Triple(c.getString(0), c.getInt(1), c.getLong(2)) else null
+      }
+    } catch (_: Exception) { Triple(null, UNREADABLE, 0L) }  // a read error is "unknown", never "no call happened"
 
     const val UNREADABLE = -1
     private const val K_SINCE = "ring_since"
