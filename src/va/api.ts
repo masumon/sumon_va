@@ -309,8 +309,24 @@ export const va = {
   aboCache: () => cachedGet<AboCacheData>('/admin/wa/coex/abo-cache', 15000),
   syncAboCache: (apiBaseUrl?: string) =>
     call<{ ok: boolean; synced_at: string | null; counts: Record<string, number>; last_error: string | null }>('POST', '/admin/wa/coex/abo-sync', apiBaseUrl ? { api_base_url: apiBaseUrl } : {}),
-  catalogQuick: (q = '', limit = 15) =>
-    call<QuickCatalogItem[]>('GET', `/admin/wa/coex/catalog-quick?q=${encodeURIComponent(q)}&limit=${limit}`),
+  catalogQuick: async (q = '', limit = 15): Promise<QuickCatalogItem[]> => {
+    const raw = await call<unknown>('GET', `/admin/wa/coex/catalog-quick?q=${encodeURIComponent(q)}&limit=${limit}`);
+    const list = Array.isArray(raw)
+      ? raw
+      : (raw && typeof raw === 'object' && Array.isArray((raw as { items?: unknown }).items) ? (raw as { items: unknown[] }).items : []);
+    return list.map((it) => {
+      const o = (it ?? {}) as Record<string, unknown>;
+      const name = String(o.name ?? o.title ?? 'পণ্য');
+      const snippet = String(o.snippet ?? o.share_text ?? name);
+      return {
+        kind: (o.kind === 'service' || o.kind === 'combo' ? o.kind : 'product') as QuickCatalogItem['kind'],
+        name,
+        price: typeof o.price === 'number' ? o.price : 0,
+        in_stock: o.in_stock !== false,
+        snippet,
+      };
+    });
+  },
   teachList: () => call<{ items: TeachRule[]; categories: string[] }>('GET', '/admin/wa/coex/teach'),
   teachAdd: (d: { category?: string; title: string; rule_text: string; context_scope?: 'PERSONAL' | 'BUSINESS' | 'BOTH' }) =>
     call<TeachRule>('POST', '/admin/wa/coex/teach', d),

@@ -59,7 +59,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
   };
 
   return (
-    <Card icon="cloud-sync-outline" title={bn ? '২৪ ঘণ্টা WhatsApp ক্লাউড (ফোন বন্ধ থাকলেও সচল)' : '24/7 WhatsApp Cloud Link'}>
+    <Card icon="cloud-sync-outline" title={bn ? '২৪ ঘণ্টা WhatsApp Coexistence (ফোন বন্ধ থাকলেও সচল)' : '24/7 WhatsApp Coexistence'}>
       {st ? (
         <View style={styles.body}>
           <View style={styles.badgeRow}>
@@ -78,8 +78,8 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
           <InfoHint
             text={
               bn
-                ? 'ফোনের WhatsApp Business অ্যাপ আগের মতোই চলবে। পাশাপাশি ক্লাউড যুক্ত থাকলে ফোন বন্ধ বা নেট না থাকলেও সহকারী ২৪ ঘণ্টা উত্তর ও সিঙ্ক চালু রাখবে।'
-                : 'Your phone WhatsApp Business keeps working normally while Cloud handles 24/7 replies.'
+                ? 'এটি সাধারণ ক্লাউড API নয় — এটি WhatsApp Coexistence। আপনার ফোনের WhatsApp Business অ্যাপ আগের মতোই চলবে, পাশাপাশি ফোন বন্ধ বা নেট না থাকলেও সহকারী ২৪ ঘণ্টা উত্তর ও সিঙ্ক চালু রাখবে।'
+                : 'This is WhatsApp Coexistence (not standalone Cloud API). Your phone WhatsApp Business keeps working normally while 24/7 replies run in parallel.'
             }
           />
 
