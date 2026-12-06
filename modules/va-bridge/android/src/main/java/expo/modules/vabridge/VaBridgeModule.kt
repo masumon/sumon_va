@@ -298,26 +298,44 @@ class VaBridgeModule : Module() {
       if (msg.isEmpty()) { promise.resolve(false); return@AsyncFunction }
       val c = ctx
       var ttsRef: android.speech.tts.TextToSpeech? = null
+      var scoStarted = false
+      val am = c.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+      fun cleanup() {
+        try { ttsRef?.shutdown() } catch (_: Exception) {}
+        if (scoStarted) {
+          @Suppress("DEPRECATION")
+          try { am?.stopBluetoothSco() } catch (_: Exception) {}
+          scoStarted = false
+        }
+      }
       ttsRef = android.speech.tts.TextToSpeech(c) { status ->
         if (status != android.speech.tts.TextToSpeech.SUCCESS) {
-          try { ttsRef?.shutdown() } catch (_: Exception) {}
+          cleanup()
           promise.resolve(false)
           return@TextToSpeech
         }
         try {
           if (preferBluetooth) {
             val btOk = Build.VERSION.SDK_INT < 31 || androidx.core.content.ContextCompat.checkSelfPermission(c, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-            if (btOk) {
-              val am = c.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+            if (btOk && am != null) {
               @Suppress("DEPRECATION")
-              am?.startBluetoothSco()
+              am.startBluetoothSco()
+              scoStarted = true
             }
           }
+          ttsRef?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) { cleanup() }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) { cleanup() }
+            override fun onError(utteranceId: String?, errorCode: Int) { cleanup() }
+          })
           val res = ttsRef?.setLanguage(java.util.Locale.forLanguageTag("bn-BD")) ?: android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
           if (res < 0) ttsRef?.setLanguage(java.util.Locale.ENGLISH)
           ttsRef?.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "va-brief-" + System.currentTimeMillis())
           promise.resolve(true)
         } catch (_: Exception) {
+          cleanup()
           promise.resolve(false)
         }
       }
@@ -431,11 +449,15 @@ class VaBridgeModule : Module() {
     }
     AsyncFunction("readMediaUri") { uriStr: String, mimeHint: String, promise: Promise ->
       val c = ctx
-      io.execute { promise.resolve(readUriMedia(c, Uri.parse(uriStr), mimeHint)) }
+      val uri = Uri.parse(uriStr)
+      if (!isAllowedReadUri(c, uri)) { promise.resolve(mapOf("ok" to false, "error" to "অননুমোদিত ফাইল পথ")); return@AsyncFunction }
+      io.execute { promise.resolve(readUriMedia(c, uri, mimeHint)) }
     }
     AsyncFunction("readChatFile") { uriStr: String, promise: Promise ->
       val c = ctx
-      io.execute { promise.resolve(readChatText(c, Uri.parse(uriStr))) }
+      val uri = Uri.parse(uriStr)
+      if (!isAllowedReadUri(c, uri)) { promise.resolve(mapOf("ok" to false, "error" to "অননুমোদিত ফাইল পথ")); return@AsyncFunction }
+      io.execute { promise.resolve(readChatText(c, uri)) }
     }
     AsyncFunction("startVoiceInput") { lang: String, promise: Promise ->
       val act = appContext.currentActivity
@@ -469,6 +491,23 @@ class VaBridgeModule : Module() {
         }
       }
     }
+    OnDestroy {
+      try { io.shutdownNow() } catch (_: Exception) {}
+    }
+  }
+
+  private fun isAllowedReadUri(c: Context, uri: Uri): Boolean {
+    val scheme = uri.scheme?.lowercase() ?: return false
+    if (scheme == "content") return true
+    if (scheme == "file") {
+      val path = uri.path ?: return false
+      return try {
+        val target = java.io.File(path).canonicalPath
+        val cache = c.cacheDir.canonicalPath
+        target.startsWith(cache + java.io.File.separator)
+      } catch (_: Exception) { false }
+    }
+    return false
   }
 
   private fun readChatText(c: Context, uri: Uri): Map<String, Any> {

@@ -138,7 +138,8 @@ export default function ContactScreen() {
   const { bn, colors } = useKit();
   const { showSnackbar } = useAppFeedback();
   const appActive = useAppActive();
-  const detail = useLoad(() => va.contact(String(id)), `contact:${String(id)}`, 10000);
+  const cid = typeof id === 'string' && id.trim() ? id.trim() : '';
+  const detail = useLoad(() => (cid ? va.contact(cid) : Promise.reject(new Error(bn ? 'সঠিক কন্ট্যাক্ট পাওয়া যায়নি' : 'Missing contact id'))), `contact:${cid}`, 10000);
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -155,7 +156,7 @@ export default function ContactScreen() {
   const [catalogItems, setCatalogItems] = useState<QuickCatalogItem[]>([]);
   const [fallbacks, setFallbacks] = useState<FallbackMethod[]>(['app']);
   const a11yOn = appActive ? isAccessibilityEnabled() : isAccessibilityEnabled();
-  const aliases = useLoad(() => va.aliases(String(id)), `aliases:${String(id)}`, 60000);
+  const aliases = useLoad(() => (cid ? va.aliases(cid) : Promise.resolve({ contact_id: '', aliases: [] })), `aliases:${cid}`, 60000);
 
   useEffect(() => {
     let alive = true;
@@ -392,7 +393,10 @@ export default function ContactScreen() {
             {chatPkg ? (
               <Pressable
                 accessibilityRole="button"
-                onPress={() => openChat(chatPkg, chatName, '')}
+                onPress={() => {
+                  const res = openChat(chatPkg, chatName, '');
+                  if (res.how === 'none') showSnackbar(bn ? 'এই অ্যাপটি ফোনে খোলা যায়নি' : 'Could not open this app on the phone', 'danger');
+                }}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
               >
                 <AppIcon name="open-in-new" size={14} color={colors.textPrimary} />

@@ -208,7 +208,7 @@ async def abo_webhook(token: str, request: Request, background: BackgroundTasks,
 # Path lives under /admin/wa/ on purpose: the phone bridge's path allow-list already permits
 # /admin/wa/*, so the app can read this status with no native change (same trick as master-plan).
 @router.get("/admin/wa/integrations/abo/status", response_model=ApiResponse)
-async def abo_integration_status(_a: str = Depends(owner_or_device("settings.read")),
+async def abo_integration_status(_a: str = Depends(owner_or_device("wa.manage")),
                                  db: AsyncSession = Depends(get_db)):
     """Owner-only: the full webhook URL (token included — this authenticated route is the ONLY
     place it is ever shown), plus how much ABO has sent so far. The first call generates the token."""

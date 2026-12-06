@@ -35,6 +35,11 @@ object Store {
       val p = try { open() } catch (e: Exception) {
         try { Thread.sleep(300) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }  // an interrupt must never wipe the pairing
         try { open() } catch (e2: Exception) {
+          val um = app.getSystemService(Context.USER_SERVICE) as? android.os.UserManager
+          val unlocked = android.os.Build.VERSION.SDK_INT < 24 || um?.isUserUnlocked != false
+          val corrupt = e2 is javax.crypto.AEADBadTagException || e2 is java.security.GeneralSecurityException ||
+            e2.javaClass.name.contains("InvalidProtocolBufferException")
+          if (!unlocked || !corrupt) throw e2
           app.deleteSharedPreferences("va_secure")
           open()
         }

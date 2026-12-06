@@ -125,10 +125,21 @@ def call_line_status(cfg: dict[str, Any] | None = None, secrets: dict[str, str] 
     }
 
 
+def _http_base_url(raw: str) -> str:
+    """LiveKit URLs are often configured as wss:// or ws://; Twirp HTTP API requires https:// or http://."""
+    u = (raw or "").strip().rstrip("/")
+    if u.startswith("wss://"):
+        return "https://" + u[6:]
+    if u.startswith("ws://"):
+        return "http://" + u[5:]
+    return u
+
+
 def outbound_trunk_payload(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | None = None) -> dict[str, Any]:
     """CreateSIPOutboundTrunk body. With auth credentials present, the LiveKit SIP service registers
     this trunk with Brilliant's SIP server and HOLDS that registration on the server — this is what
     makes the line app-independent (no Brilliant app, no phone in the loop)."""
+    import json as _json
     c = effective_config(cfg, secrets)
     return {"trunk": {
         "name": f"brilliant-{c['number'] or 'line'}",
@@ -136,14 +147,15 @@ def outbound_trunk_payload(cfg: dict[str, Any] | None = None, secrets: dict[str,
         "numbers": [c["number"]] if c["number"] else [],
         "authUsername": c["sip_username"],
         "authPassword": c["sip_password"],
-        "transport": "udp",
-        "metadata": {"provider": "brilliant-intercloud", "app_independent": "true"},
+        "transport": "SIP_TRANSPORT_UDP",
+        "metadata": _json.dumps({"provider": "brilliant-intercloud", "app_independent": "true"}),
     }}
 
 
 def inbound_trunk_payload(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | None = None) -> dict[str, Any]:
     """CreateSIPInboundTrunk body for the same number, with the provider credentials the SIP
     service uses to authenticate/accept the provider's calls on the server side."""
+    import json as _json
     c = effective_config(cfg, secrets)
     return {"trunk": {
         "name": f"brilliant-in-{c['number'] or 'line'}",
@@ -152,7 +164,7 @@ def inbound_trunk_payload(cfg: dict[str, Any] | None = None, secrets: dict[str, 
         "allowedNumbers": [],
         "authUsername": c["sip_username"],
         "authPassword": c["sip_password"],
-        "metadata": {"provider": "brilliant-intercloud", "app_independent": "true"},
+        "metadata": _json.dumps({"provider": "brilliant-intercloud", "app_independent": "true"}),
     }}
 
 
@@ -177,11 +189,14 @@ async def _sip_api(c: dict[str, str], method: str, payload: dict[str, Any]) -> d
     import httpx
     import json as _json
 
-    url = c["livekit_url"].rstrip("/") + f"/twirp/livekit.SIP/{method}"
-    async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=8.0)) as client:
-        r = await client.post(url, headers={"Authorization": f"Bearer {_livekit_sip_token(c)}",
-                                            "Content-Type": "application/json"},
-                              content=_json.dumps(payload))
+    url = _http_base_url(c["livekit_url"]) + f"/twirp/livekit.SIP/{method}"
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=8.0)) as client:
+            r = await client.post(url, headers={"Authorization": f"Bearer {_livekit_sip_token(c)}",
+                                                "Content-Type": "application/json"},
+                                  content=_json.dumps(payload))
+    except httpx.HTTPError as exc:
+        return {"ok": False, "reason": "livekit_network_error", "detail": str(exc)[:200]}
     if r.status_code != 200:
         return {"ok": False, "reason": f"livekit_{r.status_code}", "detail": r.text[:200]}
     return {"ok": True, "data": r.json()}
@@ -207,7 +222,7 @@ async def connect_trunk(cfg: dict[str, Any] | None = None, secrets: dict[str, st
         return inn
     in_id = str((inn["data"] or {}).get("sipTrunkId") or "")
     rule = await _sip_api(c, "CreateSIPDispatchRule", {"dispatchRule": {
-        "dispatchRuleIndividual": {"roomPrefix": "call-"},
+        "rule": {"dispatchRuleIndividual": {"roomPrefix": "call-"}},
         "name": "brilliant-inbound", "trunkIds": [in_id] if in_id else [],
         "roomConfig": {"agents": [{"agentName": "sumon-va-secretary"}]},
     }})
@@ -263,19 +278,34 @@ async def create_outbound_call(to_number: str, room: str, cfg: dict[str, Any] | 
     if not switches.is_on("scheduled_outbound", cfg) and room.startswith("scheduled-"):
         return {"ok": False, "reason": "outbound_switch_off"}
     c = effective_config(cfg, secrets)
-    # LiveKit server API is Twirp over HTTP/JSON with a signed JWT bearer.
+    # LiveKit server API is Twirp over HTTP/JSON with a signed JWT bearer (requires sip.call grant).
     token = _livekit_token(c, room)
-    url = c["livekit_url"].rstrip("/") + "/twirp/livekit.SIP/CreateSIPParticipant"
-    async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=8.0)) as client:
-        r = await client.post(url, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-                              content=_json.dumps(sip_participant_payload(to_number, room, cfg=cfg, secrets=secrets)))
+    base_http = _http_base_url(c["livekit_url"])
+    # Dispatch the AI secretary agent into the room before dialling so the callee never hears silence.
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0)) as client:
+            await client.post(
+                base_http + "/twirp/livekit.AgentDispatchService/CreateDispatch",
+                headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                content=_json.dumps({"room": room, "agentName": "sumon-va-secretary",
+                                     "metadata": _json.dumps({"to": to_number, "direction": "outbound"})}),
+            )
+    except httpx.HTTPError:
+        pass
+    url = base_http + "/twirp/livekit.SIP/CreateSIPParticipant"
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=8.0)) as client:
+            r = await client.post(url, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+                                  content=_json.dumps(sip_participant_payload(to_number, room, cfg=cfg, secrets=secrets)))
+    except httpx.HTTPError as exc:
+        return {"ok": False, "reason": "livekit_network_error", "detail": str(exc)[:200]}
     if r.status_code != 200:
         return {"ok": False, "reason": f"livekit_{r.status_code}", "detail": r.text[:200]}
     return {"ok": True, "participant": r.json()}
 
 
 def _livekit_token(c: dict[str, str], room: str) -> str:
-    """A minimal LiveKit access token (HS256 JWT) for the SIP API."""
+    """A minimal LiveKit access token (HS256 JWT) for the SIP API (includes both video and sip grants)."""
     import base64
     import json
 
@@ -286,6 +316,7 @@ def _livekit_token(c: dict[str, str], room: str) -> str:
     header = {"alg": "HS256", "typ": "JWT"}
     body = {"iss": c["livekit_api_key"], "sub": "sumon-va-server", "nbf": now, "exp": now + 3600,
             "name": "sumon-va-server",
+            "sip": {"call": True, "admin": True},
             "video": {"room": room, "roomAdmin": True, "canPublish": True, "canSubscribe": True}}
     signing = f"{b64(json.dumps(header).encode())}.{b64(json.dumps(body).encode())}"
     sig = hmac.new(c["livekit_api_secret"].encode(), signing.encode(), hashlib.sha256).digest()

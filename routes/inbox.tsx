@@ -55,10 +55,14 @@ export default function InboxScreen() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const { showSnackbar } = useAppFeedback();
   const [term, setTerm] = useState('');
-  useEffect(() => { const t = setTimeout(() => { setTerm(q); setPage(1); }, 350); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { const t = setTimeout(() => { setTerm(q); setPage(1); setItems([]); }, 350); return () => clearTimeout(t); }, [q]);
   const list = useLoad(async () => {
     const r = await va.contacts(view, term, page);
-    setItems((prev) => (page === 1 ? r.items : [...prev, ...r.items]));
+    setItems((prev) => {
+      if (page === 1) return r.items;
+      const seen = new Set(prev.map((x) => x.id));
+      return [...prev, ...r.items.filter((x) => !seen.has(x.id))];
+    });
     return r;
   }, `contacts:${view}|${term}|${page}`, 20000);
   const total = list.data?.total ?? 0;
@@ -132,7 +136,7 @@ export default function InboxScreen() {
       </View>
 
       {/* Single-Row Horizontal Filter Chips */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 2 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingVertical: 2, alignItems: 'center' }}>
         {VIEWS.map((v) => {
           const active = view === v.key;
           return (
@@ -140,7 +144,7 @@ export default function InboxScreen() {
               key={v.key}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              onPress={() => { setView(v.key); setPage(1); }}
+              onPress={() => { setView(v.key); setPage(1); setItems([]); }}
               style={{
                 paddingHorizontal: 13,
                 paddingVertical: 7,
@@ -278,7 +282,7 @@ export default function InboxScreen() {
         keyboardShouldPersistTaps="handled"
         refreshing={list.loading && shown.length > 0}
         onRefresh={() => { if (page === 1) void list.reload(); else setPage(1); }}
-        onEndReached={() => { if (shown.length < total) setPage((p) => p + 1); }}
+        onEndReached={() => { if (!list.loading && shown.length < total) setPage((p) => p + 1); }}
         onEndReachedThreshold={0.4}
         ListFooterComponent={shown.length < total ? (
           <View style={{ paddingTop: 8 }}>

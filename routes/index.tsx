@@ -15,6 +15,7 @@ import { Page, Status } from '../src/va/Page';
 import { ContactRow } from '../src/va/ContactRow';
 import { StatTile, TileGrid } from '../src/va/StatTile';
 import { MODULES } from '../src/va/modules';
+import { PERMISSIONS } from '../src/va/permissions';
 import { PRESENCE } from '../src/va/labels';
 import { getStatus, testAlert } from '../modules/va-bridge';
 
@@ -57,7 +58,7 @@ export default function DashboardScreen() {
   const o = overview.data;
   const c = cfg.data?.config;
   const auto = o ? o.mode === 'auto' && o.enabled : false;
-  const setupNeeded = !bridge.notificationAccess || !bridge.smsReceive || !bridge.phoneState || !bridge.batteryExempt || !bridge.fullScreen;
+  const setupNeeded = PERMISSIONS.filter((p) => p.grade === 'must').some((p) => !p.ok(bridge));
   const status = c?.statuses.find((s) => s.key === c.status.key);
   const rawName = (c?.owner_name || bridge.accountName || '').trim();
   const first = /^admin$/i.test(rawName) ? '' : rawName.split(' ')[0];
@@ -369,7 +370,7 @@ export default function DashboardScreen() {
         {[
           { k: 'urgent' as HomeTab, bn: `🚨 জরুরি (${n(urgentCombined.length)})`, en: `🚨 Urgent (${urgentCombined.length})` },
           { k: 'drafts' as HomeTab, bn: `✍ খসড়া (${n(o?.drafts ?? draftItems.length)})`, en: `✍ Drafts (${o?.drafts ?? draftItems.length})` },
-          { k: 'tasks' as HomeTab, bn: `✅ কাজ (${n(openTasks.length)})`, en: `✅ Tasks (${openTasks.length})` },
+          { k: 'tasks' as HomeTab, bn: `✅ কাজ (${n(o?.tasks_open ?? openTasks.length)})`, en: `✅ Tasks (${o?.tasks_open ?? openTasks.length})` },
         ].map((t) => {
           const active = homeTab === t.k;
           return (

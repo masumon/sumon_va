@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import * as LocalAuthentication from 'expo-local-authentication';
 import { SmsHistoryCard } from '../src/va/SmsHistoryCard';
 import { View } from 'react-native';
 import { router } from 'expo-router';
@@ -154,7 +155,34 @@ export default function SettingsScreen() {
         <Field label={bn ? 'নতুন PIN (৪–৮ সংখ্যা)' : 'New PIN (4–8 digits)'} value={pin} onChangeText={(v) => setPin(v.replace(/\D/g, '').slice(0, 8))} keyboardType="numeric" />
         <AppButton label={p.appLockEnabled ? (bn ? 'PIN বদলান' : 'Change PIN') : (bn ? 'অ্যাপ-লক চালু করুন' : 'Turn on app lock')} disabled={pin.length < 4}
           onPress={() => { void p.setAppLockPin(pin).then(() => { setPin(''); showSnackbar(bn ? 'অ্যাপ-লক চালু' : 'App lock on', 'success'); }); }} />
-        {p.appLockEnabled ? <AppButton variant="secondary" label={bn ? 'অ্যাপ-লক বন্ধ করুন' : 'Turn off app lock'} onPress={() => void p.setAppLockPin(null)} /> : null}
+        {p.appLockEnabled ? (
+          <AppButton
+            variant="secondary"
+            label={bn ? 'অ্যাপ-লক বন্ধ করুন' : 'Turn off app lock'}
+            onPress={() => {
+              void (async () => {
+                try {
+                  const has = await LocalAuthentication.hasHardwareAsync();
+                  const enrolled = has ? await LocalAuthentication.isEnrolledAsync() : false;
+                  if (enrolled) {
+                    const res = await LocalAuthentication.authenticateAsync({
+                      promptMessage: bn ? 'অ্যাপ-লক বন্ধ করতে পরিচয় যাচাই করুন' : 'Verify identity to turn off app lock',
+                      cancelLabel: bn ? 'বাতিল' : 'Cancel',
+                    });
+                    if (!res.success) {
+                      showSnackbar(bn ? 'যাচাই হয়নি — অ্যাপ-লক চালু আছে' : 'Not verified — app lock kept on', 'danger');
+                      return;
+                    }
+                  }
+                  await p.setAppLockPin(null);
+                  showSnackbar(bn ? 'অ্যাপ-লক বন্ধ করা হয়েছে' : 'App lock turned off', 'info');
+                } catch {
+                  showSnackbar(bn ? 'পরিচয় যাচাই করা যায়নি' : 'Could not verify identity', 'danger');
+                }
+              })();
+            }}
+          />
+        ) : null}
       </Card>
 
       <AlertStrength />

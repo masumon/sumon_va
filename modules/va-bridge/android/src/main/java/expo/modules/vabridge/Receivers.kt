@@ -304,7 +304,9 @@ class CallReceiver : BroadcastReceiver() {
     val p = Store.prefs(context)
     val now = System.currentTimeMillis()
     var since = p.getLong(K_SINCE, 0L)
-    if (since != 0L && now - since > 2 * 60_000L) { since = 0L; p.edit().remove(K_SINCE).remove(K_NUMBER).remove(K_ANSWERED).apply() }  // too old to trust
+    val wasAnsweredPrev = p.getBoolean(K_ANSWERED, false)
+    val staleLimit = if (wasAnsweredPrev) 4 * 60 * 60_000L else 2 * 60_000L
+    if (since != 0L && now - since > staleLimit) { since = 0L; p.edit().remove(K_SINCE).remove(K_NUMBER).remove(K_ANSWERED).apply() }  // too old to trust
     when (intent.getStringExtra(TelephonyManager.EXTRA_STATE)) {
       TelephonyManager.EXTRA_STATE_RINGING -> {
         val number = intent.getStringExtra(TelephonyManager.EXTRA_INCOMING_NUMBER)
@@ -338,15 +340,19 @@ class CallReceiver : BroadcastReceiver() {
                 else -> log.second == android.provider.CallLog.Calls.MISSED_TYPE || log.second == android.provider.CallLog.Calls.REJECTED_TYPE
               }
               val durSec = log?.third ?: 0L
+              var queued = false
               if (missed) {
                 val from = log?.first?.takeIf { it.isNotBlank() } ?: guess ?: "অজানা নম্বর"
                 Outbox.add(ctx, item("call", "sms", from, null, "", "c:" + sha("$from|$since"), contactName(ctx, from)))
-                Outbox.flush(ctx)
+                queued = true
               } else if (durSec > 0L && !log?.first.isNullOrBlank()) {
                 val from = log!!.first!!.trim()
                 val label = durLabel(durSec)
                 Outbox.add(ctx, item("call", "sms", from, null, "[কথা: $label]", "cd:" + sha("$from|$since|$durSec"), contactName(ctx, from)))
-                Outbox.flush(ctx)
+                queued = true
+              }
+              if (queued) {
+                Thread { Awake.hold(ctx, 25_000, "call-flush") { Outbox.flush(ctx) } }.start()
               }
             } catch (_: Exception) {
             } finally { pending.finish() }

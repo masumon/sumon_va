@@ -194,7 +194,7 @@ def tactful_call_reply(
                 f"Assalamu Alaikum, {owner} could not take your call right now. "
                 "Please share your name and the purpose of your call here; he will get back to you soon."
             )
-        busy_en = brain.STATUS_EN.get(st_key, "is occupied right now")
+        busy_en = (st or {}).get("say_en") or brain.DEFAULT_SAY_EN.get(st_key, "is occupied right now")
         return (
             f"Assalamu Alaikum, we saw your missed call. {owner} {busy_en}. "
             "Your call has been noted with priority and he will call you back as soon as he is free. "

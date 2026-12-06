@@ -102,9 +102,14 @@ class PollService : Service() {
       }
       // Normal case: the server already held the call for up to 25 s, so a short breath is enough. Trouble: back off, never hammer.
       val pause = if (failures == 0) 800L else minOf(30_000L, 3_000L * failures)
-      // Without a wake lock a sleeping phone freezes this short wait, and the next check only happens when something else
-      // wakes the phone: that is why messages arrived late with the screen off. The wait itself is short and capped.
-      try { Awake.hold(ctx, pause + 3_000L, "pause") { if (nudge) nudge = false else synchronized(wakeLock) { wakeLock.wait(pause) } } } catch (_: InterruptedException) { return }
+      // Hold wake lock only for short healthy pauses; never hold a 30s wake lock during offline backoff so Doze & battery stay healthy.
+      try {
+        if (failures == 0) {
+          Awake.hold(ctx, pause + 1_500L, "pause") { if (nudge) nudge = false else synchronized(wakeLock) { wakeLock.wait(pause) } }
+        } else {
+          if (nudge) nudge = false else synchronized(wakeLock) { wakeLock.wait(pause) }
+        }
+      } catch (_: InterruptedException) { return }
     }
   }
 
@@ -240,10 +245,17 @@ class PollService : Service() {
     fun start(ctx: Context) {
       Watchdog.arm(ctx)  // Round 2: keep the watchdog chain alive whenever the service is (re)started
       val i = Intent(ctx, PollService::class.java)
-      if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+      try {
+        if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+      } catch (e: Exception) {
+        Store.note(ctx, "ব্যাকগ্রাউন্ড সেবা চালু করা যায়নি: ${e.javaClass.simpleName}")
+      }
     }
 
-    fun stop(ctx: Context) { ctx.stopService(Intent(ctx, PollService::class.java)) }
+    fun stop(ctx: Context) {
+      Watchdog.cancel(ctx)
+      ctx.stopService(Intent(ctx, PollService::class.java))
+    }
 
     fun channels(ctx: Context) {
       if (Build.VERSION.SDK_INT < 26) return
@@ -630,8 +642,16 @@ object Watchdog {
     scheduleWakeAlarm(ctx, EVERY_MS, pi(ctx))
   }
 
+  fun cancel(ctx: Context) {
+    try {
+      val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+      am.cancel(pi(ctx))
+    } catch (_: Exception) {}
+  }
+
   fun onDue(ctx: Context) {
-    try { if (Store.paired(ctx) && !PollService.alive) PollService.start(ctx) } catch (_: Exception) {}
+    if (!Store.paired(ctx)) { cancel(ctx); return }
+    try { if (!PollService.alive) PollService.start(ctx) } catch (_: Exception) {}
     arm(ctx)
   }
 }

@@ -233,7 +233,7 @@ export default function MasterPlanScreen() {
                     <Text style={{ opacity: 0.8, lineHeight: 20 }}>{j.message}</Text>
                     {j.result ? <Text style={{ opacity: 0.65, fontSize: 12 }}>{j.result}</Text> : null}
                     {(j.status === 'pending' || j.status === 'paused_quiet') ? (
-                      <Pressable onPress={() => void va.cancelScheduledCall(j.id).then(() => sched.reload())}>
+                      <Pressable onPress={() => void va.cancelScheduledCall(j.id).then(() => sched.reload()).catch((e) => showSnackbar(e instanceof Error ? e.message : (bn ? 'বাতিল করা যায়নি' : 'Could not cancel'), errTone(e)))}>
                         <Text style={{ color: '#f87171', fontSize: 12, marginTop: 2 }}>{bn ? 'বাতিল করুন' : 'Cancel'}</Text>
                       </Pressable>
                     ) : null}
@@ -262,7 +262,7 @@ export default function MasterPlanScreen() {
                 <Text style={{ fontWeight: '600' }}>{bn ? 'ব্লুটুথ/স্পিকারে সারাংশ শুনুন' : 'Hear Bangla briefing'}</Text>
               </Pressable>
               <Field label={bn ? 'সরাসরি সিম-কল পরীক্ষা' : 'Direct SIM call test'} value={callNum} onChangeText={setCallNum} placeholder="01..." keyboardType="phone-pad" />
-              <Pressable onPress={() => { const r = callDirect(callNum); if (!r.ok) showSnackbar(r.error ?? 'কল করা যায়নি', 'danger'); else showSnackbar(`${r.number ?? callNum} কল হচ্ছে`, 'success'); }} style={({ pressed }) => [{ marginTop: 2, paddingVertical: 10, alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.borderStrong }, pressed && { opacity: 0.85 }]}>
+              <Pressable disabled={!callNum.trim()} onPress={() => { const r = callDirect(callNum.trim()); if (!r.ok) showSnackbar(r.error ?? 'কল করা যায়নি', 'danger'); else showSnackbar(`${r.number ?? callNum} কল হচ্ছে`, 'success'); }} style={({ pressed }) => [{ marginTop: 2, paddingVertical: 10, alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.borderStrong, opacity: !callNum.trim() ? 0.45 : pressed ? 0.85 : 1 }]}>
                 <Text style={{ fontWeight: '600' }}>{bn ? 'এখনই সরাসরি কল করুন' : 'Place direct call'}</Text>
               </Pressable>
             </View>

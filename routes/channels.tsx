@@ -21,12 +21,23 @@ export default function ModulesScreen() {
   const { bn, colors, language } = useKit();
   const n = (v: number) => formatBangladeshNumber(v, language);
   const overview = useLoad(() => va.overview(), 'overview', 20000);
-  // One small request per module for its own counts (cheap: the server only counts).
-  const counts = useLoad(async () => Promise.all(MODULES.map(async (m) => {
-    const [w, u] = await Promise.all([va.contacts('waiting', '', 1, m.sources), va.contacts('urgent', '', 1, m.sources)]);
-    const all = await va.contacts('all', '', 1, m.sources);
-    return { key: m.key, waiting: w.total, urgent: u.total, total: all.total };
-  })), 'module-counts', 60000); // 30 small requests: once a minute is plenty (new messages also refresh it at once)
+  // Throttled batches of 2 modules (<= 6 concurrent calls) so the 6-thread native bridge pool is never starved.
+  const counts = useLoad(async () => {
+    const out: { key: string; waiting: number; urgent: number; total: number }[] = [];
+    for (let i = 0; i < MODULES.length; i += 2) {
+      const batch = MODULES.slice(i, i + 2);
+      const res = await Promise.all(batch.map(async (m) => {
+        const [w, u, all] = await Promise.all([
+          va.contacts('waiting', '', 1, m.sources),
+          va.contacts('urgent', '', 1, m.sources),
+          va.contacts('all', '', 1, m.sources),
+        ]);
+        return { key: m.key, waiting: w.total, urgent: u.total, total: all.total };
+      }));
+      out.push(...res);
+    }
+    return out;
+  }, 'module-counts', 60000);
   const chans = useLoad(() => va.channels(), 'channels', 30000);
   const active = useAppActive(); // asked again every time the app comes back, so installing/removing an app shows at once
   const missing = useMemo(() => (active ? notOnPhone(MODULES, isInstalled) : new Set<string>()), [active]);

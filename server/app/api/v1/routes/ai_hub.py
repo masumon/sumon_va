@@ -48,14 +48,14 @@ class TryIn(BaseModel):
 
 
 @router.get("/admin/ai-hub", response_model=ApiResponse)
-async def get_hub(_admin: str = Depends(owner_or_device("settings.read")), db: AsyncSession = Depends(get_db)):
+async def get_hub(_admin: str = Depends(owner_or_device("wa.manage")), db: AsyncSession = Depends(get_db)):
     data = await hub.summary(db)
     data["cron_path"] = f"/api/v1/ai-hub/cron?token={hub.cron_token()}"
     return ApiResponse(data=data)
 
 
 @router.post("/admin/ai-hub/connections", response_model=ApiResponse)
-async def add_connection(payload: ConnIn, _admin: str = Depends(owner_or_device("settings.write")),
+async def add_connection(payload: ConnIn, _admin: str = Depends(owner_or_device("wa.manage")),
                          db: AsyncSession = Depends(get_db)):
     try:
         conn = await hub.add(db, payload.key, payload.provider, payload.base_url, payload.account_id, payload.label)
@@ -76,7 +76,7 @@ async def add_connection(payload: ConnIn, _admin: str = Depends(owner_or_device(
 
 
 @router.post("/admin/ai-hub/connections/{cid}/test", response_model=ApiResponse)
-async def test_connection(cid: str, _admin: str = Depends(owner_or_device("settings.write")),
+async def test_connection(cid: str, _admin: str = Depends(owner_or_device("wa.manage")),
                           db: AsyncSession = Depends(get_db)):
     try:
         return ApiResponse(data=await hub.retest(db, cid))
@@ -85,7 +85,7 @@ async def test_connection(cid: str, _admin: str = Depends(owner_or_device("setti
 
 
 @router.patch("/admin/ai-hub/connections/{cid}", response_model=ApiResponse)
-async def patch_connection(cid: str, payload: ConnPatch, _admin: str = Depends(owner_or_device("settings.write")),
+async def patch_connection(cid: str, payload: ConnPatch, _admin: str = Depends(owner_or_device("wa.manage")),
                            db: AsyncSession = Depends(get_db)):
     try:
         return ApiResponse(data=await hub.update(db, cid, enabled=payload.enabled, label=payload.label,
@@ -95,25 +95,25 @@ async def patch_connection(cid: str, payload: ConnPatch, _admin: str = Depends(o
 
 
 @router.delete("/admin/ai-hub/connections/{cid}", response_model=ApiResponse)
-async def delete_connection(cid: str, _admin: str = Depends(owner_or_device("settings.write")),
+async def delete_connection(cid: str, _admin: str = Depends(owner_or_device("wa.manage")),
                             db: AsyncSession = Depends(get_db)):
     await hub.remove(db, cid)
     return ApiResponse(message="সংযোগ সরানো হয়েছে")
 
 
 @router.put("/admin/ai-hub/prefs", response_model=ApiResponse)
-async def put_prefs(payload: PrefsIn, _admin: str = Depends(owner_or_device("settings.write")),
+async def put_prefs(payload: PrefsIn, _admin: str = Depends(owner_or_device("wa.manage")),
                     db: AsyncSession = Depends(get_db)):
     return ApiResponse(data=await hub.set_prefs(db, payload.model_dump(exclude_none=True)))
 
 
 @router.post("/admin/ai-hub/test-all", response_model=ApiResponse)
-async def test_all(_admin: str = Depends(owner_or_device("settings.write")), db: AsyncSession = Depends(get_db)):
+async def test_all(_admin: str = Depends(owner_or_device("wa.manage")), db: AsyncSession = Depends(get_db)):
     return ApiResponse(data=await hub.test_all(db))
 
 
 @router.post("/admin/ai-hub/try", response_model=ApiResponse)
-async def try_task(payload: TryIn, _admin: str = Depends(owner_or_device("settings.read")),
+async def try_task(payload: TryIn, _admin: str = Depends(owner_or_device("wa.manage")),
                    db: AsyncSession = Depends(get_db)):
     """Admin "এখনই চেষ্টা করুন": one real answer, plus which AI gave it."""
     meta: dict = {}

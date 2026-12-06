@@ -169,12 +169,16 @@ def explain_mode(cfg: dict[str, Any], contact: WaContact) -> tuple[str, str]:
     if getattr(contact, "mode", None) == "telegram":
         return "draft", "ব্যক্তি: আপনি Telegram-এ অনুমোদন করবেন"
     if channel == "notif":
-        # Master Plan §14.4: WhatsApp Business is answered by the Cloud
-        # Coexistence path — the phone must never send a second reply.
+        # Master Plan §8 & §14.4: enforce permission_matrix package-conflict ceiling.
+        from app.assistant.master_plan import permission_matrix as _pm
+
         _phone = getattr(contact, "phone", "") or ""
         _pkg = _phone.split(":")[1] if ":" in _phone else ""
-        if _pkg == "com.whatsapp.w4b":
+        if _pm.notification_auto_reply_blocked(_pkg):
             return "draft", "প্ল্যাটফর্ম: WhatsApp Business-এর উত্তর Cloud থেকে যায় — ফোন থেকে দ্বিতীয় উত্তর নয়"
+        _pm_chan = _pm.channel_for(package=_pkg or None, platform_key=pkey)
+        if _pm_chan in ("instagram", "email") and not _pm.may_auto_reply(_pm_chan):
+            return "draft", "চ্যানেল: এই মাধ্যমে সহকারী শুধু পড়ে, নিজে উত্তর দেয় না"
         if not (plat.get("phone_auto") or explicit):  # the phone's own chat apps: only when the owner switched it on
             return "draft", "প্ল্যাটফর্ম: ফোনের চ্যাট অ্যাপে নিজে উত্তর দেওয়া চালু করা নেই"
     elif not (chan.auto_allowed(cfg, channel) or explicit):  # bridge-only channels are never answered by the assistant itself
@@ -371,10 +375,8 @@ async def _whisper_first(db: AsyncSession, cfg: dict[str, Any], data: bytes, mim
     inbound flow. Any failure or empty result returns None and the caller falls back to the existing
     Gemini-audio path — nothing is removed."""
     try:
-        from app.assistant.master_plan import stt, switches
+        from app.assistant.master_plan import stt
 
-        if not switches.is_on("groq_whisper_stt", cfg):
-            return None
         text, _engine = await stt.transcribe(db, data, mime, cfg)
         return (text or "").strip() or None
     except Exception as exc:  # noqa: BLE001 — Whisper must never block the flow

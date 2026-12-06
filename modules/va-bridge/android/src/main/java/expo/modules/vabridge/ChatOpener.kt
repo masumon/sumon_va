@@ -92,17 +92,35 @@ object ChatOpener {
     return "none" to (number != null)
   }
 
-  /** Direct cellular call via SIM (uses CALL_PHONE; falls back safely with Bangla error when missing). */
+  /** Direct cellular call via SIM (uses TelecomManager.placeCall to work from foreground service on Android 10-15 without BAL block; falls back to ACTION_CALL). */
+  @android.annotation.SuppressLint("MissingPermission")
   fun placeCall(ctx: Context, target: String): Triple<Boolean, String, String> {
     val granted = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED
     if (!granted) return Triple(false, "", "সরাসরি কল করার অনুমতি (CALL_PHONE) চালু নেই")
-    val num = numberFor(ctx, target) ?: return Triple(false, "", "সঠিক ফোন নম্বর পাওয়া যায়নি")
+    val trimmed = target.trim()
+    val rawDigits = trimmed.filter { it.isDigit() }
+    val num = numberFor(ctx, target) ?: (if (rawDigits.length in 3..15) rawDigits else null)
+      ?: return Triple(false, "", "সঠিক ফোন নম্বর পাওয়া যায়নি")
+    val dialNum = if (trimmed.startsWith("+") || num.startsWith("880")) "+$num" else num
+    val uri = Uri.parse("tel:$dialNum")
     return try {
-      val i = Intent(Intent.ACTION_CALL, Uri.parse("tel:+$num")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      ctx.startActivity(i)
-      Triple(true, "+$num", "")
+      val tm = ctx.getSystemService(Context.TELECOM_SERVICE) as? android.telecom.TelecomManager
+      if (tm != null && android.os.Build.VERSION.SDK_INT >= 23) {
+        tm.placeCall(uri, android.os.Bundle())
+        Triple(true, dialNum, "")
+      } else {
+        val i = Intent(Intent.ACTION_CALL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(i)
+        Triple(true, dialNum, "")
+      }
     } catch (e: Exception) {
-      Triple(false, "+$num", "কল শুরু করা যায়নি: ${e.javaClass.simpleName}")
+      try {
+        val i = Intent(Intent.ACTION_CALL, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(i)
+        Triple(true, dialNum, "")
+      } catch (e2: Exception) {
+        Triple(false, dialNum, "কল শুরু করা যায়নি: ${e2.javaClass.simpleName}")
+      }
     }
   }
 }

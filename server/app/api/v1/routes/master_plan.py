@@ -27,7 +27,7 @@ router = APIRouter(tags=["master-plan"])
 # allow-list (VaBridgeModule.kt) already permits /admin/wa/*, so the app
 # can read this status with no native change.
 @router.get("/admin/wa/master-plan/status", response_model=ApiResponse)
-async def master_plan_status(_a: str = Depends(owner_or_device("settings.read")),
+async def master_plan_status(_a: str = Depends(owner_or_device("wa.manage")),
                              db: AsyncSession = Depends(get_db)):
     cfg = await wcfg.load_config(db, scope="app")
     from app.assistant import wa_brain as brain
@@ -69,7 +69,7 @@ class CallLineIn(BaseModel):
 
 
 @router.put("/admin/wa/master-plan/call-line", response_model=ApiResponse)
-async def save_call_line(body: CallLineIn, _a: str = Depends(owner_or_device("settings.write")),
+async def save_call_line(body: CallLineIn, _a: str = Depends(owner_or_device("wa.manage")),
                          db: AsyncSession = Depends(get_db)):
     """Save the call settings from the app's কল সেটিং section. Plain fields go to cfg["call_line"]
     (both scopes, like the config route's mirror); the two passwords go to the encrypted secrets row."""
@@ -87,7 +87,7 @@ async def save_call_line(body: CallLineIn, _a: str = Depends(owner_or_device("se
 
 
 @router.post("/admin/wa/master-plan/call-line/connect", response_model=ApiResponse)
-async def connect_call_line(_a: str = Depends(owner_or_device("settings.write")),
+async def connect_call_line(_a: str = Depends(owner_or_device("wa.manage")),
                             db: AsyncSession = Depends(get_db)):
     """Create the server-side SIP trunks on LiveKit (the registration then lives on the server).
     Refuses politely — no exception — while the live_call switch is off or details are missing."""
@@ -106,7 +106,7 @@ class CallOutIn(BaseModel):
 
 
 @router.post("/admin/wa/master-plan/call-line/call", response_model=ApiResponse)
-async def outbound_call(body: CallOutIn, _a: str = Depends(owner_or_device("settings.write")),
+async def outbound_call(body: CallOutIn, _a: str = Depends(owner_or_device("wa.manage")),
                         db: AsyncSession = Depends(get_db)):
     """Trigger one outbound call through the saved Brilliant trunk. Inert while the switch is off
     or the SIP/LiveKit details are not configured — it refuses politely instead of dialling."""
@@ -118,12 +118,12 @@ async def outbound_call(body: CallOutIn, _a: str = Depends(owner_or_device("sett
 
 @router.get("/admin/wa/master-plan/sent-audit", response_model=ApiResponse)
 async def sent_audit(days: int = Query(default=7, ge=1, le=90),
-                     _a: str = Depends(owner_or_device("settings.read")),
+                     _a: str = Depends(owner_or_device("wa.manage")),
                      db: AsyncSession = Depends(get_db)):
     """Plan §6.1 — "কী পাঠিয়েছে (৳০)": every outbound message the secretary
     sent, with its delivery status. All channels are free, so cost is ৳০;
     the field is returned explicitly so the screen can show it."""
-    from app.assistant import wa_brain as brain
+    from app.assistant import privacy, wa_brain as brain
     from app.models.wa import WaContact, WaMessage
 
     since = brain.now_dhaka() - timedelta(days=days)
@@ -135,20 +135,21 @@ async def sent_audit(days: int = Query(default=7, ge=1, le=90),
     items, counts = [], {}
     for m, c in rows:
         counts[m.status] = counts.get(m.status, 0) + 1
+        body_plain = privacy.unseal(m.body or "")
         items.append({"to": c.name or c.phone or "", "channel": m.channel, "status": m.status,
                       "at": m.created_at.isoformat() if m.created_at else "",
-                      "preview": (m.body or "")[:90], "cost_taka": 0})
+                      "preview": body_plain[:90], "cost_taka": 0})
     return ApiResponse(data={"days": days, "counts": counts, "total": len(items), "items": items})
 
 
 @router.get("/admin/wa/master-plan/call-log", response_model=ApiResponse)
 async def call_log(days: int = Query(default=30, ge=1, le=180),
-                   _a: str = Depends(owner_or_device("settings.read")),
+                   _a: str = Depends(owner_or_device("wa.manage")),
                    db: AsyncSession = Depends(get_db)):
     """Plan §6.3 — missed-call verification + call-duration log: call events
     from the inbox (meta.call / missed-call bodies), with talk duration
     when the phone reported it (কথা: X মিনিট Y সেকেন্ড)."""
-    from app.assistant import wa_brain as brain
+    from app.assistant import privacy, wa_brain as brain
     from app.models.wa import WaContact, WaMessage
 
     since = brain.now_dhaka() - timedelta(days=days)
@@ -160,7 +161,7 @@ async def call_log(days: int = Query(default=30, ge=1, le=180),
     items = []
     for m, c in rows:
         meta = m.meta or {}
-        body = m.body or ""
+        body = privacy.unseal(m.body or "")
         is_call = bool(meta.get("call")) or "মিসড কল" in body or "missed call" in body.lower()
         if not is_call:
             continue
@@ -180,7 +181,7 @@ async def call_log(days: int = Query(default=30, ge=1, le=180),
 
 
 @router.get("/admin/wa/master-plan/scheduled", response_model=ApiResponse)
-async def list_scheduled(_a: str = Depends(owner_or_device("settings.read")),
+async def list_scheduled(_a: str = Depends(owner_or_device("wa.manage")),
                          db: AsyncSession = Depends(get_db)):
     """Plan §21.4 — scheduled outbound calls & WhatsApp follow-ups pre-flight list."""
     from app.assistant.master_plan import outbound_jobs
@@ -190,7 +191,7 @@ async def list_scheduled(_a: str = Depends(owner_or_device("settings.read")),
 
 
 @router.delete("/admin/wa/master-plan/scheduled/{job_id}", response_model=ApiResponse)
-async def cancel_scheduled(job_id: str, _a: str = Depends(owner_or_device("settings.write")),
+async def cancel_scheduled(job_id: str, _a: str = Depends(owner_or_device("wa.manage")),
                            db: AsyncSession = Depends(get_db)):
     from app.assistant.master_plan import outbound_jobs
 
@@ -199,7 +200,7 @@ async def cancel_scheduled(job_id: str, _a: str = Depends(owner_or_device("setti
 
 
 @router.get("/admin/wa/master-plan/audit-chain", response_model=ApiResponse)
-async def audit_chain_view(_a: str = Depends(owner_or_device("settings.read")),
+async def audit_chain_view(_a: str = Depends(owner_or_device("wa.manage")),
                            db: AsyncSession = Depends(get_db)):
     """Plan §19.4 — tamper-evident HMAC-SHA256 audit chain + verification."""
     from app.assistant.master_plan import outbound_jobs
@@ -208,7 +209,7 @@ async def audit_chain_view(_a: str = Depends(owner_or_device("settings.read")),
 
 
 @router.post("/admin/wa/master-plan/mission/session", response_model=ApiResponse)
-async def mint_mission_session(_a: str = Depends(owner_or_device("settings.write"))):
+async def mint_mission_session(_a: str = Depends(owner_or_device("wa.manage"))):
     """Plan §22.2 — phone-approved short-lived (15 min) Mission Control web session token (no standing password)."""
     from app.core.config import settings
 

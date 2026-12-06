@@ -26,6 +26,7 @@ export default function TasksScreen() {
   const { bn, colors, language, design } = useKit();
   const { showSnackbar } = useAppFeedback();
   const [tab, setTab] = useState<TaskTab>('open');
+  const [visibleCount, setVisibleCount] = useState(20);
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
   const [askDelete, setAskDelete] = useState<{ id: string; title: string } | null>(null);
@@ -150,7 +151,7 @@ export default function TasksScreen() {
               key={t.k}
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
-              onPress={() => setTab(t.k)}
+              onPress={() => { setTab(t.k); setVisibleCount(20); }}
               style={{
                 flex: 1,
                 minHeight: 38,
@@ -184,7 +185,7 @@ export default function TasksScreen() {
         />
       ) : null}
 
-      {shown.map((t) => (
+      {shown.slice(0, visibleCount).map((t) => (
         <View key={t.id} style={{ gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Pressable
@@ -244,6 +245,13 @@ export default function TasksScreen() {
           </View>
         </View>
       ))}
+      {shown.length > visibleCount ? (
+        <AppButton
+          variant="secondary"
+          label={bn ? `আরও দেখান (${num(shown.length - visibleCount, true)}টি বাকি)` : `Show more (${shown.length - visibleCount} left)`}
+          onPress={() => setVisibleCount((c) => c + 25)}
+        />
+      ) : null}
 
       {editId ? (
         <Card title={bn ? 'কাজের অগ্রগতি' : 'Task progress'}>

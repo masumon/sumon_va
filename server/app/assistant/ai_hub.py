@@ -346,7 +346,12 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
         system = system + "\n" + privacy.PLACEHOLDER_NOTE
     started = time.monotonic()
     last = ""
+    has_audio = bool(images and any((m or "").lower().startswith("audio/") for m, _ in images))
     for conn, model in pairs[:6]:
+        if has_audio and conn.get("provider") != "gemini":
+            continue
+        if _rest.get(conn["id"], 0) > time.time() or _rest.get(f"{conn['id']}|{model['id']}", 0) > time.time():
+            continue
         left = budget - (time.monotonic() - started)
         if left < 3:
             break
@@ -374,8 +379,10 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
             elif code == 429:
                 _rest[conn["id"]] = time.time() + REST_LIMIT
                 conn["status"], conn["note"] = "limit", "ফ্রি সীমা শেষ — ১৫ মিনিট পরে নিজে চালু হবে"
-            elif code in (400, 404):
+            elif code == 404:
                 _rest[f"{conn['id']}|{model['id']}"] = time.time() + REST_BAD_KEY
+            elif code == 400:
+                _rest[f"{conn['id']}|{model['id']}"] = time.time() + REST_ERROR
             else:
                 _rest[f"{conn['id']}|{model['id']}"] = time.time() + REST_ERROR
             logger.info("AI hub: %s/%s failed for %s: %s", conn.get("provider"), model["id"], task, _why(exc))
@@ -414,8 +421,11 @@ async def _discover(conn: dict[str, Any]) -> list[str]:
     chat = [m for m in listed if not _NOT_CHAT.search(m)]
     if conn["provider"] == "openrouter":
         chat = [m for m in chat if m.endswith(":free")] or chat
-    preferred = list(ap.PROVIDERS.get(conn["provider"], {}).get("models", ()))
-    first = [m for m in preferred if not listed or m in listed]
+        preferred = [m for m in ap.PROVIDERS.get(conn["provider"], {}).get("models", ()) if m.endswith(":free")]
+        first = [m for m in preferred if m in chat]
+    else:
+        preferred = list(ap.PROVIDERS.get(conn["provider"], {}).get("models", ()))
+        first = [m for m in preferred if not listed or m in listed]
     good = sorted((m for m in chat if _GOOD.search(m)), key=lambda m: (-len(re.findall(r"\d+b", m.lower())), m))
     return list(dict.fromkeys([*first, *good, *chat]))[:12]
 

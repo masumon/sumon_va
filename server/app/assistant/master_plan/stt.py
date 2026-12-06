@@ -67,10 +67,11 @@ async def _cloudflare_whisper(key: str, base_url: str, raw: bytes) -> str:
     m = _ACCT_IN_URL.search(base_url or "")
     if not m:
         return ""
+    import base64
     async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=8.0)) as client:
         r = await client.post(_CF_WHISPER_URL.format(acct=m.group(1)),
-                              headers={"Authorization": f"Bearer {key}", "Content-Type": "application/octet-stream"},
-                              content=raw)
+                              headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+                              json={"audio": base64.b64encode(raw).decode("ascii")})
     if r.status_code != 200:
         raise httpx.HTTPStatusError("cf-whisper", request=r.request, response=r)
     data = r.json()

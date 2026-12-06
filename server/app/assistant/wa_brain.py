@@ -296,8 +296,9 @@ def guard_text(candidate: str, allowed: str, limit: int = 420) -> str | None:
     known = {m.group(0).lower() for m in _PROMISE.finditer(allowed or "")}
     if made - known:
         return None  # a promise about time/delivery the facts never gave
-    nums = re.findall(r"[0-9০-৯]+", c)
-    pool = set(re.findall(r"[0-9০-৯]+", allowed or ""))
+    _bn_to_en = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+    nums = [n.translate(_bn_to_en) for n in re.findall(r"[0-9০-৯]+", c)]
+    pool = {n.translate(_bn_to_en) for n in re.findall(r"[0-9০-৯]+", allowed or "")}
     if any(n not in pool for n in nums):
         return None
     return c
@@ -467,7 +468,7 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
         d.note = (d.note + " · " if d.note else "") + "পরিবার অটো (family_ai) চালু — স্মার্ট উত্তর যাবে"
     prof = getattr(contact, "profile", None)
     if not private and isinstance(prof, dict):
-        mem_lines = [str(f.get("text") or "").strip() for f in memory.view(prof, privacy.unseal) if not f.get("inferred") and str(f.get("text") or "").strip()]
+        mem_lines = [str(f.get("text") or "").strip() for f in memory.view(prof, privacy.unseal) if not f.get("inferred") and f.get("status", "active") == "active" and str(f.get("text") or "").strip()]
         if mem_lines:
             facts = (facts + "\n" + "\n".join(mem_lines[:6])).strip()
     ai = None
