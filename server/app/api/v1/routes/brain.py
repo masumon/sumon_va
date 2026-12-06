@@ -9,11 +9,11 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.v1.deps import owner_or_device
 from app.assistant import brain_orchestrator as brain_orch
 from app.assistant import wa_config as wcfg
 from app.core.database import get_db
-from app.schemas.common import ApiResponse
+from app.core.device_auth import owner_or_device
+from app.schemas.schemas import ApiResponse
 
 router = APIRouter(tags=["Central Brain"])
 
