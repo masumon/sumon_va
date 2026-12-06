@@ -343,3 +343,6 @@ Brilliant অ্যাপ বন্ধ থাকলেও, ফোন বন্�
 - `npx tsc --noEmit`: ০ ত্রুটি। `npx eslint .`: পুরো repo-তে পরিষ্কার (০ error, ০ warning)।
 - কোনো SQL চালানো হয়নি, কোনো স্কিমা বদল হয়নি, কোনো APK build হয়নি (মালিকের নির্দেশ)। কোনো ফিচার বাদ দেওয়া হয়নি।
 - Kotlin/manifest বদল (K2/K3/K5) এই VM-তে compile-যাচাই সম্ভব নয় — পরের build রাউন্ডে যাচাই বাধ্যতামূলক (K2-র ক্ষেত্রে অডিটের শর্তও তাই)।
+
+
+> **Owner decision (2026-12-06, later the same day):** the CI workflow (D2) was NOT adopted — the owner does not want CI/CD on this repo. The workflow file was removed from the tree the same day; the rest of the D2 checks (pytest/tsc/eslint/jest) continue to be run manually each round, as before.
