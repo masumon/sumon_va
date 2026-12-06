@@ -1,5 +1,6 @@
 package expo.modules.vabridge
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -12,6 +13,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.telephony.SmsManager
 import org.json.JSONArray
 import org.json.JSONObject
@@ -153,6 +155,7 @@ class PollService : Service() {
     else when (kind) {
       "alert" -> { showAlert(ctx, target, body, id, open); null }
       "clear_alert" -> {
+        UrgentRepeat.stopAll(ctx)  // Round 2: the owner handled it (server said so) — the repeats stop too
         try {
           val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
           for (sbn in nm.activeNotifications) {
@@ -231,6 +234,7 @@ class PollService : Service() {
     @Volatile private var generation = 0
 
     fun start(ctx: Context) {
+      Watchdog.arm(ctx)  // Round 2: keep the watchdog chain alive whenever the service is (re)started
       val i = Intent(ctx, PollService::class.java)
       if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
     }
@@ -327,7 +331,7 @@ class PollService : Service() {
       }
     } catch (_: Exception) { null }
 
-    fun showAlert(ctx: Context, target: String, text: String, id: String, openPath: String = "") {
+    fun showAlert(ctx: Context, target: String, text: String, id: String, openPath: String = "", repeat: Boolean = false) {
       channels(ctx)
       val urgent = target == "p1"
       val problem = target == "p3" && id.startsWith("problem-")
@@ -359,11 +363,13 @@ class PollService : Service() {
       openAction(ctx)?.let { b.addAction(it) }
       if (zone != "info") inboxAction(ctx)?.let { b.addAction(it) }
       if (urgent && open != null) b.setFullScreenIntent(open, true)
+      if (urgent) b.setDeleteIntent(UrgentRepeat.ackIntent(ctx, id))  // Round 2: dismissing the alert acknowledges it — repeats stop
       val nm = ctx.getSystemService(NotificationManager::class.java)
       nm.notify(id.hashCode(), b.build())
       if (groupKey != null) postSummary(ctx, nm, groupKey, p.sub, open)
-      try { addHistory(ctx, id, p, if (family) plainFamily else p.text, target, zone, openPath) } catch (_: Exception) {}
+      if (!repeat) try { addHistory(ctx, id, p, if (family) plainFamily else p.text, target, zone, openPath) } catch (_: Exception) {}
       Alert.fire(ctx, target)
+      if (urgent && !repeat) UrgentRepeat.arm(ctx, id, target, text, openPath)  // Round 2: keep coming back until acknowledged
     }
 
     // ---- colour zones: the colour always says how serious it is ----
@@ -532,6 +538,103 @@ object Alert {
         }, 45_000)
       }
     } catch (_: Exception) {}
+  }
+}
+
+/**
+ * Round 2 — repeating urgent alarm. A priority-1 alert comes back every few minutes until the owner
+ * acknowledges it: he dismisses the notification (its delete intent), opens the app, or the server
+ * sends clear_alert (UrgentRepeat.stopAll in the command runner). AlarmManager-based, so the repeats
+ * survive this process being killed; the state lives in prefs and is capped at MAX_REPEATS, so it can
+ * never nag forever. Only ONE urgent alert repeats at a time (the newest replaces the older).
+ */
+object UrgentRepeat {
+  const val ACTION = "expo.modules.vabridge.URGENT_REPEAT"
+  const val ACTION_ACK = "expo.modules.vabridge.URGENT_ACK"
+  private const val EVERY_MS = 3 * 60_000L
+  private const val MAX_REPEATS = 10
+  private const val KEY = "urgent_repeat"
+
+  private fun pi(ctx: Context, action: String, id: String): PendingIntent {
+    val i = Intent(ctx, UrgentRepeatReceiver::class.java).setAction(action).putExtra("id", id)
+    return PendingIntent.getBroadcast(ctx, ("repeat:" + action + id).hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+  }
+
+  fun ackIntent(ctx: Context, id: String): PendingIntent = pi(ctx, ACTION_ACK, id)
+
+  @Synchronized fun arm(ctx: Context, id: String, target: String, text: String, open: String) {
+    try {
+      val prev = try { JSONObject(Store.prefs(ctx).getString(KEY, "") ?: "").optString("id") } catch (_: Exception) { "" }
+      if (prev.isNotEmpty() && prev != id) stop(ctx, prev)
+      val o = JSONObject().put("id", id).put("target", target).put("text", text).put("open", open).put("left", MAX_REPEATS)
+      Store.prefs(ctx).edit().putString(KEY, o.toString()).apply()
+      schedule(ctx, id)
+    } catch (_: Exception) {}
+  }
+
+  private fun schedule(ctx: Context, id: String) {
+    try {
+      val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+      am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + EVERY_MS, pi(ctx, ACTION, id))
+    } catch (_: Exception) {}
+  }
+
+  @Synchronized fun stop(ctx: Context, id: String) {
+    try {
+      val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+      am.cancel(pi(ctx, ACTION, id))
+      val raw = Store.prefs(ctx).getString(KEY, null)
+      if (raw != null && JSONObject(raw).optString("id") == id) Store.prefs(ctx).edit().remove(KEY).apply()
+    } catch (_: Exception) {}
+  }
+
+  fun stopAll(ctx: Context) {
+    try {
+      val raw = Store.prefs(ctx).getString(KEY, null) ?: return
+      stop(ctx, JSONObject(raw).optString("id"))
+    } catch (_: Exception) {}
+  }
+
+  /** A repeat came due (UrgentRepeatReceiver): show the same alert once more and schedule the next. */
+  @Synchronized fun onDue(ctx: Context, id: String) {
+    try {
+      val raw = Store.prefs(ctx).getString(KEY, null) ?: return
+      val o = JSONObject(raw)
+      if (o.optString("id") != id) return
+      val left = o.optInt("left", 0)
+      if (left <= 0) { stop(ctx, id); return }
+      o.put("left", left - 1)
+      Store.prefs(ctx).edit().putString(KEY, o.toString()).apply()
+      PollService.showAlert(ctx, o.optString("target", "p1"), o.optString("text"), id, o.optString("open"), repeat = true)
+      schedule(ctx, id)
+    } catch (_: Exception) {}
+  }
+}
+
+/**
+ * Round 2 — watchdog. WorkManager is not a dependency of this module, so an AlarmManager chain does
+ * the job instead: every ~15 minutes it checks whether the poll service is alive and restarts it if
+ * the phone killed it, then re-arms itself. Armed from PollService.start, boot and its own receiver.
+ */
+object Watchdog {
+  const val ACTION = "expo.modules.vabridge.WATCHDOG"
+  private const val EVERY_MS = 15 * 60_000L
+
+  private fun pi(ctx: Context): PendingIntent {
+    val i = Intent(ctx, WatchdogReceiver::class.java).setAction(ACTION)
+    return PendingIntent.getBroadcast(ctx, 7919, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+  }
+
+  fun arm(ctx: Context) {
+    try {
+      val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+      am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + EVERY_MS, pi(ctx))
+    } catch (_: Exception) {}
+  }
+
+  fun onDue(ctx: Context) {
+    try { if (Store.paired(ctx) && !PollService.alive) PollService.start(ctx) } catch (_: Exception) {}
+    arm(ctx)
   }
 }
 

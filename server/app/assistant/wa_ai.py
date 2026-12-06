@@ -234,8 +234,8 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
     """Context-aware, custom-role-aligned auto-reply when mode == 'auto' and AI is enabled.
     Returns None if AI fails or guard_text flags an ungrounded promise/number, so caller safely falls back.
     """
-    if privacy.is_private(contact):
-        return None
+    if privacy.is_private(contact) and not ((cfg.get("ai") or {}).get("family_ai") and getattr(contact, "is_family", False)):
+        return None  # private chats stay unread by AI — unless the owner turned family_ai (everyone-auto) on
     _mask_names(contact)
     st = brain.current_status(cfg)
     role = wcfg.active_role_obj(cfg)
@@ -282,4 +282,15 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
     if not text:
         return None
     allowed = " ".join([*notes, thread, st["say"], cfg.get("reply_by", "")])
-    return brain.guard_text(text, allowed, limit=450)
+    checked = brain.guard_text(text, allowed, limit=450)
+    if checked:
+        # Master Plan §12 (Round 2): the Style Engine's anti-AI-tell filter runs over every outgoing
+        # smart reply, so the secretary's words read like a person wrote them. Fail-open by design.
+        try:
+            from app.assistant.master_plan import style_engine, switches
+
+            if switches.is_on("style_engine", cfg):
+                checked = style_engine.anti_ai_tell(checked) or checked
+        except Exception:  # noqa: BLE001 — the filter must never break a reply
+            pass
+    return checked

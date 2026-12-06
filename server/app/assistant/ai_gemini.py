@@ -100,6 +100,17 @@ async def _list_models(client: httpx.AsyncClient, key: str, auth: str) -> list[s
     return sorted(set(names), key=_version_key, reverse=True)
 
 
+def _direct_client(**kw: Any) -> httpx.AsyncClient:
+    """Client for the direct-Google path. httpx reads proxy env vars at construction; a malformed
+    proxy/NO_PROXY entry in the host environment (e.g. a bracketed IPv6 entry this httpx cannot parse)
+    raises InvalidURL before any request is made and would silently kill every direct answer.
+    Fall back to ignoring the environment — the direct path needs no proxy."""
+    try:
+        return httpx.AsyncClient(**kw)
+    except httpx.InvalidURL:
+        return httpx.AsyncClient(trust_env=False, **kw)
+
+
 async def _generate(client: httpx.AsyncClient, key: str, model: str, system: str, user: str,
                     max_tokens: int = 2048, auth: str = "header") -> str:
     headers, params = _auth(key, auth)
@@ -382,7 +393,7 @@ async def answer(db: AsyncSession, question: str, lang: str, facts_text: str, fa
             text = await ap.generate(cfg["provider"], cfg["key"], cfg["model_raw"] or cfg["model"], system, user,
                                      base_url=cfg.get("base_url", ""), timeout=30.0)
         else:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
+            async with _direct_client(timeout=httpx.Timeout(30.0, connect=10.0)) as client:
                 text = ""
                 for i, cand in enumerate([cfg["model"], cfg["model"], *[m for m in PREFERRED_MODELS if m != cfg["model"]][:2]]):
                     try:

@@ -265,6 +265,21 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "channels": {"telegram": {"enabled": False, "auto": False}, "device": {"enabled": True, "auto_sms": False}, "email": {"enabled": False}},
     "platforms": platforms.default_block(),
     "custom_platforms": [],        # apps the owner added himself: [{"key","name","packages":[...]}], see platforms.normalize_custom
+    # Master Plan switches, persisted (Round 2): defaults mirror master_plan/switches.py; the app flips
+    # them from আরও সেটিং → মাস্টার প্ল্যান. (Built just below DEFAULT_CONFIG from switches.SWITCHES.)
+    "master_plan": {},
+    # Live call line (Round 2, plan §16): the owner's Brilliant (Intercloud) 09638 number as a pure
+    # SERVER-SIDE SIP trunk — the server registers with Intercloud's SIP server directly, so the line
+    # works 24/7 even with the Brilliant app closed and the phone off. The SIP password and the LiveKit
+    # API secret are NOT here: they live in the encrypted call-secrets row (get_call_secrets below).
+    "call_line": {
+        "number": "+8809638652511",  # the owner's Brilliant number (he connects the trunk himself)
+        "sip_server": "",            # e.g. sip.brilliant.com.bd — from Brilliant/Intercloud
+        "sip_username": "",          # SIP username from Brilliant
+        "sip_trunk_id": "",          # LiveKit SIP trunk id, filled after the connect step creates it
+        "livekit_url": "",           # falls back to env VA_LIVEKIT_URL when empty
+        "livekit_api_key": "",       # falls back to env VA_LIVEKIT_API_KEY when empty
+    },
     "automation": {"auto_spam_clean": True, "auto_callback_done": True, "daily_briefing": True, "briefing_time": "08:30"},
     "active_role": "personal_secretary",
     "custom_roles": [
@@ -304,6 +319,13 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Which number the panel is connected to. "main" (the owner's real number) can only be switched on after every box is ticked.
     "readiness": {"target": "test", "backup": False, "app_updated": False, "spare_tested": False, "limits_read": False, "disconnect_known": False},
 }
+
+
+# Master-plan switch defaults live in ONE place (master_plan/switches.py); DEFAULT_CONFIG carries the
+# same defaults so the panel/app can persist flips through the normal config save (sanitize keeps them).
+from app.assistant.master_plan import switches as _mp_switches  # noqa: E402
+
+DEFAULT_CONFIG["master_plan"] = {name: default for name, (default, _note) in _mp_switches.SWITCHES.items()}
 
 
 def active_role_obj(cfg: dict[str, Any]) -> dict[str, Any]:
@@ -508,6 +530,35 @@ async def save_secrets(db: AsyncSession, patch: dict[str, str]) -> dict[str, str
         await _put(db, "wa_token_saved_at", datetime.now(timezone.utc).isoformat(timespec="seconds"), False)
     if (patch.get("app_secret") or "").strip():  # remembered so an older "signature did not match" is not blamed on the new secret
         await _put(db, "wa_app_secret_saved_at", datetime.now(timezone.utc).isoformat(timespec="seconds"), False)
+    await db.commit()
+    return data
+
+
+# ── call-line secrets (Round 2): SIP password + LiveKit API secret, Fernet-encrypted like the Meta
+# secrets above, in their own row — never part of the plain config JSON and never sent back to the app.
+CALL_SECRETS_KEY = "va_call_secrets_enc"
+CALL_SECRET_FIELDS = ("sip_password", "livekit_api_secret")
+
+
+async def get_call_secrets(db: AsyncSession) -> dict[str, str]:
+    row = await _row(db, CALL_SECRETS_KEY)
+    if not row or not row.value:
+        return {}
+    try:
+        data = json.loads(_dec(row.value))
+    except Exception:  # noqa: BLE001 — unreadable → treated as not set
+        return {}
+    return {k: str(v) for k, v in data.items() if k in CALL_SECRET_FIELDS and v}
+
+
+async def save_call_secrets(db: AsyncSession, patch: dict[str, str]) -> dict[str, str]:
+    """Only the fields that are sent (and non-empty) change; an empty value keeps what is stored."""
+    data = await get_call_secrets(db)
+    for k in CALL_SECRET_FIELDS:
+        v = (patch.get(k) or "").strip()
+        if v:
+            data[k] = v[:600]
+    await _put(db, CALL_SECRETS_KEY, _enc(json.dumps(data)), True)
     await db.commit()
     return data
 

@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,14 +32,76 @@ async def master_plan_status(_a: str = Depends(owner_or_device("settings.read"))
     from app.assistant import wa_brain as brain
 
     now = brain.now_dhaka()
+    call_secrets = await wcfg.get_call_secrets(db)
     return ApiResponse(data={
         "switches": switches.status(cfg),
         "permission_matrix": permission_matrix.MATRIX,
-        "live_call": live_call.ready(cfg),
+        "live_call": live_call.ready(cfg, call_secrets),
+        # Round 2: the Brilliant call line is a pure server-side SIP trunk (LiveKit SIP registers with
+        # Intercloud directly) — app_independent: the Brilliant app may stay closed, the phone may be off.
+        "call_line": live_call.call_line_status(cfg, call_secrets),
         "prayer_today": prayer.current_period(now, str((cfg.get("master_plan") or {}).get("prayer_city") or "dhaka")),
         "identity": briefing.identity_line(cfg),
         "doc": "docs/MASTER_PLAN_IMPLEMENTATION.md",
     })
+
+
+class CallLineIn(BaseModel):
+    number: str = ""
+    sip_server: str = ""
+    sip_username: str = ""
+    sip_password: str = ""       # stored ONLY in the encrypted call-secrets row, never in plain config
+    livekit_url: str = ""
+    livekit_api_key: str = ""
+    livekit_api_secret: str = ""  # encrypted call-secrets row too
+
+
+@router.put("/admin/wa/master-plan/call-line", response_model=ApiResponse)
+async def save_call_line(body: CallLineIn, _a: str = Depends(owner_or_device("settings.write")),
+                         db: AsyncSession = Depends(get_db)):
+    """Save the call settings from the app's কল সেটিং section. Plain fields go to cfg["call_line"]
+    (both scopes, like the config route's mirror); the two passwords go to the encrypted secrets row."""
+    plain = {"number": body.number.strip() or "+8809638652511", "sip_server": body.sip_server.strip(),
+             "sip_username": body.sip_username.strip(), "livekit_url": body.livekit_url.strip(),
+             "livekit_api_key": body.livekit_api_key.strip()}
+    for scope in ("app", "web"):
+        cur = await wcfg.load_config(db, force=True, scope=scope)
+        merged_line = {**(cur.get("call_line") or {}), **{k: v for k, v in plain.items() if v or k in ("sip_server", "sip_username", "livekit_url", "livekit_api_key")}}
+        await wcfg.save_config(db, {"call_line": merged_line}, scope=scope)
+    await wcfg.save_call_secrets(db, {"sip_password": body.sip_password, "livekit_api_secret": body.livekit_api_secret})
+    cfg = await wcfg.load_config(db, force=True, scope="app")
+    return ApiResponse(data={"call_line": live_call.call_line_status(cfg, await wcfg.get_call_secrets(db))},
+                       message="কল সেটিং সংরক্ষণ হয়েছে")
+
+
+@router.post("/admin/wa/master-plan/call-line/connect", response_model=ApiResponse)
+async def connect_call_line(_a: str = Depends(owner_or_device("settings.write")),
+                            db: AsyncSession = Depends(get_db)):
+    """Create the server-side SIP trunks on LiveKit (the registration then lives on the server).
+    Refuses politely — no exception — while the live_call switch is off or details are missing."""
+    cfg = await wcfg.load_config(db, force=True, scope="app")
+    res = await live_call.connect_trunk(cfg, await wcfg.get_call_secrets(db))
+    if res.get("ok") and res.get("sip_trunk_id"):
+        for scope in ("app", "web"):
+            cur = await wcfg.load_config(db, force=True, scope=scope)
+            await wcfg.save_config(db, {"call_line": {**(cur.get("call_line") or {}), "sip_trunk_id": res["sip_trunk_id"]}}, scope=scope)
+    return ApiResponse(data=res, message="লাইন যুক্ত হয়েছে" if res.get("ok") else (res.get("note") or "লাইন যুক্ত হয়নি"))
+
+
+class CallOutIn(BaseModel):
+    to: str
+    room: str = "manual-outbound"
+
+
+@router.post("/admin/wa/master-plan/call-line/call", response_model=ApiResponse)
+async def outbound_call(body: CallOutIn, _a: str = Depends(owner_or_device("settings.write")),
+                        db: AsyncSession = Depends(get_db)):
+    """Trigger one outbound call through the saved Brilliant trunk. Inert while the switch is off
+    or the SIP/LiveKit details are not configured — it refuses politely instead of dialling."""
+    cfg = await wcfg.load_config(db, force=True, scope="app")
+    res = await live_call.create_outbound_call(body.to.strip(), body.room.strip() or "manual-outbound",
+                                               cfg, await wcfg.get_call_secrets(db))
+    return ApiResponse(data=res, message="কল করা হয়েছে" if res.get("ok") else (res.get("note") or "কল হয়নি"))
 
 
 @router.get("/admin/wa/master-plan/sent-audit", response_model=ApiResponse)

@@ -210,6 +210,19 @@ async def approve_and_send_confirmation(
     from app.assistant import wa_flow as flow
     await flow.deliver(db, out_msg.id)
 
+    try:  # Master Plan §15.2 (Round 2): the outbox item is retired only on proven delivery; when the
+        # proof is unclear the verdict is "ask" and the owner is told to verify — never silently dropped.
+        from app.assistant.master_plan import approvals as _appr
+
+        await db.refresh(out_msg)
+        _verdict = _appr.outbox_verdict(
+            {"message_id": out_msg.wa_id or "", "api_ok": out_msg.status == "sent", "failed": out_msg.status == "failed"},
+            {out_msg.wa_id} if out_msg.wa_id else set())
+        if _verdict == "ask":
+            rec["history"].append({"state": "APPROVAL_GRANTED", "at": now_iso, "note": "ডেলিভারি নিশ্চিত নয় — যাচাই করুন (outbox verdict: ask)"})
+    except Exception:  # noqa: BLE001 — the verdict note must never break the payment flow
+        pass
+
     rec["state"] = "AWAITING_RECIPIENT_REPLY"
     rec["draft_message"] = msg_text
     rec["updated_at"] = now_iso
@@ -256,6 +269,50 @@ async def match_inbound_reply(db: AsyncSession, contact: Any, text: str) -> dict
         await _save_store(db, items)
         return target
     return None
+
+
+async def fraud_check_inbound(db: AsyncSession, contact: Any, text: str, cfg: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Master Plan §14 (Round 2): an inbound payment claim (a TrxID in the words) is checked against the
+    phone's real bank/MFS SMS ledger (the sms channel's stored messages) and the TrxIDs already used in
+    this store. Bad verdicts (duplicate / not_found / amount_mismatch) are recorded as FRAUD_FLAGGED so
+    the owner sees them in the payments list. Returns the verdict, or None when there is nothing to check."""
+    from app.assistant import privacy
+    from app.assistant.master_plan import fraud_guard, switches
+
+    if not switches.is_on("fraud_guard", cfg):
+        return None
+    claim = (text or "").strip()
+    if not claim or not fraud_guard.extract_trxid(claim):
+        return None
+    rows = (await db.execute(
+        select(WaMessage.body).join(WaContact, WaContact.id == WaMessage.contact_id)
+        .where(WaContact.channel == "sms", WaMessage.direction == "in")
+        .order_by(WaMessage.created_at.desc()).limit(300)
+    )).scalars().all()
+    ledger = []
+    for b in rows:
+        plain = privacy.unseal(b) or ""
+        tx, amt = fraud_guard.extract_trxid(plain), fraud_guard.extract_amount(plain)
+        if tx:
+            ledger.append({"trxid": tx, "amount": amt, "kind": "credit"})
+    items = await _load_store(db)
+    used = {str(it.get("trxid")).upper() for it in items if it.get("trxid")}
+    verdict = fraud_guard.check_payment_claim(claim, ledger, used)
+    if verdict["verdict"] in ("duplicate", "not_found", "amount_mismatch"):
+        now_iso = _now_iso()
+        items.insert(0, {
+            "id": str(uuid.uuid4())[:12], "state": "FRAUD_FLAGGED",
+            "contact_id": str(contact.id) if getattr(contact, "id", None) else None,
+            "contact_name": getattr(contact, "name", None) or getattr(contact, "phone", ""),
+            "contact_phone": getattr(contact, "phone", "") or "",
+            "amount": verdict.get("amount") or 0, "currency": "BDT", "method": "দাবি যাচাই",
+            "note": verdict["note"], "trxid": verdict.get("trxid"),
+            "draft_message": "", "candidates": [],
+            "history": [{"state": "FRAUD_FLAGGED", "at": now_iso, "note": verdict["note"]}],
+            "created_at": now_iso, "updated_at": now_iso,
+        })
+        await _save_store(db, items)
+    return verdict
 
 
 async def verify_or_cancel(db: AsyncSession, payment_id: str, *, action: str, note: str = "") -> dict[str, Any]:

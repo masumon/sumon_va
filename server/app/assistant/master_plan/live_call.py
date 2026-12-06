@@ -51,13 +51,170 @@ def config() -> dict[str, str]:
     }
 
 
-def ready(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Is live calling actually activatable right now? (switch + env)."""
-    c = config()
-    missing = [k for k in ("livekit_url", "livekit_api_key", "livekit_api_secret", "sip_trunk_id", "from_number")
-               if not c[k]]
+def ready(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | None = None) -> dict[str, Any]:
+    """Is live calling actually activatable right now? (switch + env/saved settings)."""
+    c = effective_config(cfg, secrets)
+    missing = [k for k in ("livekit_url", "livekit_api_key", "livekit_api_secret") if not c[k]]
+    if not c["sip_trunk_id"] and not (c["sip_server"] and c["sip_username"] and c["sip_password"]):
+        missing.append("sip_trunk_id")
+    if not c["from_number"]:
+        missing.append("from_number")
     return {"switch_on": switches.is_on("live_call", cfg), "env_ready": not missing,
             "missing_env": missing, "model": c["live_model"]}
+
+
+# ── Round 2: the owner's Brilliant line as a pure SERVER-SIDE SIP trunk ──────
+# Design promise (owner's requirement): the LiveKit SIP service on the server registers with
+# Brilliant/Intercloud's SIP server using the credentials the owner saved in the call settings.
+# The line therefore lives on the server 24/7 — the Brilliant app may stay closed and the phone
+# may be off; calls to the 09638 number still reach the server and the secretary answers them.
+
+def effective_config(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | None = None) -> dict[str, str]:
+    """Env values (Round 1) merged with the owner's saved call settings (Round 2): cfg["call_line"]
+    for the plain fields, the encrypted call secrets for the passwords. Saved settings win."""
+    c = config()
+    line = (cfg or {}).get("call_line") or {}
+    sec = secrets or {}
+    if line.get("livekit_url"):
+        c["livekit_url"] = str(line["livekit_url"])
+    if line.get("livekit_api_key"):
+        c["livekit_api_key"] = str(line["livekit_api_key"])
+    if sec.get("livekit_api_secret"):
+        c["livekit_api_secret"] = str(sec["livekit_api_secret"])
+    if line.get("sip_trunk_id"):
+        c["sip_trunk_id"] = str(line["sip_trunk_id"])
+    if line.get("number"):
+        c["from_number"] = str(line["number"])
+    c["sip_server"] = str(line.get("sip_server") or "")
+    c["sip_username"] = str(line.get("sip_username") or "")
+    c["sip_password"] = str(sec.get("sip_password") or "")
+    c["number"] = str(line.get("number") or c["from_number"])
+    return c
+
+
+def call_line_status(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | None = None) -> dict[str, Any]:
+    """Readiness of the owner's Brilliant call line, for the status endpoint and the app screen."""
+    c = effective_config(cfg, secrets)
+    missing = []
+    if not c["number"]:
+        missing.append("number")
+    if not c["sip_server"]:
+        missing.append("sip_server")
+    if not c["sip_username"]:
+        missing.append("sip_username")
+    if not c["sip_password"]:
+        missing.append("sip_password")
+    if not c["livekit_url"]:
+        missing.append("livekit_url")
+    if not c["livekit_api_key"]:
+        missing.append("livekit_api_key")
+    if not c["livekit_api_secret"]:
+        missing.append("livekit_api_secret")
+    return {
+        "number": c["number"],
+        "number_set": bool(c["number"]),
+        "sip_set": bool(c["sip_server"] and c["sip_username"] and c["sip_password"]),
+        "livekit_set": bool(c["livekit_url"] and c["livekit_api_key"] and c["livekit_api_secret"]),
+        "trunk_id": c["sip_trunk_id"],
+        "trunk_connected": bool(c["sip_trunk_id"]),
+        "switch_on": switches.is_on("live_call", cfg),
+        "ready": not missing and switches.is_on("live_call", cfg),
+        "missing": missing,
+        "app_independent": True,
+        "note_bn": "এই লাইনটি সার্ভারে থাকে — Brilliant অ্যাপ বন্ধ থাকলেও, ফোন বন্ধ থাকলেও কল আসবে ও সহকারী ধরবে।",
+    }
+
+
+def outbound_trunk_payload(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | None = None) -> dict[str, Any]:
+    """CreateSIPOutboundTrunk body. With auth credentials present, the LiveKit SIP service registers
+    this trunk with Brilliant's SIP server and HOLDS that registration on the server — this is what
+    makes the line app-independent (no Brilliant app, no phone in the loop)."""
+    c = effective_config(cfg, secrets)
+    return {"trunk": {
+        "name": f"brilliant-{c['number'] or 'line'}",
+        "address": c["sip_server"],
+        "numbers": [c["number"]] if c["number"] else [],
+        "authUsername": c["sip_username"],
+        "authPassword": c["sip_password"],
+        "transport": "udp",
+        "metadata": {"provider": "brilliant-intercloud", "app_independent": "true"},
+    }}
+
+
+def inbound_trunk_payload(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | None = None) -> dict[str, Any]:
+    """CreateSIPInboundTrunk body for the same number, with the provider credentials the SIP
+    service uses to authenticate/accept the provider's calls on the server side."""
+    c = effective_config(cfg, secrets)
+    return {"trunk": {
+        "name": f"brilliant-in-{c['number'] or 'line'}",
+        "numbers": [c["number"]] if c["number"] else [],
+        "allowedAddresses": [],
+        "allowedNumbers": [],
+        "authUsername": c["sip_username"],
+        "authPassword": c["sip_password"],
+        "metadata": {"provider": "brilliant-intercloud", "app_independent": "true"},
+    }}
+
+
+def _livekit_sip_token(c: dict[str, str]) -> str:
+    """Access token with SIP admin/call grants, for the SIP Twirp API."""
+    import base64
+    import json
+
+    def b64(x: bytes) -> str:
+        return base64.urlsafe_b64encode(x).rstrip(b"=").decode()
+
+    now = int(time.time())
+    header = {"alg": "HS256", "typ": "JWT"}
+    body = {"iss": c["livekit_api_key"], "sub": "sumon-va-server", "nbf": now, "exp": now + 3600,
+            "name": "sumon-va-server", "sip": {"call": True, "admin": True}}
+    signing = f"{b64(json.dumps(header).encode())}.{b64(json.dumps(body).encode())}"
+    sig = hmac.new(c["livekit_api_secret"].encode(), signing.encode(), hashlib.sha256).digest()
+    return f"{signing}.{b64(sig)}"
+
+
+async def _sip_api(c: dict[str, str], method: str, payload: dict[str, Any]) -> dict[str, Any]:
+    import httpx
+    import json as _json
+
+    url = c["livekit_url"].rstrip("/") + f"/twirp/livekit.SIP/{method}"
+    async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=8.0)) as client:
+        r = await client.post(url, headers={"Authorization": f"Bearer {_livekit_sip_token(c)}",
+                                            "Content-Type": "application/json"},
+                              content=_json.dumps(payload))
+    if r.status_code != 200:
+        return {"ok": False, "reason": f"livekit_{r.status_code}", "detail": r.text[:200]}
+    return {"ok": True, "data": r.json()}
+
+
+async def connect_trunk(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | None = None) -> dict[str, Any]:
+    """Create the server-side trunks (outbound = holds the registration with Brilliant, inbound =
+    receives the calls) and a dispatch rule that sends each inbound call to its own room, where the
+    secretary agent answers. Refuses politely while the switch is off or details are missing.
+    Returns the trunk ids so the caller can save them into cfg["call_line"]["sip_trunk_id"]."""
+    state = call_line_status(cfg, secrets)
+    if not state["switch_on"]:
+        return {"ok": False, "reason": "switch_off", "note": "live_call সুইচ বন্ধ — মালিক চালু না করলে লাইন যুক্ত হবে না"}
+    if state["missing"]:
+        return {"ok": False, "reason": "details_missing", "missing": state["missing"]}
+    c = effective_config(cfg, secrets)
+    out = await _sip_api(c, "CreateSIPOutboundTrunk", outbound_trunk_payload(cfg, secrets))
+    if not out["ok"]:
+        return out
+    trunk_id = str((out["data"] or {}).get("sipTrunkId") or "")
+    inn = await _sip_api(c, "CreateSIPInboundTrunk", inbound_trunk_payload(cfg, secrets))
+    if not inn["ok"]:
+        return inn
+    in_id = str((inn["data"] or {}).get("sipTrunkId") or "")
+    rule = await _sip_api(c, "CreateSIPDispatchRule", {"dispatchRule": {
+        "dispatchRuleIndividual": {"roomPrefix": "call-"},
+        "name": "brilliant-inbound", "trunkIds": [in_id] if in_id else [],
+        "roomConfig": {"agents": [{"agentName": "sumon-va-secretary"}]},
+    }})
+    if not rule["ok"]:
+        return rule
+    return {"ok": True, "sip_trunk_id": trunk_id, "inbound_trunk_id": in_id,
+            "note": "লাইন সার্ভারে যুক্ত — Brilliant অ্যাপ বন্ধ থাকলেও কল আসবে"}
 
 
 def identity_prompt(secretary_name: str = "সহকারী", owner_name: str = "সুমন") -> str:
@@ -72,9 +229,10 @@ def identity_prompt(secretary_name: str = "সহকারী", owner_name: str 
 
 
 def sip_participant_payload(to_number: str, room: str, *, secretary_name: str = "সহকারী",
-                            owner_name: str = "সুমন") -> dict[str, Any]:
+                            owner_name: str = "সুমন", cfg: dict[str, Any] | None = None,
+                            secrets: dict[str, str] | None = None) -> dict[str, Any]:
     """The CreateSIPParticipant body for one outbound call (§21.3)."""
-    c = config()
+    c = effective_config(cfg, secrets)
     return {
         "sipTrunkId": c["sip_trunk_id"],
         "sipCallTo": to_number,
@@ -91,25 +249,26 @@ def sip_participant_payload(to_number: str, room: str, *, secretary_name: str = 
     }
 
 
-async def create_outbound_call(to_number: str, room: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
+async def create_outbound_call(to_number: str, room: str, cfg: dict[str, Any] | None = None,
+                               secrets: dict[str, str] | None = None) -> dict[str, Any]:
     """Dial via LiveKit SIP. Refuses (dict, no exception) while OFF/unready."""
     import httpx
     import json as _json
 
-    state = ready(cfg)
+    state = ready(cfg, secrets)
     if not state["switch_on"]:
         return {"ok": False, "reason": "switch_off", "note": "live_call সুইচ বন্ধ — মালিক চালু না করলে কল হবে না"}
     if not state["env_ready"]:
         return {"ok": False, "reason": "env_missing", "missing_env": state["missing_env"]}
     if not switches.is_on("scheduled_outbound", cfg) and room.startswith("scheduled-"):
         return {"ok": False, "reason": "outbound_switch_off"}
-    c = config()
+    c = effective_config(cfg, secrets)
     # LiveKit server API is Twirp over HTTP/JSON with a signed JWT bearer.
     token = _livekit_token(c, room)
     url = c["livekit_url"].rstrip("/") + "/twirp/livekit.SIP/CreateSIPParticipant"
     async with httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=8.0)) as client:
         r = await client.post(url, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-                              content=_json.dumps(sip_participant_payload(to_number, room)))
+                              content=_json.dumps(sip_participant_payload(to_number, room, cfg=cfg, secrets=secrets)))
     if r.status_code != 200:
         return {"ok": False, "reason": f"livekit_{r.status_code}", "detail": r.text[:200]}
     return {"ok": True, "participant": r.json()}

@@ -181,7 +181,11 @@ def explain_mode(cfg: dict[str, Any], contact: WaContact) -> tuple[str, str]:
         return "draft", "চ্যানেল: এই মাধ্যমে সহকারী নিজে উত্তর দেয় না"
     cat = getattr(contact, "category", None)  # personal and social messages only get drafts unless the owner switched that category to auto
     if cat and not (cfg.get("categories") or {}).get(cat, {}).get("auto", True):
-        return "draft", f"বিভাগ: “{cat}” বিভাগে নিজে উত্তর বন্ধ"
+        # Everyone-auto (Round 2): family_ai ON makes the family/personal categories eligible for auto like business.
+        if (cfg.get("ai") or {}).get("family_ai") and cat in ("family", "personal"):
+            pass
+        else:
+            return "draft", f"বিভাগ: “{cat}” বিভাগে নিজে উত্তর বন্ধ"
     known = bool(getattr(contact, "is_vip", False) or getattr(contact, "tags", None))
     if not explicit and not platforms.auto_ok(plat, cat, known, brain.now_dhaka().hour * 60 + brain.now_dhaka().minute):
         return "draft", "প্ল্যাটফর্ম: এই ব্যক্তি বা এই সময়ে নিজে উত্তরের অনুমতি নেই"
@@ -190,6 +194,14 @@ def explain_mode(cfg: dict[str, Any], contact: WaContact) -> tuple[str, str]:
     if cfg.get("presence_draft_when_active", True) and (cfg.get("_presence") or {}).get("holding_phone") and (cfg.get("status") or {}).get("key", "free") == "free" and not explicit:
         return "draft", "উপস্থিতি: ফোন এখন আপনার হাতে সচল, তাই খসড়া তৈরি করে রাখা হলো"
     return "auto", "সব নিয়ম অনুমতি দিয়েছে" + (" (এই ব্যক্তির জন্য আপনি ‘নিজে’ বেছেছেন)" if explicit else "")
+
+
+def _ai_may_read(cfg: dict[str, Any], contact: WaContact, category: str | None = None) -> bool:
+    """May AI services read/transcribe this person's words? Family/personal stay private by default;
+    the owner's family_ai switch (everyone-auto) explicitly lifts that gate for them."""
+    if not privacy.is_private(contact, category):
+        return True
+    return bool((cfg.get("ai") or {}).get("family_ai"))
 
 
 def effective_mode(cfg: dict[str, Any], contact: WaContact) -> str:
@@ -211,6 +223,15 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
     contact = await db.get(WaContact, msg.contact_id) if msg else None
     if not msg or not contact:
         return False
+    if (msg.reason or "") not in ("owner", "manual"):
+        # Master-switch recheck (Round 2): a reply queued while the switch was on must NOT go out
+        # after the owner turned everything off — it stays queued and goes when he turns it back on.
+        # The owner's own manual sends are not the assistant and are never blocked here.
+        wcfg.use_scope(wcfg.scope_for_channel(contact.channel))
+        if not (await wcfg.load_config(db)).get("enabled"):
+            msg.status, msg.error = "queued", "মাস্টার সুইচ বন্ধ — পাঠানো হয়নি; চালু করলে যাবে"
+            await db.commit()
+            return False
     if (contact.channel or "whatsapp") != "whatsapp":
         return await dispatch.deliver_other(db, msg, contact)
     if not contact.phone.isdigit():
@@ -221,7 +242,9 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
     if assistant_reply and (contact.is_blocked or contact.state == "owner"):
         msg.status, msg.error = "skipped", "আপনি নিজে নিয়েছেন বা নম্বর ব্লক — পাঠানো হয়নি"
     elif contact.last_inbound_at is None or utcnow() - contact.last_inbound_at > WINDOW:
-        msg.status, msg.error = "failed", "২৪ ঘণ্টা পার — এই সময়ের পর শুধু অনুমোদিত টেমপ্লেট পাঠানো যায়"
+        # 24h window closed: the template-free phone path gets first chance (same helper the #131047 branch uses).
+        if not await _phone_fallback(db, msg, contact, await wcfg.load_config(db)):
+            msg.status, msg.error = "failed", "২৪ ঘণ্টা পার — এই সময়ের পর শুধু অনুমোদিত টেমপ্লেট পাঠানো যায়"
     else:
         try:
             creds = await wcfg.get_secrets(db)
@@ -259,6 +282,10 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
             if "#131056" in err and tries < 4:  # Meta: one message per 6 s to the same person → try again after 4^n seconds
                 msg.status, msg.error, msg.send_after = "queued", None, utcnow() + timedelta(seconds=4 ** (tries + 1))
                 msg.meta = {**(msg.meta or {}), "rl": tries + 1}
+            elif "#131047" in err:
+                # Meta says the 24h window is closed: the template-free phone path takes over (helper below).
+                if not await _phone_fallback(db, msg, contact, cfg_now):
+                    msg.status, msg.error = "failed", f"{err} · ফোন-পথেও পাঠানো যায়নি"[:290]
             else:
                 msg.status, msg.error = "failed", err
                 if any(c in err for c in AUTH_CODES):
@@ -268,6 +295,29 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
 
 
 AUTH_CODES = ("#190", "#131005", "টোকেন")  # errors that mean "the token is dead or not allowed to send"
+
+
+async def _phone_fallback(db: AsyncSession, msg: WaMessage, contact: WaContact, cfg: dict[str, Any]) -> bool:
+    """Template-free phone path (Round 2): the 24h cloud window is closed, so instead of an approved
+    template, record a durable phone send request (InboxCommand kind="reply", the channel PollService
+    already polls) and let the owner's phone send the SAME text from his own WhatsApp app through the
+    notification reply box. The phone's /device/ack marks this message sent or failed.
+    Guarded by the master_plan `coex_window_guard` switch. True when the request was recorded."""
+    try:
+        from app.assistant.master_plan import switches
+
+        if not switches.is_on("coex_window_guard", cfg):
+            return False
+        target = f"notif:com.whatsapp.w4b:{contact.name}" if contact.name else contact.phone
+        await dispatch.queue_for_device(db, kind="reply", target=target,
+                                        body=privacy.unseal(msg.body) or "", msg_id=msg.id)
+        msg.status, msg.delivery = "sending", "device"
+        msg.error = "২৪ ঘণ্টার উইন্ডো শেষ — টেমপ্লেট ছাড়াই ফোনের নিজের WhatsApp দিয়ে পাঠানো হচ্ছে"
+        msg.meta = {**(msg.meta or {}), "phone_fallback": True}
+        return True
+    except Exception as exc:  # noqa: BLE001 — no device / queue problem: caller keeps the plain failure
+        logger.info("phone fallback unavailable: %s", type(exc).__name__)
+        return False
 
 
 async def _alert_token(db: AsyncSession) -> None:
@@ -310,6 +360,22 @@ async def _notify(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, d: 
     return True
 
 
+async def _whisper_first(db: AsyncSession, cfg: dict[str, Any], data: bytes, mime: str) -> str | None:
+    """Master Plan §2/§5-step1 (Round 2): Groq Whisper is the FIRST transcription attempt in the real
+    inbound flow. Any failure or empty result returns None and the caller falls back to the existing
+    Gemini-audio path — nothing is removed."""
+    try:
+        from app.assistant.master_plan import stt, switches
+
+        if not switches.is_on("groq_whisper_stt", cfg):
+            return None
+        text, _engine = await stt.transcribe(db, data, mime, cfg)
+        return (text or "").strip() or None
+    except Exception as exc:  # noqa: BLE001 — Whisper must never block the flow
+        logger.info("whisper-first skipped: %s", type(exc).__name__)
+        return None
+
+
 async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str) -> str | None:
     if not (cfg.get("ai", {}).get("enabled") and cfg["ai"].get("voice") and media_id):
         return None
@@ -317,6 +383,9 @@ async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str) -> s
         from app.assistant import ai_hub
 
         mime, data = await wa_send.fetch_media(await wcfg.get_secrets(db), media_id)
+        heard = await _whisper_first(db, cfg, data, mime)
+        if heard:
+            return heard[:1500]
         out = await ai_hub.run(db, "vision", "Transcribe this voice message exactly as spoken, in its original language (Bangla/Sylheti/English). "
                                "Output only the text. If it is unintelligible output nothing.", "Transcribe.", images=[(mime, data)], max_tokens=500)
         return out.strip()[:1500] or None
@@ -333,11 +402,55 @@ async def _transcribe_telegram(db: AsyncSession, cfg: dict[str, Any], file_id: s
         from app.assistant.channels import telegram
 
         mime, data = await telegram.fetch_file(file_id)
+        heard = await _whisper_first(db, cfg, data, mime)
+        if heard:
+            return heard[:1500]
         out = await ai_hub.run(db, "vision", "Transcribe this voice message exactly as spoken, in its original language (Bangla/Sylheti/English). "
                                "Output only the text. If it is unintelligible output nothing.", "Transcribe.", images=[(mime, data)], max_tokens=500)
         return out.strip()[:1500] or None
     except Exception as exc:  # noqa: BLE001 - never block the flow
         logger.info("telegram transcribe skipped: %s", type(exc).__name__)
+        return None
+
+
+def extract_doc_text(mime: str, data: bytes, filename: str = "") -> str | None:
+    """Plain text out of an incoming document (Round 2). Pure-Python only: pypdf for PDF,
+    zip+XML for .docx, a capped decode for text files. None when the type is not readable."""
+    name = (filename or "").lower()
+    try:
+        if mime == "application/pdf" or name.endswith(".pdf"):
+            import io
+
+            from pypdf import PdfReader
+
+            reader = PdfReader(io.BytesIO(data))
+            return "\n".join((page.extract_text() or "") for page in reader.pages[:12])
+        if "wordprocessingml" in (mime or "") or name.endswith(".docx"):
+            import io
+            import re as _re
+            import zipfile
+
+            with zipfile.ZipFile(io.BytesIO(data)) as z:
+                xml = z.read("word/document.xml").decode("utf-8", "ignore")
+            return _re.sub(r"<[^>]+>", " ", xml)
+        if (mime or "").startswith("text/") or name.endswith((".txt", ".csv", ".md")):
+            return data[:200_000].decode("utf-8", "ignore")
+    except Exception:  # noqa: BLE001 — an unreadable file must never break the flow
+        return None
+    return None
+
+
+async def _extract_document(db: AsyncSession, cfg: dict[str, Any], media_id: str, filename: str = "") -> str | None:
+    """A document sent on WhatsApp (Coexistence): download it and read its text, so the brain
+    treats it like any other message (the transcript slot carries the text into decide())."""
+    if not (cfg.get("ai", {}).get("enabled") and media_id):
+        return None
+    try:
+        mime, data = await wa_send.fetch_media(await wcfg.get_secrets(db), media_id)
+        text = extract_doc_text(mime, data, filename)
+        return (text or "").strip()[:4000] or None
+    except Exception as exc:  # noqa: BLE001 — never block the flow
+        logger.info("wa document extract skipped: %s", type(exc).__name__)
         return None
 
 
@@ -456,19 +569,32 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     now = utcnow()
     if contact.state == "done":
         contact.state = "assistant"
-    if contact.state == "owner" and contact.hold_until and contact.hold_until <= now:
-        contact.state, contact.hold_until = "assistant", None
+    if contact.state == "owner" and contact.hold_until:
+        # Master Plan §15.3 (Round 2): the owner's takeover is a mode with a TTL — approvals.mode_active
+        # decides whether it is still in force; an expired mode hands the chat back to the assistant.
+        try:
+            from app.assistant.master_plan import approvals as _appr
+            from app.assistant.master_plan import switches as _mp_switches
+
+            _mode_on = _appr.mode_active({"on": True, "until": contact.hold_until.isoformat()}, now) if _mp_switches.is_on("approval_lock", cfg) else contact.hold_until > now
+        except Exception:  # noqa: BLE001
+            _mode_on = contact.hold_until > now
+        if not _mode_on:
+            contact.state, contact.hold_until = "assistant", None
     transcript = msg.transcript
-    if msg.kind == "audio" and not transcript and not privacy.is_private(contact):  # family/personal voice never goes to an AI service
+    if msg.kind == "audio" and not transcript and _ai_may_read(cfg, contact):  # family/personal voice never goes to an AI service (unless family_ai is on)
         if (contact.channel or "whatsapp") == "whatsapp":
             transcript = msg.transcript = await _transcribe(db, cfg, (msg.meta or {}).get("media_id", ""))
         elif contact.channel == "telegram":
             transcript = msg.transcript = await _transcribe_telegram(db, cfg, (msg.meta or {}).get("file_id", ""))
-    elif msg.kind in ("image", "video") and not transcript and not privacy.is_private(contact):
+    elif msg.kind in ("image", "video") and not transcript and _ai_may_read(cfg, contact):
         if (contact.channel or "whatsapp") == "whatsapp" and (msg.meta or {}).get("media_id"):
             transcript = msg.transcript = await _describe_media_wa(db, cfg, (msg.meta or {}).get("media_id", ""), msg.kind, msg.body or "")
         if contact.channel == "telegram" and (msg.meta or {}).get("file_id"):
             transcript = msg.transcript = await _describe_media_telegram(db, cfg, (msg.meta or {}).get("file_id", ""), msg.kind, msg.body or "")
+    elif msg.kind == "doc" and not transcript and _ai_may_read(cfg, contact):
+        if (contact.channel or "whatsapp") == "whatsapp" and (msg.meta or {}).get("media_id"):
+            transcript = msg.transcript = await _extract_document(db, cfg, (msg.meta or {}).get("media_id", ""), msg.body or "")
     recent = [m for m in await recent_messages(db, contact.id) if m["id"] != msg.id]
     notes = await active_notes(db, contact.id) + await abo_order_facts(db, cfg, contact, msg.body or transcript or "")
     is_missed_call = msg.direction == "in" and call_ctx.is_call({"meta": msg.meta, "body": msg.body})
@@ -484,8 +610,31 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     else:
         text_in, burst_n = ts.grouped_text(recent, msg.body or "", msg.created_at, ts.settings_grouping(cfg))
     privacy.NAMES.set(tuple(n for n in (contact.name, *((contact.profile or {}).get("aliases") or [])) if n))  # masked before any AI call
+    try:  # Master Plan §20 (Round 2): the dialect engine reads the incoming words first — Sylheti gets a
+        # glossary hint into the brain's notes (the "[SYLHETI" prefix is internal: decide never echoes it).
+        from app.assistant.master_plan import dialect as _dialect
+        from app.assistant.master_plan import switches as _mp_switches
+
+        if _mp_switches.is_on("dialect_engine", cfg) and _dialect.detect(text_in) == "sylheti":
+            notes = notes + ["[SYLHETI] প্রেরক সিলেটি ভাষায় লিখেছেন — সিলেটি ঢঙে অর্থ বুঝুন; উত্তর স্বাভাবিক বাংলায়, প্রয়োজনে সিলেটি আদর মিশিয়ে দিন।"]
+    except Exception:  # noqa: BLE001 — dialect hints must never break the flow
+        pass
+    try:  # Master Plan §13 (Round 2): bi-temporal memory — what we already know about this sender
+        # (still inside its validity window) goes into the brain's context as talking points.
+        from app.assistant.master_plan import memory_crm as _crm
+        from app.assistant.master_plan import switches as _mp_switches
+
+        if _mp_switches.is_on("bitemporal_memory", cfg) and _ai_may_read(cfg, contact):
+            _facts = (contact.profile or {}).get("crm_facts") or []
+            if _facts:
+                _card = _crm.crm_card({"id": str(contact.id), "name": contact.name or "", "category": contact.category or "",
+                                       "channel": contact.channel or "whatsapp"}, [], _facts, at=now)
+                if _card["next_talking_points"]:
+                    notes = notes + ["[CRM] এই ব্যক্তি সম্পর্কে আগের তথ্য: " + "; ".join(_card["next_talking_points"])]
+    except Exception:  # noqa: BLE001 — memory recall must never break the flow
+        pass
     d = await brain.decide(db, cfg, contact, text_in, msg.kind, transcript, recent, notes)
-    if d.reply and d.reason not in brain.PROTECTED and (cfg.get("ai") or {}).get("enabled") and not is_missed_call and not privacy.is_private(contact):
+    if d.reply and d.reason not in brain.PROTECTED and (cfg.get("ai") or {}).get("enabled") and not is_missed_call and _ai_may_read(cfg, contact, d.category):
         try:
             from app.assistant import wa_ai
             thread_msgs = list(reversed((await db.execute(
@@ -498,6 +647,21 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 d.reply = better
         except Exception:  # noqa: BLE001 - safe fallback to brain.decide reply
             pass
+    try:  # Master Plan §13 (Round 2): after the conversation, remember what this person needs —
+        # the same key's older fact is expired at the new one's start, never deleted (bi-temporal).
+        from app.assistant.master_plan import memory_crm as _crm
+        from app.assistant.master_plan import switches as _mp_switches
+
+        if _mp_switches.is_on("bitemporal_memory", cfg) and msg.direction == "in" and _ai_may_read(cfg, contact, d.category):
+            _val = (d.need or d.summary or "")[:160]
+            if _val and not _val.startswith("ব্যক্তিগত বার্তা"):
+                _prof = dict(contact.profile or {})
+                _facts = list(_prof.get("crm_facts") or [])
+                _crm.remember(_facts, f"need:{contact.id}", _val, now)
+                _prof["crm_facts"] = _facts[-40:]
+                contact.profile = _prof
+    except Exception:  # noqa: BLE001 — remembering must never break the flow
+        pass
     if burst_n > 1:
         d.note = (d.note + " · " if d.note else "") + f"{burst_n}টি বার্তা একসঙ্গে পড়ে একটি উত্তর"
     call_insight = None
@@ -533,6 +697,10 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         try:
             from app.assistant import wa_payments
             await wa_payments.match_inbound_reply(db, contact, text_in)
+            _fraud = await wa_payments.fraud_check_inbound(db, contact, text_in, cfg)  # Master Plan §14: fake payment proofs are flagged
+            if _fraud and _fraud["verdict"] in ("duplicate", "not_found", "amount_mismatch"):
+                d.notify = True
+                d.note = (d.note + " · " if d.note else "") + f"⚠ পেমেন্ট যাচাই: {_fraud['note']}"
         except Exception:  # noqa: BLE001
             pass
         if not private and wcfg.scope_for_channel(contact.channel) == "app":  # what a business contact says about themselves, kept as an INFERRED fact
@@ -975,5 +1143,25 @@ async def send_digest(db: AsyncSession, cfg: dict[str, Any]) -> None:
     lines = [f"{brain.bn_digits(len(waiting))} জন অপেক্ষায়, জরুরি {brain.bn_digits(len(urgent))} জন, আজকের/মেয়াদোত্তীর্ণ কাজ {brain.bn_digits(len(tasks))}টি।"]
     lines += [f"• {(c.name or c.phone)}: {(c.need or c.summary or '')[:70]}" for c in urgent[:5]]
     lines += [f"✓ {t.title[:80]}" for t in tasks[:4]]
+    try:  # Master Plan §11 (Round 2): the daily summary is composed as a Chief-of-Staff BLUF —
+        # handled/waiting/promises + the "window rescue" list of chats whose free 24h window is closing.
+        from app.assistant.master_plan import briefing as _briefing
+        from app.assistant.master_plan import switches as _mp_switches
+
+        if _mp_switches.is_on("chief_briefing", cfg):
+            _rescue = []
+            for c in waiting:
+                if c.last_inbound_at:
+                    _left = 24 * 60 - int((now - c.last_inbound_at).total_seconds() // 60)
+                    if 0 < _left <= 120:
+                        _rescue.append({"name": c.name or c.phone, "remaining_min": _left})
+            _bluf = _briefing.compose_bluf({
+                "waiting": [{"name": c.name or c.phone} for c in waiting],
+                "promises": [{"title": t.title} for t in tasks],
+                "window_rescue": _rescue,
+            })
+            lines = _bluf["lines"] + lines
+    except Exception:  # noqa: BLE001 — BLUF composition must never break the digest
+        pass
     await create_notification(db, type="wa_digest", severity="info", title="সকালের WhatsApp সারাংশ",
                               body="\n".join(lines), link="/sumon/whatsapp")

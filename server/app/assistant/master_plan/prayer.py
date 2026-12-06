@@ -110,6 +110,8 @@ def current_period(now: datetime, city: str = "dhaka") -> dict[str, Any]:
     `in_prayer` is true from a prayer's start until 30 minutes after —
     the window in which the secretary switches to "নামাজে আছি" mode.
     """
+    if now.tzinfo is not None:  # prayer times are local wall-clock: compare like with like
+        now = now.replace(tzinfo=None)
     times = prayer_times(now.date(), city)
     t = now.time()
     in_prayer = None

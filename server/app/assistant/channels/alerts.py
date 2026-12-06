@@ -248,6 +248,16 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
         if not platforms.may_alert(platforms.settings_for(cfg, platforms.platform_key(contact, cfg.get("custom_platforms"))), d.priority, bool(contact.is_family)):
             return False
         who = contact.name or contact.phone.split(":", 1)[-1]
+        try:  # Master Plan §10 (Round 2): the prayer quiet window — during prayer only priority-1
+            # breaks through; everything else is held and summarised afterwards, never dropped.
+            from app.assistant.master_plan import prayer as _prayer
+            from app.assistant.master_plan import switches as _mp_switches
+
+            if _mp_switches.is_on("prayer_mode", cfg) and d.priority > 1 and _prayer.current_period(now).get("in_prayer"):
+                await _record_held(db, who, d.priority, "নামাজের সময়", str(contact.id))
+                return False
+        except Exception:  # noqa: BLE001 — the prayer window must never break alerting
+            pass
         why = await block_reason(db, cfg, d.priority, now)
         if why:
             await _record_held(db, who, d.priority, why, str(contact.id))  # held, not lost: shown in the app and summarised once the quiet time ends
@@ -262,7 +272,19 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
                 await telegram.send_text(settings.TELEGRAM_OWNER_ID, text)
             except Exception:  # noqa: BLE001 — a failed alert must never break the reply flow
                 logger.warning("owner telegram alert failed", exc_info=True)
-        db.add(InboxCommand(device_id=None, kind="alert", target=f"p{d.priority}", body=text[:400], msg_id=contact.id))  # alerts: msg_id = the CONTACT, so a tap opens that chat
+        target = f"p{d.priority}"
+        try:  # Master Plan §10.3 (Round 2): the P1–P5 alarm matrix decides whether this alert may
+            # break Do-Not-Disturb right now; when it may not, it goes as a normal (p3) alert instead.
+            from app.assistant.master_plan import alarm_policy
+            from app.assistant.master_plan import switches as _mp_switches
+
+            if _mp_switches.is_on("persistent_alarm", cfg):
+                _dec = alarm_policy.alarm_decision(d.priority, now, cfg, is_family=bool(contact.is_family))
+                if not _dec["break_dnd"] and d.priority <= 2:
+                    target = "p3"
+        except Exception:  # noqa: BLE001 — the matrix must never break alerting
+            pass
+        db.add(InboxCommand(device_id=None, kind="alert", target=target, body=text[:400], msg_id=contact.id))  # alerts: msg_id = the CONTACT, so a tap opens that chat
         _queue_owner_whatsapp(db, cfg, text)
         today = now.strftime("%Y-%m-%d")
         await flow._set_val(db, "inbox_alerts", f"{today}:{await _count_today(db, today) + 1}")

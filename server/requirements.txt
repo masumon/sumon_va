@@ -22,3 +22,6 @@ pytest-asyncio==1.4.0
 aiosqlite==0.20.0
 webauthn==2.2.0
 edge-tts>=7.0.0
+
+# Round 2: PDF text extraction for incoming WhatsApp documents (pure Python)
+pypdf>=4.0

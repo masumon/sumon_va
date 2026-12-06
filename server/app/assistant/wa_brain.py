@@ -412,7 +412,10 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
     is_vip = bool(getattr(contact, "is_vip", False))
     if (official or is_vip) and d.priority > 2:
         p = d.priority = 2
-    if never or mode == "notify" or getattr(contact, "is_family", False):
+    # Everyone-auto (Round 2): with the owner's family_ai switch ON, family falls through to the normal
+    # smart-auto decision below instead of the forced handoff. never_auto_words / notify mode still hand off.
+    fam_ai = bool((cfg.get("ai") or {}).get("family_ai")) and bool(getattr(contact, "is_family", False))
+    if never or mode == "notify" or (getattr(contact, "is_family", False) and not fam_ai):
         d.handoff, d.notify = True, True
         d.reason = "family" if getattr(contact, "is_family", False) else "sensitive"
         d.note = "পরিবার/সংবেদনশীল বিষয় — সহকারী নিজে কিছু বলেনি, শুধু আপনাকে জানানো হয়েছে"
@@ -439,6 +442,19 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
         d.reason = "media_ack"
         return d
 
+    if kind_media == "doc" and not transcript:
+        d.priority, d.notify, d.kind = min(p, 3), True, "doc"
+        d.summary = d.need = "ডকুমেন্ট পাঠিয়েছেন — লেখা পড়া যায়নি, দেখে নিন"
+        owner_n = str(cfg.get("owner_name") or "সুমন ভাই").strip()
+        d.reply = _compose([
+            f"Assalamu Alaikum, we received your document and notified {owner_n}." if en
+            else f"আসসালামু আলাইকুম, আপনার পাঠানো ডকুমেন্টটি পেয়েছি এবং {owner_n}-কে জানানো হয়েছে।",
+            status_line,
+            "If it is urgent, please add a short text note." if en else "জরুরি কিছু হলে সংক্ষেপে লিখেও জানাতে পারেন।",
+        ])
+        d.reason = "media_ack"
+        return d
+
     # understanding (AI reads, never decides) ------------------------------------
     from app.assistant import draft_writer as dw
     from app.assistant import memory
@@ -446,7 +462,9 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
     facts = "\n".join(notes)
     if cfg.get("abo", {}).get("enabled") and cfg["abo"].get("info") and cfg["abo"].get("facts"):
         facts = (facts + "\n" + cfg["abo"]["facts"]).strip()
-    private = bool(getattr(contact, "is_family", False))  # family words never leave this server; non-family personal/friend chats can be read for smart understanding
+    private = bool(getattr(contact, "is_family", False)) and not fam_ai  # family words never leave this server — unless the owner turned family_ai on; non-family personal/friend chats can be read for smart understanding
+    if fam_ai:
+        d.note = (d.note + " · " if d.note else "") + "পরিবার অটো (family_ai) চালু — স্মার্ট উত্তর যাবে"
     prof = getattr(contact, "profile", None)
     if not private and isinstance(prof, dict):
         mem_lines = [str(f.get("text") or "").strip() for f in memory.view(prof, privacy.unseal) if not f.get("inferred") and str(f.get("text") or "").strip()]
@@ -524,7 +542,7 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
     # replies ---------------------------------------------------------------------
     # Only explicit per-contact manual notes may trigger verbatim `note_reply`.
     # Internal AI context ([OWNER TEACH ...], ABO catalog facts, order lookups) MUST NEVER be echoed to customers.
-    _INTERNAL_PREFIXES = ("[OWNER TEACH", "[SYLHETI", "ABO ", "দোকান:", "পণ্য:", "সার্ভিস:", "অর্ডার #", "ক্যাটালগ:")
+    _INTERNAL_PREFIXES = ("[OWNER TEACH", "[SYLHETI", "[CRM]", "ABO ", "দোকান:", "পণ্য:", "সার্ভিস:", "অর্ডার #", "ক্যাটালগ:")
     manual_notes = [n for n in notes if n and not str(n).lstrip().startswith(_INTERNAL_PREFIXES)]
     if manual_notes and not _recent_out(recent, ("note",), cfg.get("quiet_after_reply_min", 20), now):
         d.reply, d.reason, d.source = say("note_reply", note=" ".join(manual_notes)), "note", "note"

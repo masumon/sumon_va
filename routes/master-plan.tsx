@@ -1,30 +1,147 @@
-import { View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { AppText as Text } from '../src/ui/AppText';
-import { Card, useKit } from '../src/ui/AppKit';
-import { va } from '../src/va/api';
+import { Card, Field, FormBar, ToggleRow, useKit } from '../src/ui/AppKit';
+import { useAppFeedback } from '../src/ui/AppFeedback';
+import { errTone, va, type CallLineStatus } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
 
+type CallLineCfg = { number?: string; sip_server?: string; sip_username?: string; livekit_url?: string; livekit_api_key?: string };
+
+/** The কল সেটিং form. Seeded from the saved config (passwords never come back from the server —
+ * their fields start empty; saving an empty password keeps the stored one). */
+function CallSettingsForm({ bn, line, cl, onSaved }: { bn: boolean; line: CallLineCfg; cl?: CallLineStatus; onSaved: () => void }) {
+  const { colors } = useKit();
+  const { showSnackbar } = useAppFeedback();
+  const [number, setNumber] = useState(line.number ?? '+8809638652511');
+  const [sipServer, setSipServer] = useState(line.sip_server ?? '');
+  const [sipUser, setSipUser] = useState(line.sip_username ?? '');
+  const [sipPass, setSipPass] = useState('');
+  const [lkUrl, setLkUrl] = useState(line.livekit_url ?? '');
+  const [lkKey, setLkKey] = useState(line.livekit_api_key ?? '');
+  const [lkSecret, setLkSecret] = useState('');
+  const [savingCall, setSavingCall] = useState(false);
+
+  const saveCall = async () => {
+    setSavingCall(true);
+    try {
+      await va.saveCallLine({
+        number, sip_server: sipServer, sip_username: sipUser, sip_password: sipPass,
+        livekit_url: lkUrl, livekit_api_key: lkKey, livekit_api_secret: lkSecret,
+      });
+      setSipPass('');
+      setLkSecret('');
+      onSaved();
+      showSnackbar(bn ? 'কল সেটিং সংরক্ষণ হয়েছে' : 'Call settings saved', 'success');
+    } catch (e) {
+      showSnackbar(e instanceof Error ? e.message : '', errTone(e));
+    } finally {
+      setSavingCall(false);
+    }
+  };
+
+  const connectLine = async () => {
+    try {
+      const r = await va.connectCallLine();
+      onSaved();
+      showSnackbar(r.ok ? (bn ? 'লাইন সার্ভারে যুক্ত হয়েছে' : 'Line connected on the server') : (r.note || (bn ? 'লাইন যুক্ত হয়নি' : 'Not connected')), r.ok ? 'success' : 'info');
+    } catch (e) {
+      showSnackbar(e instanceof Error ? e.message : '', errTone(e));
+    }
+  };
+
+  return (
+    <>
+      <View style={{ gap: 10, marginTop: 8 }}>
+        <Field label={bn ? 'নম্বর' : 'Number'} value={number} onChangeText={setNumber} keyboardType="phone-pad" />
+        <Field label={bn ? 'SIP সার্ভার' : 'SIP server'} value={sipServer} onChangeText={setSipServer} placeholder="sip.brilliant.com.bd" />
+        <Field label={bn ? 'SIP ইউজারনেম' : 'SIP username'} value={sipUser} onChangeText={setSipUser} />
+        <Field label={bn ? 'SIP পাসওয়ার্ড' : 'SIP password'} value={sipPass} onChangeText={setSipPass} secure autofill="password" hint={cl?.sip_set ? (bn ? 'আগে দেওয়া আছে — বদলাতে চাইলে নতুনটা লিখুন' : 'Already saved — type a new one only to change it') : undefined} />
+        <Field label={bn ? 'LiveKit ঠিকানা' : 'LiveKit URL'} value={lkUrl} onChangeText={setLkUrl} placeholder="wss://…" />
+        <Field label={bn ? 'LiveKit API Key' : 'LiveKit API key'} value={lkKey} onChangeText={setLkKey} />
+        <Field label={bn ? 'LiveKit API Secret' : 'LiveKit API secret'} value={lkSecret} onChangeText={setLkSecret} secure autofill="password" hint={cl?.livekit_set ? (bn ? 'আগে দেওয়া আছে — বদলাতে চাইলে নতুনটা লিখুন' : 'Already saved — type a new one only to change it') : undefined} />
+      </View>
+      <FormBar onCancel={onSaved} onSave={saveCall} saving={savingCall} saveLabel={bn ? 'কল সেটিং রাখুন' : 'Save call settings'} cancelLabel={bn ? 'বাতিল' : 'Cancel'} />
+      {cl ? (
+        <View style={{ gap: 4, marginTop: 6 }}>
+          <Text style={{ lineHeight: 22 }}>{cl.sip_set ? '✓' : '○'} {bn ? 'SIP তথ্য দেওয়া হয়েছে' : 'SIP details saved'}</Text>
+          <Text style={{ lineHeight: 22 }}>{cl.livekit_set ? '✓' : '○'} {bn ? 'LiveKit তথ্য দেওয়া হয়েছে' : 'LiveKit details saved'}</Text>
+          <Text style={{ lineHeight: 22 }}>{cl.trunk_connected ? '✓' : '○'} {bn ? 'লাইন সার্ভারে যুক্ত' : 'Line connected on the server'}</Text>
+          {cl.missing.length ? <Text style={{ lineHeight: 22, opacity: 0.8 }}>{bn ? `বাকি: ${cl.missing.join(', ')}` : `Missing: ${cl.missing.join(', ')}`}</Text> : null}
+        </View>
+      ) : null}
+      <Pressable accessibilityRole="button" onPress={() => void connectLine()} style={({ pressed }) => [{ marginTop: 10, paddingVertical: 10, alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.borderStrong }, pressed && { opacity: 0.85 }]}>
+        <Text style={{ fontWeight: '600' }}>{bn ? 'লাইন যুক্ত করুন (সার্ভারে)' : 'Connect the line (on the server)'}</Text>
+      </Pressable>
+    </>
+  );
+}
+
 /**
- * Master Plan (2026-12-04) status: which of the plan's pieces are on,
- * and which are built and ready but waiting for the owner to activate an
- * outside service (live calls, Soniox/Sarvam, Mission Control). Read-only —
- * switches live in the server config / env, never in this screen.
+ * Master Plan (2026-12-04) status + the owner's own switches (Round 2):
+ * which pieces are on, which are ready but waiting for an outside service,
+ * simple Bangla on/off switches for IMO / Telegram / SMS auto-replies, and
+ * the কল সেটিং (call settings) for the Brilliant server-side SIP line.
  */
 export default function MasterPlanScreen() {
   const { bn } = useKit();
+  const { showSnackbar } = useAppFeedback();
   const st = useLoad(() => va.masterPlanStatus(), 'master-plan-status', 30000);
+  const acfg = useLoad(() => va.assistantConfig(), 'assistant-config-mp', 30000);
   const d = st.data;
+  const c = acfg.data?.config;
   const on = (d?.switches ?? []).filter((s) => s.on);
   const off = (d?.switches ?? []).filter((s) => !s.on);
+
+  const savePatch = async (patch: Record<string, unknown>) => {
+    try {
+      await va.saveConfig(patch);
+      await acfg.reload();
+      await st.reload();
+      showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success');
+    } catch (e) {
+      showSnackbar(e instanceof Error ? e.message : '', errTone(e));
+    }
+  };
+
+  const cl = d?.call_line;
+  const reloadAll = () => { void acfg.reload(); void st.reload(); };
+  const imoAuto = c?.platforms?.imo?.phone_auto ?? false;
+  const tgAuto = (c?.channels?.telegram?.enabled ?? false) && (c?.channels?.telegram?.auto ?? false);
+  const smsAuto = (c?.channels?.device?.enabled ?? false) && (c?.channels?.device?.auto_sms ?? false);
+  const liveCallOn = c?.master_plan?.live_call ?? cl?.switch_on ?? false;
+
   return (
-    <Page title={bn ? 'মাস্টার প্ল্যান' : 'Master Plan'} subtitle={bn ? 'কোন অংশ চালু, কোনটা তৈরি কিন্তু বন্ধ' : 'What is on, and what is ready but off'} back={bn ? 'আরও সেটিং' : 'More settings'} onRefresh={st.reload} refreshing={st.loading && !!d} bottomPadding={40}>
+    <Page title={bn ? 'মাস্টার প্ল্যান' : 'Master Plan'} subtitle={bn ? 'কোন অংশ চালু, কোনটা তৈরি কিন্তু বন্ধ' : 'What is on, and what is ready but off'} back={bn ? 'আরও সেটিং' : 'More settings'} onRefresh={() => { void st.reload(); void acfg.reload(); }} refreshing={st.loading && !!d} bottomPadding={40}>
       <Status loading={st.loading && !d} error={d ? null : st.error} onRetry={st.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {d ? (
         <>
           <Card title={bn ? 'সেক্রেটারির পরিচয়' : 'Secretary identity'}>
             <Text style={{ lineHeight: 24 }}>{d.identity}</Text>
           </Card>
+
+          <Card title={bn ? 'চ্যানেল অটো উত্তর' : 'Channel auto-replies'}>
+            <ToggleRow icon="chat-outline" label={bn ? 'IMO অটো উত্তর' : 'IMO auto-reply'} hint={bn ? 'চালু করলে IMO-তে আসা বার্তার উত্তর সহকারী নিজে পাঠাবে (ফোনের অ্যাপ দিয়ে)।' : 'When on, the assistant answers IMO messages itself (through the phone app).'} value={imoAuto} onChange={(v) => void savePatch({ platforms: { imo: { phone_auto: v } } })} />
+            <ToggleRow icon="send-outline" label={bn ? 'Telegram অটো উত্তর' : 'Telegram auto-reply'} hint={bn ? 'চালু করলে Telegram বার্তার উত্তর সহকারী নিজে পাঠাবে।' : 'When on, the assistant answers Telegram messages itself.'} value={tgAuto} onChange={(v) => void savePatch({ channels: { telegram: { enabled: true, auto: v } } })} />
+            <ToggleRow icon="message-text-outline" label={bn ? 'SMS অটো উত্তর' : 'SMS auto-reply'} hint={bn ? 'চালু করলে সাধারণ SMS-এর উত্তর সহকারী নিজে পাঠাবে (ব্যাংক/OTP SMS-এ কখনো নয়)।' : 'When on, the assistant answers ordinary SMS itself (never bank/OTP SMS).'} value={smsAuto} onChange={(v) => void savePatch({ channels: { device: { enabled: true, auto_sms: v } } })} />
+          </Card>
+
+          <Card title={bn ? 'কল সেটিং (Brilliant লাইন)' : 'Call settings (Brilliant line)'}>
+            <Text style={{ lineHeight: 22, opacity: 0.85 }}>
+              {bn
+                ? 'এই লাইনটি সার্ভারে থাকে — Brilliant অ্যাপ বন্ধ থাকলেও, ফোন বন্ধ থাকলেও এই নম্বরে কল এলে সহকারী ধরবে ও কথা বলবে। Brilliant থেকে পাওয়া SIP তথ্য নিচে বসান।'
+                : 'This line lives on the server — even with the Brilliant app closed and the phone off, calls to this number are answered by the secretary. Paste the SIP details from Brilliant below.'}
+            </Text>
+            {c ? <CallSettingsForm key={`${c.call_line?.number ?? ''}|${c.call_line?.sip_server ?? ''}|${cl?.trunk_id ?? ''}`} bn={bn} line={c.call_line ?? {}} cl={cl} onSaved={reloadAll} /> : null}
+            <ToggleRow icon="phone-outline" label={bn ? 'লাইভ কল চালু' : 'Live calls on'} hint={bn ? 'এই সুইচ চালু না থাকলে কোনো কল হবে না — সব তথ্য দেওয়া থাকলেও।' : 'No call happens while this switch is off, even with every detail saved.'} value={liveCallOn} onChange={(v) => void savePatch({ master_plan: { live_call: v } })} />
+            <Text style={{ lineHeight: 22, opacity: 0.8, marginTop: 8 }}>
+              {bn
+                ? 'আপনার SIM থেকে এই লাইনে ফরওয়ার্ড করতে ডায়াল করুন: না ধরলে **61*নম্বর#, ব্যস্ত থাকলে **67*নম্বর#, ফোন বন্ধ থাকলে **62*নম্বর# — সব বন্ধ করতে ##002#।'
+                : 'To forward your SIM to this line dial: no-answer **61*number#, busy **67*number#, phone off **62*number# — cancel all with ##002#.'}
+            </Text>
+          </Card>
+
           <Card title={bn ? `চালু আছে (${on.length}টি)` : `On (${on.length})`}>
             <View style={{ gap: 8 }}>
               {on.map((s) => (

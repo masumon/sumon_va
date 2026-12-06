@@ -148,6 +148,10 @@ export type AssistantConfig = {
   limits?: Limits;
   promo?: { enabled: boolean; allow: string[]; block: string[] };
   abo?: { enabled?: boolean; info?: boolean; orders?: boolean; prices?: boolean; facts?: string; api_base_url?: string; auto_sync?: boolean; sync_interval_minutes?: number };
+  channels?: { telegram?: { enabled?: boolean; auto?: boolean }; device?: { enabled?: boolean; auto_sms?: boolean }; email?: { enabled?: boolean } };
+  platforms?: Record<string, { enabled?: boolean; phone_auto?: boolean; auto_for?: string; alerts?: string }>;
+  master_plan?: Record<string, boolean>;
+  call_line?: { number?: string; sip_server?: string; sip_username?: string; sip_trunk_id?: string; livekit_url?: string; livekit_api_key?: string };
   voice?: { mode?: 'TEXT_ONLY' | 'VOICE_ONLY' | 'TEXT_AND_VOICE'; gender?: 'male' | 'female'; on_text_inbound?: boolean; fallback_to_text?: boolean };
 };
 
@@ -214,12 +218,24 @@ export type HubSummary = {
 };
 
 export type MasterPlanSwitch = { name: string; on: boolean; default: boolean; env: string; note: string };
+export type CallLineStatus = {
+  number: string; number_set: boolean; sip_set: boolean; livekit_set: boolean;
+  trunk_id: string; trunk_connected: boolean; switch_on: boolean; ready: boolean;
+  missing: string[]; app_independent: boolean; note_bn: string;
+};
+
 export type MasterPlanStatus = {
   switches: MasterPlanSwitch[];
   live_call: { switch_on: boolean; env_ready: boolean; missing_env: string[]; model: string };
+  call_line?: CallLineStatus;
   prayer_today: { period: string; in_prayer: string | null; times: Record<string, string> };
   identity: string;
   doc: string;
+};
+
+export type CallLineIn = {
+  number?: string; sip_server?: string; sip_username?: string; sip_password?: string;
+  livekit_url?: string; livekit_api_key?: string; livekit_api_secret?: string;
 };
 
 export type SentAuditItem = { to: string; channel: string; status: string; at: string; preview: string; cost_taka: number };
@@ -265,6 +281,8 @@ export const va = {
   saveAssistantConfig: (config: Record<string, unknown>) => call<unknown>('PUT', '/admin/wa/config', { config }),
   aiHub: () => cachedGet<HubSummary>('/admin/ai-hub', 20000),
   masterPlanStatus: () => cachedGet<MasterPlanStatus>('/admin/wa/master-plan/status', 20000),
+  saveCallLine: (d: CallLineIn) => call<{ call_line: CallLineStatus }>('PUT', '/admin/wa/master-plan/call-line', d),
+  connectCallLine: () => call<{ ok: boolean; reason?: string; note?: string; missing?: string[] }>('POST', '/admin/wa/master-plan/call-line/connect', {}),
   sentAudit: (days = 7) => cachedGet<SentAudit>(`/admin/wa/master-plan/sent-audit?days=${days}`, 15000),
   callLog: (days = 30) => cachedGet<CallLog>(`/admin/wa/master-plan/call-log?days=${days}`, 15000),
   aiAdd: (d: { key: string; provider: string; base_url?: string; account_id?: string; label?: string }) => call<HubConn>('POST', '/admin/ai-hub/connections', d),

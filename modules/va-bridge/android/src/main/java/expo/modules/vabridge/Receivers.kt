@@ -392,6 +392,21 @@ class BootReceiver : BroadcastReceiver() {
   }
 }
 
+/** Round 2: a repeat of an unacknowledged urgent alert came due — or the owner dismissed the alert (acknowledged). */
+class UrgentRepeatReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    val id = intent.getStringExtra("id") ?: return
+    if (intent.action == UrgentRepeat.ACTION_ACK) UrgentRepeat.stop(context, id) else UrgentRepeat.onDue(context, id)
+  }
+}
+
+/** Round 2: the watchdog's tick — restart the poll service if it died, then re-arm the chain. */
+class WatchdogReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    Watchdog.onDue(context)
+  }
+}
+
 /** The phone's own answer to "did the SMS go out / arrive": passes it to the server, which turns the tick in the app into ✓ / ✓✓ / failed. */
 class SmsStatusReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
