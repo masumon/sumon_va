@@ -51,6 +51,8 @@
   - ব্যাকএন্ড `/admin/wa/coex/media/{media_id}`, `/admin/wa/coex/send-voice`, `/admin/wa/coex/react` + `_message()` মিডিয়া/রিঅ্যাকশন ফিল্ড + `promo.py`-এ `SOCIAL_SYSTEM_NOISE` ছাঁকনি।
   - Android নেটিভ `Core.kt` (`Outbox.flush` ৩-ব্যাচ ড্রেইন + তাৎক্ষণিক `Bus.fire()`), `VaBridgeModule.kt` (`playAudioBase64`/`stopAudio`), `hooks.ts` (`0ms` ক্যাশে Communication/Brain/MasterPlan + অটো ক্যাশ-বাস্টিং রিয়েল-টাইম সিঙ্ক), `FlatList` ৬০fps অপ্টিমাইজেশন।
   - `src/ui/AppBottomSheet.tsx` + হোম অবস্থা/মাস্টার নিয়ন্ত্রণ বটম শিট (`routes/index.tsx`), ইনবক্স ফিল্টার বটম শিট (`routes/inbox.tsx`) এবং পূর্ণাঙ্গ PWA WhatsApp-ক্লোন চ্যাট পাতা (`routes/contact.tsx`)।
+  - **UI/UX ফাইনাল পলিশ ও ক্রস-চেক:** টোস্ট/স্নাকবার (`AppFeedback.tsx`) বটম নেভবারের ওপরে ভাসমান, `HealthBanner` ২-লাইন স্পেসিং, `VoiceSettingsCard`-এ আসল ফোনে `প্রদীপ`/`নবনীতা` ভয়েস প্লেব্যাক, `Chutes.ai` (`cpk_`) ফ্রন্টএন্ড গাইড ও প্রোভাইডার যুক্ত (`ai.tsx`, `aiGuides.ts`), `master-plan.tsx`-এ **কেন্দ্রীয় AI ব্রেইন (১৬টি এজেন্ট + Emergency Stop)** কার্ড, এবং `communication.tsx` ট্যাবে আসল ব্র্যান্ড আইকন (`BrandLogo`)।
+  - **ক্রস-চেক প্রমাণ:** ফ্রন্টএন্ড `৮৯/৮৯` API রুট ব্যাকএন্ডের `১৩৭`টি রুটের সাথে ১০০% মিলেছে (`UNMATCHED: []`)।
 
 ---
 

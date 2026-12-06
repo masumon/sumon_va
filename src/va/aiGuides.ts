@@ -104,6 +104,14 @@ export const PROVIDER_GUIDES: ProviderGuide[] = [
       "কোন মডেল ফ্রি আছে তা সিস্টেম নিজে খুঁজে নেবে"],
   },
   {
+    id: "chutes", name: "Chutes.ai", tier: "free", recommended: true,
+    tagline: "ফ্রি · ওপেন-সোর্স ফ্রি কোটা ও দ্রুতগতির মডেল", needs: "ইমেইল/অ্যাকাউন্ট — কার্ড লাগে না",
+    link: "https://chutes.ai/", linkLabel: "Chutes.ai খুলুন",
+    steps: ["নিচের বোতামে চাপুন এবং Chutes.ai-তে লগইন করুন", "“API Keys” থেকে নতুন চাবি তৈরি করে কপি করুন",
+      "এখানে ফিরে ওপরে “Chutes.ai” বেছে “পেস্ট করে চালু করুন” চাপুন"],
+    keyHint: "cpk_ দিয়ে শুরু",
+  },
+  {
     id: "cohere", name: "Cohere", tier: "free",
     tagline: "ফ্রি ট্রায়াল · বাংলা ও ইংরেজিতে ভালো", needs: "ইমেইল বা Google অ্যাকাউন্ট — কার্ড লাগে না",
     link: "https://dashboard.cohere.com/api-keys", linkLabel: "Cohere Dashboard খুলুন",

@@ -6,6 +6,7 @@ import { Card, ChipGroup, EmptyNote, Field, ToggleRow, useKit } from '../ui/AppK
 import { useAppFeedback } from '../ui/AppFeedback';
 import { border, spacing, typography } from '../theme';
 import { errTone, va, type AssistantConfig, type TeachRule } from './api';
+import { playAudioBase64, stopAudio } from '../../modules/va-bridge';
 import { useLoad } from './hooks';
 import { InfoHint } from './InfoHint';
 
@@ -34,13 +35,15 @@ export function VoiceSettingsCard({
   const testVoice = async () => {
     setTesting(true);
     try {
+      stopAudio();
       const sample = bn ? 'আসসালামু আলাইকুম, আমি সুমন ভাইয়ের সহকারী বলছি।' : 'Assalamu Alaikum, this is Sumon Vai assistant.';
       const res = await va.voicePreview(sample, cur.gender ?? 'male');
       const kb = Math.max(1, Math.round((res.audio_b64?.length ?? 0) * 0.75 / 1024));
+      const played = res.audio_b64 ? await playAudioBase64(res.audio_b64, res.mime || 'audio/mpeg') : { ok: false };
       showSnackbar(
         bn
-          ? `✓ ${cur.gender === 'female' ? 'নবনীতা' : 'প্রদীপ'} কণ্ঠ প্রস্তুত হয়েছে (${kb} KB)`
-          : `✓ Voice ready (${kb} KB)`,
+          ? `✓ ${cur.gender === 'female' ? 'নবনীতা' : 'প্রদীপ'} কণ্ঠ ${played.ok ? 'বাজছে' : 'প্রস্তুত হয়েছে'} (${kb} KB)`
+          : `✓ Voice ${played.ok ? 'playing' : 'ready'} (${kb} KB)`,
         'success',
       );
     } catch (e) {

@@ -26,7 +26,7 @@ export function HealthBanner() {
   const styles = useMemo(() => StyleSheet.create({
     card: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginBottom: 8, minHeight: 48, paddingVertical: 2, borderWidth: StyleSheet.hairlineWidth * 2, overflow: 'hidden' },
     edge: { width: 4, alignSelf: 'stretch' },
-    main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: spacing.sm, height: 48 },
+    main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: spacing.sm, paddingVertical: 6, minHeight: 48 },
     badge: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
     action: { width: 36, height: 36, alignItems: 'center', borderRadius: 18, borderWidth: StyleSheet.hairlineWidth * 2, justifyContent: 'center' },
     close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },

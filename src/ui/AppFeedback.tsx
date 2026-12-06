@@ -3,6 +3,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AppText as Text } from './AppText';
 import Animated, { SlideInUp, ZoomIn } from 'react-native-reanimated';
 import { BlurView } from 'expo-blur';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon } from './AppIcon';
 import { useAppPreferences } from '../app/AppPreferences';
 import { isTechnicalMessage, logAppError } from '../services/error-log';
@@ -35,11 +36,12 @@ export function AppFeedbackProvider({ children }: PropsWithChildren) {
 }
 export function useAppFeedback() { const value = useContext(FeedbackContext); if (!value) throw new Error('useAppFeedback must be used inside AppFeedbackProvider'); return value; }
 export function AppSnackbar({ message, tone, action, onDismiss }: { message: string; tone: SnackbarTone; action?: SnackbarAction; onDismiss?: () => void }) {
+  const insets = useSafeAreaInsets();
   const { colors, glass, reduceMotion } = useAppPreferences();
   const icon = tone === 'success' ? 'check-circle-outline' : tone === 'warning' ? 'alert-outline' : tone === 'danger' ? 'alert-circle-outline' : 'information-outline';
   const color = tone === 'success' ? colors.success : tone === 'warning' ? colors.warning : tone === 'danger' ? colors.danger : colors.info;
   return (
-    <View pointerEvents={action ? 'box-none' : 'none'} accessibilityLiveRegion="polite" style={styles.snackbarWrap}>
+    <View pointerEvents={action ? 'box-none' : 'none'} accessibilityLiveRegion="polite" style={[styles.snackbarWrap, { bottom: Math.max(spacing.lg, insets.bottom + 94) }]}>
       <Animated.View entering={reduceMotion ? undefined : SlideInUp.duration(220)} style={styles.snackFull}>
         <BlurView intensity={glass.intensity} tint={glass.tint} accessible accessibilityRole={tone === 'danger' ? 'alert' : 'text'} style={[styles.snackbar, { backgroundColor: glass.scrim, borderColor: glass.border, borderTopColor: glass.highlight }]}>
           <AppIcon name={icon} size={control.iconSize} color={color} />

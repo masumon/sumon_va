@@ -8,18 +8,19 @@ import { Card, EmptyNote, useKit } from '../src/ui/AppKit';
 import { formatBangladeshDateTime, formatBangladeshNumber } from '../src/i18n/date-time';
 import { va, type Contact } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
+import { BrandLogo, type BrandKey } from '../src/va/BrandLogo';
 import { Page, Status } from '../src/va/Page';
 import { ContactRow } from '../src/va/ContactRow';
 
 type CatKey = 'whatsapp' | 'email' | 'facebook' | 'messenger' | 'calls' | 'sms';
 
-const CATS: { key: CatKey; bn: string; en: string; icon: IconName; sources: string[]; settingsHref: string }[] = [
-  { key: 'whatsapp', bn: 'WhatsApp', en: 'WhatsApp', icon: 'whatsapp', sources: ['whatsapp', 'notif:com.whatsapp', 'notif:com.whatsapp.w4b'], settingsHref: '/m/whatsapp' },
-  { key: 'email', bn: 'ইমেইল', en: 'Email', icon: 'email-outline', sources: ['email', 'notif:com.google.android.gm'], settingsHref: '/m/email' },
-  { key: 'facebook', bn: 'Facebook', en: 'Facebook', icon: 'facebook', sources: ['notif:com.facebook.katana', 'notif:com.facebook.lite'], settingsHref: '/m/facebook' },
-  { key: 'messenger', bn: 'Messenger', en: 'Messenger', icon: 'facebook-messenger', sources: ['notif:com.facebook.orca', 'notif:com.facebook.mlite'], settingsHref: '/m/messenger' },
+const CATS: { key: CatKey; bn: string; en: string; icon: IconName; brand?: BrandKey; sources: string[]; settingsHref: string }[] = [
+  { key: 'whatsapp', bn: 'WhatsApp', en: 'WhatsApp', icon: 'whatsapp', brand: 'whatsapp', sources: ['whatsapp', 'notif:com.whatsapp', 'notif:com.whatsapp.w4b'], settingsHref: '/m/whatsapp' },
+  { key: 'email', bn: 'ইমেইল', en: 'Email', icon: 'email-outline', brand: 'gmail', sources: ['email', 'notif:com.google.android.gm'], settingsHref: '/m/email' },
+  { key: 'facebook', bn: 'Facebook', en: 'Facebook', icon: 'facebook', brand: 'facebook', sources: ['notif:com.facebook.katana', 'notif:com.facebook.lite'], settingsHref: '/m/facebook' },
+  { key: 'messenger', bn: 'Messenger', en: 'Messenger', icon: 'facebook-messenger', brand: 'messenger', sources: ['notif:com.facebook.orca', 'notif:com.facebook.mlite'], settingsHref: '/m/messenger' },
   { key: 'calls', bn: 'কল', en: 'Calls', icon: 'phone-outline', sources: [], settingsHref: '/call-log' },
-  { key: 'sms', bn: 'SMS', en: 'SMS', icon: 'message-text-outline', sources: ['sms'], settingsHref: '/m/sms' },
+  { key: 'sms', bn: 'SMS', en: 'SMS', icon: 'message-text-outline', brand: 'sms', sources: ['sms'], settingsHref: '/m/sms' },
 ];
 
 /** Separate Communication Categories Hub: WhatsApp | Email | Facebook | Messenger | Calls | SMS. */
@@ -70,7 +71,7 @@ export default function CommunicationHubScreen() {
                 borderWidth: 1, borderColor: sel ? colors.primary : colors.border,
               }}
             >
-              <AppIcon name={c.icon} size={17} color={sel ? colors.onPrimary : colors.textPrimary} />
+              {c.brand ? <BrandLogo brand={c.brand} size={20} /> : <AppIcon name={c.icon} size={17} color={sel ? colors.onPrimary : colors.primary} />}
               <Text style={{ fontSize: 12.5, fontWeight: sel ? '800' : '600', color: sel ? colors.onPrimary : colors.textPrimary }}>
                 {bn ? c.bn : c.en}
               </Text>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { Pressable, View } from 'react-native';
 import { AppText as Text } from '../src/ui/AppText';
+import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { Card, Field, FormBar, ToggleRow, useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { errTone, va, type CallLineStatus } from '../src/va/api';
@@ -133,13 +134,17 @@ export default function MasterPlanScreen() {
   const { bn, colors } = useKit();
   const { showSnackbar } = useAppFeedback();
   const st = useLoad(() => va.masterPlanStatus(), 'master-plan-status', 30000);
+  const brain = useLoad(() => va.brainStatus(), 'brain-status', 20000);
   const acfg = useLoad(() => va.assistantConfig(), 'assistant-config-mp', 30000);
   const sched = useLoad(() => va.scheduledCalls(), 'mp-scheduled', 20000);
   const audit = useLoad(() => va.auditChain(), 'mp-audit', 30000);
   const [mcToken, setMcToken] = useState('');
   const [callNum, setCallNum] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const [showAgents, setShowAgents] = useState(false);
+  const [stopBusy, setStopBusy] = useState(false);
   const d = st.data;
+  const b = brain.data;
   const c = acfg.data?.config;
   const bridge = getStatus();
   const on = (d?.switches ?? []).filter((s) => s.on);
@@ -171,6 +176,52 @@ export default function MasterPlanScreen() {
           <Card title={bn ? 'সেক্রেটারির পরিচয়' : 'Secretary identity'}>
             <Text style={{ lineHeight: 24 }}>{d.identity}</Text>
           </Card>
+
+          {b ? (
+            <Card icon="brain" title={bn ? `কেন্দ্রীয় AI ব্রেইন (${b.agents_count}টি এজেন্ট)` : `Central AI Brain (${b.agents_count} agents)`}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                <AppBadge label={b.emergency_stop ? (bn ? '⛔ জরুরি বন্ধ চালু' : '⛔ Emergency Stop') : (b.enabled ? (bn ? '● ব্রেইন সচল' : '● Brain active') : (bn ? '○ খসড়া মোড' : '○ Safe mode'))} tone={b.emergency_stop ? 'danger' : b.enabled ? 'success' : 'warning'} />
+                <AppBadge label={bn ? `সুইচ ${b.switches_on}/${b.switches_total}` : `Switches ${b.switches_on}/${b.switches_total}`} tone="primary" />
+                <AppBadge label={bn ? 'পরিবার-প্রথম P0–P3' : 'Family-First P0–P3'} tone="neutral" />
+              </View>
+              <ToggleRow
+                icon="shield-alert-outline"
+                label={bn ? 'জরুরি সব থামান (Emergency Stop)' : 'Emergency Stop'}
+                hint={bn ? 'চালু করলে সহকারী কোনো বার্তা, কল বা অটো কাজ করবে না — তাৎক্ষণিক নিরাপত্তা ব্রেক।' : 'Halts all auto-sending and live actions immediately.'}
+                value={b.emergency_stop}
+                onChange={(v) => {
+                  if (stopBusy) return;
+                  setStopBusy(true);
+                  void va.emergencyStop(v)
+                    .then((r) => {
+                      void brain.reload();
+                      void st.reload();
+                      showSnackbar(r.note, r.emergency_stop ? 'warning' : 'success');
+                    })
+                    .catch((e) => showSnackbar(e instanceof Error ? e.message : '', errTone(e)))
+                    .finally(() => setStopBusy(false));
+                }}
+              />
+              <View style={{ marginTop: 8 }}>
+                <AppButton
+                  variant="secondary"
+                  icon={showAgents ? 'chevron-up' : 'chevron-down'}
+                  label={showAgents ? (bn ? '১৬টি বিশেষজ্ঞ এজেন্ট লুকান' : 'Hide specialist agents') : (bn ? `১৬টি বিশেষজ্ঞ এজেন্ট দেখুন (${b.agents.length}টি)` : `View ${b.agents.length} agents`)}
+                  onPress={() => setShowAgents((v) => !v)}
+                />
+              </View>
+              {showAgents ? (
+                <View style={{ gap: 6, marginTop: 8 }}>
+                  {b.agents.map((ag) => (
+                    <View key={ag.id} style={{ padding: 8, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted }}>
+                      <Text style={{ fontWeight: '700', fontSize: 12.5, color: colors.textPrimary }}>{bn ? ag.bn : ag.en}</Text>
+                      <Text style={{ fontSize: 11.5, color: colors.textSecondary }}>{ag.task} · {ag.scope}</Text>
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+            </Card>
+          ) : null}
 
           <Card title={bn ? 'চ্যানেল অটো উত্তর' : 'Channel auto-replies'}>
             <ToggleRow icon="chat-outline" label={bn ? 'IMO অটো উত্তর' : 'IMO auto-reply'} hint={bn ? 'চালু করলে IMO-তে আসা বার্তার উত্তর সহকারী নিজে পাঠাবে (ফোনের অ্যাপ দিয়ে)।' : 'When on, the assistant answers IMO messages itself (through the phone app).'} value={imoAuto} onChange={(v) => void savePatch({ platforms: { imo: { phone_auto: v } } })} />
