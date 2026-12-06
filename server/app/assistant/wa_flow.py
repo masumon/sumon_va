@@ -162,10 +162,19 @@ def explain_mode(cfg: dict[str, Any], contact: WaContact) -> tuple[str, str]:
     channel = contact.channel or "whatsapp"
     if pkey == "email":
         return "draft", "চ্যানেল: এই মাধ্যমে সহকারী নিজে উত্তর দেয় না"
+    # Master Plan §8: Instagram is read-only — the secretary never replies there.
+    if pkey == "instagram":
+        return "draft", "চ্যানেল: Instagram-এ সহকারী শুধু পড়ে, নিজে উত্তর দেয় না"
     explicit = getattr(contact, "mode", None) == "auto" and channel in ("whatsapp", "telegram", "sms", "notif")
     if getattr(contact, "mode", None) == "telegram":
         return "draft", "ব্যক্তি: আপনি Telegram-এ অনুমোদন করবেন"
     if channel == "notif":
+        # Master Plan §14.4: WhatsApp Business is answered by the Cloud
+        # Coexistence path — the phone must never send a second reply.
+        _phone = getattr(contact, "phone", "") or ""
+        _pkg = _phone.split(":")[1] if ":" in _phone else ""
+        if _pkg == "com.whatsapp.w4b":
+            return "draft", "প্ল্যাটফর্ম: WhatsApp Business-এর উত্তর Cloud থেকে যায় — ফোন থেকে দ্বিতীয় উত্তর নয়"
         if not (plat.get("phone_auto") or explicit):  # the phone's own chat apps: only when the owner switched it on
             return "draft", "প্ল্যাটফর্ম: ফোনের চ্যাট অ্যাপে নিজে উত্তর দেওয়া চালু করা নেই"
     elif not (chan.auto_allowed(cfg, channel) or explicit):  # bridge-only channels are never answered by the assistant itself

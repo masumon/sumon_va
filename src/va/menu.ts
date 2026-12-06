@@ -32,10 +32,13 @@ export const MENU: MenuSection[] = [
     key: 'connect', bn: 'আরও সেটিং', en: 'More settings',
     items: [
       { href: '/ai', icon: 'brain', bn: 'AI চাবি', en: 'AI keys', hintBn: 'ফ্রি AI যোগ করুন, কোনটা চলছে দেখুন', hintEn: 'Add free AI, see which work' },
+      { href: '/master-plan', icon: 'clipboard-check-outline', bn: 'মাস্টার প্ল্যান', en: 'Master Plan', hintBn: 'কোন অংশ চালু, কোনটা তৈরি কিন্তু বন্ধ', hintEn: 'What is on, what is ready but off' },
       { href: '/health', icon: 'heart-pulse', bn: 'কিছু ঠিক নেই?', en: 'Something wrong?', hintBn: 'কী ঠিক নেই, কেন, কীভাবে ঠিক করবেন', hintEn: 'What is wrong, why, how to fix' },
       { href: '/setup', icon: 'shield-check-outline', bn: 'অনুমতি', en: 'Permissions', hintBn: 'ফোনের অনুমতিগুলো ঠিক আছে কি না', hintEn: 'Are the phone permissions fine' },
       { href: '/routine', icon: 'calendar-clock', bn: 'সময়সূচি ও জায়গা', en: 'Routine and places', hintBn: 'সহকারী আপনার সম্পর্কে কী বলবে', hintEn: 'What it may say about you' },
       { href: '/report', icon: 'chart-box-outline', bn: 'হিসাব ও রিপোর্ট', en: 'Report', hintBn: 'সহকারী কতটা কাজ করল', hintEn: 'How much it did' },
+      { href: '/sent-audit', icon: 'send-check', bn: 'কী পাঠিয়েছে (৳০)', en: 'What was sent (৳0)', hintBn: 'কাকে কী পাঠানো হয়েছে, পৌঁছেছে কি না', hintEn: 'Who got what, and whether it arrived' },
+      { href: '/call-log', icon: 'phone-missed', bn: 'কল ও মিসড কল', en: 'Calls & missed calls', hintBn: 'কে কল করেছে, কতক্ষণ কথা হয়েছে', hintEn: 'Who called, and how long you talked' },
       { href: '/about', icon: 'information-outline', bn: 'অ্যাপ সম্পর্কে', en: 'About', hintBn: 'ক্রেডিট ও সংস্করণ', hintEn: 'Credits and version' },
     ],
   },

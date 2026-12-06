@@ -1,0 +1,104 @@
+"""Master Plan status — one read-only place where the app (and any future
+AI agent) can see which plan pieces are on, off, or ready-but-waiting for
+the owner's outside activation (096XX/LiveKit, Soniox/Sarvam, Mission
+Control). Nothing here changes state; switches are set in the assistant
+config (cfg["master_plan"]) or by env, per master_plan/switches.py.
+"""
+from __future__ import annotations
+
+from datetime import timedelta
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.assistant import wa_config as wcfg
+from app.assistant.master_plan import briefing, live_call, permission_matrix, prayer, switches
+from app.core.database import get_db
+from app.core.device_auth import owner_or_device
+from app.schemas.schemas import ApiResponse
+
+router = APIRouter(tags=["master-plan"])
+
+
+# Path lives under /admin/wa/ on purpose: the phone bridge's path
+# allow-list (VaBridgeModule.kt) already permits /admin/wa/*, so the app
+# can read this status with no native change.
+@router.get("/admin/wa/master-plan/status", response_model=ApiResponse)
+async def master_plan_status(_a: str = Depends(owner_or_device("settings.read")),
+                             db: AsyncSession = Depends(get_db)):
+    cfg = await wcfg.load_config(db, scope="app")
+    from app.assistant import wa_brain as brain
+
+    now = brain.now_dhaka()
+    return ApiResponse(data={
+        "switches": switches.status(cfg),
+        "permission_matrix": permission_matrix.MATRIX,
+        "live_call": live_call.ready(cfg),
+        "prayer_today": prayer.current_period(now, str((cfg.get("master_plan") or {}).get("prayer_city") or "dhaka")),
+        "identity": briefing.identity_line(cfg),
+        "doc": "docs/MASTER_PLAN_IMPLEMENTATION.md",
+    })
+
+
+@router.get("/admin/wa/master-plan/sent-audit", response_model=ApiResponse)
+async def sent_audit(days: int = Query(default=7, ge=1, le=90),
+                     _a: str = Depends(owner_or_device("settings.read")),
+                     db: AsyncSession = Depends(get_db)):
+    """Plan §6.1 — "কী পাঠিয়েছে (৳০)": every outbound message the secretary
+    sent, with its delivery status. All channels are free, so cost is ৳০;
+    the field is returned explicitly so the screen can show it."""
+    from app.assistant import wa_brain as brain
+    from app.models.wa import WaContact, WaMessage
+
+    since = brain.now_dhaka() - timedelta(days=days)
+    rows = (await db.execute(
+        select(WaMessage, WaContact)
+        .join(WaContact, WaMessage.contact_id == WaContact.id)
+        .where(WaMessage.direction == "out", WaMessage.created_at >= since)
+        .order_by(WaMessage.created_at.desc()).limit(200))).all()
+    items, counts = [], {}
+    for m, c in rows:
+        counts[m.status] = counts.get(m.status, 0) + 1
+        items.append({"to": c.name or c.phone or "", "channel": m.channel, "status": m.status,
+                      "at": m.created_at.isoformat() if m.created_at else "",
+                      "preview": (m.body or "")[:90], "cost_taka": 0})
+    return ApiResponse(data={"days": days, "counts": counts, "total": len(items), "items": items})
+
+
+@router.get("/admin/wa/master-plan/call-log", response_model=ApiResponse)
+async def call_log(days: int = Query(default=30, ge=1, le=180),
+                   _a: str = Depends(owner_or_device("settings.read")),
+                   db: AsyncSession = Depends(get_db)):
+    """Plan §6.3 — missed-call verification + call-duration log: call events
+    from the inbox (meta.call / missed-call bodies), with talk duration
+    when the phone reported it (কথা: X মিনিট Y সেকেন্ড)."""
+    from app.assistant import wa_brain as brain
+    from app.models.wa import WaContact, WaMessage
+
+    since = brain.now_dhaka() - timedelta(days=days)
+    rows = (await db.execute(
+        select(WaMessage, WaContact)
+        .join(WaContact, WaMessage.contact_id == WaContact.id)
+        .where(WaMessage.direction == "in", WaMessage.created_at >= since)
+        .order_by(WaMessage.created_at.desc()).limit(500))).all()
+    items = []
+    for m, c in rows:
+        meta = m.meta or {}
+        body = m.body or ""
+        is_call = bool(meta.get("call")) or "মিসড কল" in body or "missed call" in body.lower()
+        if not is_call:
+            continue
+        dur = meta.get("duration_sec") or meta.get("duration") or 0
+        try:
+            dur = int(dur)
+        except (TypeError, ValueError):
+            dur = 0
+        items.append({"name": c.name or c.phone or "", "channel": m.channel,
+                      "at": m.created_at.isoformat() if m.created_at else "",
+                      "missed": bool(meta.get("missed", "মিসড কল" in body or "missed" in body.lower())),
+                      "duration_sec": dur,
+                      "duration_text": f"কথা: {dur // 60} মিনিট {dur % 60} সেকেন্ড" if dur else ""})
+        if len(items) >= 200:
+            break
+    return ApiResponse(data={"days": days, "total": len(items), "items": items})

@@ -39,6 +39,19 @@ async def ingest(db: AsyncSession, *, channel: str, key: str, name: str | None, 
         contact.channel = channel
     ts = at or datetime.now(timezone.utc)
     safe_body, masked = privacy.mask_secrets((body or "")[:MAX_BODY])  # a one-time code is never stored, alerted or sent to an AI
+    # Master Plan §7.2/§18.4: flag instruction-like traps and scam patterns
+    # in a stranger's words. Flag only — the message itself is stored and
+    # handled exactly as before; the brain/AI layers read the flags.
+    mp_flags: dict[str, Any] = {}
+    try:
+        from app.assistant.master_plan import digital_life, security_guard
+
+        if security_guard.looks_like_trap(safe_body):
+            mp_flags["injection_suspect"] = True
+        if digital_life.scam_check(safe_body)["scam_risk"]:
+            mp_flags["scam_risk"] = True
+    except Exception:  # noqa: BLE001 — a guard problem must never lose a message
+        mp_flags = {}
     junk = False
     try:
         junk = promo.is_promo(channel, key, name, safe_body, await wcfg.load_config(db, scope="app"))
@@ -47,7 +60,7 @@ async def ingest(db: AsyncSession, *, channel: str, key: str, name: str | None, 
     if junk:
         contact.category = "spam"  # straight to the spam folder: never in the inbox, no reply, no alert; kept 3 days
     msg = WaMessage(contact_id=contact.id, direction="in", channel=channel, wa_id=ext, kind=kind,
-                    body=safe_body, status="received", meta={**(meta or {}), **({"masked": True} if masked else {}), **({"promo": True} if junk else {})}, created_at=ts)
+                    body=safe_body, status="received", meta={**(meta or {}), **({"masked": True} if masked else {}), **({"promo": True} if junk else {}), **mp_flags}, created_at=ts)
     db.add(msg)
     contact.unread += 1
     contact.last_inbound_at = contact.last_message_at = ts

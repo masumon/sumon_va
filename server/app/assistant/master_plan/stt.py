@@ -1,0 +1,97 @@
+"""Plan §2 row 3 + §5 step 1 + §20 — speech-to-text, in the plan's order.
+
+1. Soniox / Sarvam streaming STT — only when the owner switches them on
+   AND adds a key (paid; env VA_SONIOX_API_KEY / VA_SARVAM_API_KEY).
+   Their batch HTTP endpoints are called; without a key they are skipped.
+2. Groq Whisper Large v3 / Turbo — free, the plan's primary. Uses the
+   Groq connection the owner already added to the AI Hub (no new key).
+3. Gemini audio through the AI Hub — the caller's existing path; this
+   module returns None and the caller falls back to it unchanged.
+
+transcribe() returns (text, engine) or (None, "") — any failure is a
+quiet None, never an exception into the media pipeline.
+"""
+from __future__ import annotations
+
+import logging
+import os
+from typing import Any
+
+import httpx
+
+logger = logging.getLogger(__name__)
+
+_GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
+_SONIOX_URL = "https://api.soniox.com/v1/transcriptions"
+_SARVAM_URL = "https://api.sarvam.ai/speech-to-text"
+
+
+async def _groq_whisper(key: str, raw: bytes, mime: str, language: str = "") -> str:
+    ext = {"audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/wav": "wav",
+           "audio/webm": "webm", "audio/x-m4a": "m4a"}.get(mime, "ogg")
+    files = {"file": (f"voice.{ext}", raw, mime or "audio/ogg")}
+    data = {"model": "whisper-large-v3-turbo", "response_format": "json"}
+    if language:
+        data["language"] = language  # e.g. "bn" — Sylheti goes unforced + Gemini recovery (dialect.stt_hint)
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=8.0)) as client:
+        r = await client.post(_GROQ_STT_URL, headers={"Authorization": f"Bearer {key}"}, files=files, data=data)
+    if r.status_code != 200:
+        raise httpx.HTTPStatusError("whisper", request=r.request, response=r)
+    return str(r.json().get("text") or "").strip()
+
+
+async def _soniox(key: str, raw: bytes, mime: str) -> str:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=8.0)) as client:
+        r = await client.post(_SONIOX_URL, headers={"Authorization": f"Bearer {key}"},
+                              files={"file": ("voice", raw, mime or "audio/ogg")},
+                              data={"model": "stt-rt-v5", "language_hints": "bn,en"})
+    if r.status_code != 200:
+        raise httpx.HTTPStatusError("soniox", request=r.request, response=r)
+    data = r.json()
+    return str(data.get("text") or data.get("transcript") or "").strip()
+
+
+async def _sarvam(key: str, raw: bytes, mime: str) -> str:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=8.0)) as client:
+        r = await client.post(_SARVAM_URL, headers={"api-subscription-key": key},
+                              files={"file": ("voice", raw, mime or "audio/ogg")},
+                              data={"model": "saaras:v3-realtime", "language_code": "bn-IN"})
+    if r.status_code != 200:
+        raise httpx.HTTPStatusError("sarvam", request=r.request, response=r)
+    return str(r.json().get("transcript") or "").strip()
+
+
+async def transcribe(db: Any, raw: bytes, mime: str, cfg: dict[str, Any] | None = None,
+                     language: str = "") -> tuple[str | None, str]:
+    """Best transcript by the plan's STT order, or (None, "") to fall back."""
+    from . import switches
+    from .ai_routing import stt_order
+
+    if not raw:
+        return None, ""
+    for engine in stt_order(cfg):
+        try:
+            if engine == "soniox":
+                key = os.environ.get("VA_SONIOX_API_KEY", "")
+                if key:
+                    text = await _soniox(key, raw, mime)
+                    if text:
+                        return text, "soniox"
+            elif engine == "sarvam":
+                key = os.environ.get("VA_SARVAM_API_KEY", "")
+                if key:
+                    text = await _sarvam(key, raw, mime)
+                    if text:
+                        return text, "sarvam"
+            elif engine == "groq_whisper":
+                from app.assistant import ai_hub
+
+                conn = await ai_hub.connection_for(db, "groq")
+                if conn and conn.get("key"):
+                    text = await _groq_whisper(conn["key"], raw, mime, language)
+                    if text:
+                        return text, "groq_whisper"
+            # gemini_audio = the caller's own hub path; nothing to do here
+        except Exception as exc:  # noqa: BLE001 — STT must never break media handling
+            logger.info("STT via %s failed (%s); trying next", engine, type(exc).__name__)
+    return None, ""

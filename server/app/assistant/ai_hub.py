@@ -237,6 +237,18 @@ def _candidates(task: str, need_vision: bool) -> list[tuple[dict[str, Any], dict
     # free before paid; inside a tier, best measured model first (connection order breaks ties)
     out.sort(key=lambda t: (t[0], -_rank(t[2], t[3], task), t[1]))
     pairs = [(c, m) for _, _, c, m in out]
+    # Master Plan §2: inside the free tier, prefer the plan's provider for
+    # this kind of job (Cerebras/Groq for fast chat, Gemini for Bangla and
+    # vision, Cloudflare for private work). Stable sort: the hub's own
+    # measured ranking still decides inside one provider, and a per-task
+    # pin below still wins over the plan order.
+    try:
+        from app.assistant.master_plan import ai_routing as _mp_routing
+
+        if _mp_routing.order_for(task):
+            pairs.sort(key=lambda p: _mp_routing.rank_of(str(p[0].get("provider") or ""), task))
+    except Exception:  # noqa: BLE001 — routing advice must never break a call
+        pass
     pin = (prefs.get("tasks") or {}).get(task) or ""
     if pin and ":" in pin:
         cid, mid = pin.split(":", 1)
@@ -250,6 +262,17 @@ def _candidates(task: str, need_vision: bool) -> list[tuple[dict[str, Any], dict
             picked.append((c, m))
             seen[c["id"]] = seen.get(c["id"], 0) + 1
     return picked
+
+
+async def connection_for(db: AsyncSession, provider: str) -> dict[str, Any] | None:
+    """The first enabled connection for one provider (Master Plan modules
+    such as Groq-Whisper STT reuse the owner's existing key — no new key
+    is ever asked for). Returns the in-memory connection dict or None."""
+    await _load(db)
+    for c in _state["conns"] or []:
+        if c.get("enabled") and c.get("provider") == provider and c.get("key"):
+            return c
+    return None
 
 
 async def has_connections(db: AsyncSession) -> bool:

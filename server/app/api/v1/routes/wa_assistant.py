@@ -1039,8 +1039,27 @@ async def analyze_media(body: AnalyzeMediaIn, db: AsyncSession = Depends(get_db)
         )
         prompt = f"Image{f' ({body.name})' if body.name else ''}. {body.caption}".strip()
 
+    # Master Plan §2/§5-ধাপ১: voice notes go to Groq Whisper first (free,
+    # fast) when a Groq connection exists; the hub's Gemini-audio vision
+    # path below stays as the backup and is used unchanged on any failure.
+    stt_text, stt_engine = (None, "")
+    if is_audio:
+        try:
+            from app.assistant.master_plan import stt as mp_stt
+
+            stt_text, stt_engine = await mp_stt.transcribe(db, raw, mime)
+        except Exception:  # noqa: BLE001 — STT is an upgrade, never a blocker
+            stt_text, stt_engine = (None, "")
     try:
-        summary = (await ai_hub.run(db, "vision", system, prompt, images=[(mime, raw)], max_tokens=700) or "").strip()
+        if stt_text:
+            summary = (await ai_hub.run(
+                db, "chat",
+                "You are Sumon's personal assistant. Below is the exact transcript of a voice message. "
+                "Write in simple Bangla: (1) the exact words spoken, (2) a short 1-line summary of what the person wants, "
+                "and (3) a polite 1-line suggested Bangla reply. Never invent anything not in the transcript.",
+                f"Transcript ({stt_engine}):\n{stt_text}", max_tokens=700) or "").strip()
+        else:
+            summary = (await ai_hub.run(db, "vision", system, prompt, images=[(mime, raw)], max_tokens=700) or "").strip()
     except ai_hub.HubError as e:
         raise HTTPException(e.status, e.message_bn)
     pat = dw.read_pattern(f"{body.caption} {summary}")
@@ -1051,6 +1070,7 @@ async def analyze_media(body: AnalyzeMediaIn, db: AsyncSession = Depends(get_db)
         "summary": summary,
         "pattern": pat.label,
         "suggested_reply": suggested,
+        "stt_engine": (stt_engine or "gemini_audio") if is_audio else "",
     })
 
 

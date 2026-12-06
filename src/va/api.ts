@@ -213,6 +213,20 @@ export type HubSummary = {
   best: Record<HubTask, string>; last_error: { text: string; at: string }; working: number;
 };
 
+export type MasterPlanSwitch = { name: string; on: boolean; default: boolean; env: string; note: string };
+export type MasterPlanStatus = {
+  switches: MasterPlanSwitch[];
+  live_call: { switch_on: boolean; env_ready: boolean; missing_env: string[]; model: string };
+  prayer_today: { period: string; in_prayer: string | null; times: Record<string, string> };
+  identity: string;
+  doc: string;
+};
+
+export type SentAuditItem = { to: string; channel: string; status: string; at: string; preview: string; cost_taka: number };
+export type SentAudit = { days: number; counts: Record<string, number>; total: number; items: SentAuditItem[] };
+export type CallLogItem = { name: string; channel: string; at: string; missed: boolean; duration_sec: number; duration_text: string };
+export type CallLog = { days: number; total: number; items: CallLogItem[] };
+
 export type IdentityRef = { id: string; name: string; channel: string; key: string };
 export type IdentitySuggestion = { a: IdentityRef; b: IdentityRef; level: 'high' | 'medium'; reasons: string[] };
 export type Fact = {
@@ -250,6 +264,9 @@ export const va = {
   assistantConfig: () => call<{ config: AssistantConfig }>('GET', '/admin/wa/config'),
   saveAssistantConfig: (config: Record<string, unknown>) => call<unknown>('PUT', '/admin/wa/config', { config }),
   aiHub: () => cachedGet<HubSummary>('/admin/ai-hub', 20000),
+  masterPlanStatus: () => cachedGet<MasterPlanStatus>('/admin/wa/master-plan/status', 20000),
+  sentAudit: (days = 7) => cachedGet<SentAudit>(`/admin/wa/master-plan/sent-audit?days=${days}`, 15000),
+  callLog: (days = 30) => cachedGet<CallLog>(`/admin/wa/master-plan/call-log?days=${days}`, 15000),
   aiAdd: (d: { key: string; provider: string; base_url?: string; account_id?: string; label?: string }) => call<HubConn>('POST', '/admin/ai-hub/connections', d),
   aiTest: (id: string) => call<HubConn>('POST', `/admin/ai-hub/connections/${id}/test`, {}),
   aiPatch: (id: string, d: { enabled?: boolean; move?: -1 | 0 | 1; tier?: 'free' | 'paid' }) => call<HubConn>('PATCH', `/admin/ai-hub/connections/${id}`, d),
