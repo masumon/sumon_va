@@ -7,7 +7,7 @@ import { sameValue, useLoad } from './hooks';
 
 /** Live health of the whole app. Re-checks every 15–60 s, the moment the phone service reports a change, and when the header's refresh is pressed. */
 export function useHealth() {
-  const overview = useLoad(() => va.overview(), 'health-overview', 15000, { always: true });
+  const overview = useLoad(() => va.overview(), 'overview', 15000, { always: true }); // shared key with Home (audit F3): one cache, one fetch
   const channels = useLoad(() => va.channels(), 'health-channels', 45000, { always: true });
   const hub = useLoad(() => va.aiHub(), 'health-hub', 60000, { always: true });
   const [bridge, setBridge] = useState(getStatus());

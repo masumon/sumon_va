@@ -1019,17 +1019,29 @@ async def expire_unconfirmed_sms(db: AsyncSession, now: datetime) -> int:
     return len(rows)
 
 
+async def _expire_status_if_due(db: AsyncSession, c: dict[str, Any], scope: str, now: datetime) -> bool:
+    """One scope's timed status ("busy for 30 min") ends on time: back to "free" in that scope's own settings.
+
+    Both scopes (app + web) share this single implementation (audit S6, 2026-12-06): the rule used to be
+    written twice inside run_cron, so a fix in one copy silently missed the other. Behaviour is unchanged —
+    same condition, same saved value, only the caller's scope and out-key differ.
+    """
+    st = c.get("status") or {}
+    until = brain._parse_dt(st.get("until"))
+    if c.get("enabled") and st.get("key") != "free" and until and until <= now:
+        await wcfg.save_config(db, {"status": {"key": "free", "until": None, "custom": ""}}, scope=scope)
+        return True
+    return False
+
+
 async def run_cron(db: AsyncSession) -> dict[str, Any]:
     cfg = await wcfg.load_config(db, force=True, scope="web")  # digest / token checks below belong to the website's WhatsApp
     app_cfg = await wcfg.load_config(db, force=True, scope="app")
     out: dict[str, Any] = {"sent": 0, "expired_status": False, "released": 0, "digest": False, "purged": 0}
     now = utcnow()
-    for sc, c in (("app", app_cfg),):  # the app's own "busy for 30 min" ends on time too, in the app's settings only
-        st = c.get("status") or {}
-        until = brain._parse_dt(st.get("until"))
-        if c.get("enabled") and st.get("key") != "free" and until and until <= now:
-            await wcfg.save_config(db, {"status": {"key": "free", "until": None, "custom": ""}}, scope=sc)
-            out["expired_status_app"] = True
+    # the app's own "busy for 30 min" ends on time too, in the app's settings only
+    if await _expire_status_if_due(db, app_cfg, "app", now):
+        out["expired_status_app"] = True
     if cfg.get("enabled") or app_cfg.get("enabled"):
         due = (await db.execute(select(WaMessage.id).where(WaMessage.status == "queued", WaMessage.send_after <= now)
                                 .order_by(WaMessage.send_after).limit(20))).scalars().all()
@@ -1056,10 +1068,7 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
                 if any(c in (m.error or "") for c in AUTH_CODES) and not (m.meta or {}).get("auto_retried"):
                     m.status, m.error, m.send_after, m.meta = "queued", None, now, {**(m.meta or {}), "auto_retried": True}
                     out["requeued"] = out.get("requeued", 0) + 1
-        st = cfg.get("status") or {}
-        until = brain._parse_dt(st.get("until"))
-        if cfg.get("enabled") and st.get("key") != "free" and until and until <= now:
-            await wcfg.save_config(db, {"status": {"key": "free", "until": None, "custom": ""}}, scope="web")
+        if await _expire_status_if_due(db, cfg, "web", now):
             out["expired_status"] = True
     await db.commit()
     try:

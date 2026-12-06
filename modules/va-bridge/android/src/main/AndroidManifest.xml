@@ -19,7 +19,9 @@
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
   <uses-permission android:name="android.permission.CALL_PHONE" />
-  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+  <!-- SYSTEM_ALERT_WINDOW removed (audit K2, 2026-12-06): declared but never used — no overlay
+       window is ever created (no TYPE_APPLICATION_OVERLAY anywhere). An unused sensitive
+       permission only costs owner trust and policy-review questions. -->
 
   <queries>
     <!-- every app with an icon: lets the owner pick any chat app to add, without the broad "see all apps" permission -->

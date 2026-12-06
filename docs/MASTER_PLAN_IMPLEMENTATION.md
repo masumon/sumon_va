@@ -301,3 +301,45 @@ Brilliant অ্যাপ বন্ধ থাকলেও, ফোন বন্�
 - pytest: **579 passed, 0 failed** (559 baseline + ২০টি নতুন টেস্ট: check() regression, routing measured-vs-plan, unified masking, নতুন provider registry, Cloudflare Whisper)।
 - `npx tsc --noEmit`: ০ ত্রুটি। eslint (বদলানো অ্যাপ ফাইল): পরিষ্কার।
 - কোনো SQL চালানো হয়নি, কোনো স্কিমা বদল হয়নি। কোনো ফিচার বাদ দেওয়া হয়নি।
+
+## পূর্ণাঙ্গ অডিট-ফিক্স পর্ব (২০২৬-১২-০৬, FINAL_FULL_AUDIT-এর বাকি সব finding)
+
+অডিট: `~/workspace/sumon_va_audit/FINAL_FULL_AUDIT_2026-12-06.md` (commit `9dcf9a9`)। AI-স্তরের আইটেম আগের পর্বে শেষ (ওপরে); এই পর্বে বাকি সব। নিয়ম একই: কোনো ফিচার/backend ভাঙা হয়নি, কিছু মোছা হয়নি — মরা জিনিসে সতর্কতা-নোট/আলাদা চিহ্ন, জীবিত কোডে শুধু যোগ/গোছানো। মালিকের নির্দেশে এই রাউন্ডে **কোনো APK build হয়নি** — যাচাই শুধু টেস্ট/স্ট্যাটিক চেকে।
+
+**শেষ:**
+- **F1 — error এখন বাংলায়:** FastAPI-র নিজস্ব ইংরেজি detail ("Not Found", "Method Not Allowed") আর মালিকের পর্দায় যাবে না; `src/va/errors.ts`-এ একটাই mapping (সার্ভারের নিজের বাংলা detail আগের মতোই হুবহু আসবে)। emulator-এর "Not Found" রহস্যের এটাই সমাধান।
+- **F2 — ইনবক্সে FlatList:** rows এখন windowed rendering (আগে জমা সব row একসঙ্গে আঁকা হতো)। একই ContactRow, একই 30/page পেজিং; শেষে পৌঁছালে পরের পেজ নিজে আসে, "আরও দেখান" বোতামও আছে। `Page`-এ যোগ হয়েছে ঐচ্ছিক `scroll={false}` (default আগের মতোই — অন্য কোনো পর্দা বদলায়নি)। ⚠️ আসল ফোনে একবার scroll/pull-refresh দেখে নেওয়া বাকি (পরের build রাউন্ডে)।
+- **F3 — overview-র একটাই cache:** আগে home (20s), health (15s), header (30s), tasks (30s) আলাদা key-তে একই `/admin/wa/overview` বারবার ডাকত; এখন সবাই একই `'overview'` key + api-cache TTL 20s — একটাই fetch ভাগাভাগি হয়।
+- **F4 — পুরনো লেখা ঠিক:** WhatsApp module-এর hint থেকে মুছে যাওয়া Cloud API-র ("Business WhatsApp (API)") উল্লেখ সরানো — এখন নোটিফিকেশন + coexistence-ই লেখা।
+- **F5 — অ্যাপের প্রথম টেস্ট:** `npm test` (jest) চালু; ৩ suite, ১১ টেস্ট — error mapping (F1), বাংলা digit/placeholder helper, আর menu integrity (প্রতিটা menu href-এর আসল route ফাইল আছে কিনা + প্রতিটা module ঠিকঠাক কিনা)।
+- **K2 — `SYSTEM_ALERT_WINDOW` সরানো:** va-bridge manifest থেকে (কোথাও overlay ব্যবহার নেই — grep-প্রমাণিত)। ⚠️ অডিটের শর্তমতো full build + emulator smoke দিয়ে চূড়ান্ত যাচাই পরের build রাউন্ডে বাধ্যতামূলক।
+- **K3 — microphone-এর মিথ্যা সতর্কতা শেষ:** RECORD_AUDIO কোনো manifest-এ declared নয়, কোনো recorder-ও নেই (voice input RecognizerIntent দিয়ে) — Kotlin `getStatus()` থেকে অসম্ভব entry-টি সরানো হলো (অ্যাপের দিকের entry আগেই সরানো ছিল, `src/va/permissions.ts`-এ নোটসহ)। declared করার বদলে সরানোই বেছে নেওয়া হয়েছে: অব্যবহৃত সংবেদনশীল permission ঘোষণা করাটাই K2-জাতীয় সমস্যা।
+- **K5 — SMS guard একটাই:** JS-এর `sendDirectSms` পথ এখন PollService-র server-command পথের একই `PollService.smsGuard` দিয়ে যায় (নম্বর যাচাই + ঘণ্টায় ৩০, একই shared ledger-এ গণনা)।
+- **S1 — unmounted router ফাঁদে সতর্কতা:** `routes/auth.py` ও `routes/passkeys.py`-র মাথায় বড় সতর্কতা (live নয়; কিন্তু auth.py-র lockout helper live `inbox.py` ব্যবহার করে — মোছা/নড়ানো যাবে না)। নতুন টেস্ট (`test_unmounted_routers.py`): helper-গুলো সত্যিই কাজ করে (৫ বার ব্যর্থ → lock, clear → খোলা) + route table-এ ওই দুটো router নেই, live route আছে — প্রমাণিত।
+- **S2 — ghost মডেলে quarantine-নোট:** `models/models.py` ও `models/customer.py`-র মাথায় live/inert/ghost তালিকা (live: AdminUser, Setting, ActivityLog, Notification, EmailTemplate, SystemEvent, Passkey; বাকি ~৩৫টি ABO দোকানের ghost — টেবিলই নেই)। কোনো মডেল মোছা/সরানো হয়নি।
+- **S3 — মরা সেটিংস চিহ্নিত:** `core/config.py`-তে BKASH/NAGAD/SSLCOMMERZ/SMS_API/GA4/VAPID/CLOUDINARY/GITHUB_ACTIONS_TOKEN-এর ওপর "inherited & unused" নোট (কিছু মোছা হয়নি)।
+- **S4 — `wa_custom_roles` superseded:** `manual_sql/0004`-এর মাথায় নোট — roles-এর একমাত্র বাড়ি এখন config JSON (`wa_config.custom_roles`); টেবিল inert।
+- **S5 — schema_guard-এর ভুল রেফারেন্স ঠিক:** comment/log থেকে অন্য repo-র migration নম্বর (0041/0050/0055, `backend/manual_sql/...`) সরিয়ে সত্য লেখা — statements এই ফাইলেই inline, self-contained।
+- **S6 — run_cron-এর যমজ block এক helper-এ:** `_expire_status_if_due()` এখন দুই scope-ই ব্যবহার করে (আগে একই নিয়ম দুইবার লেখা ছিল)। আচরণ হুবহু একই — নতুন টেস্ট (`test_cron_status_expiry.py`) দুই scope-এর expiry, not-due ও disabled ক্ষেত্রসহ প্রমাণ করে; পুরনো সব টেস্ট সবুজ।
+- **S7 — ABO চার মডিউলে cross-reference:** `abo_client`, `abo_store_sync`, `integration`, `integrations_abo` — প্রতিটার docstring-এ "কোনটা কোন কাজ" এক লাইন।
+- **S8 — cron token নোট:** `inbox.py`-র channels endpoint-এ comment — e-mail cron URL-এর token `SECRET_KEY` থেকে derived; SECRET_KEY বদলালে সব cron URL নীরবে অকেজো, নতুন URL আবার কপি করতে হয়।
+- **S9 — imap_mail-এর প্রথম টেস্ট:** `test_imap_mail.py` — সাধারণ মেইল, বাংলা encoded-word subject, attachment-সহ multipart, HTML-only, ভাঙা MIME (raise করে না), snippet cap।
+- **C3 — "audit" নামের তিন ব্যবস্থা (নথি):** (১) `activity_logs` — live, `wa_assistant._audit` লেখে; (২) `assistant_action_logs` — মডেল আছে, এই DB-তে টেবিল নেই, `admin_safety`-র guard একটি অস্তিত্বহীন route pattern পাহারা দেয় (inherited, inert — guard-এর docstring-এ এখন তা লেখা); (৩) master-plan HMAC AuditChain — live, settings-এ। আসল audit trail বলতে (১) ও (৩)।
+- **D2 — CI চালু:** `.github/workflows/ci.yml` — push/PR-এ server pytest + app tsc + eslint + jest। সঙ্গে একটি আসল বাধা দূর হয়েছে: vendored `.claude/**` টুলিং lint-এ ধরা পড়ে `npm run lint` fresh clone-এও fail করত — এখন eslint ignore-এ, ফলে `eslint .` পুরো repo-তে পরিষ্কার।
+- **D3 — render.yaml repo-তে:** dashboard-এর নথিভুক্ত settings হুবহু (rootDir `server`, build, start `--workers 1` স্পষ্ট করে, health `/health`)। ⚠️ live service dashboard-থেকে তৈরি — মালিক Blueprint হিসেবে connect না করা পর্যন্ত এই ফাইল কিছু বদলায় না; প্রয়োগের আগে dashboard-এর মান মিলিয়ে নিতে হবে।
+- **D4 — docs drift-এ stamp:** `docs/HANDOFF.md` ও `docs/REMAINING_WORK.md`-এর মাথায় "ঐতিহাসিক — বর্তমান অবস্থা নয়" stamp; বর্তমান সত্যের একটাই জায়গা এই ফাইল (test count-সহ)। পুরনো docs-এর ভেতরের ঐতিহাসিক সংখ্যাগুলো ইতিহাস হিসেবেই থাকল — বদলে দিলে ইতিহাস মিথ্যা হতো।
+- **D1 — ব্যাকআপ (কোডের অংশ শেষ, সিদ্ধান্ত মালিকের):** `server/scripts/backup_db.py` (pg_dump → gzip, ১৪ দিন retention, ব্যর্থতায় অর্ধেক ফাইল নয়) + `docs/BACKUP.md` (restore পদ্ধতিসহ)। **মালিকের বাকি কাজ:** daily স্বয়ংক্রিয় ব্যাকআপ চালু করবেন কিনা সিদ্ধান্ত; রাজি হলে workflow + GitHub-এ `DATABASE_URL` secret (মালিক নিজে বসাবেন) — আগের workflow মালিকের নির্দেশে মোছা হয়েছিল বলে এই রাউন্ডে ফেরত আনা হয়নি।
+
+**পরে রাখা হয়েছে (কারণসহ):**
+- **K1 — Kotlin parsing-এর JVM টেস্ট:** pure parsing অংশ service class থেকে আলাদা করা (ধাপ ১) ছাড়া টেস্ট লেখা যায় না; এই VM-তে Android SDK নেই আর এই রাউন্ডে build নিষেধ ছিল — অযাচাইকৃত refactor অ্যাপের "চোখে" ঝুঁকি। পরের build রাউন্ডে: প্রথমে extraction (আচরণ হুবহু), build যাচাই, তারপর fixture টেস্ট। (CI workflow তৈরি — SDK-ওয়ালা runnerে ওই টেস্ট ভবিষ্যতে সেখানেই চলবে।)
+- **S1/S2 পূর্ণ cleanup (ধাপ ২):** lockout helper `core/`-তে সরানো ও ghost মডেল `models/legacy_abo.py`-তে আলাদা করা — import graph ছোঁয়া medium-risk কাজ; এই রাউন্ডে সতর্কতা-নোটই অডিটের P0 ধাপ ছিল। আলাদা, টেস্ট-ঘেরা রাউন্ডে হবে।
+- **C4 — health-এর দুই ভাষা এক করা:** নকশা-সিদ্ধান্ত (app health-ই মালিকের মুখ; server `service_health` শুধু cron/DB অংশে) — আচরণ-বদল, আলাদা রাউন্ডে।
+- **C5 — app↔server version guard:** server build overview/health-এ দেওয়া + অ্যাপে "সার্ভার আপডেট বাকি" বার্তা — F1 দিয়ে লক্ষণটা (কাঁচা "Not Found") এখন বাংলায় আসে; পূর্ণ guard-টা আলাদা ছোট রাউন্ডে।
+
+## যাচাই (পূর্ণাঙ্গ অডিট-ফিক্স পর্ব শেষে)
+
+- pytest: **591 passed, 0 failed** (579 baseline + ১২টি নতুন: S1 ×৩, S9 ×৬, S6 ×৩)।
+- jest: **3 suites, 11 passed, 0 failed** (নতুন — F5)।
+- `npx tsc --noEmit`: ০ ত্রুটি। `npx eslint .`: পুরো repo-তে পরিষ্কার (০ error, ০ warning)।
+- কোনো SQL চালানো হয়নি, কোনো স্কিমা বদল হয়নি, কোনো APK build হয়নি (মালিকের নির্দেশ)। কোনো ফিচার বাদ দেওয়া হয়নি।
+- Kotlin/manifest বদল (K2/K3/K5) এই VM-তে compile-যাচাই সম্ভব নয় — পরের build রাউন্ডে যাচাই বাধ্যতামূলক (K2-র ক্ষেত্রে অডিটের শর্তও তাই)।

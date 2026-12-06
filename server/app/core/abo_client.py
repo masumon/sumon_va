@@ -1,5 +1,10 @@
 """Tiny read-only client for ABO's integration API. Never touches ABO's database.
 
+Which ABO module is which (audit S7, 2026-12-06): THIS one only fetches ABO's business-summary
+counters. The catalog snapshot sync is `app/assistant/abo_store_sync.py`; the HMAC pairing API
+for ABO's admin tab is `app/api/v1/routes/integration.py`; the inbound alert/lead webhook from
+ABO is `app/api/v1/routes/integrations_abo.py`.
+
 Off unless ABO_API_BASE and ABO_INTEGRATION_TOKEN are both set. Requests are signed (HMAC over timestamp + path) so a captured
 request cannot be replayed later. Only four counters come back; any failure returns zeros plus a reason, never an exception.
 """

@@ -860,6 +860,11 @@ async def new_pair_code(db: AsyncSession = Depends(get_db), admin_id: str = Depe
 
 @router.get("/admin/inbox/channels", response_model=ApiResponse)
 async def channels(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    # Note (audit S8, 2026-12-06): the response below includes the full e-mail cron URL with its
+    # real token (email.cron_path) so the owner can paste it into cron-job.org. That token is
+    # DERIVED FROM SECRET_KEY (wa_assistant.cron_token) — rotating SECRET_KEY on Render silently
+    # invalidates every cron URL already pasted anywhere; after any SECRET_KEY change, re-copy
+    # the URL from here (or from the app's channels screen) into the cron service.
     cfg = await wcfg.load_config(db)
     devices = (await db.execute(select(InboxDevice).order_by(InboxDevice.paired_at.desc()))).scalars().all()
     counts = dict((await db.execute(select(WaMessage.channel, func.count()).where(WaMessage.direction == "in").group_by(WaMessage.channel))).all())

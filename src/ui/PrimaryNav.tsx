@@ -53,7 +53,7 @@ export function PrimaryNav() {
   // never grow past the normal size — bigger text would push the icons up (rc.20 audit).
   const navScale = Math.min(useContext(TextScaleContext), 1);
   const bn = language === 'bn';
-  const ov = useLoad(() => va.overview(), 'header-overview', 30000);
+  const ov = useLoad(() => va.overview(), 'overview', 30000);
   const waitingCount = ov.data?.waiting ?? 0;
   const openTasksCount = ov.data?.tasks_open ?? 0;
   const windowClass = getWindowSizeClass(width);

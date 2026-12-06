@@ -1,3 +1,31 @@
+"""ORM models — READ THIS BEFORE BUILDING ON ANY CLASS HERE (audit S2, 2026-12-06).
+
+This file was inherited from the ABO shop server this codebase was forked from. Most classes
+below are GHOSTS: their tables do not exist in this app's database (`server/manual_sql/` creates
+15 tables) and no live code imports them. Building a feature on a ghost model produces code that
+can never work — check the lists below first. Nothing is deleted (owner's rule); this header is
+the quarantine.
+
+LIVE — imported by mounted, running code (tables exist via manual_sql / schema_guard):
+  AdminUser, Setting, ActivityLog, Notification, EmailTemplate, SystemEvent, Passkey
+  (the assistant's own tables — WaContact, WaMessage, … — live in `app/models/wa.py`.)
+
+INERT — referenced by live code but with no table in this database:
+  AssistantActionLog (the retention guard in `app/core/admin_safety.py`; see audit C3).
+
+GHOST — ABO shop leftovers, no table, no live importer (Product, Review, Order, OrderItem,
+Booking, Lead, Service, ServicePricingTier, ServiceBookingForm, BookingV2, LeadV2, Invoice,
+PaymentMethod, BkashTransaction, NagadTransaction, SslcommerzTransaction, PaymentReconciliation,
+BlogPost, Page, BlogPostLink, AssistantConversation, AssistantMessage, MediaAsset,
+CareerApplication, PromoSlide, Category, Coupon, NewsletterSubscriber, Subcategory, Combo,
+ComboItem, DeliveryZone, ProductImportJob, SearchTerm, AppRelease, AppDownloadEvent,
+PushSubscription, PushCampaign — and `Customer` in `app/models/customer.py`).
+
+Because the ghost classes register on `Base.metadata`, `create_all` against them fails; this
+project's schema is created ONLY by `manual_sql/*.sql` + `app/core/schema_guard.py`, never by
+`create_all`. A future cleanup may move the ghosts to `models/legacy_abo.py`; until then, this
+list is the source of truth.
+"""
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy import BigInteger, String, Text, Boolean, Integer, SmallInteger, Numeric, ForeignKey, DateTime, JSON

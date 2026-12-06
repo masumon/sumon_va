@@ -8,7 +8,8 @@
     "android": "expo run:android",
     "pretypecheck": "expo customize tsconfig.json",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test": "jest"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",

@@ -1,0 +1,29 @@
+# Render Blueprint for the Sumon VA API (audit D3, 2026-12-06).
+#
+# Until now the service settings lived ONLY in the Render dashboard, and code comments
+# (app/core/rate_limit.py) relied on a "render.yaml --workers 1" that did not exist. This
+# file records the settings exactly as documented in server/README.md (root dir, build,
+# start, health check, Python version) with the single worker made explicit:
+#   * the in-memory rate limiter is per-process — more workers would silently weaken it;
+#   * the in-process scheduler (app/core/scheduler.py) would tick once per worker.
+#
+# NOTE: the live service was created from the dashboard, so this file changes NOTHING until
+# the owner connects the repo as a Blueprint (Render → New → Blueprint) or confirms the
+# dashboard values match. Verify the dashboard against this file before adopting it.
+services:
+  - type: web
+    name: sumon-va-api
+    runtime: python
+    rootDir: server
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: APP_ENV
+        value: production
+      - key: SECRET_KEY
+        sync: false # set in the dashboard; never in git
+      - key: DATABASE_URL
+        sync: false # Supabase connection string; set in the dashboard, never in git

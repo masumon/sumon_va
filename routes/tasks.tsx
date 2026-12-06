@@ -35,7 +35,7 @@ export default function TasksScreen() {
   const [blocker, setBlocker] = useState('');
   const open = useLoad(() => va.tasks('open'), 'tasks-open', 20000);
   const done = useLoad(() => va.tasks('done'), 'tasks-done', 20000);
-  const ov = useLoad(() => va.overview(), 'tasks-overview', 30000);
+  const ov = useLoad(() => va.overview(), 'overview', 30000);
   const late = ov.data?.tasks_late ?? 0;
 
   const openRows = open.data ?? [];

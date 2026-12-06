@@ -24,7 +24,15 @@ def prevent_assistant_action_log_deletion(session, _flush_context, _instances):
 
 
 async def protect_assistant_audit_logs(request: Request, call_next):
-    """Audit logs are retained records; never permit destructive deletion."""
+    """Audit logs are retained records; never permit destructive deletion.
+
+    Note (audit C3, 2026-12-06): inherited from the ABO fork and INERT in this app — no
+    mounted router serves a path containing "/assistant/admin/logs/", and the
+    `assistant_action_logs` table is not among this app's tables (see the header of
+    `app/models/models.py`). This app's live audit trails are `activity_logs` (written via
+    `wa_assistant._audit`) and the master-plan HMAC AuditChain (in settings). The guard is
+    kept, harmless, so the retention rule survives if such a route is ever added.
+    """
     path = request.url.path.rstrip("/")
     if request.method.upper() == "DELETE" and "/assistant/admin/logs/" in path:
         return JSONResponse(

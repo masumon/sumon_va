@@ -1,5 +1,12 @@
 """Passkeys — sign in with fingerprint / face / phone screen lock (WebAuthn).
 
+⚠️ UNMOUNTED — this router is NOT live (audit S1, 2026-12-06). `app/main.py` and
+`app/api/v1/router.py` never include it, so these routes answer 404 in production; the phone
+app's passkey sign-in lives in the device routes (`routes/inbox.py`). This module is kept for a
+possible future web sign-in and is unit-tested standalone — do not mistake it for a live path.
+It also borrows `_set_session_cookie` from the equally unmounted `routes/auth.py`; see the
+warning at the top of that file before touching either.
+
 Admins and customers can add a passkey after a normal sign-in, then sign in with
 one touch. Password + 2FA (admins) and e-mail code (customers) stay as fallback.
 

@@ -1,4 +1,5 @@
 import { request } from '../../modules/va-bridge';
+import { resolveHttpErrorMessage } from './errors';
 
 /** Everything the app asks of the server goes through here, and through the native bridge: the device token never reaches JavaScript. */
 export class VaError extends Error {
@@ -45,18 +46,6 @@ function cachedGet<T>(path: string, ttlMs: number): Promise<T> {
   return p;
 }
 
-/** A failure the server did not explain, in plain words with what to do (no bare numbers for the owner). */
-function plainHttpError(status: number): string {
-  if (status === 403) return 'এই কাজের অনুমতি এই ফোনের নেই।';
-  if (status === 404) return 'জিনিসটা আর নেই (হয়তো আগেই মুছে গেছে বা পাঠানো হয়ে গেছে)। পাতাটা টেনে নতুন করে দেখুন।';
-  if (status === 409) return 'একই কাজ এখন অন্য কোথাও চলছে, একটু পরে আবার চেষ্টা করুন।';
-  if (status === 413) return 'লেখা বা ফাইলটা অনেক বড়, ছোট করে আবার দিন।';
-  if (status === 422 || status === 400) return 'যা লেখা হয়েছে তা বোঝা যায়নি, ঠিক করে আবার দিন।';
-  if (status === 429) return 'অনেকবার চাপা হয়েছে, এক মিনিট পর আবার চেষ্টা করুন।';
-  if (status >= 500) return 'সার্ভারে এখন সমস্যা হচ্ছে বা সার্ভার জেগে উঠছে, এক মিনিট পর আবার চেষ্টা করুন।';
-  return 'কাজটি হয়নি, একটু পরে আবার চেষ্টা করুন।';
-}
-
 async function call<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   if (method === 'GET') return rawCall<T>(method, path, body);
   clearApiCache();
@@ -71,7 +60,8 @@ async function rawCall<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', p
   if (r.status === 401) throw new VaError(401, 'এই ফোনের অনুমতি বাতিল হয়েছে বা মেয়াদ শেষ। আবার জোড়া লাগান');
   if (r.status < 200 || r.status >= 300) {
     const detail = (r.data as { detail?: unknown } | null)?.detail;
-    throw new VaError(r.status, typeof detail === 'string' ? detail : plainHttpError(r.status));
+    // Framework default details ("Not Found" …) are mapped to Bangla; the server's own words pass through (audit F1).
+    throw new VaError(r.status, resolveHttpErrorMessage(r.status, detail));
   }
   return (r.data as Envelope<T>).data;
 }
@@ -313,7 +303,10 @@ export const va = {
   emailFilter: () => call<{ mode: 'important' | 'all'; allow: string[]; block: string[]; dropped_today: number }>('GET', '/admin/inbox/email-filter'),
   logout: () => call<unknown>('POST', '/device/logout', {}),
 
-  overview: () => cachedGet<Overview>('/admin/wa/overview', 8000),
+  // ONE shared cache for every overview reader (home, header, health, tasks — audit F3): the TTL now
+  // spans the fastest poller (health, 15 s), so the duplicate 15 s/20 s/30 s polls reuse one fetch
+  // instead of each hitting the free server and its small DB pool.
+  overview: () => cachedGet<Overview>('/admin/wa/overview', 20000),
   contacts: (view: View, q = '', page = 1, src: string[] = []) =>
     call<{ items: Contact[]; total: number; page: number }>('GET', `/admin/wa/contacts?view=${view}&q=${encodeURIComponent(q)}&page=${page}&src=${encodeURIComponent(src.join(','))}`),
   business: () => call<{ available?: boolean; pending_orders: number; pending_bookings: number; new_leads: number; new_applications: number }>('GET', '/admin/inbox/business'),

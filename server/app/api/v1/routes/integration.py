@@ -1,5 +1,10 @@
 """Service-to-service API for the ABO admin "সুমন VA" tab (pair a phone, list phones, cancel a phone).
 
+Which ABO module is which (audit S7, 2026-12-06): THIS is the outbound pairing/management API
+(ABO's backend calls us, HMAC-signed). It is NOT the inbound event webhook — that is
+`integrations_abo.py` (ABO pushes alerts/leads to us, secret token in the URL path). Business
+counters: `app/core/abo_client.py`; catalog sync: `app/assistant/abo_store_sync.py`.
+
 Off (404) unless VA_INTEGRATION_TOKEN is set. Every call must carry `Authorization: Bearer <token>`, `X-VA-Timestamp`
 (unix seconds, within 5 minutes) and `X-VA-Signature` = HMAC-SHA256(token, "<timestamp>.<METHOD>.<path>") so a captured
 request cannot be replayed later. The ABO admin browser never calls this directly: ABO's own backend does, after its normal

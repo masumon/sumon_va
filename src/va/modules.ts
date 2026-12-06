@@ -31,7 +31,7 @@ export type CustomApp = { key: string; name: string; packages: string[] };
 
 export const MODULES: ModuleDef[] = [
   {
-    key: 'whatsapp', brand: 'whatsapp', icon: 'whatsapp', tone: 'green', bn: 'WhatsApp', en: 'WhatsApp', hintBn: 'ব্যবসার WhatsApp ও ফোনের WhatsApp', hintEn: 'Business WhatsApp (API) and the phone’s WhatsApp',
+    key: 'whatsapp', brand: 'whatsapp', icon: 'whatsapp', tone: 'green', bn: 'WhatsApp', en: 'WhatsApp', hintBn: 'ফোনের WhatsApp — নোটিফিকেশন ও কোএক্সিস্টেন্স পথে আসে', hintEn: 'The phone’s WhatsApp — arrives by notification & coexistence',
     sources: ['whatsapp', 'notif:com.whatsapp', 'notif:com.whatsapp.w4b'], auto: 'none',
     apps: [{ pkg: 'com.whatsapp', bn: 'WhatsApp', en: 'WhatsApp' }, { pkg: 'com.whatsapp.w4b', bn: 'WhatsApp Business', en: 'WhatsApp Business' }],
   },
@@ -65,7 +65,7 @@ export function sourceLabel(phone: string, channel: string, bn: boolean): string
   const num = phone.split(':').slice(-1)[0] ?? phone;
   if (channel === 'sms') return `SMS · ${num}`;
   if (channel === 'telegram') return `Telegram · ${num}`;
-  if (channel === 'whatsapp') return `Business WhatsApp (API) · +${num}`;
+  if (channel === 'whatsapp') return `WhatsApp · +${num}`;
   if (channel === 'notif') {
     const pkg = phone.split(':')[1] ?? '';
     const app = allModules().flatMap((m) => m.apps ?? []).find((a) => a.pkg === pkg || pkg.startsWith(a.pkg.slice(0, 30)));

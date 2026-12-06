@@ -65,7 +65,10 @@ class VaBridgeModule : Module() {
         "location" to (granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)),
         "contacts" to granted(Manifest.permission.READ_CONTACTS),
         "storage" to (if (Build.VERSION.SDK_INT >= 33) granted(Manifest.permission.READ_MEDIA_IMAGES) else granted(Manifest.permission.READ_EXTERNAL_STORAGE)),
-        "microphone" to granted(Manifest.permission.RECORD_AUDIO),
+        // No "microphone" entry (audit K3, 2026-12-06): RECORD_AUDIO is not declared in any
+        // manifest and nothing records audio (voice input goes through RecognizerIntent, which
+        // needs no permission), so the entry could only ever report a false "permission missing".
+        // The app side removed its entry earlier (see src/va/permissions.ts); this completes it.
         "exactAlarm" to (if (Build.VERSION.SDK_INT >= 31) (c.getSystemService(android.app.AlarmManager::class.java)?.canScheduleExactAlarms() ?: false) else true),
         "smsRead" to granted(Manifest.permission.READ_SMS),
         "callPhone" to granted(Manifest.permission.CALL_PHONE),
@@ -251,6 +254,10 @@ class VaBridgeModule : Module() {
       if (num.isNullOrEmpty()) return@Function mapOf("ok" to false, "error" to "এই মানুষের ফোন নম্বর পাওয়া যায়নি")
       val body = text.trim().take(1500)
       if (body.isEmpty()) return@Function mapOf("ok" to false, "error" to "বার্তা ফাঁকা")
+      // Same guard as the server-command path (audit K5, 2026-12-06): a normal-looking number
+      // only, at most 30 SMS an hour, counted in the same shared ledger — one rule, both paths.
+      val guard = PollService.smsGuard(ctx, "+$num")
+      if (guard != null) return@Function mapOf("ok" to false, "error" to guard)
       try {
         val mgr = if (android.os.Build.VERSION.SDK_INT >= 31) ctx.getSystemService(android.telephony.SmsManager::class.java) else @Suppress("DEPRECATION") android.telephony.SmsManager.getDefault()
         val parts = mgr.divideMessage(body)

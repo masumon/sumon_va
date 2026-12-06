@@ -12,7 +12,7 @@ const memCache = new Map<string, unknown>();
 
 /** Only non-private list/summary views are cached locally for offline reading; individual chat threads (`contact:*`) are never cached. */
 const isCacheable = (key: string): boolean =>
-  key === 'overview' || key === 'header-overview' || key === 'assistant-config' || key === 'channels' ||
+  key === 'overview' || key === 'assistant-config' || key === 'channels' ||
   key === 'family' || key === 'urgent' || key === 'drafts-home' || key === 'work' || key === 'business' ||
   key === 'tasks-open' || key === 'ai-hub' || key === 'module-counts' ||
   key.startsWith('report-') || key.startsWith('tasks:') || key.startsWith('contacts:');

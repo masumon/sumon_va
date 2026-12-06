@@ -1,3 +1,15 @@
+"""⚠️ UNMOUNTED — this router is NOT live (audit S1, 2026-12-06).
+
+Nothing mounts this router: `app/main.py` and `app/api/v1/router.py` never include it, so every route
+defined here (`/auth/login`, 2FA setup/enable/disable, `/me`, …) answers 404 in production. The phone
+app signs in through the device/pairing routes in `routes/inbox.py` instead. Do not "fix" behaviour
+here expecting the live app to change — it will not.
+
+BUT do not delete or casually refactor this file either: live code imports the login-lockout helpers
+below (`_client_ip`, `_is_locked`, `_record_failure`, `_clear_failures`, `_register_account_failure`)
+— `routes/inbox.py` uses them for the real phone sign-in. Moving those helpers belongs in `app/core/`
+and is a separate, test-covered step; until then this warning is the guard rail.
+"""
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 from time import time

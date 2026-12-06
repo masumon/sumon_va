@@ -1,4 +1,11 @@
 -- 0004_custom_roles.sql
+-- ⚠️ SUPERSEDED (audit S4, 2026-12-06): no server code reads or writes the `wa_custom_roles`
+-- table. Custom roles live in the assistant config JSON (see `custom_roles` in
+-- server/app/assistant/wa_config.py) — that JSON is the one canonical home of roles.
+-- This file is kept for the record (owner's rule: nothing dropped). If you already ran it,
+-- the table and its seed rows are harmless but INERT: editing them changes nothing in the app.
+-- Do not build on this table.
+--
 -- Run this in Supabase SQL Editor to store custom assistant roles cleanly.
 -- Safe & idempotent (IF NOT EXISTS).
 

@@ -1,3 +1,8 @@
+"""GHOST model (audit S2, 2026-12-06): `customers` is an ABO shop table — it is not created by
+this app's `manual_sql/` and no live code reads or writes it. Kept only because
+`app/models/__init__.py` registers it on `Base.metadata` (as the fork did). The assistant's
+people live in `app/models/wa.py` (`WaContact`). See the header of `app/models/models.py`.
+"""
 import uuid
 from datetime import datetime, timezone
 

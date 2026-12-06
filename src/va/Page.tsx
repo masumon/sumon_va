@@ -16,8 +16,10 @@ import { NAV_BAR_GAP, NAV_BAR_HEIGHT, primaryNavItems } from '../ui/PrimaryNav';
  * The one page frame every screen of the app uses: background, width, spacing, header, pull-to-refresh and the room the
  * bottom bar needs. A new screen only supplies its title and content, so fonts, colours and spacing can never drift.
  */
-export function Page({ title, subtitle, right, back, children, onRefresh, refreshing = false, bottomPadding, footer, hideHeader = false }: {
+export function Page({ title, subtitle, right, back, children, onRefresh, refreshing = false, bottomPadding, footer, hideHeader = false, scroll = true }: {
   title: string; subtitle?: string; right?: ReactNode; back?: string; children: ReactNode; onRefresh?: () => void; refreshing?: boolean; bottomPadding?: number; footer?: ReactNode; hideHeader?: boolean;
+  /** scroll=false: children manage their own scrolling (e.g. a FlatList, audit F2) — the frame, header and bottom room stay identical. */
+  scroll?: boolean;
 }) {
   const { colors } = useAppPreferences();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -46,23 +48,32 @@ export function Page({ title, subtitle, right, back, children, onRefresh, refres
   // On the screens that show the floating bar, the content must end above it: bar + its gap + the phone's bottom inset + 16.
   const barShown = primaryNavItems.some((i) => i.href === pathname) && getWindowSizeClass(width) !== 'expanded';
   const bottom = bottomPadding ?? (barShown ? NAV_BAR_HEIGHT + NAV_BAR_GAP + insets.bottom + 16 : layout.compactNavHeight + spacing.xl);
+  const header = hideHeader && !back ? null : <ScreenHeader title={title} subtitle={subtitle} right={right} backLabel={back} hideBack={!back} />;
+  const body = <View style={[styles.body, hideHeader && !back && { marginTop: 4 }, !scroll && { flex: 1 }]}>{children}</View>;
   return (
     <View style={styles.container}>
       <AppBackdrop />
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.content, { paddingBottom: bottom }]}
-        showsVerticalScrollIndicator={false}
-        overScrollMode="always"
-        nestedScrollEnabled
-        scrollEventThrottle={16}
-        keyboardDismissMode="on-drag"
-        keyboardShouldPersistTaps="handled"
-        refreshControl={onRefresh ? <RefreshControl refreshing={pulling} onRefresh={pull} colors={[colors.primary]} progressBackgroundColor={colors.surface} tintColor={colors.primary} /> : undefined}
-      >
-        {hideHeader && !back ? null : <ScreenHeader title={title} subtitle={subtitle} right={right} backLabel={back} hideBack={!back} />}
-        <View style={[styles.body, hideHeader && !back && { marginTop: 4 }]}>{children}</View>
-      </ScrollView>
+      {scroll ? (
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={[styles.content, { paddingBottom: bottom }]}
+          showsVerticalScrollIndicator={false}
+          overScrollMode="always"
+          nestedScrollEnabled
+          scrollEventThrottle={16}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          refreshControl={onRefresh ? <RefreshControl refreshing={pulling} onRefresh={pull} colors={[colors.primary]} progressBackgroundColor={colors.surface} tintColor={colors.primary} /> : undefined}
+        >
+          {header}
+          {body}
+        </ScrollView>
+      ) : (
+        <View style={[styles.scroll, styles.content, { paddingBottom: bottom, flex: 1 }]}>
+          {header}
+          {body}
+        </View>
+      )}
       {footer ? <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: Math.max(insets.bottom, spacing.sm), backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border }}>{footer}</View> : null}
     </View>
   );

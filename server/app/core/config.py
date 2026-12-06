@@ -82,6 +82,15 @@ class Settings(BaseSettings):
 
     ADMIN_NAME: str = "Admin"
 
+    # ⚠️ INHERITED & UNUSED in this codebase (audit S3, 2026-12-06): the BKASH_*, NAGAD_*,
+    # SSLCOMMERZ_*, SMS_API_*, GA4_*, VAPID_* and CLOUDINARY_* settings below — and
+    # GITHUB_ACTIONS_TOKEN further down — came with the ABO shop fork. A repo-wide grep finds
+    # no reader of any of them outside this file, and this app has no shop, payments or web-push.
+    # They are kept (owner's rule: nothing dropped) so existing Render env vars stay harmless,
+    # but do NOT set them expecting an effect, and do not build on them. The env vars this app
+    # actually reads are the ones used across app/ (DATABASE_URL, SECRET_KEY, Telegram/Resend/
+    # EMAIL_IMAP_*, AI keys in the encrypted hub store, ABO_API_BASE/ABO_INTEGRATION_TOKEN).
+
     # bKash gateway (optional — only needed if bKash API integration is active)
     BKASH_APP_KEY: str = ""
     BKASH_APP_SECRET: str = ""

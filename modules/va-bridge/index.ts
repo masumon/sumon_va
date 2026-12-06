@@ -26,7 +26,6 @@ export type BridgeStatus = {
   location: boolean;
   contacts: boolean;
   storage: boolean;
-  microphone: boolean;
   exactAlarm: boolean;
   fullScreen: boolean;
   /** READ_SMS granted (old SMS can be brought in). */
@@ -93,7 +92,7 @@ export const bridgeAvailable = native != null;
 export const emptyStatus: BridgeStatus = {
   paired: false, notificationAccess: false, smsReceive: false, smsSend: false, phoneState: false, callLog: false,
   postNotifications: false, batteryExempt: false, dndAccess: false, serviceAlive: false, queued: 0, lastOk: 0,
-  lastError: null, pollSeconds: 20, packages: [], accountName: null, accountEmail: null, activity: false, alertUrgent: 3, alertImportant: 2, alertNormal: 1, alertVolume: 3, location: false, contacts: false, storage: false, microphone: false, exactAlarm: false, fullScreen: false,
+  lastError: null, pollSeconds: 20, packages: [], accountName: null, accountEmail: null, activity: false, alertUrgent: 3, alertImportant: 2, alertNormal: 1, alertVolume: 3, location: false, contacts: false, storage: false, exactAlarm: false, fullScreen: false,
 };
 
 export const getStatus = (() => {

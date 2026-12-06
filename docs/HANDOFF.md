@@ -1,3 +1,9 @@
+> ⚠️ **ঐতিহাসিক নথি — বর্তমান অবস্থা নয় (stamp: 2026-12-06, audit D4)।** এই ফাইলের "CURRENT STATE"
+> অংশসহ ভেতরের বর্ণনা ২০২৬-১১-২১ পর্যন্ত অবস্থা বলে; আজকের `main` তার চেয়ে অনেক এগিয়ে
+> (AI-layer উন্নয়ন + পূর্ণাঙ্গ অডিট-ফিক্স রাউন্ড হয়ে গেছে)। **বর্তমান সত্যের একটাই জায়গা:
+> `docs/MASTER_PLAN_IMPLEMENTATION.md`** — যেকোনো কাজের আগে ওটাই পড়ুন। এই ফাইলটি শুধু
+> ইতিহাস/প্রেক্ষাপটের জন্য রাখা হলো (মালিকের নিয়ম: কিছু মোছা হয়নি)।
+
 # সুমনের ভার্চুয়াল সহকারী — HANDOFF (read this FIRST, before any work)
 
 ## 0. CURRENT STATE (2026-11-21, newest; everything below section 0 is older history and may be outdated)

@@ -1,11 +1,16 @@
 """Start-up safety net for additive admin-security columns.
 
-This project applies database changes by hand (backend/manual_sql/*.sql on Supabase,
-because Render's free tier has no migration step). If the SQL is forgotten the new
-admin-security columns are missing and *every* admin sign-in fails.
+This project applies database changes by hand (this repo's `server/manual_sql/*.sql`,
+currently 0001–0004, run on Supabase — because Render's free tier has no migration step).
+If the SQL is forgotten the new admin-security columns are missing and *every* admin
+sign-in fails.
 
 At start-up we look at `admin_users` once; only if a column is missing do we add it with
-`ADD COLUMN IF NOT EXISTS` — the exact statements of manual_sql/0041_admin_security.sql.
+`ADD COLUMN IF NOT EXISTS`. The statements live inline in this file and are self-contained:
+they were inherited from the ABO fork's `manual_sql/0041_admin_security.sql`, a file that
+does NOT exist in this repo (audit S5, 2026-12-06 — older comments here pointed at the
+fork's migration numbers 0041/0050/0055; those files are not in this repo, so do not go
+looking for them).
 Nothing is ever changed, dropped or rewritten, normal start-ups run no DDL at all, and a
 failure here is logged but never blocks the API from starting.
 """
@@ -18,7 +23,7 @@ from sqlalchemy import text
 
 logger = logging.getLogger(__name__)
 
-# column -> DDL type (identical to alembic 0041 and manual_sql/0041)
+# column -> DDL type (inherited from the fork's alembic/manual_sql 0041; kept inline, self-contained)
 ADMIN_SECURITY_COLUMNS: dict[str, str] = {
     "totp_recovery_codes": "TEXT",
     "totp_last_step": "BIGINT",
@@ -42,7 +47,7 @@ ORDER_REFUND_COLUMNS: dict[str, str] = {
     "refund_method": "VARCHAR(30)",
     "refund_note": "TEXT",
     "refunded_at": "TIMESTAMPTZ",
-    "courier_dispatch_at": "TIMESTAMPTZ",  # manual_sql/0050
+    "courier_dispatch_at": "TIMESTAMPTZ",  # inherited numbering (fork's manual_sql/0050; no such file in this repo)
     "courier_error": "TEXT",
 }
 
@@ -68,7 +73,8 @@ async def ensure_admin_security_columns(engine) -> list[str]:
         if statements:
             logger.warning(
                 "admin_users was missing %d admin-security column(s); added them automatically. "
-                "Run backend/manual_sql/0041_admin_security.sql on Supabase to keep the schema record complete.",
+                "The statements are maintained inline in app/core/schema_guard.py; this repo has no "
+                "manual_sql file for them (the fork's 0041_admin_security.sql was never copied over).",
                 len(statements),
             )
         return statements
@@ -104,7 +110,7 @@ WA_TABLES_SQL = [
         due_at TIMESTAMPTZ, is_done BOOLEAN NOT NULL DEFAULT FALSE, source VARCHAR(10) NOT NULL DEFAULT 'manual',
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(), done_at TIMESTAMPTZ)""",
     "CREATE INDEX IF NOT EXISTS ix_wa_tasks_open ON wa_tasks (is_done, due_at)",
-]  # identical to manual_sql/0055
+]  # inherited from the fork's manual_sql/0055; kept inline here, self-contained (no such file in this repo)
 
 
 async def ensure_wa_tables(engine) -> None:

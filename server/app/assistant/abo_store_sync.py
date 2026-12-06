@@ -1,5 +1,10 @@
 """Zero-hammer ABO Enterprise API sync & local cached catalog store.
 
+Which ABO module is which (audit S7, 2026-12-06): THIS one syncs the public catalog snapshot.
+Business-summary counters are `app/core/abo_client.py`; the HMAC pairing API for ABO's admin
+tab is `app/api/v1/routes/integration.py`; the inbound alert/lead webhook from ABO is
+`app/api/v1/routes/integrations_abo.py`.
+
 Fetches public catalog, store info, combos, and delivery zones from ABO Enterprise
 via HTTP API on a coarse schedule (or manual owner sync) and persists a compact
 snapshot in the existing `settings` table (`abo_store_cache`) + in-memory cache.

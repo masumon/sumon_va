@@ -50,7 +50,7 @@ export function AppHeader() {
     }
   };
   const styles = useMemo(() => makeStyles(colors, design), [colors, design]);
-  const overview = useLoad(() => va.overview(), 'header-overview', 30000, { always: true });
+  const overview = useLoad(() => va.overview(), 'overview', 30000, { always: true });
   // The phone's sync state, re-read every few seconds (cheap: no server call).
   const [snap, setSnap] = useState(() => ({ bridge: getStatus(), at: Date.now() }));
   useEffect(() => {

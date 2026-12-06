@@ -1,5 +1,10 @@
 """ABO Enterprise → Sumon VA one-way event receiver (spec: Sumon_VA_ABO_Integration_Specification_BN.md, 2026-12-06).
 
+Which ABO module is which (audit S7, 2026-12-06): THIS is the inbound webhook (ABO pushes to
+us). It is NOT `integration.py` — that one is the outbound HMAC pairing API ABO's backend calls
+to manage phones. Business counters: `app/core/abo_client.py`; catalog sync:
+`app/assistant/abo_store_sync.py`.
+
 ABO's backend PUSHES two kinds of events to one URL — automation alerts (no `type` field) and hot
 leads (`type: "lead"`) — fire-and-forget, 5-second timeout, NO auth header. The secret token inside
 the URL path is therefore the only credential: a wrong or missing token gets a 404, as if the route

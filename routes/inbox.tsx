@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import { AppIcon } from '../src/ui/AppIcon';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -95,8 +95,7 @@ export default function InboxScreen() {
     <Page
       title={bn ? 'স্মার্ট ইনবক্স' : 'Smart Inbox'}
       hideHeader
-      onRefresh={() => { if (page === 1) void list.reload(); else setPage(1); }}
-      refreshing={list.loading && shown.length > 0}
+      scroll={false}
     >
       {/* Modern Pill Search Bar with Total Count Badge */}
       <View
@@ -246,33 +245,47 @@ export default function InboxScreen() {
         </View>
       ) : null}
 
-      <View style={{ gap: 8, paddingBottom: layout.compactNavHeight + insets.bottom + 20 }}>
-        <Status
-          loading={list.loading && shown.length === 0}
-          error={shown.length ? null : list.error}
-          onRetry={list.reload}
-          retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'}
-          empty={!list.loading && !list.error && shown.length === 0}
-          emptyTitle={bn ? 'এখানে কেউ নেই ✓' : 'Nobody here ✓'}
-          emptyHint={bn ? 'নতুন বার্তা এলে এখানে দেখা যাবে।' : 'New messages will appear here.'}
-        />
-        <View style={{ gap: 8 }}>
-          {shown.map((c) => (
-            <ContactRow
-              key={c.id}
-              contact={c}
-              selectable={selectMode}
-              selected={selectedIds.includes(c.id)}
-              onToggleSelect={() => toggleSelect(c.id)}
-              onPress={() => router.push({ pathname: '/contact', params: { id: c.id } } as never)}
-              onChanged={() => { setPage(1); void list.reload(); }}
-            />
-          ))}
-        </View>
-        {shown.length < total ? (
-          <AppButton variant="secondary" label={bn ? 'আরও দেখান' : 'Load more'} onPress={() => setPage((p) => p + 1)} />
+      <Status
+        loading={list.loading && shown.length === 0}
+        error={shown.length ? null : list.error}
+        onRetry={list.reload}
+        retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'}
+        empty={!list.loading && !list.error && shown.length === 0}
+        emptyTitle={bn ? 'এখানে কেউ নেই ✓' : 'Nobody here ✓'}
+        emptyHint={bn ? 'নতুন বার্তা এলে এখানে দেখা যাবে।' : 'New messages will appear here.'}
+      />
+      {/* FlatList (audit F2): only the rows on/near the screen are rendered, so a long inbox stays
+          smooth on a cheap phone. Same ContactRow, same paging (30/page from the server); reaching
+          the end loads the next page, and the button stays as a manual fallback. */}
+      <FlatList
+        style={{ flex: 1 }}
+        data={shown}
+        keyExtractor={(c) => c.id}
+        renderItem={({ item: c }) => (
+          <ContactRow
+            contact={c}
+            selectable={selectMode}
+            selected={selectedIds.includes(c.id)}
+            onToggleSelect={() => toggleSelect(c.id)}
+            onPress={() => router.push({ pathname: '/contact', params: { id: c.id } } as never)}
+            onChanged={() => { setPage(1); void list.reload(); }}
+          />
+        )}
+        ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+        contentContainerStyle={{ paddingBottom: layout.compactNavHeight + insets.bottom + 20 }}
+        showsVerticalScrollIndicator={false}
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        refreshing={list.loading && shown.length > 0}
+        onRefresh={() => { if (page === 1) void list.reload(); else setPage(1); }}
+        onEndReached={() => { if (shown.length < total) setPage((p) => p + 1); }}
+        onEndReachedThreshold={0.4}
+        ListFooterComponent={shown.length < total ? (
+          <View style={{ paddingTop: 8 }}>
+            <AppButton variant="secondary" label={bn ? 'আরও দেখান' : 'Load more'} onPress={() => setPage((p) => p + 1)} />
+          </View>
         ) : null}
-      </View>
+      />
     </Page>
   );
 }
