@@ -300,3 +300,20 @@ export const speakBriefing = async (text: string, preferBluetooth = true): Promi
     return fn ? await fn(text, preferBluetooth) : false;
   } catch { return false; }
 };
+
+export const playAudioBase64 = async (dataB64: string, mime = 'audio/ogg'): Promise<{ ok: boolean; durationMs?: number; error?: string }> => {
+  try {
+    const fn = (native as unknown as { playAudioBase64?: (b: string, m: string) => Promise<{ ok: boolean; durationMs?: number; error?: string }> } | null)?.playAudioBase64;
+    if (!fn) return { ok: false, error: 'এই বিল্ডে অডিও প্লেয়ার নেই' };
+    return await fn(dataB64, mime);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'অডিও চালানো যায়নি' };
+  }
+};
+
+export const stopAudio = (): boolean => {
+  try {
+    const fn = (native as unknown as { stopAudio?: () => boolean } | null)?.stopAudio;
+    return fn ? !!fn() : false;
+  } catch { return false; }
+};

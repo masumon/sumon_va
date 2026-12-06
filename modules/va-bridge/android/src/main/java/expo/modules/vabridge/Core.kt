@@ -143,45 +143,64 @@ object Outbox {
 
   fun size(c: Context) = synchronized(lock) { load(c).length() }
 
-  /** Upload up to 50 waiting items. A rejected token pauses everything and tells the owner to pair again. */
-  fun flush(c: Context): Boolean = synchronized(lock) {
-    if (!Store.paired(c)) return false
-    val arr = load(c)
-    if (arr.length() == 0) return true
-    val batch = JSONArray()
-    for (i in 0 until minOf(50, arr.length())) batch.put(arr.get(i))
-    val r = Http.call(c, "POST", "/device/ingest", JSONObject().put("items", batch).toString())
-    return when {
-      r.code in 200..299 -> {
-        save(c, arr, batch.length())
-        Store.note(c, null)
-        true
-      }
-      r.code == 401 -> { Store.note(c, "ফোনের অনুমতি বাতিল বা মেয়াদ শেষ — আবার জোড়া লাগান"); false }
-      isRejection(r.code) && batch.length() == 1 -> {
-        // The server will never accept this one message: drop it, or it would block everything behind it forever.
-        save(c, arr, 1)
-        Store.note(c, "১টি বার্তা সার্ভার নেয়নি, বাদ দেওয়া হয়েছে")
-        true
-      }
-      isRejection(r.code) -> {
-        // One bad message in a batch: retry them one by one. 5xx / no network / timeout keeps the message for later.
-        var consumed = 0
-        var dropped = 0
-        var stopped = false
-        for (i in 0 until batch.length()) {
-          val one = Http.call(c, "POST", "/device/ingest", JSONObject().put("items", JSONArray().put(batch.get(i))).toString())
-          if (one.code in 200..299) consumed++
-          else if (isRejection(one.code)) { consumed++; dropped++ }
-          else { stopped = true; break }
+  /** Upload up to 3 batches (150 items) in one wake window. A rejected token pauses everything and tells the owner to pair again. */
+  fun flush(c: Context): Boolean {
+    var uploadedAny = false
+    var ok = true
+    synchronized(lock) {
+      if (!Store.paired(c)) return false
+      repeat(3) {
+        val arr = load(c)
+        if (arr.length() == 0) return@repeat
+        val batch = JSONArray()
+        for (i in 0 until minOf(50, arr.length())) batch.put(arr.get(i))
+        val r = Http.call(c, "POST", "/device/ingest", JSONObject().put("items", batch).toString())
+        when {
+          r.code in 200..299 -> {
+            save(c, arr, batch.length())
+            Store.note(c, null)
+            uploadedAny = true
+          }
+          r.code == 401 -> {
+            Store.note(c, "ফোনের অনুমতি বাতিল বা মেয়াদ শেষ — আবার জোড়া লাগান")
+            ok = false
+            return@synchronized
+          }
+          isRejection(r.code) && batch.length() == 1 -> {
+            // The server will never accept this one message: drop it, or it would block everything behind it forever.
+            save(c, arr, 1)
+            Store.note(c, "১টি বার্তা সার্ভার নেয়নি, বাদ দেওয়া হয়েছে")
+          }
+          isRejection(r.code) -> {
+            // One bad message in a batch: retry them one by one. 5xx / no network / timeout keeps the message for later.
+            var consumed = 0
+            var dropped = 0
+            var stopped = false
+            for (i in 0 until batch.length()) {
+              val one = Http.call(c, "POST", "/device/ingest", JSONObject().put("items", JSONArray().put(batch.get(i))).toString())
+              if (one.code in 200..299) consumed++
+              else if (isRejection(one.code)) { consumed++; dropped++ }
+              else { stopped = true; break }
+            }
+            save(c, arr, consumed)
+            if (consumed > dropped) uploadedAny = true
+            if (dropped > 0) Store.note(c, bnDigits(dropped) + "টি বার্তা সার্ভার নেয়নি, বাদ দেওয়া হয়েছে")
+            else if (stopped) Store.note(c, "সার্ভারে পৌঁছানো যায়নি (${r.code})") else Store.note(c, null)
+            if (stopped) {
+              ok = false
+              return@synchronized
+            }
+          }
+          else -> {
+            Store.note(c, "সার্ভারে পৌঁছানো যায়নি (${r.code})")
+            ok = false
+            return@synchronized
+          }
         }
-        save(c, arr, consumed)
-        if (dropped > 0) Store.note(c, bnDigits(dropped) + "টি বার্তা সার্ভার নেয়নি, বাদ দেওয়া হয়েছে")
-        else if (stopped) Store.note(c, "সার্ভারে পৌঁছানো যায়নি (${r.code})") else Store.note(c, null)
-        !stopped
       }
-      else -> { Store.note(c, "সার্ভারে পৌঁছানো যায়নি (${r.code})"); false }
     }
+    if (uploadedAny) Bus.fire()
+    return ok
   }
 
   private fun bnDigits(n: Int): String = n.toString().map { if (it in '0'..'9') ('০'.code + (it - '0')).toChar() else it }.joinToString("")

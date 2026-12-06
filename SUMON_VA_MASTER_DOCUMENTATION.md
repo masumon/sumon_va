@@ -1,5 +1,5 @@
 # SUMON VA — REMAINING WORK (একমাত্র সক্রিয় কাজের তালিকা)
-**সর্বশেষ হালনাগাদ:** ৭ ডিসেম্বর, ২০২৬ (`main` = `cf45554`, `vivo V2317` ফোনে সর্বশেষ `arm64` APK ইনস্টল ও যাচাইকৃত)  
+**সর্বশেষ হালনাগাদ:** ৭ ডিসেম্বর, ২০২৬ (`main`-এ সর্বশেষ ধাপ ১–৫ পুশ ও `vivo V2317` ফোনে `arm64` APK বিল্ড)  
 **নিয়ম:** যা ইতিমধ্যে সম্পন্ন ও যাচাই হয়ে গেছে, তা মুছে ফেলা হয়েছে। এই ফাইলে **শুধুমাত্র বাকি থাকা কাজগুলো** রাখা হলো।
 
 ---
@@ -8,7 +8,7 @@
 
 | # | বাকি কাজ | কেন প্রয়োজন | অবস্থা |
 |---|---|---|---|
-| ১ | **Render ড্যাশবোর্ডে Manual Deploy** | কমিট `cf45554` (Central Brain `/admin/wa/brain/*`, RBAC `wa.manage`, LiveKit SIP ফিক্স, AI Hub ফিক্স) লাইভ সার্ভারে চালু করতে। | `BLOCKED` (মালিকের অ্যাকশন) |
+| ১ | **Render লাইভ ডিপ্লয় অবস্থা যাচাই** | Render ড্যাশবোর্ডে `sumon-va-api` সার্ভিস সর্বশেষ `main` কমিট থেকে লাইভ হয়েছে কি না দেখে নেওয়া (`Auto-Deploy ON` থাকলে নিজেই হবে, নাহলে Manual Deploy)। | `OWNER CHECK` |
 | ২ | **লাইভ AI কল সেটআপ (Brilliant 09638 + LiveKit)** | অ্যাপের **মাস্টার প্ল্যান → কল সেটিং** পাতায় `sip_server`, `sip_username`, `sip_password`, `livekit_url`, `livekit_api_key`, `livekit_api_secret` বসিয়ে **"লাইন যুক্ত করুন"** ও **"লাইভ কল চালু"** সুইচ অন করতে। | `BLOCKED` (তথ্য বাকি) |
 | ৩ | **Mistral ও SambaNova AI কী যাচাই** | ফোনের **AI চাবি** পাতায় Mistral বন্ধ এবং SambaNova (`402`) পেমেন্ট চাচ্ছে; চাইলে নতুন ফ্রি কী বসান বা বন্ধ রাখুন (বাকি ৪টি ফ্রি AI চলছে)। | `NOT STARTED` |
 | ৪ | **ABO অ্যাডমিন প্যানেলে Webhook URL বসানো** | মাস্টার প্ল্যানের **উন্নত সেটিংস → ABO সংযোগ** থেকে Webhook URL কপি করে ABO অ্যাডমিনে `ops_alert_webhook_url` ঘরে বসালে হট লিড ও অ্যালার্ট সরাসরি এই অ্যাপে আসবে। | `NOT STARTED` |
@@ -31,10 +31,9 @@
 
 | # | কাজ | বিবরণ | অবস্থা |
 |---|---|---|---|
-| ১ | **UI/UX দ্বিতীয় ধাপ (Bottom Sheets + স্প্যাম ছাঁকনি)** | অবস্থা বদলানো ও চ্যাট ফিল্টারে ৫০% মডাল বটম শিট, এবং Facebook-এর `Friend suggestion`-এর মতো সিস্টেম নোটিফিকেশন ইনবক্স থেকে আলাদা করা। | `NOT STARTED` |
-| ২ | **দুটি মেমরি স্টোর একীভূতকরণ** | `memory.py` ও `master_plan/memory_crm.py` সতর্কভাবে এক কাঠামোয় আনা (ডেটা ব্যাকআপ নিয়ে)। | `NOT STARTED` |
-| ৩ | **পেইড/ঐচ্ছিক মডিউল (চাইলে চালু)** | `soniox_stt` / `sarvam_stt` (পেইড STT), `scheduled_outbound` (লাইভ কল চালুর পর), `mission_control` (ওয়েব সাবডোমেইন), `ui_agent` (Accessibility), `offline_llm` (LiteRT)। | `BLOCKED` (ঐচ্ছিক) |
-| ৪ | **লিগ্যাসি কোড ক্লিনআপ (নিম্ন অগ্রাধিকার)** | `server/app/models/`-এ পুরোনো অব্যবহৃত ABO ghost মডেল আলাদা করা, `routes/auth.py` থেকে lockout helper `core/`-তে সরানো, `Presence.stop(ctx)` ও Kotlin JVM পার্সার টেস্ট। | `NOT STARTED` |
+| ১ | **দুটি মেমরি স্টোর একীভূতকরণ** | `memory.py` ও `master_plan/memory_crm.py` সতর্কভাবে এক কাঠামোয় আনা (ডেটা ব্যাকআপ নিয়ে)। | `NOT STARTED` |
+| ২ | **পেইড/ঐচ্ছিক মডিউল (চাইলে চালু)** | `soniox_stt` / `sarvam_stt` (পেইড STT), `scheduled_outbound` (লাইভ কল চালুর পর), `mission_control` (ওয়েব সাবডোমেইন), `ui_agent` (Accessibility), `offline_llm` (LiteRT)। | `BLOCKED` (ঐচ্ছিক) |
+| ৩ | **লিগ্যাসি কোড ক্লিনআপ (নিম্ন অগ্রাধিকার)** | `server/app/models/`-এ পুরোনো অব্যবহৃত ABO ghost মডেল আলাদা করা, `routes/auth.py` থেকে lockout helper `core/`-তে সরানো ও Kotlin JVM পার্সার টেস্ট। | `NOT STARTED` |
 
 ---
 
@@ -47,12 +46,16 @@
   - `livekit_worker.py`-এ DB কনফিগ ও AI Hub Gemini কী লোডার ফিক্স।
   - `ContactRow.tsx`-এ `✍ খসড়া` / `✓ শেষ` ব্যাজ, `Receivers.kt`/`PollService.kt`-এ `Presence.stop(ctx)`।
   - **Vivo V2317 লাইভ প্রমাণ:** `RUN_ANY_IN_BACKGROUND: allow`, Battery Whitelist: `user,com.masumon.sumonva,10234`।
-- **টেস্ট প্রমাণ:** `pytest` ৫৩/৫৩ পাস (নতুন `test_autonomous_phases.py` সহ), `tsc` ০ ত্রুটি, `eslint` ০ ত্রুটি, `jest` ১১/১১ পাস, Kotlin `BUILD SUCCESSFUL`।
+- **টেস্ট প্রমাণ (ধাপ ১–৪):** `pytest` ৫৩/৫৩ পাস, `tsc` ০ ত্রুটি, `eslint` ০ ত্রুটি, `jest` ১১/১১ পাস, Kotlin `BUILD SUCCESSFUL`।
+- **ধাপ ৫ (PWA WhatsApp-ক্লোন চ্যাট + Android গতি ও অটো-সিঙ্ক + Bottom Sheets + স্প্যাম ছাঁকনি):**
+  - ব্যাকএন্ড `/admin/wa/coex/media/{media_id}`, `/admin/wa/coex/send-voice`, `/admin/wa/coex/react` + `_message()` মিডিয়া/রিঅ্যাকশন ফিল্ড + `promo.py`-এ `SOCIAL_SYSTEM_NOISE` ছাঁকনি।
+  - Android নেটিভ `Core.kt` (`Outbox.flush` ৩-ব্যাচ ড্রেইন + তাৎক্ষণিক `Bus.fire()`), `VaBridgeModule.kt` (`playAudioBase64`/`stopAudio`), `hooks.ts` (`0ms` ক্যাশে Communication/Brain/MasterPlan + অটো ক্যাশ-বাস্টিং রিয়েল-টাইম সিঙ্ক), `FlatList` ৬০fps অপ্টিমাইজেশন।
+  - `src/ui/AppBottomSheet.tsx` + হোম অবস্থা/মাস্টার নিয়ন্ত্রণ বটম শিট (`routes/index.tsx`), ইনবক্স ফিল্টার বটম শিট (`routes/inbox.tsx`) এবং পূর্ণাঙ্গ PWA WhatsApp-ক্লোন চ্যাট পাতা (`routes/contact.tsx`)।
 
 ---
 
 ## ৫. প্রজেক্টে সুরক্ষিত কোর ফাইলসমূহ (অপরিবর্তিত)
 - **অ্যাপ কোড:** `routes/`, `src/`, `modules/va-bridge/`, `android/`, `assets/`, `tools/`
-- **সার্ভার কোড:** `server/` (`main` = `cf45554`, ১৩৪টি রুট, ৪৯/৪৯ কোর pytest পাস)
+- **সার্ভার কোড:** `server/` (১৩৭টি FastAPI রুট, সব কোর pytest পাস)
 - **সর্বশেষ APK:** `dist/sumon-va-arm64.apk`
 - **প্রজেক্ট নিয়ম ও ডিজাইন:** `CLAUDE.md`, `DESIGN.md`, `SUMON_VA_MASTER_DOCUMENTATION.md`

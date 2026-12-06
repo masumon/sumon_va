@@ -4,7 +4,7 @@ import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { useShell } from './shell';
 import { clearApiCache } from './api';
 import { useFocusEffect } from 'expo-router';
-import { onInboxChanged } from '../../modules/va-bridge';
+import { flush, onInboxChanged } from '../../modules/va-bridge';
 
 const CACHE_PREFIX = 'cache:';
 /** In-memory instant cache so switching tabs or pages renders immediately (0ms) with zero blank flash. */
@@ -15,6 +15,8 @@ const isCacheable = (key: string): boolean =>
   key === 'overview' || key === 'assistant-config' || key === 'channels' ||
   key === 'family' || key === 'urgent' || key === 'drafts-home' || key === 'work' || key === 'business' ||
   key === 'tasks-open' || key === 'ai-hub' || key === 'module-counts' ||
+  key === 'brain-status' || key === 'master-plan-status' ||
+  key.startsWith('comm:') || key.startsWith('comm-calls:') ||
   key.startsWith('report-') || key.startsWith('tasks:') || key.startsWith('contacts:');
 
 export async function clearOfflineCache(db: SQLiteDatabase): Promise<void> {
@@ -121,10 +123,10 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
     if (!everyMs) return () => clearTimeout(first);
     // No timed refresh while the app is in the background; one quiet refresh when it comes back.
     const id = setInterval(() => { if (AppState.currentState === 'active') void run(true); }, everyMs);
-    const appSub = AppState.addEventListener('change', (s) => { if (s === 'active') void run(true); });
+    const appSub = AppState.addEventListener('change', (s) => { if (s === 'active') { void flush(); void run(true, true); } });
     // Real time: the phone service tells us the instant something changed, so the screen updates without waiting for the timer.
     let pending: ReturnType<typeof setTimeout> | null = null;
-    const off = onInboxChanged(() => { if (pending) clearTimeout(pending); pending = setTimeout(() => { void run(true); }, 300); });
+    const off = onInboxChanged(() => { if (pending) clearTimeout(pending); pending = setTimeout(() => { void run(true, true); }, 250); });
     return () => { clearTimeout(first); clearInterval(id); appSub.remove(); off(); if (pending) clearTimeout(pending); };
   }, [run, everyMs]);
   useEffect(() => (always ? live() : undefined), [always, live]);

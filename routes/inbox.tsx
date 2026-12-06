@@ -5,6 +5,7 @@ import { AppIcon } from '../src/ui/AppIcon';
 import { router, useLocalSearchParams } from 'expo-router';
 import { AppButton } from '../src/ui/AppSurface';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
+import { AppBottomSheet } from '../src/ui/AppBottomSheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKit } from '../src/ui/AppKit';
 import { layout } from '../src/theme';
@@ -53,6 +54,7 @@ export default function InboxScreen() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [askBulkDelete, setAskBulkDelete] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [filterSheet, setFilterSheet] = useState(false);
   const { showSnackbar } = useAppFeedback();
   const [term, setTerm] = useState('');
   useEffect(() => { const t = setTimeout(() => { setTerm(q); setPage(1); setItems([]); }, 350); return () => clearTimeout(t); }, [q]);
@@ -135,8 +137,30 @@ export default function InboxScreen() {
         </View>
       </View>
 
-      {/* Single-Row Horizontal Filter Chips */}
+      {/* Single-Row Horizontal Filter Chips + 50% Bottom Sheet Trigger */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingVertical: 2, alignItems: 'center' }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={bn ? 'ইনবক্স ফিল্টার খুলুন' : 'Open inbox filters'}
+          onPress={() => setFilterSheet(true)}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 4,
+            paddingHorizontal: 12,
+            paddingVertical: 7,
+            minHeight: 36,
+            borderRadius: 999,
+            backgroundColor: colors.primaryTint,
+            borderWidth: 1,
+            borderColor: colors.primary,
+          }}
+        >
+          <AppIcon name="tune-variant" size={14} color={colors.primary} />
+          <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primary }}>
+            {bn ? 'ফিল্টার' : 'Filters'}
+          </Text>
+        </Pressable>
         {VIEWS.map((v) => {
           const active = view === v.key;
           return (
@@ -221,6 +245,43 @@ export default function InboxScreen() {
         onConfirm={() => { setAskBulkDelete(false); void runBulk('delete_contacts'); }}
       />
 
+      <AppBottomSheet
+        visible={filterSheet}
+        onClose={() => setFilterSheet(false)}
+        title={bn ? 'ইনবক্স ফিল্টার ও দ্রুত কাজ' : 'Inbox Filters'}
+        subtitle={bn ? 'এক ট্যাপে যেকোনো তালিকা দেখুন' : 'Choose a view in 1 tap'}
+      >
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {VIEWS.map((v) => {
+            const active = view === v.key;
+            return (
+              <Pressable
+                key={v.key}
+                accessibilityRole="button"
+                onPress={() => { setView(v.key); setPage(1); setItems([]); setFilterSheet(false); }}
+                style={{
+                  width: '48%',
+                  paddingHorizontal: 12,
+                  paddingVertical: 11,
+                  borderRadius: 12,
+                  borderWidth: 1,
+                  borderColor: active ? colors.primary : colors.border,
+                  backgroundColor: active ? colors.primary : colors.surfaceMuted,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: active ? '800' : '600', color: active ? colors.onPrimary : colors.textPrimary }}>
+                  {bn ? v.bn : v.en}
+                </Text>
+                {active ? <AppIcon name="check" size={16} color={colors.onPrimary} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      </AppBottomSheet>
+
       {view === 'spam' ? (
         <View style={{ gap: 8 }}>
           <Text style={{ fontSize: 12, color: colors.textSecondary }}>
@@ -284,6 +345,10 @@ export default function InboxScreen() {
         onRefresh={() => { if (page === 1) void list.reload(); else setPage(1); }}
         onEndReached={() => { if (!list.loading && shown.length < total) setPage((p) => p + 1); }}
         onEndReachedThreshold={0.4}
+        initialNumToRender={12}
+        maxToRenderPerBatch={10}
+        windowSize={5}
+        removeClippedSubviews={true}
         ListFooterComponent={shown.length < total ? (
           <View style={{ paddingTop: 8 }}>
             <AppButton variant="secondary" label={bn ? 'আরও দেখান' : 'Load more'} onPress={() => setPage((p) => p + 1)} />

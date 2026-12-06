@@ -160,9 +160,11 @@ def _tag(m: WaMessage) -> str | None:
 
 
 def _message(m: WaMessage) -> dict[str, Any]:
-    return {"id": str(m.id), "direction": m.direction, "kind": m.kind, "body": privacy.unseal(m.body), "transcript": privacy.unseal(m.transcript), "status": m.status,
+    meta = m.meta or {}
+    return {"id": str(m.id), "wa_id": m.wa_id, "direction": m.direction, "kind": m.kind, "body": privacy.unseal(m.body), "transcript": privacy.unseal(m.transcript), "status": m.status,
             "reason": m.reason, "delivery": m.delivery, "error": m.error, "feedback": m.feedback, "created_at": _iso(m.created_at),
-            "send_after": _iso(m.send_after), "note": (m.meta or {}).get("note"), "ai": (m.meta or {}).get("ai"), "tag": _tag(m)}
+            "send_after": _iso(m.send_after), "note": meta.get("note"), "ai": meta.get("ai"), "tag": _tag(m),
+            "media_id": meta.get("media_id"), "reaction": meta.get("reaction")}
 
 
 async def _get_contact(db: AsyncSession, cid: uuid.UUID) -> WaContact:

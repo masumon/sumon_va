@@ -45,3 +45,27 @@ def test_auto_mode_detects_sleep_and_heartbeat_format():
     assert "১২টি উত্তর গেছে" in line
     assert "৪/৬টি" in line
     assert "১টি উত্তর ব্যর্থ" in line
+
+
+def test_social_system_noise_filter_and_message_serializer():
+    from types import SimpleNamespace
+    import uuid
+    from app.assistant import promo
+    from app.api.v1.routes.wa_assistant import _message
+
+    assert promo.is_promo("notif", "notif:com.facebook.katana:Friend suggestion", "Friend suggestion", "Do you know Rahim?", {}) is True
+    assert promo.is_promo("notif", "notif:com.facebook.katana:People You May Know", "People You May Know", "হয়তো আপনি চেনেন", {}) is True
+    assert promo.is_promo("notif", "notif:com.whatsapp:Client", "Client", "ভাই অর্ডারটা পাঠাবেন?", {}) is False
+    assert promo.is_promo("notif", "notif:com.facebook.katana:Friend suggestion", "bKash", "bKash Cash In Tk 500 OTP 1234", {}) is False
+
+    msg = SimpleNamespace(
+        id=uuid.uuid4(), wa_id="wamid.123", direction="in", kind="audio",
+        body="[voice]", transcript="আসসালামু আলাইকুম", status="received",
+        reason=None, delivery=None, error=None, feedback=None,
+        created_at=datetime.now(timezone.utc), send_after=None,
+        meta={"media_id": "m_999", "reaction": "👍", "note": "টেস্ট"},
+    )
+    out = _message(msg)
+    assert out["wa_id"] == "wamid.123"
+    assert out["media_id"] == "m_999"
+    assert out["reaction"] == "👍"

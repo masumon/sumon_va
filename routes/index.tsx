@@ -7,6 +7,7 @@ import { AppButton, AppSectionHeader } from '../src/ui/AppSurface';
 import { AppIcon } from '../src/ui/AppIcon';
 import { Card, ChipGroup, EmptyNote, useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
+import { AppBottomSheet } from '../src/ui/AppBottomSheet';
 import { useAppPreferences } from '../src/app/AppPreferences';
 import { formatBangladeshNumber } from '../src/i18n/date-time';
 import { va, type Contact, type Task, errTone } from '../src/va/api';
@@ -153,7 +154,7 @@ export default function DashboardScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={bn ? 'অবস্থা ও সুইচ বদলান' : 'Change status and switches'}
-            onPress={() => setStatusOpen((v) => !v)}
+            onPress={() => setStatusOpen(true)}
             style={{
               paddingHorizontal: 11,
               paddingVertical: 7,
@@ -167,42 +168,49 @@ export default function DashboardScreen() {
             }}
           >
             <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800' }}>
-              ⏱ {status?.label ?? (bn ? 'ফ্রি আছি' : 'Free')} {statusOpen ? '▴' : '▾'}
+              ⏱ {status?.label ?? (bn ? 'ফ্রি আছি' : 'Free')} ▾
             </Text>
           </Pressable>
         </View>
 
-        {/* Expandable 1-Tap Status & Master Switch Drawer inside Hero */}
-        {statusOpen ? (
-          <View style={{ padding: 10, borderRadius: 16, backgroundColor: 'rgba(0,0,0,0.38)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', gap: 8 }}>
-            <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' }}>
-              {bn ? '১ ট্যাপে আপনার বর্তমান অবস্থা বদলান (সহকারী সবাইকে এটাই বলবে):' : 'Change your current status in 1 tap:'}
+        {/* 50% Modal Bottom Sheet for Status & Master Controls */}
+        <AppBottomSheet
+          visible={statusOpen}
+          onClose={() => setStatusOpen(false)}
+          title={bn ? 'আপনার বর্তমান অবস্থা ও নিয়ন্ত্রণ' : 'Status & Master Controls'}
+          subtitle={bn ? '১ ট্যাপে অবস্থা বদলান — সহকারী সবাইকে এটাই বলবে' : 'Tap to update status & master controls'}
+        >
+          {c ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              {c.statuses.map((s) => {
+                const active = c.status.key === s.key;
+                return (
+                  <Pressable
+                    key={s.key}
+                    accessibilityRole="button"
+                    disabled={busy}
+                    onPress={() => setStatus(s.key)}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                      borderRadius: 12,
+                      borderWidth: 1,
+                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? colors.primary : colors.surfaceMuted,
+                    }}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: active ? colors.onPrimary : colors.textPrimary }}>
+                      {active ? '✓ ' : ''}{s.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ) : null}
+          <View style={{ gap: 6 }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textSecondary }}>
+              {bn ? 'কতক্ষণ এই অবস্থায় থাকবেন?' : 'Duration'}
             </Text>
-            {c ? (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                {c.statuses.map((s) => {
-                  const active = c.status.key === s.key;
-                  return (
-                    <Pressable
-                      key={s.key}
-                      accessibilityRole="button"
-                      disabled={busy}
-                      onPress={() => setStatus(s.key)}
-                      style={{
-                        paddingHorizontal: 10,
-                        paddingVertical: 6,
-                        borderRadius: 10,
-                        backgroundColor: active ? '#FFFFFF' : 'rgba(255,255,255,0.16)',
-                      }}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#0F172A' : '#FFFFFF' }}>
-                        {active ? '✓ ' : ''}{s.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            ) : null}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {FOR.map((f) => {
                 const on = forKey === f.k;
@@ -212,53 +220,66 @@ export default function DashboardScreen() {
                     accessibilityRole="button"
                     onPress={() => setForKey(f.k)}
                     style={{
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderRadius: 8,
-                      backgroundColor: on ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.12)',
+                      paddingHorizontal: 10,
+                      paddingVertical: 6,
+                      borderRadius: 10,
+                      borderWidth: 1,
+                      borderColor: on ? colors.primary : colors.border,
+                      backgroundColor: on ? colors.primaryTint : colors.surface,
                     }}
                   >
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: on ? '#0F172A' : '#FFFFFF' }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: on ? colors.primary : colors.textPrimary }}>
                       {bn ? f.bn : f.en}
                     </Text>
                   </Pressable>
                 );
               })}
             </View>
-            {o ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 6, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.16)', gap: 8 }}>
-                <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' }}>{bn ? 'মাস্টার নিয়ন্ত্রণ:' : 'Master controls:'}</Text>
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  <Pressable
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: o.enabled }}
-                    disabled={busy}
-                    onPress={() => void run(() => va.saveAssistantConfig({ enabled: !o.enabled }), !o.enabled ? (bn ? '✓ সহকারী চালু হয়েছে' : '✓ Assistant on') : (bn ? 'সহকারী বন্ধ করা হয়েছে' : 'Assistant off'))}
-                    style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: o.enabled ? '#10B981' : '#F43F5E' }}
-                  >
-                    <Text style={{ color: '#FFFFFF', fontSize: 11.5, fontWeight: '800' }}>
-                      {o.enabled ? (bn ? '● সহকারী চালু' : '● On') : (bn ? '○ বন্ধ' : '○ Off')}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="switch"
-                    accessibilityState={{ checked: auto }}
-                    disabled={busy}
-                    onPress={() => void run(async () => {
-                      if (!auto && !o.enabled) await va.saveAssistantConfig({ enabled: true });
-                      await va.killSwitch(auto);
-                    }, !auto ? (bn ? '✓ অটো-উত্তর চালু' : '✓ Auto-reply on') : (bn ? 'শুধু খসড়া মোড চালু' : 'Drafts only'))}
-                    style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: auto ? '#FFFFFF' : 'rgba(255,255,255,0.2)' }}
-                  >
-                    <Text style={{ color: auto ? '#0F172A' : '#FFFFFF', fontSize: 11.5, fontWeight: '800' }}>
-                      {auto ? (bn ? '⚡ অটো-উত্তর' : '⚡ Auto') : (bn ? '✍ শুধু খসড়া' : '✍ Drafts')}
-                    </Text>
-                  </Pressable>
-                </View>
-              </View>
-            ) : null}
           </View>
-        ) : null}
+          {o ? (
+            <View style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border, gap: 8 }}>
+              <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textPrimary }}>
+                {bn ? 'মাস্টার নিয়ন্ত্রণ' : 'Master controls'}
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: o.enabled }}
+                  disabled={busy}
+                  onPress={() => void run(() => va.saveAssistantConfig({ enabled: !o.enabled }), !o.enabled ? (bn ? '✓ সহকারী চালু হয়েছে' : '✓ Assistant on') : (bn ? 'সহকারী বন্ধ করা হয়েছে' : 'Assistant off'))}
+                  style={{ flex: 1, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, alignItems: 'center', backgroundColor: o.enabled ? '#10B981' : '#F43F5E' }}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' }}>
+                    {o.enabled ? (bn ? '● সহকারী চালু' : '● On') : (bn ? '○ বন্ধ' : '○ Off')}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: auto }}
+                  disabled={busy}
+                  onPress={() => void run(async () => {
+                    if (!auto && !o.enabled) await va.saveAssistantConfig({ enabled: true });
+                    await va.killSwitch(auto);
+                  }, !auto ? (bn ? '✓ অটো-উত্তর চালু' : '✓ Auto-reply on') : (bn ? 'শুধু খসড়া মোড চালু' : 'Drafts only'))}
+                  style={{
+                    flex: 1,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    borderRadius: 12,
+                    alignItems: 'center',
+                    borderWidth: 1,
+                    borderColor: auto ? colors.primary : colors.border,
+                    backgroundColor: auto ? colors.primary : colors.surfaceMuted,
+                  }}
+                >
+                  <Text style={{ color: auto ? colors.onPrimary : colors.textPrimary, fontSize: 12.5, fontWeight: '800' }}>
+                    {auto ? (bn ? '⚡ অটো-উত্তর' : '⚡ Auto') : (bn ? '✍ শুধু খসড়া' : '✍ Drafts')}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
+        </AppBottomSheet>
 
         {/* 4 Non-Duplicate Actionable Counter Boxes */}
         {o ? (

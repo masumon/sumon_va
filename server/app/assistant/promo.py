@@ -24,6 +24,12 @@ MONEY_OR_CODE = re.compile(
     r"জমা হয়েছে|গ্রহণ করেছেন|পাঠিয়েছেন|লেনদেন|ব্যালেন্স|\botp\b|ওটিপি|verification|যাচাই|পিন|password",
     re.I)
 _PHONE = re.compile(r"^\+?[\d\s\-()]{7,20}$")
+SOCIAL_SYSTEM_NOISE = re.compile(
+    r"friend suggestion|new friend suggestion|people you may know|suggested for you|"
+    r"memories on facebook|on this day|reels? for you|new reel|"
+    r"হয়তো আপনি চেনেন|বন্ধুর পরামর্শ|নতুন বন্ধুর পরামর্শ",
+    re.I,
+)
 
 
 def _sender(key: str, name: str | None) -> str:
@@ -53,6 +59,8 @@ def is_promo(channel: str, key: str, name: str | None, body: str | None, cfg: di
     named = not _PHONE.match(ident)  # "MyGP", "Daraz": a sender id, not a person's number (a saved contact name does not count)
     known = bool(names & (set(OPERATORS) | set(SHOPS))) or any(n.startswith(o + " ") for n in names for o in OPERATORS)
     if channel in ("sms", "device") and known:
+        return True
+    if channel == "notif" and (SOCIAL_SYSTEM_NOISE.search(who) or SOCIAL_SYSTEM_NOISE.search(text)):
         return True
     hits = len(PROMO_WORDS.findall(text))
     if channel == "notif":

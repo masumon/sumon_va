@@ -90,9 +90,10 @@ export type CustomRole = {
 };
 
 export type Message = {
-  id: string; direction: 'in' | 'out'; kind: string; body: string | null; transcript: string | null;
+  id: string; wa_id?: string | null; direction: 'in' | 'out'; kind: string; body: string | null; transcript: string | null;
   status: 'received' | 'draft' | 'queued' | 'sending' | 'sent' | 'failed' | 'skipped' | 'discarded'; reason: string | null;
   error: string | null; created_at: string | null; note: string | null; tag: string | null; delivery: string | null;
+  media_id?: string | null; reaction?: string | null;
 };
 
 export type Overview = {
@@ -412,4 +413,10 @@ export const va = {
     call<PaymentRecord>('POST', `/admin/wa/coex/payments/${id}/resolve`, { action, note }),
   voicePreview: (text: string, gender: 'male' | 'female' = 'male') =>
     call<{ mime: string; audio_b64: string }>('POST', '/admin/wa/coex/voice-preview', { text, gender }),
+  coexMedia: (mediaId: string) =>
+    call<{ media_id: string; mime: string; size: number; data_b64: string }>('GET', `/admin/wa/coex/media/${encodeURIComponent(mediaId)}`),
+  coexSendVoice: (contact_id: string, text: string, gender: 'male' | 'female' = 'male') =>
+    call<{ id: string; wa_id?: string; media_id?: string }>('POST', '/admin/wa/coex/send-voice', { contact_id, text, gender }),
+  coexReact: (contact_id: string, wa_id: string, emoji: string) =>
+    call<{ ok: boolean; emoji: string }>('POST', '/admin/wa/coex/react', { contact_id, wa_id, emoji }),
 };

@@ -26,6 +26,19 @@ class VaBridgeModule : Module() {
   private val io = java.util.concurrent.Executors.newFixedThreadPool(6)
   @Volatile private var voicePromise: Promise? = null
   private val VOICE_REQ_CODE = 7421
+  private val audioLock = Any()
+  @Volatile private var audioPlayer: android.media.MediaPlayer? = null
+  @Volatile private var audioFile: java.io.File? = null
+
+  private fun stopAudioPlayer() {
+    synchronized(audioLock) {
+      try { audioPlayer?.stop() } catch (_: Exception) {}
+      try { audioPlayer?.release() } catch (_: Exception) {}
+      audioPlayer = null
+      try { audioFile?.delete() } catch (_: Exception) {}
+      audioFile = null
+    }
+  }
 
   private fun granted(permission: String) = ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED
 
@@ -491,7 +504,53 @@ class VaBridgeModule : Module() {
         }
       }
     }
+    AsyncFunction("playAudioBase64") { dataB64: String, mime: String, promise: Promise ->
+      val c = ctx
+      io.execute {
+        try {
+          stopAudioPlayer()
+          val bytes = android.util.Base64.decode(dataB64, android.util.Base64.DEFAULT)
+          if (bytes.isEmpty() || bytes.size > 8_000_000) {
+            promise.resolve(mapOf("ok" to false, "error" to "অডিও ফাইলটি পড়া যায়নি"))
+            return@execute
+          }
+          val ext = when {
+            mime.contains("ogg", ignoreCase = true) || mime.contains("opus", ignoreCase = true) -> ".ogg"
+            mime.contains("mp4", ignoreCase = true) || mime.contains("m4a", ignoreCase = true) -> ".m4a"
+            mime.contains("wav", ignoreCase = true) -> ".wav"
+            else -> ".mp3"
+          }
+          val tmp = java.io.File.createTempFile("va_voice_", ext, c.cacheDir)
+          tmp.writeBytes(bytes)
+          val mp = android.media.MediaPlayer()
+          mp.setAudioAttributes(
+            android.media.AudioAttributes.Builder()
+              .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+              .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+              .build()
+          )
+          mp.setDataSource(tmp.absolutePath)
+          mp.setOnCompletionListener { stopAudioPlayer() }
+          mp.setOnErrorListener { _, _, _ -> stopAudioPlayer(); true }
+          mp.prepare()
+          synchronized(audioLock) {
+            audioPlayer = mp
+            audioFile = tmp
+          }
+          mp.start()
+          promise.resolve(mapOf("ok" to true, "durationMs" to mp.duration))
+        } catch (e: Exception) {
+          stopAudioPlayer()
+          promise.resolve(mapOf("ok" to false, "error" to (e.message ?: "ভয়েস চালানো যায়নি")))
+        }
+      }
+    }
+    Function("stopAudio") {
+      stopAudioPlayer()
+      true
+    }
     OnDestroy {
+      stopAudioPlayer()
       try { io.shutdownNow() } catch (_: Exception) {}
     }
   }

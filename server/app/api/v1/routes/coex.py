@@ -581,6 +581,131 @@ async def voice_preview_b64(body: VoiceTestIn, _a: str = Depends(owner_or_device
     return ApiResponse(data={"mime": mime, "audio_b64": base64.b64encode(audio_bytes).decode("ascii")})
 
 
+MAX_INLINE_MEDIA_BYTES = 6 * 1024 * 1024  # 6 MB cap for base64 JSON preview in the phone app
+
+
+class CoexVoiceSendIn(BaseModel):
+    contact_id: uuid.UUID
+    text: str = Field(..., min_length=1, max_length=1200)
+    gender: str = Field(default="male", pattern="^(male|female)$")
+
+
+class CoexReactIn(BaseModel):
+    contact_id: uuid.UUID
+    wa_id: str = Field(..., min_length=4, max_length=160)
+    emoji: str = Field(..., min_length=1, max_length=12)
+
+
+@router.get("/admin/wa/coex/media/{media_id}", response_model=ApiResponse)
+async def coex_fetch_media(
+    media_id: str,
+    db: AsyncSession = Depends(get_db),
+    _a: str = Depends(owner_or_device(OWNER)),
+):
+    mid = (media_id or "").strip()
+    if not mid or len(mid) > 120 or "/" in mid or ".." in mid:
+        raise HTTPException(status_code=400, detail="সঠিক মিডিয়া আইডি নয়")
+    creds = await wcfg.get_secrets(db)
+    if not wa_send.ready(creds):
+        raise HTTPException(status_code=503, detail="WhatsApp Coexistence সংযোগ চালু নেই")
+    try:
+        mime, raw = await wa_send.fetch_media(creds, mid)
+    except wa_send.SendError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    if len(raw) > MAX_INLINE_MEDIA_BYTES:
+        raise HTTPException(status_code=413, detail="ফাইলটি ৬ MB-এর বড় — সরাসরি WhatsApp অ্যাপে দেখুন")
+    return ApiResponse(data={
+        "media_id": mid,
+        "mime": mime,
+        "size": len(raw),
+        "data_b64": base64.b64encode(raw).decode("ascii"),
+    })
+
+
+@router.post("/admin/wa/coex/send-voice", response_model=ApiResponse)
+async def coex_send_voice(
+    body: CoexVoiceSendIn,
+    db: AsyncSession = Depends(get_db),
+    _a: str = Depends(owner_or_device(OWNER)),
+):
+    from app.assistant import wa_privacy as privacy
+
+    cfg = await wcfg.load_config(db)
+    if not cfg.get("enabled"):
+        raise HTTPException(status_code=409, detail="মূল সহকারী সুইচ বন্ধ আছে — আগে সুইচ চালু করুন")
+    c = await db.get(WaContact, body.contact_id)
+    if not c:
+        raise HTTPException(status_code=404, detail="ব্যক্তি পাওয়া যায়নি")
+    if c.is_blocked:
+        raise HTTPException(status_code=409, detail="এই ব্যক্তি ব্লক করা আছেন")
+    if c.channel != "whatsapp":
+        raise HTTPException(status_code=400, detail="ভয়েস নোট সরাসরি শুধু WhatsApp চ্যাটে পাঠানো যায়")
+    creds = await wcfg.get_secrets(db)
+    if not wa_send.ready(creds):
+        raise HTTPException(status_code=503, detail="WhatsApp Coexistence সংযোগ চালু নেই")
+
+    tts = await wa_voice_tts.synthesize_bangla_voice(body.text, gender=body.gender)
+    if not tts:
+        raise HTTPException(status_code=503, detail="বাংলা ভয়েস তৈরি করা যায়নি")
+    audio_bytes, mime, filename = tts
+    try:
+        media_id = await wa_send.upload_media(creds, audio_bytes, mime, filename=filename)
+        wa_msg_id = await wa_send.send_audio(creds, c.phone, media_id)
+    except wa_send.SendError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    now = _now()
+    stored_body = privacy.seal(body.text.strip()) if privacy.is_private(c) else body.text.strip()
+    msg = WaMessage(
+        contact_id=c.id,
+        direction="out",
+        wa_id=wa_msg_id or None,
+        kind="audio",
+        body=stored_body,
+        transcript=stored_body,
+        reason="owner_voice",
+        status="sent",
+        delivery="sent",
+        sent_at=now,
+        created_at=now,
+        meta={"media_id": media_id, "via": "coex_voice", "gender": body.gender},
+    )
+    db.add(msg)
+    c.unread = 0
+    c.state = "owner"
+    c.last_outbound_at = c.last_message_at = now
+    await alerts_mod.clear_held_for_contact(db, c)
+    await db.commit()
+    return ApiResponse(
+        data={"id": str(msg.id), "wa_id": wa_msg_id, "media_id": media_id},
+        message="✓ বাংলা ভয়েস নোট পাঠানো হয়েছে",
+    )
+
+
+@router.post("/admin/wa/coex/react", response_model=ApiResponse)
+async def coex_send_reaction(
+    body: CoexReactIn,
+    db: AsyncSession = Depends(get_db),
+    _a: str = Depends(owner_or_device(OWNER)),
+):
+    c = await db.get(WaContact, body.contact_id)
+    if not c:
+        raise HTTPException(status_code=404, detail="ব্যক্তি পাওয়া যায়নি")
+    if c.channel != "whatsapp":
+        raise HTTPException(status_code=400, detail="রিঅ্যাকশন শুধু WhatsApp চ্যাটে কাজ করে")
+    creds = await wcfg.get_secrets(db)
+    if not wa_send.ready(creds):
+        raise HTTPException(status_code=503, detail="WhatsApp Coexistence সংযোগ চালু নেই")
+    res_id = await wa_send.send_reaction(creds, c.phone, body.wa_id, body.emoji)
+    if not res_id:
+        raise HTTPException(status_code=502, detail="রিঅ্যাকশন পাঠানো যায়নি")
+    row = (await db.execute(select(WaMessage).where(WaMessage.wa_id == body.wa_id, WaMessage.contact_id == c.id))).scalar_one_or_none()
+    if row:
+        row.meta = {**(row.meta or {}), "reaction": body.emoji}
+        await db.commit()
+    return ApiResponse(data={"ok": True, "emoji": body.emoji}, message=f"রিঅ্যাকশন পাঠানো হয়েছে {body.emoji}")
+
+
 # ── 5. OTP Password Reset for Owner Account ──────────────────────────────────
 
 class OtpResetReqIn(BaseModel):
