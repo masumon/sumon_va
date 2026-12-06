@@ -1,0 +1,228 @@
+"""ABO Enterprise → Sumon VA one-way event receiver (spec: Sumon_VA_ABO_Integration_Specification_BN.md, 2026-12-06).
+
+ABO's backend PUSHES two kinds of events to one URL — automation alerts (no `type` field) and hot
+leads (`type: "lead"`) — fire-and-forget, 5-second timeout, NO auth header. The secret token inside
+the URL path is therefore the only credential: a wrong or missing token gets a 404, as if the route
+did not exist. Events are stored durably in the existing `notifications` table (type abo_alert /
+abo_lead, raw payload in meta), deduplicated (leads by lead_id; alerts resurface instead of
+spamming), answered 200 fast, and the owner is told afterwards in the background through the
+existing alerts.push_owner path.
+
+HARD RULES from the spec: VA never polls ABO (nothing in this module — or anywhere added for this
+integration — calls ABO), nothing on the ABO side changes, and nothing here touches the WhatsApp
+number / App / WABA / coexistence configuration.
+"""
+from __future__ import annotations
+
+import hmac
+import json
+import logging
+from datetime import timezone
+
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.assistant import wa_brain as brain
+from app.assistant import wa_config as wcfg
+from app.assistant.channels import alerts
+from app.core.config import settings
+from app.core.database import AsyncSessionLocal, get_db
+from app.core.device_auth import owner_or_device
+from app.core.rate_limit import rate_limit
+from app.models.models import Notification, utcnow
+from app.models.wa import WaContact
+from app.schemas.schemas import ApiResponse
+
+logger = logging.getLogger(__name__)
+router = APIRouter(tags=["integrations-abo"])
+
+ALERT_TYPE = "abo_alert"
+LEAD_TYPE = "abo_lead"
+
+# Spec §3.1 — automation key → Bangla name. Unknown keys are shown as-is (never a crash).
+AUTOMATION_NAMES: dict[str, str] = {
+    "backup": "ডাটাবেস ব্যাকআপ (Drive)",
+    "social": "সোশ্যাল অটো-পোস্ট",
+    "ai": "AI সংযোগসমূহ",
+    "cron": "ক্রন শিডিউলার (cron-job.org)",
+    "database": "ডাটাবেজ সংযোগ",
+    "cache": "পাবলিক ক্যাশ ও সেটিংস",
+    "courier_sync": "কুরিয়ার স্ট্যাটাস অটো-সিঙ্ক",
+    "auto_confirm": "COD অটো-কনফার্ম (ছায়া মোড)",
+    "invoice": "ডেলিভারিতে অটো-ইনভয়েস ইমেইল",
+    "low_stock": "কম-স্টক সতর্ক",
+    "lead": "লিড জবাব ও দৈনিক তালিকা",
+    "weekly_report": "সাপ্তাহিক ব্যবসা-রিপোর্ট",
+    "content_digest": "কনটেন্ট হেলথ সারসংক্ষেপ",
+    "social_draft": "প্রকাশে অটো সোশ্যাল খসড়া",
+    "indexnow": "প্রকাশে তাৎক্ষণিক IndexNow",
+    "blog_translate": "ব্লগ অটো-অনুবাদ খসড়া",
+    "newsletter": "নিউজলেটার (ওয়েলকাম + শিডিউল)",
+    "reconciliation": "পেমেন্ট অটো-মিলকরণ",
+    "reviews": "রিভিউ অনুরোধ ও অটো-অনুমোদন",
+    "order_sms": "অর্ডার SMS (কনফার্ম/শিপড)",
+    "booking_auto": "বুকিং অটো-কনফার্ম ও রিমাইন্ডার",
+    "daily_summary": "দৈনিক ব্যবসা-সারসংক্ষেপ",
+    "monthly_report": "মাসিক আর্থিক রিপোর্ট",
+    "security": "নিরাপত্তা পর্যবেক্ষণ (লগইন)",
+    "cart_followup": "অসম্পূর্ণ পেমেন্ট ফলো-আপ",
+}
+
+# Owner-alert priorities (alerts.push_owner scale: 1 = most urgent): a critical ABO failure is
+# urgent, a hot lead is high, a warning is normal.
+PRIO_CRITICAL, PRIO_LEAD, PRIO_WARNING = 1, 2, 3
+
+
+def _s(value: object, limit: int = 500) -> str:
+    return str(value or "").strip()[:limit]
+
+
+def alert_text(payload: dict) -> tuple[str, str]:
+    """Spec §4 message shape for an automation alert: (title, body)."""
+    key = _s(payload.get("automation"), 80)
+    name = AUTOMATION_NAMES.get(key, key)
+    title = f"⚠️ ABO অটোমেশন সমস্যা — {name}"
+    lines = []
+    if _s(payload.get("reason_bn")):
+        lines.append(f"কেন: {_s(payload.get('reason_bn'))}")
+    if _s(payload.get("action_bn")):
+        lines.append(f"করণীয়: {_s(payload.get('action_bn'))}")
+    if _s(payload.get("at"), 60):
+        lines.append(f"সময়: {_s(payload.get('at'), 60)}")
+    return title[:255], "\n".join(lines)
+
+
+def lead_text(payload: dict) -> tuple[str, str]:
+    """Spec §4 message shape for a hot lead: (title, body)."""
+    title = f"🔥 নতুন হট লিড — {_s(payload.get('name'), 120)} ({_s(payload.get('phone'), 40)})"
+    lines = []
+    if _s(payload.get("interest"), 200):
+        lines.append(f"আগ্রহ: {_s(payload.get('interest'), 200)}")
+    if _s(payload.get("summary_bn")):
+        lines.append(_s(payload.get("summary_bn")))
+    return title[:255], "\n".join(lines)
+
+
+async def _store_event(db: AsyncSession, payload: dict) -> tuple[Notification | None, bool]:
+    """Store one event in the notifications table with dedup. Returns (row, created_new).
+
+    Lead: an already-seen lead_id returns the existing row with created_new=False.
+    Alert: a re-alert (same automation + severity) refreshes the existing row — new body, fresh
+    created_at, unread again — instead of a new row, so a persisting problem never spams the list.
+    """
+    if payload.get("type") == "lead":
+        lead_id = _s(payload.get("lead_id"), 120)
+        rows = (await db.execute(select(Notification).where(Notification.type == LEAD_TYPE,
+                                                            Notification.is_deleted == False))).scalars().all()  # noqa: E712
+        for row in rows:
+            if (row.meta or {}).get("lead_id") == lead_id:
+                return row, False
+        title, body = lead_text(payload)
+        row = Notification(type=LEAD_TYPE, severity="warning", title=title, body=body or None,
+                           meta={"source": "abo", "lead_id": lead_id, "payload": payload})
+        db.add(row)
+        await db.commit()
+        await db.refresh(row)
+        return row, True
+
+    key = _s(payload.get("automation"), 80)
+    severity = "critical" if payload.get("severity") == "critical" else "warning"
+    title, body = alert_text(payload)
+    rows = (await db.execute(select(Notification).where(Notification.type == ALERT_TYPE,
+                                                        Notification.is_deleted == False)  # noqa: E712
+                             .order_by(Notification.created_at.desc()))).scalars().all()
+    for row in rows:
+        meta = row.meta or {}
+        if meta.get("automation") == key and meta.get("severity") == severity:
+            row.title, row.body = title, body or None
+            row.severity = severity
+            row.is_read, row.read_at = False, None
+            row.created_at = utcnow()  # resurface: a persisting problem climbs back to the top
+            row.meta = {**meta, "payload": payload, "repeats": int(meta.get("repeats") or 1) + 1}
+            await db.commit()
+            await db.refresh(row)
+            return row, False
+    row = Notification(type=ALERT_TYPE, severity=severity, title=title, body=body or None,
+                       meta={"source": "abo", "automation": key, "severity": severity, "repeats": 1, "payload": payload})
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return row, True
+
+
+async def _notify_owner_bg(text: str, priority: int) -> None:
+    """Tell the owner through the existing alert path (own session: the request's is already closed).
+    Best-effort by design — push_owner itself never raises, and this wrapper keeps it that way."""
+    try:
+        async with AsyncSessionLocal() as db:
+            cfg = await wcfg.load_config(db, scope="app")
+            stand_in = WaContact(phone="abo:alerts", channel="device", name="ABO Enterprise",
+                                 is_family=False, is_vip=False)
+            d = brain.Decision(priority=priority, summary=text, notify=True)
+            await alerts.push_owner(db, cfg, stand_in, d, label="ABO")
+    except Exception:  # noqa: BLE001 — a failed owner alert must never surface anywhere
+        logger.exception("ABO owner notify failed")
+
+
+@router.post("/integrations/abo/webhook/{token}", dependencies=[Depends(rate_limit("abo_webhook", 60, 60))])
+async def abo_webhook(token: str, request: Request, background: BackgroundTasks,
+                      db: AsyncSession = Depends(get_db)):
+    """The one receiver. Wrong token → 404 (the route does not exist). Invalid JSON / payload → 400.
+    A valid event is stored first, answered 200 immediately, and the owner is notified in the
+    background — ABO's 5-second fire-and-forget window is never at risk."""
+    stored = (await wcfg.get_abo_secrets(db)).get("webhook_token") or ""
+    if not stored or not hmac.compare_digest(token.encode(), stored.encode()):
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    try:
+        payload = json.loads(await request.body())
+    except (ValueError, UnicodeDecodeError):
+        return JSONResponse(status_code=400, content={"detail": "invalid JSON"})
+    if not isinstance(payload, dict):
+        return JSONResponse(status_code=400, content={"detail": "invalid payload"})
+
+    if payload.get("type") == "lead":
+        if not _s(payload.get("lead_id"), 120):
+            return JSONResponse(status_code=400, content={"detail": "lead_id missing"})
+        priority = PRIO_LEAD
+    elif payload.get("type") in (None, ""):
+        if not _s(payload.get("automation"), 80):
+            return JSONResponse(status_code=400, content={"detail": "automation missing"})
+        priority = PRIO_CRITICAL if payload.get("severity") == "critical" else PRIO_WARNING
+    else:
+        return JSONResponse(status_code=400, content={"detail": "unknown event type"})
+
+    row, created = await _store_event(db, payload)
+    if created and row is not None:
+        text = row.title + (f"\n{row.body}" if row.body else "")
+        background.add_task(_notify_owner_bg, text, priority)
+    return JSONResponse(status_code=200, content={"ok": True})
+
+
+# Path lives under /admin/wa/ on purpose: the phone bridge's path allow-list already permits
+# /admin/wa/*, so the app can read this status with no native change (same trick as master-plan).
+@router.get("/admin/wa/integrations/abo/status", response_model=ApiResponse)
+async def abo_integration_status(_a: str = Depends(owner_or_device("settings.read")),
+                                 db: AsyncSession = Depends(get_db)):
+    """Owner-only: the full webhook URL (token included — this authenticated route is the ONLY
+    place it is ever shown), plus how much ABO has sent so far. The first call generates the token."""
+    token = await wcfg.ensure_abo_webhook_token(db)
+    base = settings.FRONTEND_URL.rstrip("/")
+    types = (ALERT_TYPE, LEAD_TYPE)
+    total = (await db.execute(select(func.count()).select_from(Notification)
+                              .where(Notification.type.in_(types), Notification.is_deleted == False))).scalar_one()  # noqa: E712
+    unread = (await db.execute(select(func.count()).select_from(Notification)
+                               .where(Notification.type.in_(types), Notification.is_deleted == False,  # noqa: E712
+                                      Notification.is_read == False))).scalar_one()  # noqa: E712
+    last = (await db.execute(select(func.max(Notification.created_at))
+                             .where(Notification.type.in_(types), Notification.is_deleted == False))).scalar_one()  # noqa: E712
+    if last is not None and last.tzinfo is None:
+        last = last.replace(tzinfo=timezone.utc)
+    return ApiResponse(data={
+        "configured": bool(token),
+        "webhook_url": f"{base}/api/v1/integrations/abo/webhook/{token}",
+        "total": int(total),
+        "unread": int(unread),
+        "last_received_at": last.isoformat() if last else None,
+    })

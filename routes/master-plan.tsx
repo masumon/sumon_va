@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import * as Clipboard from 'expo-clipboard';
 import { Pressable, View } from 'react-native';
 import { AppText as Text } from '../src/ui/AppText';
 import { Card, Field, FormBar, ToggleRow, useKit } from '../src/ui/AppKit';
@@ -78,6 +79,49 @@ function CallSettingsForm({ bn, line, cl, onSaved }: { bn: boolean; line: CallLi
   );
 }
 
+/** ABO সংযোগ card: the secret webhook URL ABO Enterprise pushes automation alerts and hot leads
+ * to. The URL is a password — it is shown only here, inside the owner's own app. */
+function AboIntegrationCard({ bn }: { bn: boolean }) {
+  const { colors } = useKit();
+  const { showSnackbar } = useAppFeedback();
+  const abo = useLoad(() => va.aboIntegrationStatus(), 'abo-integration-status', 30000);
+  const a = abo.data;
+  const copyUrl = () => {
+    if (!a?.webhook_url) return;
+    void Clipboard.setStringAsync(a.webhook_url).then(() =>
+      showSnackbar(bn ? '✓ ঠিকানাটি কপি হয়েছে' : '✓ Address copied', 'success'));
+  };
+  return (
+    <Card title={bn ? 'ABO সংযোগ' : 'ABO connection'}>
+      <Text style={{ lineHeight: 22, opacity: 0.85 }}>
+        {bn
+          ? 'ABO ওয়েবসাইটে কোনো অটোমেশন সমস্যা হলে বা নতুন হট লিড এলে খবরটা এই ঠিকানায় আসবে, আর সঙ্গে সঙ্গে এই অ্যাপে বিজ্ঞপ্তি পাবেন — ইমেইলের অপেক্ষা করতে হবে না।'
+          : 'When an ABO automation fails or a hot lead arrives on the website, the news comes to this address and you get a notification in this app right away — no waiting for email.'}
+      </Text>
+      {a ? (
+        <>
+          <Text selectable style={{ lineHeight: 22, marginTop: 8, color: colors.textMuted }}>{a.webhook_url}</Text>
+          <Pressable accessibilityRole="button" onPress={copyUrl} style={({ pressed }) => [{ marginTop: 10, paddingVertical: 10, alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.borderStrong }, pressed && { opacity: 0.85 }]}>
+            <Text style={{ fontWeight: '600' }}>{bn ? 'ঠিকানাটি কপি করুন' : 'Copy the address'}</Text>
+          </Pressable>
+          <View style={{ gap: 4, marginTop: 8 }}>
+            <Text style={{ lineHeight: 22 }}>{a.configured ? '✓' : '○'} {bn ? 'ঠিকানা তৈরি আছে' : 'Address is ready'}</Text>
+            <Text style={{ lineHeight: 22 }}>{bn ? `মোট খবর এসেছে: ${a.total}টি · পড়া হয়নি: ${a.unread}টি` : `Received so far: ${a.total} · unread: ${a.unread}`}</Text>
+            <Text style={{ lineHeight: 22 }}>{bn ? 'শেষ খবর: ' : 'Last received: '}{a.last_received_at ? a.last_received_at.replace('T', ' ').slice(0, 16) : (bn ? 'এখনো আসেনি' : 'none yet')}</Text>
+          </View>
+          <Text style={{ lineHeight: 22, opacity: 0.8, marginTop: 8 }}>
+            {bn
+              ? 'এই ঠিকানাটি গোপন — শুধু ABO অ্যাডমিন প্যানেলের সেটিংসে ops_alert_webhook_url ঘরে বসান। অন্য কোথাও শেয়ার করবেন না; ঠিকানাটা জানলেই যে কেউ ভুয়া খবর পাঠাতে পারবে।'
+              : 'This address is a secret — paste it only into the ops_alert_webhook_url field in the ABO admin panel settings. Do not share it anywhere else; anyone who knows it can send fake news.'}
+          </Text>
+        </>
+      ) : (
+        <Text style={{ lineHeight: 22, opacity: 0.8, marginTop: 8 }}>{abo.error ?? (bn ? 'আসছে…' : 'Loading…')}</Text>
+      )}
+    </Card>
+  );
+}
+
 /**
  * Master Plan (2026-12-04) status + the owner's own switches (Round 2):
  * which pieces are on, which are ready but waiting for an outside service,
@@ -141,6 +185,8 @@ export default function MasterPlanScreen() {
                 : 'To forward your SIM to this line dial: no-answer **61*number#, busy **67*number#, phone off **62*number# — cancel all with ##002#.'}
             </Text>
           </Card>
+
+          <AboIntegrationCard bn={bn} />
 
           <Card title={bn ? `চালু আছে (${on.length}টি)` : `On (${on.length})`}>
             <View style={{ gap: 8 }}>

@@ -563,6 +563,45 @@ async def save_call_secrets(db: AsyncSession, patch: dict[str, str]) -> dict[str
     return data
 
 
+# ── ABO integration secret (ABO → VA webhook, spec 2026-12-06): ABO sends no auth header, so the
+# token inside the webhook URL path is the only credential. Fernet-encrypted like the other secrets,
+# in its own row — never part of the plain config JSON. The full URL is handed to the owner only
+# through the authenticated admin status route (api/v1/routes/integrations_abo.py).
+ABO_SECRETS_KEY = "va_abo_secrets_enc"
+ABO_SECRET_FIELDS = ("webhook_token",)
+
+
+async def get_abo_secrets(db: AsyncSession) -> dict[str, str]:
+    row = await _row(db, ABO_SECRETS_KEY)
+    if not row or not row.value:
+        return {}
+    try:
+        data = json.loads(_dec(row.value))
+    except Exception:  # noqa: BLE001 — unreadable → treated as not set
+        return {}
+    return {k: str(v) for k, v in data.items() if k in ABO_SECRET_FIELDS and v}
+
+
+async def save_abo_secrets(db: AsyncSession, patch: dict[str, str]) -> dict[str, str]:
+    """Only the fields that are sent (and non-empty) change; an empty value keeps what is stored."""
+    data = await get_abo_secrets(db)
+    for k in ABO_SECRET_FIELDS:
+        v = (patch.get(k) or "").strip()
+        if v:
+            data[k] = v[:600]
+    await _put(db, ABO_SECRETS_KEY, _enc(json.dumps(data)), True)
+    await db.commit()
+    return data
+
+
+async def ensure_abo_webhook_token(db: AsyncSession) -> str:
+    """The webhook token, generating and storing a fresh 48-hex one on first use."""
+    data = await get_abo_secrets(db)
+    if not data.get("webhook_token"):
+        data = await save_abo_secrets(db, {"webhook_token": _secrets.token_hex(24)})
+    return data["webhook_token"]
+
+
 async def ensure_verify_token(db: AsyncSession) -> str:
     data = await get_secrets(db)
     if not data.get("verify_token"):

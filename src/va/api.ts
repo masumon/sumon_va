@@ -238,6 +238,11 @@ export type CallLineIn = {
   livekit_url?: string; livekit_api_key?: string; livekit_api_secret?: string;
 };
 
+/** ABO → VA সংযোগ: webhook_url carries the secret token — the app shows it to the owner only. */
+export type AboIntegrationStatus = {
+  configured: boolean; webhook_url: string; total: number; unread: number; last_received_at: string | null;
+};
+
 export type SentAuditItem = { to: string; channel: string; status: string; at: string; preview: string; cost_taka: number };
 export type SentAudit = { days: number; counts: Record<string, number>; total: number; items: SentAuditItem[] };
 export type CallLogItem = { name: string; channel: string; at: string; missed: boolean; duration_sec: number; duration_text: string };
@@ -281,6 +286,7 @@ export const va = {
   saveAssistantConfig: (config: Record<string, unknown>) => call<unknown>('PUT', '/admin/wa/config', { config }),
   aiHub: () => cachedGet<HubSummary>('/admin/ai-hub', 20000),
   masterPlanStatus: () => cachedGet<MasterPlanStatus>('/admin/wa/master-plan/status', 20000),
+  aboIntegrationStatus: () => cachedGet<AboIntegrationStatus>('/admin/wa/integrations/abo/status', 20000),
   saveCallLine: (d: CallLineIn) => call<{ call_line: CallLineStatus }>('PUT', '/admin/wa/master-plan/call-line', d),
   connectCallLine: () => call<{ ok: boolean; reason?: string; note?: string; missing?: string[] }>('POST', '/admin/wa/master-plan/call-line/connect', {}),
   sentAudit: (days = 7) => cachedGet<SentAudit>(`/admin/wa/master-plan/sent-audit?days=${days}`, 15000),
