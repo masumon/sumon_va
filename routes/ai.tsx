@@ -13,7 +13,7 @@ import { Page, Status } from '../src/va/Page';
 import { num } from '../src/va/bd';
 import { guideOf } from '../src/va/aiGuides';
 
-const PROVIDERS = ['auto', 'gemini', 'groq', 'cerebras', 'sambanova', 'openrouter', 'huggingface', 'github', 'mistral', 'nvidia', 'cloudflare', 'cohere', 'vercel', 'openai', 'anthropic', 'deepseek', 'xai', 'local', 'custom'] as const;
+const PROVIDERS = ['auto', 'gemini', 'groq', 'cerebras', 'sambanova', 'openrouter', 'zai', 'llm7', 'siliconflow', 'ovh', 'opencode', 'huggingface', 'github', 'mistral', 'nvidia', 'cloudflare', 'cohere', 'vercel', 'openai', 'anthropic', 'deepseek', 'xai', 'local', 'custom'] as const;
 const PROVIDER_NAME: Record<(typeof PROVIDERS)[number], { bn: string; en: string }> = {
   auto: { bn: 'স্বয়ংক্রিয় (সব চাবি চিনবে)', en: 'Automatic (auto)' },
   gemini: { bn: 'Gemini (ফ্রি)', en: 'Gemini (Free)' },
@@ -21,8 +21,13 @@ const PROVIDER_NAME: Record<(typeof PROVIDERS)[number], { bn: string; en: string
   cerebras: { bn: 'Cerebras (ফ্রি)', en: 'Cerebras (Free)' },
   sambanova: { bn: 'SambaNova (ফ্রি)', en: 'SambaNova (Free)' },
   openrouter: { bn: 'OpenRouter (ফ্রি)', en: 'OpenRouter (Free)' },
+  zai: { bn: 'Z.AI GLM (ফ্রি)', en: 'Z.AI GLM (Free)' },
+  llm7: { bn: 'LLM7 (ফ্রি)', en: 'LLM7 (Free)' },
+  siliconflow: { bn: 'SiliconFlow (ফ্রি)', en: 'SiliconFlow (Free)' },
+  ovh: { bn: 'OVH (ফ্রি)', en: 'OVH (Free)' },
+  opencode: { bn: 'OpenCode Zen (ফ্রি)', en: 'OpenCode Zen (Free)' },
   huggingface: { bn: 'Hugging Face (ফ্রি)', en: 'Hugging Face (Free)' },
-  github: { bn: 'GitHub Models (ফ্রি)', en: 'GitHub Models (Free)' },
+  github: { bn: 'GitHub Models (বন্ধ হয়ে গেছে)', en: 'GitHub Models (Closed)' },
   mistral: { bn: 'Mistral (ফ্রি)', en: 'Mistral (Free)' },
   nvidia: { bn: 'NVIDIA (ফ্রি)', en: 'NVIDIA (Free)' },
   cloudflare: { bn: 'Cloudflare (ফ্রি)', en: 'Cloudflare (Free)' },

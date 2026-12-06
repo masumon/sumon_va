@@ -5,10 +5,10 @@
   The brain already treats senders' words carefully; this gives every AI
   call a standard wrapper + a detector for instruction-like traps.
 * pii_tokenize()/restore(): the local PII vault (§19.3, Presidio-style).
-  privacy.pseudonymize already masks names/phones/e-mails; this adds the
-  structured secrets it does not cover — NID numbers, bank account and
-  card numbers — replaced by <PII_...> tokens before text leaves for a
-  cloud AI, and restored locally afterwards.
+  The structured patterns (NID, bank account, card numbers) now live in
+  privacy.tokenize_structured — the ONE masking implementation, which
+  privacy.pseudonymize applies on every AI path (2026-12-06 audit §6.5);
+  pii_tokenize() below is a thin alias kept for existing callers.
 * AuditChain: the tamper-evident HMAC-SHA256 hash-chain audit log (§19.4).
   Each entry chains to the previous hash, so a quietly edited or deleted
   line breaks the chain and verify() says so.
@@ -49,52 +49,16 @@ def wrap_untrusted(text: str | None, source: str = "message") -> str:
 
 
 # ── §19.3 local PII vault ───────────────────────────────────────────────────
-_NID = re.compile(r"(?<![\d০-৯])(?:\d{10}|\d{13}|\d{17})(?![\d০-৯])")
-_CARD = re.compile(r"(?<![\d])\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}(?![\d])")
-_ACCT = re.compile(r"(?i)(?:account|a/c|acct|হিসাব|অ্যাকাউন্ট)[\s:.-]*([0-9][0-9\s-]{7,20}[0-9])")
-
-
-def _luhn_ok(digits: str) -> bool:
-    if len(digits) != 16:
-        return False
-    total = 0
-    for i, ch in enumerate(reversed(digits)):
-        d = int(ch)
-        if i % 2 == 1:
-            d = d * 2 - 9 if d * 2 > 9 else d * 2
-        total += d
-    return total % 10 == 0
-
-
 def pii_tokenize(text: str | None) -> tuple[str, dict[str, str]]:
     """Replace NID / card / bank-account numbers with <PII_...> tokens.
 
-    Returns (safe_text, {token: original}). Deliberately conservative:
-    cards must pass the Luhn check, account numbers must follow an
-    account-like label — plain long numbers stay to privacy.pseudonymize.
+    Thin alias of privacy.tokenize_structured (the one masking
+    implementation, also applied by privacy.pseudonymize on every hub
+    call). Kept so existing callers and tests keep working unchanged.
     """
-    if not text:
-        return text or "", {}
-    mapping: dict[str, str] = {}
-    counters = {"NID": 0, "CARD": 0, "ACCT": 0}
+    from app.assistant import privacy
 
-    def take(kind: str, original: str) -> str:
-        counters[kind] += 1
-        token = f"<PII_{kind}_{counters[kind]}>"
-        mapping[token] = original
-        return token
-
-    def card_sub(m: re.Match[str]) -> str:
-        digits = re.sub(r"[\s-]", "", m.group(0))
-        return take("CARD", m.group(0)) if _luhn_ok(digits) else m.group(0)
-
-    def acct_sub(m: re.Match[str]) -> str:
-        return m.group(0).replace(m.group(1), take("ACCT", m.group(1)), 1)
-
-    out = _CARD.sub(card_sub, text)
-    out = _ACCT.sub(acct_sub, out)
-    out = _NID.sub(lambda m: take("NID", m.group(0)), out)
-    return out, mapping
+    return privacy.tokenize_structured(text)
 
 
 def pii_restore(text: str | None, mapping: dict[str, str]) -> str:

@@ -272,3 +272,32 @@ Brilliant অ্যাপ বন্ধ থাকলেও, ফোন বন্�
 - `npx tsc --noEmit`: ০ ত্রুটি। `npx eslint routes src modules`: ০ ত্রুটি।
 - Kotlin `:va-bridge:compileDebugKotlin --no-daemon --offline`: **BUILD SUCCESSFUL**।
 - কোনো SQL চালানো হয়নি, কোনো স্কিমা বদল হয়নি।
+
+## AI-স্তর উন্নয়ন পর্ব (২০২৬-১২-০৬, কোড-ভিত্তিক AI অডিটের পর)
+
+অডিট: `~/workspace/sumon_va_audit/AI_LAYER_AUDIT_2026-12-06.md` (commit `9dcf9a9`)। নিয়ম মেনে কোনো ফিচার বাদ দেওয়া হয়নি — ডুপ্লিকেট পথগুলো একটিমাত্র কার্যকর পথে মেলানো হয়েছে।
+
+**শেষ:**
+- **P0 — `ai_hub.check()`-এর NameError ঠিক:** সফল AI-পরীক্ষায় `brain` নামটি import ছাড়াই ব্যবহৃত হচ্ছিল, তাই ভালো কী যোগ/পুনঃপরীক্ষা/দৈনিক যাচাই ভেঙে যেত। এখন `wa_brain.bn_digits` lazy import হয় + regression টেস্ট (`test_check_success_regression`সহ ৪টি নতুন টেস্ট)।
+- **P0 — GitHub Models অবসর:** vendor সেবাটি বন্ধ (২০২৬-০৭-৩০)। `ai_routing`-এর সব পছন্দ-তালিকা থেকে বাদ, অ্যাপ গাইডে "বন্ধ হয়ে গেছে" লেখা; registry entry রয়ে গেছে যাতে আগে-যোগ-করা সংযোগ fail-safe থাকে।
+- **P1 — একটিমাত্র মাস্কিং:** NID/কার্ড/অ্যাকাউন্ট নম্বরের প্যাটার্ন এখন `privacy.tokenize_structured`-এ; `privacy.pseudonymize` প্রতিটি hub-কলে তা প্রয়োগ করে (আগে শুধু smart-reply পথে চলত — analyze/vision/chat-এ ফাঁক ছিল)। `security_guard.pii_tokenize` এখন thin alias; `wa_brain.scrub`-ও `pseudonymize`-এর wrapper।
+- **P1 — একটিমাত্র provider detector:** `ai_hub.detect()` এখন `ai_providers.detect()`-এর delegate (আগে prefix-ডুপ্লিকেট ছিল)।
+- **P1 — রাউটিংয়ে measured rank-ই প্রধান:** plan-এর স্থির তালিকা এখন শুধু কখনো-চালানো-হয়নি মডেলের cold-start seed; প্রমাণিত (সফলতা/গতি মাপা) মডেল plan-পছন্দকে হারায়। free-before-paid সবসময় বজায়; per-task pin আগের মতোই সবার ওপরে। rollback: `task_ai_routing` সুইচ বন্ধ করলেই plan-seed থামে।
+- **P1 — Soniox/Sarvam চাবির উপস্থিতি:** status endpoint এখন `stt_keys` (শুধু আছে/নেই, চাবি নয়) দেয়; সুইচ ON কিন্তু চাবি না থাকলে অ্যাপের নোটে "চাবি দেওয়া হয়নি, তাই এখনো চালু নয়" দেখায়।
+- **P1 — `ai_gemini` legacy surface:** `answer/generate_json/generate_text/is_available/save_key/verify_key/update_options` DEPRECATED চিহ্নিত (কোড অক্ষত, কোনো production caller নেই) — একমাত্র কার্যকর পথ `ai_hub.run()`; moduleটি hub-এর Gemini transport+config library হিসেবে থাকে।
+- **P2 — নতুন ফ্রি AI সংযোগ (registry + অ্যাপ গাইড + কী-ঘর, চাবি খালি থাকলে নিজে বাদ পড়ে):** Z.AI GLM (glm-4.7-flash + ছবি-বোঝা glm-4.6v-flash; vision order-এ Gemini-র পরে), LLM7.io, SiliconFlow, OVH AI Endpoints, OpenCode Zen। Kilo Gateway চাইলে অ্যাপের "অন্য (custom)" দিয়ে আজই যোগ করা যায়।
+- **P2 — Cloudflare Whisper STT:** বিদ্যমান Cloudflare hub-সংযোগ দিয়েই তৃতীয় ফ্রি ভয়েস→লেখা পথ (`stt_order`: Groq Whisper → Cloudflare Whisper → Gemini audio)। নতুন চাবি লাগে না।
+
+**পরে রাখা হয়েছে (কারণসহ):**
+- ২টি memory store এক করা (memory.py + memory_crm) — সংরক্ষিত প্রোফাইল ডেটার shape বদলাতে হয়; ডেটা-ঝুঁকি এড়াতে আলাদা সতর্ক রাউন্ডে।
+- style_engine-এর `gate()` deliver()-এ wiring — আচরণ-বদল; আলাদা সিদ্ধান্ত দরকার। clone-DNA (declared) + style_engine (measured/filter) একই সিস্টেমের দুই স্তর হিসেবে অডিটে নথিভুক্ত।
+- dialect.profile_for() reply-language-এ wiring — আচরণ-বদল, আলাদা রাউন্ডে।
+- ৩টি transcription caller-এর shared helper (§4.4 refactor) — Cloudflare engine `stt.transcribe`-এর ভেতরেই যোগ হয়েছে বলে সব caller এমনিতেই পায়; বড় refactor অপ্রয়োজনীয় ঝুঁকি।
+- `_VISION` নাম-ভিত্তিক regex-এর বদলে probe-verified flag — regex-এ GLM-V যোগ করা হয়েছে; পূর্ণ বদল আলাদা রাউন্ডে।
+- llama.rn/ML-Kit build residue পরিষ্কার — মালিকের নিশ্চিতকরণ ছাড়া build ছোঁয়া হয়নি (অডিট P3 শর্ত)।
+
+## যাচাই (AI-স্তর উন্নয়ন পর্ব শেষে)
+
+- pytest: **579 passed, 0 failed** (559 baseline + ২০টি নতুন টেস্ট: check() regression, routing measured-vs-plan, unified masking, নতুন provider registry, Cloudflare Whisper)।
+- `npx tsc --noEmit`: ০ ত্রুটি। eslint (বদলানো অ্যাপ ফাইল): পরিষ্কার।
+- কোনো SQL চালানো হয়নি, কোনো স্কিমা বদল হয়নি। কোনো ফিচার বাদ দেওয়া হয়নি।

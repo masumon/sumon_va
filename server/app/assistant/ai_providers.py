@@ -31,6 +31,9 @@ PROVIDERS: dict[str, dict[str, Any]] = {
                   "models": ("Meta-Llama-3.3-70B-Instruct", "Meta-Llama-3.1-8B-Instruct", "DeepSeek-V3-0324")},
     "huggingface": {"label": "Hugging Face", "kind": "openai", "base": "https://router.huggingface.co/v1",
                     "models": ("meta-llama/Llama-3.3-70B-Instruct", "Qwen/Qwen2.5-72B-Instruct")},
+    # RETIRED by the vendor (GitHub Models shut down 2026-07-30): the entry stays so a
+    # connection the owner already saved fails safe through hub failover, but it is no
+    # longer ranked in ai_routing or recommended in the app guide. Do not add new keys.
     "github": {"label": "GitHub Models", "kind": "openai", "base": "https://models.inference.ai.azure.com",
                "models": ("gpt-4o-mini", "Meta-Llama-3.3-70B-Instruct")},
     "cohere": {"label": "Cohere", "kind": "openai", "base": "https://api.cohere.ai/compatibility/v1",
@@ -44,6 +47,19 @@ PROVIDERS: dict[str, dict[str, Any]] = {
                    "models": ("@cf/meta/llama-3.3-70b-instruct-fp8-fast", "@cf/google/gemma-3-12b-it", "@cf/qwen/qwen3-30b-a3b-fp8")},
     "vercel": {"label": "Vercel AI Gateway", "kind": "openai", "base": "https://ai-gateway.vercel.sh/v1",
                "models": ("google/gemini-2.5-flash", "openai/gpt-4o-mini", "meta/llama-3.3-70b")},
+    # ── free tiers added by the 2026-12-06 AI-layer audit (§5): all OpenAI-compatible,
+    # all free-before-paid like every other free provider; models are discovered from
+    # each provider's live list, the seeds below are only a starting guess.
+    "zai": {"label": "Z.AI (GLM)", "kind": "openai", "base": "https://api.z.ai/api/paas/v4",
+            "models": ("glm-4.7-flash", "glm-4.6v-flash", "glm-4.5-flash")},
+    "llm7": {"label": "LLM7.io", "kind": "openai", "base": "https://api.llm7.io/v1",
+             "models": ("gpt-4.1-nano", "gpt-4o-mini")},
+    "siliconflow": {"label": "SiliconFlow", "kind": "openai", "base": "https://api.siliconflow.cn/v1",
+                    "models": ("Qwen/Qwen3-8B", "THUDM/GLM-4-9B-0414", "Qwen/Qwen2.5-VL-7B-Instruct")},
+    "ovh": {"label": "OVH AI Endpoints", "kind": "openai", "base": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+            "models": ("gpt-oss-120b", "gpt-oss-20b", "Meta-Llama-3_3-70B-Instruct")},
+    "opencode": {"label": "OpenCode Zen", "kind": "openai", "base": "https://opencode.ai/zen/v1",
+                 "models": ()},
     "local": {"label": "নিজের কম্পিউটার (Ollama/LM Studio)", "kind": "openai", "base": "", "models": ()},
     "custom": {"label": "অন্য (OpenAI-সামঞ্জস্যপূর্ণ)", "kind": "openai", "base": "", "models": ()},
 }
@@ -72,6 +88,8 @@ def detect(key: str) -> str:
         return "vercel"
     if k.startswith("xai-"):
         return "xai"
+    if re.fullmatch(r"[0-9a-f]{32}\..+", k):  # Z.AI keys are "<32 hex>.<secret>"
+        return "zai"
     if k.startswith("sk-"):
         return "openai"
     return "custom"

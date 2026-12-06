@@ -104,7 +104,61 @@ def mask_secrets(text: str | None) -> tuple[str, bool]:
 _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _PHONE = re.compile(r"(?<![\w])(?:\+?৮৮|\+?88)?[0০][1১][3-9৩-৯][\d০-৯][\s-]?[\d০-৯]{3}[\s-]?[\d০-৯]{4}(?![\w])|(?<![\w])\+?\d{1,3}[\s-]?\d{6,12}(?![\w])")
 _LONG_NUM = re.compile(r"(?<![\w])[\d০-৯]{9,}(?![\w])")
-PLACEHOLDER_NOTE = "Personal identifiers (phone numbers, e-mails, long numbers) are replaced by placeholders like [PHONE_1]; keep them exactly as written."
+PLACEHOLDER_NOTE = "Personal identifiers (phone numbers, e-mails, long numbers, ID/bank-card numbers) are replaced by placeholders like [PHONE_1] or <PII_CARD_1>; keep them exactly as written."
+
+
+# ── structured secrets: NID / bank card / labelled account numbers (plan §19.3) ──
+# This is the ONE structured-PII implementation. It used to live only in
+# master_plan/security_guard and ran on just the smart-reply path, so analyze /
+# vision / chat calls sent card and NID numbers unmasked (2026-12-06 audit §6.5).
+# pseudonymize() below applies it on every path; security_guard.pii_tokenize is
+# now a thin alias of tokenize_structured().
+_NID = re.compile(r"(?<![\d০-৯])(?:\d{10}|\d{13}|\d{17})(?![\d০-৯])")
+_CARD = re.compile(r"(?<![\d])\d{4}[\s-]?\d{4}[\s-]?\d{4}[\s-]?\d{4}(?![\d])")
+_ACCT = re.compile(r"(?i)(?:account|a/c|acct|হিসাব|অ্যাকাউন্ট)[\s:.-]*([0-9][0-9\s-]{7,20}[0-9])")
+
+
+def _luhn_ok(digits: str) -> bool:
+    if len(digits) != 16:
+        return False
+    total = 0
+    for i, ch in enumerate(reversed(digits)):
+        d = int(ch)
+        if i % 2 == 1:
+            d = d * 2 - 9 if d * 2 > 9 else d * 2
+        total += d
+    return total % 10 == 0
+
+
+def tokenize_structured(text: str | None) -> tuple[str, dict[str, str]]:
+    """Replace NID / card / bank-account numbers with <PII_...> tokens.
+
+    Returns (safe_text, {token: original}). Deliberately conservative:
+    cards must pass the Luhn check, account numbers must follow an
+    account-like label — plain long numbers are left to pseudonymize().
+    """
+    if not text:
+        return text or "", {}
+    mapping: dict[str, str] = {}
+    counters = {"NID": 0, "CARD": 0, "ACCT": 0}
+
+    def take(kind: str, original: str) -> str:
+        counters[kind] += 1
+        token = f"<PII_{kind}_{counters[kind]}>"
+        mapping[token] = original
+        return token
+
+    def card_sub(m: re.Match[str]) -> str:
+        digits = re.sub(r"[\s-]", "", m.group(0))
+        return take("CARD", m.group(0)) if _luhn_ok(digits) else m.group(0)
+
+    def acct_sub(m: re.Match[str]) -> str:
+        return m.group(0).replace(m.group(1), take("ACCT", m.group(1)), 1)
+
+    out = _CARD.sub(card_sub, text)
+    out = _ACCT.sub(acct_sub, out)
+    out = _NID.sub(lambda m: take("NID", m.group(0)), out)
+    return out, mapping
 
 
 import contextvars
@@ -137,7 +191,11 @@ def pseudonymize(text: str | None, names: tuple[str, ...] | None = None) -> tupl
             return key
         return inner
 
-    out = _EMAIL.sub(sub("EMAIL"), text)
+    # Structured secrets (NID / card / labelled account) go first, while their
+    # digit runs are still intact for the Luhn check and the account label.
+    out, structured = tokenize_structured(text)
+    mapping.update(structured)
+    out = _EMAIL.sub(sub("EMAIL"), out)
     out = _PHONE.sub(sub("PHONE"), out)
     out = _LONG_NUM.sub(sub("NUM"), out)
     return out, mapping

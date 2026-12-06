@@ -55,7 +55,7 @@ DEFAULT_PREFS: dict[str, Any] = {"allow_paid": True, "paid_daily_cap": 100, "tas
 # Rest periods after a failure (seconds).
 REST_BAD_KEY, REST_LIMIT, REST_ERROR = 6 * 3600, 15 * 60, 120
 
-_VISION = re.compile(r"gemini|gpt-4o|gpt-4\.1|gpt-5|claude|llama-4|maverick|scout|vision|gemma-?[34]|qwen.*vl|-vl|pixtral|grok-4|nemotron.*vl", re.I)
+_VISION = re.compile(r"gemini|gpt-4o|gpt-4\.1|gpt-5|claude|llama-4|maverick|scout|vision|gemma-?[34]|qwen.*vl|-vl|pixtral|grok-4|nemotron.*vl|glm-[\d.]+v", re.I)
 _NOT_CHAT = re.compile(r"embed|whisper|tts|audio|image-gen|dall|moderation|realtime|transcri|guard|rerank|bge|sdxl|flux|stable-diff|speech|ocr-only", re.I)
 _GOOD = re.compile(r"gemini|gpt|claude|llama-3\.3-70b|llama-4|qwen|gemma|deepseek|mistral|nemotron|kimi|glm|grok|gpt-oss", re.I)
 _BN = re.compile(r"[ঀ-৿]")
@@ -237,16 +237,29 @@ def _candidates(task: str, need_vision: bool) -> list[tuple[dict[str, Any], dict
     # free before paid; inside a tier, best measured model first (connection order breaks ties)
     out.sort(key=lambda t: (t[0], -_rank(t[2], t[3], task), t[1]))
     pairs = [(c, m) for _, _, c, m in out]
-    # Master Plan §2: inside the free tier, prefer the plan's provider for
-    # this kind of job (Cerebras/Groq for fast chat, Gemini for Bangla and
-    # vision, Cloudflare for private work). Stable sort: the hub's own
-    # measured ranking still decides inside one provider, and a per-task
-    # pin below still wins over the plan order.
+    # Master Plan §2 names a preferred provider per job, but the hub's own
+    # measured ranking is the primary order (this module's promise: it learns
+    # which model works best). The plan table now only *seeds* models that
+    # have never been tried for this task — a small prior added to their
+    # measured rank — so a plan favourite can no longer outrank a model with
+    # a proven track record, and free-before-paid always holds. A per-task
+    # pin below still wins over everything.
     try:
         from app.assistant.master_plan import ai_routing as _mp_routing
 
-        if _mp_routing.order_for(task):
-            pairs.sort(key=lambda p: _mp_routing.rank_of(str(p[0].get("provider") or ""), task))
+        order = _mp_routing.order_for(task)
+        if order:
+            model_stats = _stats()["models"]
+
+            def _eff_rank(p: tuple[dict[str, Any], dict[str, Any]]) -> float:
+                c, m = p
+                rank = _rank(c, m, task)
+                st = model_stats.get(f"{c['id']}|{m['id']}|{task}") or {}
+                if not (st.get("ok", 0) + st.get("fail", 0)):  # never tried: cold-start seed from the plan order
+                    rank += (len(order) + 1 - _mp_routing.rank_of(str(c.get("provider") or ""), task)) * 0.01
+                return rank
+
+            pairs.sort(key=lambda p: (_tier_order(p[0]), -_eff_rank(p)))
     except Exception:  # noqa: BLE001 — routing advice must never break a call
         pass
     pin = (prefs.get("tasks") or {}).get(task) or ""
@@ -409,6 +422,8 @@ async def _discover(conn: dict[str, Any]) -> list[str]:
 
 async def check(conn: dict[str, Any], probe_limit: int = 4) -> dict[str, Any]:
     """Discover + Bangla-test models; updates conn in place. Never raises."""
+    from app.assistant.wa_brain import bn_digits  # lazy: wa_brain reaches the hub lazily too (no import cycle)
+
     conn["checked_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
     if not ap.base_of(conn["provider"], conn.get("base_url", "")) and conn["provider"] != "gemini":
         conn["status"], conn["note"] = "bad", "এই সংযোগের ঠিকানা (Base URL) দরকার"
@@ -451,7 +466,7 @@ async def check(conn: dict[str, Any], probe_limit: int = 4) -> dict[str, Any]:
         conn["status"] = "limit" if limited and all(m["ms"] == 0 for m in good) else "ok"
         best = good[0]
         conn["note"] = ("ফ্রি সীমা এই মুহূর্তে শেষ, তবে কী ঠিক আছে" if conn["status"] == "limit"
-                        else f"{brain.bn_digits(len(good))}টি মডেল কাজ করছে · সেরা: {best['id']}" + (" · বাংলায় ভালো" if best["score"] >= 3 else ""))
+                        else f"{bn_digits(len(good))}টি মডেল কাজ করছে · সেরা: {best['id']}" + (" · বাংলায় ভালো" if best["score"] >= 3 else ""))
         _rest.pop(conn["id"], None)
     else:
         conn["status"] = "bad"
@@ -492,12 +507,10 @@ async def summary(db: AsyncSession) -> dict[str, Any]:
 
 
 def detect(key: str) -> str:
-    k = (key or "").strip()
-    if k.startswith("nvapi-"):
-        return "nvidia"
-    if k.startswith("vck_"):
-        return "vercel"
-    return ap.detect(k)
+    """Thin delegate kept for existing callers: ai_providers.detect is the ONE
+    provider detector (it already covers the nvapi-/vck_ prefixes this wrapper
+    used to special-case before delegating)."""
+    return ap.detect(key)
 
 
 async def add(db: AsyncSession, key: str, provider: str = "auto", base_url: str = "", account_id: str = "",

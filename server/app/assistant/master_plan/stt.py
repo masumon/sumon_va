@@ -5,7 +5,10 @@
    Their batch HTTP endpoints are called; without a key they are skipped.
 2. Groq Whisper Large v3 / Turbo — free, the plan's primary. Uses the
    Groq connection the owner already added to the AI Hub (no new key).
-3. Gemini audio through the AI Hub — the caller's existing path; this
+3. Cloudflare Whisper Large v3 Turbo — free, inside the Cloudflare
+   Workers AI quota of the connection the owner already added to the
+   AI Hub (no new key; added by the 2026-12-06 AI-layer audit §5).
+4. Gemini audio through the AI Hub — the caller's existing path; this
    module returns None and the caller falls back to it unchanged.
 
 transcribe() returns (text, engine) or (None, "") — any failure is a
@@ -15,6 +18,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 from typing import Any
 
 import httpx
@@ -24,6 +28,8 @@ logger = logging.getLogger(__name__)
 _GROQ_STT_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 _SONIOX_URL = "https://api.soniox.com/v1/transcriptions"
 _SARVAM_URL = "https://api.sarvam.ai/speech-to-text"
+_CF_WHISPER_URL = "https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/@cf/openai/whisper-large-v3-turbo"
+_ACCT_IN_URL = re.compile(r"accounts/([0-9a-f]{32})")
 
 
 async def _groq_whisper(key: str, raw: bytes, mime: str, language: str = "") -> str:
@@ -49,6 +55,27 @@ async def _soniox(key: str, raw: bytes, mime: str) -> str:
         raise httpx.HTTPStatusError("soniox", request=r.request, response=r)
     data = r.json()
     return str(data.get("text") or data.get("transcript") or "").strip()
+
+
+async def _cloudflare_whisper(key: str, base_url: str, raw: bytes) -> str:
+    """Workers AI Whisper over the owner's existing Cloudflare hub connection.
+
+    The account id is read back out of the connection's base URL (the hub
+    built it as .../accounts/<id>/ai/v1 when the connection was added).
+    The /ai/run endpoint takes the raw audio bytes as the request body.
+    """
+    m = _ACCT_IN_URL.search(base_url or "")
+    if not m:
+        return ""
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=8.0)) as client:
+        r = await client.post(_CF_WHISPER_URL.format(acct=m.group(1)),
+                              headers={"Authorization": f"Bearer {key}", "Content-Type": "application/octet-stream"},
+                              content=raw)
+    if r.status_code != 200:
+        raise httpx.HTTPStatusError("cf-whisper", request=r.request, response=r)
+    data = r.json()
+    result = data.get("result") if isinstance(data, dict) else None
+    return str((result or {}).get("text") or "").strip()
 
 
 async def _sarvam(key: str, raw: bytes, mime: str) -> str:
@@ -91,6 +118,14 @@ async def transcribe(db: Any, raw: bytes, mime: str, cfg: dict[str, Any] | None 
                     text = await _groq_whisper(conn["key"], raw, mime, language)
                     if text:
                         return text, "groq_whisper"
+            elif engine == "cloudflare_whisper":
+                from app.assistant import ai_hub
+
+                conn = await ai_hub.connection_for(db, "cloudflare")
+                if conn and conn.get("key"):
+                    text = await _cloudflare_whisper(conn["key"], conn.get("base_url", ""), raw)
+                    if text:
+                        return text, "cloudflare_whisper"
             # gemini_audio = the caller's own hub path; nothing to do here
         except Exception as exc:  # noqa: BLE001 — STT must never break media handling
             logger.info("STT via %s failed (%s); trying next", engine, type(exc).__name__)

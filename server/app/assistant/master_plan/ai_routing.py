@@ -9,12 +9,19 @@ This module is that split, as data + two small helpers:
   SambaNova/Mistral stay out of the default order per the plan's tip,
   because their free tiers ask for payment — the owner can still pin them
   per task in the AI Hub prefs, which always wins over this table).
-* HUB_TASK_ORDER — the same idea expressed for ai_hub's own task names;
-  ai_hub._candidates uses it to order its candidate list.
+  GitHub Models is NOT listed anywhere: the vendor retired the service
+  (2026-07-30), so it must never be preferred or recommended again (its
+  registry entry stays in ai_providers for saved connections to fail safe).
+* HUB_TASK_ORDER — the same idea expressed for ai_hub's own task names.
+  Since the 2026-12-06 AI-layer audit, ai_hub._candidates treats this table
+  only as a cold-start seed for models with no measured track record; the
+  hub's measured ranking (score + success rate + speed) is primary.
 
-STT order (§2 row 3 + §20): Groq Whisper first, Gemini audio second;
-Soniox / Sarvam slot in *before* Whisper only when the owner switches
-them on and adds a key (they are paid — switches.soniox_stt/sarvam_stt).
+STT order (§2 row 3 + §20): Groq Whisper first, Cloudflare Whisper (free,
+inside the owner's existing Cloudflare connection) next, Gemini audio
+last; Soniox / Sarvam slot in *before* Whisper only when the owner
+switches them on and adds a key (they are paid — switches.soniox_stt /
+sarvam_stt).
 """
 from __future__ import annotations
 
@@ -24,13 +31,13 @@ from . import switches
 
 # plan task -> providers in preference order (free tiers, 2026 plan table)
 PROVIDER_ORDER: dict[str, tuple[str, ...]] = {
-    "fast_chat": ("cerebras", "groq", "cloudflare", "openrouter", "gemini", "github"),
+    "fast_chat": ("cerebras", "groq", "cloudflare", "openrouter", "gemini"),
     "decision": ("cerebras", "groq", "cloudflare", "openrouter", "gemini"),
-    "bangla_roleplay": ("gemini", "github", "cohere", "openrouter"),
-    "vision_ocr": ("gemini", "github", "openrouter"),
+    "bangla_roleplay": ("gemini", "cohere", "openrouter"),
+    "vision_ocr": ("gemini", "zai", "openrouter"),
     "privacy_safe": ("cloudflare", "local"),
-    "writing": ("gemini", "github", "cohere", "openrouter", "cerebras"),
-    "translate": ("gemini", "cohere", "github", "openrouter"),
+    "writing": ("gemini", "cohere", "openrouter", "cerebras"),
+    "translate": ("gemini", "cohere", "openrouter"),
     "json": ("cerebras", "groq", "gemini", "openrouter"),
 }
 
@@ -68,5 +75,6 @@ def stt_order(cfg: dict[str, Any] | None = None) -> list[str]:
         out.append("sarvam")
     if switches.is_on("groq_whisper_stt", cfg):
         out.append("groq_whisper")
+    out.append("cloudflare_whisper")  # free; self-skips when no Cloudflare connection exists
     out.append("gemini_audio")  # the hub's existing audio path is the backup
     return out

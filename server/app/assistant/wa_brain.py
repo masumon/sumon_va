@@ -736,10 +736,11 @@ def parse_export(text: str) -> tuple[list[tuple[str, str]], list[str]]:
 
 
 def scrub(text: str) -> str:
-    """Remove phone numbers, e-mails and long digit runs before anything leaves the server."""
-    t = re.sub(r"[\w.+-]+@[\w-]+\.[\w.]+", "[ইমেইল]", text or "")
-    t = re.sub(r"\+?\d[\d\s\-]{8,}\d", "[নম্বর]", t)
-    return re.sub(r"\d{5,}", "[সংখ্যা]", t)
+    """Remove phone numbers, e-mails and long digit runs before anything leaves the server.
+
+    Thin wrapper over privacy.pseudonymize — the ONE masking implementation
+    every path uses (it also covers names, NID and card numbers)."""
+    return privacy.pseudonymize(text or "")[0]
 
 
 async def learn_profile(db: Any, rows: list[tuple[str, str]], owner_speaker: str) -> dict[str, Any]:

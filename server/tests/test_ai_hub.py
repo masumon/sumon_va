@@ -103,3 +103,69 @@ def test_bad_key_rests_connection(state, monkeypatch):
 
 def test_cron_token_stable():
     assert hub.cron_token() == hub.cron_token() and len(hub.cron_token()) == 32
+
+
+# ── regression: check() used to crash with NameError (name 'brain') on every
+# SUCCESSFUL probe, which broke add / retest / test-all / daily-check for
+# healthy keys (2026-12-06 audit §6.1). These tests call check() for real.
+
+def test_check_success_regression(state, monkeypatch):
+    async def fake_discover(conn):
+        return ["m1"]
+
+    async def fake_call(conn, model, *a, **k):
+        return '{"text": "বাংলাদেশের রাজধানী ঢাকা।"}'
+
+    monkeypatch.setattr(hub, "_discover", fake_discover)
+    monkeypatch.setattr(hub, "_call", fake_call)
+    conn = asyncio.run(hub.check(_conn("ok1")))
+    assert conn["status"] == "ok"
+    assert conn["models"][0]["id"] == "m1" and conn["models"][0]["score"] == 3
+    assert "১টি মডেল কাজ করছে" in conn["note"]  # bn_digits note — the line that used to crash
+
+
+def test_check_limited_branch_no_crash(state, monkeypatch):
+    async def fake_discover(conn):
+        return ["m1"]
+
+    async def fake_call(conn, model, *a, **k):
+        raise _err(429)
+
+    monkeypatch.setattr(hub, "_discover", fake_discover)
+    monkeypatch.setattr(hub, "_call", fake_call)
+    conn = asyncio.run(hub.check(_conn("lim1")))
+    assert conn["status"] == "limit" and conn["models"]
+
+
+def test_test_all_survives_a_healthy_connection(state, monkeypatch):
+    async def fake_discover(conn):
+        return ["m1"]
+
+    async def fake_call(conn, model, *a, **k):
+        return '{"text": "বাংলাদেশের রাজধানী ঢাকা।"}'
+
+    async def no_save(db, conns):
+        return None
+
+    monkeypatch.setattr(hub, "_discover", fake_discover)
+    monkeypatch.setattr(hub, "_call", fake_call)
+    monkeypatch.setattr(hub, "_save_conns", no_save)
+    state["conns"] = [_conn("ok1"), _conn("ok2")]
+    out = asyncio.run(hub.test_all(None))
+    assert [c["status"] for c in out] == ["ok", "ok"]
+
+
+# ── routing: measured rank is primary; the Master-Plan table only seeds
+# models with no track record (audit §4.5).
+
+def test_plan_order_seeds_cold_start(state):
+    state["conns"] = [_conn("gem", provider="gemini"), _conn("cer", provider="cerebras")]
+    pairs = hub._candidates("chat", False)
+    assert [c["provider"] for c, _m in pairs] == ["cerebras", "gemini"]  # plan favourite first while both are untried
+
+
+def test_measured_rank_beats_plan_order(state):
+    state["conns"] = [_conn("cer", provider="cerebras"), _conn("gem", provider="gemini")]
+    state["stats"]["models"]["gem|m1|chat"] = {"ok": 20, "fail": 0, "ms": 100}
+    pairs = hub._candidates("chat", False)
+    assert pairs[0][0]["provider"] == "gemini"  # proven model outranks the plan's cold favourite

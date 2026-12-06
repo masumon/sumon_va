@@ -6,6 +6,7 @@ config (cfg["master_plan"]) or by env, per master_plan/switches.py.
 """
 from __future__ import annotations
 
+import os
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Query
@@ -33,8 +34,19 @@ async def master_plan_status(_a: str = Depends(owner_or_device("settings.read"))
 
     now = brain.now_dhaka()
     call_secrets = await wcfg.get_call_secrets(db)
+    # Soniox/Sarvam keys live only in the server env (audit §6.3): report their
+    # *presence* (never the key) so a switch that is ON without a key honestly
+    # reads as "not actually on" in the app, which renders these notes as-is.
+    stt_keys = {"soniox": bool(os.environ.get("VA_SONIOX_API_KEY")), "sarvam": bool(os.environ.get("VA_SARVAM_API_KEY"))}
+    switch_rows = switches.status(cfg)
+    for s in switch_rows:
+        if s["name"] == "soniox_stt" and s["on"] and not stt_keys["soniox"]:
+            s["note"] += " — চাবি দেওয়া হয়নি, তাই এখনো চালু নয়"
+        if s["name"] == "sarvam_stt" and s["on"] and not stt_keys["sarvam"]:
+            s["note"] += " — চাবি দেওয়া হয়নি, তাই এখনো চালু নয়"
     return ApiResponse(data={
-        "switches": switches.status(cfg),
+        "switches": switch_rows,
+        "stt_keys": stt_keys,
         "permission_matrix": permission_matrix.MATRIX,
         "live_call": live_call.ready(cfg, call_secrets),
         # Round 2: the Brilliant call line is a pure server-side SIP trunk (LiveKit SIP registers with

@@ -8,6 +8,15 @@ None and the assistant falls back to its normal reply, so chat never breaks.
 
 The key is stored Fernet-encrypted in the settings table (`is_secret` row, never
 returned by any API) and decrypted only in memory.
+
+DEPRECATION (2026-12-06 AI-layer audit §4.1): this module's single-key public
+API — answer(), generate_json(), generate_text(), is_available(), save_key(),
+verify_key(), update_options() — is DEPRECATED and has no production callers;
+every real AI call goes through ai_hub.run(), the single effective path.
+The functions are kept (not deleted) for compatibility and their tests.
+What stays live here is the Gemini *transport + config* library the hub
+reuses: load_config, _auth, _list_models, PREFERRED_MODELS, parse_json_text,
+key_hint, _note_error/last_error, _reason, remove_key, invalidate.
 """
 from __future__ import annotations
 
@@ -139,7 +148,8 @@ def _reason(exc: httpx.HTTPStatusError) -> str:
 
 
 async def verify_key(key: str, provider: str = "auto", base_url: str = "", model: str = "") -> VerifyResult:
-    """Check a key with any provider. Gemini keeps its own probing; others try the
+    """DEPRECATED (no production callers — the hub's ai_hub.check() probes keys).
+    Check a key with any provider. Gemini keeps its own probing; others try the
     given model, else the provider's preferred/listed models."""
     from app.assistant import ai_providers as ap
 
@@ -220,6 +230,8 @@ async def _settings(db: AsyncSession) -> dict[str, str]:
 
 
 async def save_key(db: AsyncSession, key: str, model: str, provider: str = "gemini", base_url: str = "") -> None:
+    """DEPRECATED (no production callers — keys are added through ai_hub.add();
+    the saved legacy key is migrated into the hub automatically)."""
     from datetime import datetime, timezone
 
     values = {
@@ -248,6 +260,7 @@ async def _write(db: AsyncSession, values: dict[str, tuple[str, bool]]) -> None:
 
 
 async def update_options(db: AsyncSession, enabled: bool | None, daily_cap: int | None) -> None:
+    """DEPRECATED (no production callers — hub prefs live in ai_hub.set_prefs())."""
     values: dict[str, tuple[str, bool]] = {}
     if enabled is not None:
         values[ENABLED_SETTING] = ("true" if enabled else "false", False)
@@ -305,7 +318,10 @@ _EMAIL = re.compile(r"[\w.+-]+@[\w-]+\.[\w.]+")
 
 
 def _mask(text: str) -> str:
-    """Never forward phone numbers, card/order numbers or e-mails to Google."""
+    """Never forward phone numbers, card/order numbers or e-mails to Google.
+
+    Only used by the deprecated answer() path; the live masking for every
+    hub call is privacy.pseudonymize (the one masking implementation)."""
     return _EMAIL.sub("[email]", _DIGITS.sub("[number]", text))
 
 
@@ -348,7 +364,8 @@ def _history_text(history: list[dict] | None) -> str:
 
 async def answer(db: AsyncSession, question: str, lang: str, facts_text: str, facts: dict[str, Any],
                  history: list[dict] | None = None) -> str | None:
-    """Gemini reply grounded in the knowledge base, or None to use the normal fallback."""
+    """DEPRECATED (no production callers — use ai_hub.run()).
+    Gemini reply grounded in the knowledge base, or None to use the normal fallback."""
     if looks_like_injection(question):
         return None  # normal rule-based fallback answers; the model never sees the attempt
     try:
@@ -448,6 +465,7 @@ class AiUnavailable(Exception):
 
 
 async def is_available(db: AsyncSession) -> bool:
+    """DEPRECATED (no production callers — use ai_hub.has_connections())."""
     try:
         cfg = await load_config(db)
     except Exception:  # noqa: BLE001
@@ -488,7 +506,8 @@ def parse_json_text(text: str) -> Any:
 async def generate_json(db: AsyncSession, system: str, user: str,
                         images: list[tuple[str, bytes]] | None = None, max_tokens: int = 8192,
                         task: str | None = None) -> Any:
-    """One JSON-mode Gemini call with optional inline images. Counts toward the
+    """DEPRECATED (no production callers — use ai_hub.run() with json_mode=True).
+    One JSON-mode Gemini call with optional inline images. Counts toward the
     daily cap. Raises AiUnavailable with a Bangla message on any problem."""
     import base64
 
@@ -575,7 +594,8 @@ async def _generate_json_other(cfg: dict[str, Any], system: str, user: str,
 
 
 async def generate_text(db: AsyncSession, system: str, user: str, max_tokens: int = 2048) -> str:
-    """Plain-text helper for admin writing tools (any provider). Raises AiUnavailable."""
+    """DEPRECATED (no production callers — use ai_hub.run()).
+    Plain-text helper for admin writing tools (any provider). Raises AiUnavailable."""
     raw = await generate_json(db, system + '\nReply as JSON: {"text": "..."}', user, max_tokens=max_tokens, task="writing")
     if isinstance(raw, dict) and isinstance(raw.get("text"), str):
         return raw["text"].strip()
