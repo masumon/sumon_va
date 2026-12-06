@@ -60,6 +60,8 @@ PROVIDERS: dict[str, dict[str, Any]] = {
             "models": ("gpt-oss-120b", "gpt-oss-20b", "Meta-Llama-3_3-70B-Instruct")},
     "opencode": {"label": "OpenCode Zen", "kind": "openai", "base": "https://opencode.ai/zen/v1",
                  "models": ()},
+    "chutes": {"label": "Chutes.ai", "kind": "openai", "base": "https://llm.chutes.ai/v1",
+               "models": ("deepseek-ai/DeepSeek-V3-0324", "Qwen/Qwen3-235B-A22B")},
     "local": {"label": "নিজের কম্পিউটার (Ollama/LM Studio)", "kind": "openai", "base": "", "models": ()},
     "custom": {"label": "অন্য (OpenAI-সামঞ্জস্যপূর্ণ)", "kind": "openai", "base": "", "models": ()},
 }
@@ -90,6 +92,8 @@ def detect(key: str) -> str:
         return "xai"
     if re.fullmatch(r"[0-9a-f]{32}\..+", k):  # Z.AI keys are "<32 hex>.<secret>"
         return "zai"
+    if k.startswith("cpk_"):
+        return "chutes"
     if k.startswith("sk-"):
         return "openai"
     return "custom"

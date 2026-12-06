@@ -83,6 +83,7 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
                 <Text numberOfLines={1} style={[styles.name, contact.unread > 0 && styles.bold]}>{displayName(contact)}</Text>
                 {contact.is_vip ? <AppBadge label="VIP" tone="warning" /> : null}
                 {contact.is_family ? <AppBadge label={bn ? 'পরিবার' : 'Family'} tone="success" /> : null}
+                {contact.draft_id ? <AppBadge label={bn ? '✍ খসড়া' : '✍ Draft'} tone="primary" /> : contact.state === 'done' ? <AppBadge label={bn ? '✓ শেষ' : '✓ Done'} tone="success" /> : null}
                 {!contact.is_vip && !contact.is_family && contact.priority <= 2 ? <AppBadge label={bn ? pr.bn : pr.en} tone={pr.tone} /> : null}
               </View>
               <View style={styles.rightMeta}>

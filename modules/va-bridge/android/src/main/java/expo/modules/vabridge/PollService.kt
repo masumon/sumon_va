@@ -71,6 +71,7 @@ class PollService : Service() {
     running = false
     synchronized(PollService::class.java) { generation++ }
     alive = false
+    Presence.stop(this)
     try { netCallback?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(it) } } catch (_: Exception) {}
     synchronized(wakeLock) { wakeLock.notifyAll() }
     VaStatusWidget.refreshAll(this)

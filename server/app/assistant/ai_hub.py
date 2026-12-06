@@ -486,14 +486,47 @@ async def check(conn: dict[str, Any], probe_limit: int = 4) -> dict[str, Any]:
 
 # ── admin operations ─────────────────────────────────────────────────────────
 
+QUOTA_PROFILES: dict[str, dict[str, str]] = {
+    "gemini": {"window": "daily", "reset": "প্রতিদিন সকাল (UTC 00:00)", "bn": "দৈনিক ফ্রি সীমা"},
+    "groq": {"window": "minute", "reset": "প্রতি মিনিট / দৈনিক", "bn": "দ্রুত মিনিট ও দৈনিক সীমা"},
+    "cerebras": {"window": "daily", "reset": "দৈনিক রিসেট", "bn": "দৈনিক টোকেন সীমা"},
+    "openrouter": {"window": "daily", "reset": "প্রতিদিন UTC 00:00", "bn": "দৈনিক ৫০ ফ্রি অনুরোধ"},
+    "cloudflare": {"window": "daily", "reset": "প্রতিদিন UTC 00:00", "bn": "দৈনিক ১০,০০০ নিউরন"},
+    "mistral": {"window": "monthly", "reset": "মাসিক / পরীক্ষামূলক সীমা", "bn": "পরীক্ষামূলক ফ্রি সীমা"},
+    "sambanova": {"window": "credit", "reset": "ফ্রি ক্রেডিট শেষ হলে পেইড", "bn": "সীমিত ফ্রি ক্রেডিট"},
+    "chutes": {"window": "daily", "reset": "দৈনিক ফ্রি সীমা", "bn": "দৈনিক ওপেন-ওয়েট সীমা"},
+}
+
+
+def classify_failure(code: int, status: str = "") -> str:
+    """Distinguish rate_limit / quota_exhausted / bad_key / down for self-healing & plain-Bangla UI."""
+    if code in (401, 403) or status == "bad":
+        return "bad_key"
+    if code == 402:
+        return "quota_exhausted"
+    if code == 429 or status == "limit":
+        return "rate_limit"
+    if code >= 500 or code == 0:
+        return "down"
+    return "error"
+
+
 def _public(c: dict[str, Any]) -> dict[str, Any]:
     st = _stats()
     rest = _rest.get(c["id"], 0)
+    now_ts = time.time()
+    resting = rest > now_ts
+    mins_left = max(1, int((rest - now_ts) // 60)) if resting else 0
+    prof = QUOTA_PROFILES.get(c["provider"], {"window": "daily", "reset": "স্বয়ংক্রিয় রিসেট", "bn": "ফ্রি সীমা"})
+    fkind = "" if c.get("status") == "ok" else classify_failure(0, str(c.get("status") or ""))
     return {
         "id": c["id"], "provider": c["provider"], "label": c.get("label") or c["provider"], "hint": ag.key_hint(c.get("key", "")),
         "base_url": c.get("base_url", ""), "enabled": c.get("enabled", True), "tier": c.get("tier", "free"),
         "status": c.get("status", "new"), "note": c.get("note", ""), "checked_at": c.get("checked_at", ""),
-        "resting_until": datetime.fromtimestamp(rest, timezone.utc).isoformat(timespec="seconds") if rest > time.time() else "",
+        "resting_until": datetime.fromtimestamp(rest, timezone.utc).isoformat(timespec="seconds") if resting else "",
+        "retry_in_minutes": mins_left,
+        "failure_kind": fkind,
+        "quota_profile": prof,
         "used_today": st["per"].get(c["id"], 0),
         "models": [{k: m.get(k) for k in ("id", "vision", "score", "ms")} for m in c.get("models") or []],
     }
@@ -680,6 +713,10 @@ async def keep_alive(db: AsyncSession, every_minutes: int = 20) -> dict[str, Any
             pass
     await _put(db, _KEEPALIVE_KEY, now.isoformat(timespec="seconds"), False)
     await db.commit()
+    # Self-healing: clear expired rest windows so previously rate-limited or transiently failed free providers auto-recover.
+    now_ts = time.time()
+    for rk in [k for k, until in list(_rest.items()) if until <= now_ts]:
+        _rest.pop(rk, None)
     result = await test_all(db, full=False)
     working = sum(1 for c in result if c.get("enabled") and c.get("status") == "ok")
     return {"checked": len(result), "working": working}

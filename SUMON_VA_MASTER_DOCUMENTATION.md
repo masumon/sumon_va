@@ -38,7 +38,20 @@
 
 ---
 
-## ৪. প্রজেক্টে সুরক্ষিত কোর ফাইলসমূহ (অপরিবর্তিত)
+## ৪. ফুল অটোনোমাস ধাপ ১–৪ (সম্পন্ন ও যাচাইকৃত, `main`-এ পুশ হচ্ছে)
+- **ধাপ ১ (AI কোটা-বুদ্ধি ও আত্ম-মেরামত):** `ai_hub.py`-এ `QUOTA_PROFILES` (দৈনিক/মিনিট/ক্রেডিট), `classify_failure()` (`rate_limit` / `quota_exhausted` / `bad_key` / `down`), `retry_in_minutes`, `keep_alive()`-এ মেয়াদোত্তীর্ণ `_rest` অটো-ক্লিয়ার, এবং নতুন ফ্রি প্রোভাইডার **`Chutes.ai` (`cpk_`)** (মোট ১৮টি ফ্রি প্রোভাইডার)।
+- **ধাপ ২ (বিষয়-অনুযায়ী মডেল বদলানো):** `master_plan/ai_routing.py`-এ `classify_topic()` (`religious` / `business` / `family` / `urgent` / `general` — রাজনৈতিক সম্পূর্ণ বাদ!) ও `order_for_topic()`। *(নোট: `dialect.profile_for()` উত্তর-ভাষা বদলায় বলে মালিকের আলাদা অনুমতির জন্য রাখা হয়েছে।)*
+- **ধাপ ৩ (নিজে থেকে মোড বদলানো ও জীবন-সংকেত):** `auto_mode.py`-এ `resolve_auto_mode()` (`prayer` / `sleep` / `busy` / `free` — হাতের সিদ্ধান্ত `manual_override` সবসময় ওপরে) ও `daily_heartbeat_line()` (সকালের ১-লাইন জীবন-সংকেত)।
+- **ধাপ ৪ (ব্যর্থ কারণ ফিক্স, ওয়ার্কার ও Vivo যাচাই):**
+  - `routes/contact.tsx`-এ ব্যর্থ (`failed`) বার্তার নিচে স্পষ্ট লাল বক্সে আসল বাংলা কারণ দেখানো ফিক্স (§৩-খ)।
+  - `livekit_worker.py`-এ DB কনফিগ ও AI Hub Gemini কী লোডার ফিক্স।
+  - `ContactRow.tsx`-এ `✍ খসড়া` / `✓ শেষ` ব্যাজ, `Receivers.kt`/`PollService.kt`-এ `Presence.stop(ctx)`।
+  - **Vivo V2317 লাইভ প্রমাণ:** `RUN_ANY_IN_BACKGROUND: allow`, Battery Whitelist: `user,com.masumon.sumonva,10234`।
+- **টেস্ট প্রমাণ:** `pytest` ৫৩/৫৩ পাস (নতুন `test_autonomous_phases.py` সহ), `tsc` ০ ত্রুটি, `eslint` ০ ত্রুটি, `jest` ১১/১১ পাস, Kotlin `BUILD SUCCESSFUL`।
+
+---
+
+## ৫. প্রজেক্টে সুরক্ষিত কোর ফাইলসমূহ (অপরিবর্তিত)
 - **অ্যাপ কোড:** `routes/`, `src/`, `modules/va-bridge/`, `android/`, `assets/`, `tools/`
 - **সার্ভার কোড:** `server/` (`main` = `cf45554`, ১৩৪টি রুট, ৪৯/৪৯ কোর pytest পাস)
 - **সর্বশেষ APK:** `dist/sumon-va-arm64.apk`

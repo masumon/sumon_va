@@ -450,13 +450,15 @@ object Presence {
   @Volatile private var lastSteps = -1f
   private var lastSent = 0L
   private var lastKey = ""
+  private var screenReceiver: BroadcastReceiver? = null
+  private var stepListener: android.hardware.SensorEventListener? = null
 
   fun start(ctx: Context) {
     if (started) return
     started = true
     val app = ctx.applicationContext
     val filter = android.content.IntentFilter().apply { addAction(Intent.ACTION_SCREEN_ON); addAction(Intent.ACTION_SCREEN_OFF); addAction(Intent.ACTION_USER_PRESENT) }
-    app.registerReceiver(object : BroadcastReceiver() {
+    val rx = object : BroadcastReceiver() {
       override fun onReceive(c: Context, i: Intent) {
         when (i.action) {
           Intent.ACTION_SCREEN_ON -> screenOn = true
@@ -465,16 +467,20 @@ object Presence {
         }
         if (screenOn) touchedAt = System.currentTimeMillis()
       }
-    }, filter)
+    }
+    screenReceiver = rx
+    app.registerReceiver(rx, filter)
     try {
       val sm0 = app.getSystemService(Context.SENSOR_SERVICE) as android.hardware.SensorManager
       val steps = sm0.getDefaultSensor(android.hardware.Sensor.TYPE_STEP_COUNTER)
       val allowed = Build.VERSION.SDK_INT < 29 || androidx.core.content.ContextCompat.checkSelfPermission(app, android.Manifest.permission.ACTIVITY_RECOGNITION) == android.content.pm.PackageManager.PERMISSION_GRANTED
       if (steps != null && allowed) {
-        sm0.registerListener(object : android.hardware.SensorEventListener {
+        val sl = object : android.hardware.SensorEventListener {
           override fun onSensorChanged(e: android.hardware.SensorEvent) { val n = e.values[0]; if (lastSteps >= 0 && n > lastSteps) movedAt = System.currentTimeMillis(); lastSteps = n }
           override fun onAccuracyChanged(s: android.hardware.Sensor?, a: Int) {}
-        }, steps, android.hardware.SensorManager.SENSOR_DELAY_NORMAL, 60_000_000)  // up to 60 s batching: almost no battery
+        }
+        stepListener = sl
+        sm0.registerListener(sl, steps, android.hardware.SensorManager.SENSOR_DELAY_NORMAL, 60_000_000)  // up to 60 s batching: almost no battery
       }
     } catch (_: Exception) {}
     try {
@@ -487,6 +493,19 @@ object Presence {
         sm.requestTriggerSensor(l, sensor)
       }
     } catch (_: Exception) {}
+  }
+
+  fun stop(ctx: Context) {
+    if (!started) return
+    started = false
+    val app = ctx.applicationContext
+    try { screenReceiver?.let { app.unregisterReceiver(it) } } catch (_: Exception) {}
+    screenReceiver = null
+    try {
+      val sm0 = app.getSystemService(Context.SENSOR_SERVICE) as android.hardware.SensorManager
+      stepListener?.let { sm0.unregisterListener(it) }
+    } catch (_: Exception) {}
+    stepListener = null
   }
 
   private fun position(ctx: Context): Pair<Double, Double>? {

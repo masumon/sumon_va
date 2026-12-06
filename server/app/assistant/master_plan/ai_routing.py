@@ -78,3 +78,41 @@ def stt_order(cfg: dict[str, Any] | None = None) -> list[str]:
     out.append("cloudflare_whisper")  # free; self-skips when no Cloudflare connection exists
     out.append("gemini_audio")  # the hub's existing audio path is the backup
     return out
+
+
+# ── Topic-based model routing (Phase 2 — NO political category per owner rule) ──
+
+TOPIC_ORDER: dict[str, tuple[str, ...]] = {
+    "religious": ("gemini", "cohere", "openrouter", "cerebras"),
+    "business": ("cerebras", "groq", "gemini", "openrouter", "chutes"),
+    "family": ("gemini", "cohere", "openrouter"),
+    "urgent": ("cerebras", "groq", "gemini", "cloudflare"),
+    "general": ("cerebras", "groq", "cloudflare", "openrouter", "gemini", "chutes"),
+}
+
+_TOPIC_PATTERNS: tuple[tuple[str, str], ...] = (
+    ("urgent", r"(জরুরি|এমারজেন্সি|হাসপাতাল|অসুস্থ|এক্সিডেন্ট|urgent|emergency|hospital)"),
+    ("religious", r"(নামাজ|দোয়া|মসজিদ|ওয়াজ|হাদিস|কুরআন|রোজা|ইফতার|যাকাত|জুম্মা|islamic|prayer)"),
+    ("family", r"(আম্মা|আব্বা|স্ত্রী|বউ|বাসা|পরিবার|ছেলে|মেয়ে|family|wife|mom|dad)"),
+    ("business", r"(দাম|অর্ডার|ডেলিভারি|বিকাশ|নগদ|ইনভয়েস|প্রিন্ট|ব্যানার|অফিস|price|order|invoice|delivery)"),
+)
+
+
+def classify_topic(text: str, *, is_family: bool = False) -> str:
+    """Classify message topic (religious / business / family / urgent / general). Political excluded."""
+    import re
+
+    s = (text or "").strip()
+    if is_family and not re.search(_TOPIC_PATTERNS[0][1], s, re.I):
+        return "family"
+    for topic, pat in _TOPIC_PATTERNS:
+        if re.search(pat, s, re.I):
+            return topic
+    return "general"
+
+
+def order_for_topic(topic: str, task: str = "chat", cfg: dict[str, Any] | None = None) -> tuple[str, ...]:
+    """Extend task routing with topic preference (free-first, never breaks pinned models)."""
+    if not switches.is_on("task_ai_routing", cfg):
+        return ()
+    return TOPIC_ORDER.get(topic) or order_for(task, cfg)

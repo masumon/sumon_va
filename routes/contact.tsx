@@ -103,9 +103,18 @@ function Bubble({ m, onRetryApp, onRetrySms, onRetryAuto }: { m: Message; onRetr
             <Text style={{ color: m.status === 'failed' ? colors.danger : colors.textMuted, fontSize: 10.5 }}>
               {m.created_at ? formatBangladeshDateTime(m.created_at, language) : ''}
               {` · ${bn ? (m.delivery === 'read' ? 'পড়েছেন' : m.delivery === 'delivered' ? 'পৌঁছেছে' : st.bn) : (m.delivery === 'read' ? 'Read' : m.delivery === 'delivered' ? 'Delivered' : st.en)}`}
-              {m.tag ? ` · ${m.tag}` : ''}{m.error ? ` · ${m.error}` : ''}
+              {m.tag ? ` · ${m.tag}` : ''}
             </Text>
             <Ticks m={m} />
+          </View>
+        ) : null}
+        {mine && m.status === 'failed' ? (
+          <View style={{ marginTop: 4, paddingHorizontal: 8, paddingVertical: 5, borderRadius: 8, backgroundColor: colors.danger + '18', borderWidth: 1, borderColor: colors.danger + '55' }}>
+            <Text style={{ color: colors.danger, fontSize: 11.5, fontWeight: '600', lineHeight: 17 }}>
+              {bn
+                ? `⚠ কারণ: ${m.error?.trim() || 'নোটিফিকেশন উত্তর-বক্স পাওয়া যায়নি বা নেটওয়ার্ক বিচ্ছিন্ন ছিল'}`
+                : `⚠ Reason: ${m.error?.trim() || 'Reply box unavailable or network error'}`}
+            </Text>
           </View>
         ) : null}
       </View>
