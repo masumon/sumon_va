@@ -33,6 +33,8 @@ export type BridgeStatus = {
   smsRead?: boolean;
   /** The device-admin guard is on. */
   deviceAdmin?: boolean;
+  biometricStrong?: boolean;
+  strongBox?: boolean;
 };
 
 type Native = {
@@ -282,4 +284,11 @@ export const readChatFile = async (uri: string): Promise<{ ok: boolean; text?: s
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'ফাইল পড়া যায়নি' };
   }
+};
+
+export const speakBriefing = async (text: string, preferBluetooth = true): Promise<boolean> => {
+  try {
+    const fn = (native as unknown as { speakBriefing?: (t: string, b: boolean) => Promise<boolean> } | null)?.speakBriefing;
+    return fn ? await fn(text, preferBluetooth) : false;
+  } catch { return false; }
 };

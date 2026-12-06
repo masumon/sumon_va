@@ -87,6 +87,11 @@
       <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED" /></intent-filter>
     </receiver>
 
+    <receiver android:name="expo.modules.vabridge.VaStatusWidget" android:exported="true" android:label="সুমনের সহকারী স্ট্যাটাস">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/va_widget_info" />
+    </receiver>
+
     <!-- Optional opt-in auto-send helper (OFF by default until owner turns it on in Android Accessibility Settings). -->
     <service
       android:name="expo.modules.vabridge.VaAutoSendService"

@@ -77,6 +77,12 @@ _SEND_REPORT = re.compile(r"(?:২য়|দ্বিতীয়|হোয়�
 _SWITCH_ROLE = re.compile(r"^\s*(?P<role>.+?)\s*(?:রোল|ভূমিকা)\s*(?:চালু\s*করো|বদলাও|সেট\s*করো)|(?:switch|set)\s+role\s+(?P<role2>.+)", re.I)
 _TOGGLE_AUTO = re.compile(r"অটো\s*(?:উত্তর|মোড)\s*(?P<state>চালু|অন|বন্ধ|অফ)|turn\s+(?P<state2>on|off)\s+auto", re.I)
 _SYNC_CATALOG = re.compile(r"(?:দোকানের\s*)?(?:ক্যাটালগ|ক্যাশ|পণ্যের\s*তালিকা)\s*(?:সিঙ্ক|আপডেট|হালনাগাদ|রিফ্রেশ)|sync\s+(?:abo|catalog|store|cache)", re.I)
+_SCHEDULED_LIST = re.compile(r"(?:কী\s*কী|নির্ধারিত|বাকি)\s*(?:কল|শিডিউল)|scheduled\s+calls?", re.I)
+_SCHEDULE_CALL = re.compile(
+    r"^\s*(?:(?P<when>.+?)\s+)?(?P<name>[^\d\s,]+(?:\s[^\d\s,]+)?)\s*-?(?:কে|রে)\s+(?:(?P<chan>কল|ফোন|হোয়াটসঅ্যাপ|ওয়াটসআপ|whatsapp)\s*(?:দিয়ে|দিয়ে|করে)\s+)?(?:জানাও|জানাবেন|জানাইবা|বলো|বলবেন)\s*(?:যে)?\s*(?P<msg>.+)$"
+    r"|^\s*(?:call|whatsapp|phone)\s+(?P<name2>\w+)\s+(?P<when2>today|tomorrow|tmrw|at\s+\d+(?::\d+)?\s*(?:am|pm)?)\s+(?:and\s+)?(?:tell|inform|say)\s*(?:him|her|them)?\s*(?P<msg2>.+)$",
+    re.I | re.S,
+)
 _HELP = re.compile(r"^\s*(?:হ্যালো|হাই|সালাম|আসসালামু\s*আলাইকুম|কেমন\s*আছো?|সাহায্য|কী\s*কী?\s*করতে\s*পারো?|hello|hi|hey|help)\s*[!?.।]*\s*$", re.I)
 _CONF_BN = {"high": "নিশ্চিত", "medium": "মাঝারি", "low": "কম"}
 UNKNOWN_HELP = "বুঝতে পারিনি। যেমন লিখতে পারেন: “রহিমকে বলো কাল জানাব”, “রহিম সম্পর্কে মনে রাখো সে মিরপুরে থাকে”, “কাজ যোগ করো কাল রহিমকে ফোন দিতে হবে”, “রহিমের কাজের কী হলো”, “মিসড কল”, “কার উত্তর বাকি”, “আমার কাজ”, “রহিম সম্পর্কে কী জানো”, “রহিম কী বলেছে”, “খুঁজো দাম”, “জরুরি”, “খসড়া”, “কী কী পাঠানো হয়েছে”, “সহকারীর অবস্থা”, “নিয়ম”"
@@ -93,7 +99,25 @@ def parse(text: str) -> dict[str, Any]:
     for rx, intent in ((_BN_REPLY, "reply"), (_EN_REPLY, "reply"), (_BANGLISH_REPLY, "reply")):
         mm = rx.match(t)
         if mm:
+            # If the message explicitly asks to schedule at a future time with "কল/ফোন/হোয়াটসঅ্যাপ" or tomorrow/time, prefer scheduled outbound!
+            if _HAS_TIME.search(t) and re.search(r"কল|ফোন|হোয়াটসঅ্যাপ|ওয়াটসআপ|whatsapp", t, re.I):
+                break
             return {"intent": intent, "name": mm.group("name").strip(), "msg": mm.group("msg").strip(), "contact_id": cid}
+    sc = _SCHEDULE_CALL.match(t)
+    if sc and _HAS_TIME.search(t):
+        raw_when = (sc.group("when") or sc.group("when2") or t).strip()
+        chan_raw = (sc.group("chan") or "").lower()
+        chan = "call" if ("কল" in chan_raw or "ফোন" in chan_raw or t.lower().startswith("call ")) else ("whatsapp" if ("হোয়াটসঅ্যাপ" in chan_raw or "ওয়াটসআপ" in chan_raw or "whatsapp" in chan_raw) else "auto")
+        return {
+            "intent": "schedule_outbound",
+            "name": (sc.group("name") or sc.group("name2") or "").strip(),
+            "msg": (sc.group("msg") or sc.group("msg2") or "").strip(),
+            "when": raw_when,
+            "channel": chan,
+            "contact_id": cid,
+        }
+    if _SCHEDULED_LIST.search(t):
+        return {"intent": "scheduled_list", "name": "", "msg": "", "contact_id": cid}
     rm = _REMEMBER.match(t)
     if rm:
         return {"intent": "remember", "name": (rm.group("name") or rm.group("name2")).strip(), "msg": (rm.group("fact") or rm.group("fact2")).strip(), "contact_id": cid}
@@ -388,6 +412,12 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
             [{"title": title, "subtitle": "খোলা" + (f", সময় {_when(due_at)}" if due_at else "")}],
         )
 
+    if intent == "scheduled_list":
+        from app.assistant.master_plan import outbound_jobs
+
+        jobs = [j for j in await outbound_jobs.list_jobs(db) if j.get("status") in ("pending", "paused_quiet")]
+        items = [{"title": f"{j['name']} · {j['when_iso'][:16].replace('T', ' ')}", "subtitle": f"{j['channel']} · {j['message'][:70]}"} for j in jobs[:10]]
+        return _reply("scheduled_list", f"নির্ধারিত {len(items)}টি কল/ফলো-আপ অপেক্ষায় আছে" if items else "নির্ধারিত কোনো কল বা ফলো-আপ বাকি নেই", items)
     if intent in (
         "alerts", "drafts", "history", "system", "rules",
         "bulk_clean_spam", "bulk_organize", "bulk_approve_drafts", "smart_tasks", "send_report_wa", "switch_role", "toggle_auto", "sync_catalog",
@@ -400,6 +430,25 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
     if not contacts:
         return _reply(intent, f"“{p['name']}” নামে কাউকে পাইনি" if p["name"] else "কার কথা বলছেন বুঝতে পারিনি")
     who = contacts[0].name or p["name"]
+    if intent == "schedule_outbound":
+        from app.assistant.master_plan import outbound_jobs
+
+        target = contacts[0]
+        when_dt = outbound_jobs.parse_schedule_time_dhaka(p.get("when") or text, now)
+        job = await outbound_jobs.schedule_job(
+            db,
+            contact_id=str(target.id),
+            name=who,
+            phone=target.phone or "",
+            when_dt=when_dt,
+            message=p["msg"],
+            channel=p.get("channel") or "auto",
+        )
+        return _reply(
+            "schedule_outbound",
+            f"ঠিক আছে — {when_dt.strftime('%d/%m %I:%M %p')} সময়ে {who}-কে জানানো হবে ({job['channel']}): “{job['message']}”",
+            [{"title": f"{who} · {when_dt.strftime('%d/%m %I:%M %p')}", "subtitle": job["message"], "contact_id": str(target.id)}],
+        )
     if intent == "reply":
         res = await _reply_draft(db, contacts, p["msg"], now)
         return await _auto_send(db, res) if await auto_send_on(db) else res

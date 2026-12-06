@@ -72,6 +72,11 @@ class VaBridgeModule : Module() {
         "fullScreen" to (if (Build.VERSION.SDK_INT >= 34) (nm?.canUseFullScreenIntent() ?: false) else true),
         "serviceAlive" to PollService.alive,
         "queued" to Outbox.size(c),
+        "biometricStrong" to (if (Build.VERSION.SDK_INT >= 30) {
+          val bm = c.getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+          bm?.canAuthenticate(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG) == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS
+        } else false),
+        "strongBox" to (Build.VERSION.SDK_INT >= 28 && c.packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)),
         "lastOk" to Store.prefs(c).getLong("last_ok", 0L).toDouble(),
         "lastError" to Store.prefs(c).getString("last_error", null),
         "pollSeconds" to Store.pollSeconds(c),
@@ -270,6 +275,34 @@ class VaBridgeModule : Module() {
       val armed = how == "chat"
       if (armed) AutoSendQueue.arm(pkg) else AutoSendQueue.disarm()
       mapOf("armed" to armed, "how" to how, "hasNumber" to hasNumber, "reason" to if (armed) "" else "no_direct_chat")
+    }
+
+    /** Plan §11.3: Speak an urgent briefing in Bangla over Bluetooth SCO/earbuds or speaker. */
+    AsyncFunction("speakBriefing") { text: String, preferBluetooth: Boolean, promise: Promise ->
+      val msg = text.trim().take(600)
+      if (msg.isEmpty()) { promise.resolve(false); return@AsyncFunction }
+      val c = ctx
+      var ttsRef: android.speech.tts.TextToSpeech? = null
+      ttsRef = android.speech.tts.TextToSpeech(c) { status ->
+        if (status != android.speech.tts.TextToSpeech.SUCCESS) {
+          try { ttsRef?.shutdown() } catch (_: Exception) {}
+          promise.resolve(false)
+          return@TextToSpeech
+        }
+        try {
+          if (preferBluetooth) {
+            val am = c.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+            @Suppress("DEPRECATION")
+            am?.startBluetoothSco()
+          }
+          val res = ttsRef?.setLanguage(java.util.Locale.forLanguageTag("bn-BD")) ?: android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
+          if (res < 0) ttsRef?.setLanguage(java.util.Locale.ENGLISH)
+          ttsRef?.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "va-brief-" + System.currentTimeMillis())
+          promise.resolve(true)
+        } catch (_: Exception) {
+          promise.resolve(false)
+        }
+      }
     }
 
     Function("unpair") { Store.clear(ctx); PollService.stop(ctx); true }

@@ -165,3 +165,61 @@ async def call_log(days: int = Query(default=30, ge=1, le=180),
         if len(items) >= 200:
             break
     return ApiResponse(data={"days": days, "total": len(items), "items": items})
+
+
+@router.get("/admin/wa/master-plan/scheduled", response_model=ApiResponse)
+async def list_scheduled(_a: str = Depends(owner_or_device("settings.read")),
+                         db: AsyncSession = Depends(get_db)):
+    """Plan §21.4 — scheduled outbound calls & WhatsApp follow-ups pre-flight list."""
+    from app.assistant.master_plan import outbound_jobs
+
+    jobs = await outbound_jobs.list_jobs(db)
+    return ApiResponse(data={"total": len(jobs), "items": jobs})
+
+
+@router.delete("/admin/wa/master-plan/scheduled/{job_id}", response_model=ApiResponse)
+async def cancel_scheduled(job_id: str, _a: str = Depends(owner_or_device("settings.write")),
+                           db: AsyncSession = Depends(get_db)):
+    from app.assistant.master_plan import outbound_jobs
+
+    ok = await outbound_jobs.cancel_job(db, job_id)
+    return ApiResponse(data={"ok": ok}, message="বাতিল করা হয়েছে" if ok else "খুঁজে পাওয়া যায়নি")
+
+
+@router.get("/admin/wa/master-plan/audit-chain", response_model=ApiResponse)
+async def audit_chain_view(_a: str = Depends(owner_or_device("settings.read")),
+                           db: AsyncSession = Depends(get_db)):
+    """Plan §19.4 — tamper-evident HMAC-SHA256 audit chain + verification."""
+    from app.assistant.master_plan import outbound_jobs
+
+    return ApiResponse(data=await outbound_jobs.read_audit(db))
+
+
+@router.post("/admin/wa/master-plan/mission/session", response_model=ApiResponse)
+async def mint_mission_session(_a: str = Depends(owner_or_device("settings.write"))):
+    """Plan §22.2 — phone-approved short-lived (15 min) Mission Control web session token (no standing password)."""
+    from app.core.config import settings
+
+    tok = live_call.mission_control_session(settings.SECRET_KEY)
+    return ApiResponse(data={**tok, "control_modes": {m: live_call.control_participant(m) for m in ("listen", "whisper", "takeover")}},
+                       message="১৫ মিনিটের নিরাপদ ওয়েব টোকেন তৈরি হয়েছে")
+
+
+@router.get("/admin/wa/master-plan/mission/overview", response_model=ApiResponse)
+async def mission_overview(token: str = Query(default=""), db: AsyncSession = Depends(get_db)):
+    """Plan §22 — authenticated ONLY by short-lived phone-approved `mc.` token for the separate web subdomain."""
+    from fastapi import HTTPException
+    from app.assistant.master_plan import outbound_jobs
+    from app.core.config import settings
+
+    if not token or not live_call.mission_control_valid(settings.SECRET_KEY, token):
+        raise HTTPException(status_code=401, detail="টোকেন সঠিক নয় বা মেয়াদ শেষ — ফোন থেকে নতুন টোকেন নিন")
+    cfg = await wcfg.load_config(db, scope="app")
+    call_secrets = await wcfg.get_call_secrets(db)
+    return ApiResponse(data={
+        "identity": briefing.identity_line(cfg),
+        "call_line": live_call.call_line_status(cfg, call_secrets),
+        "scheduled": await outbound_jobs.list_jobs(db),
+        "audit": await outbound_jobs.read_audit(db),
+        "switches": switches.status(cfg),
+    })

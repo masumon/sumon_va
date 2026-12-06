@@ -37,10 +37,37 @@ object AutoSendQueue {
 }
 
 class VaAutoSendService : AccessibilityService() {
+  private val blockedPackages = setOf(
+    "com.bkash.businessapp", "com.bKash.customerapp", "com.konasl.nagad",
+    "com.dbbl.mbs.apps.main", "com.rocket", "com.upay", "com.tap",
+  )
+  private val pauseWords = listOf(
+    "pay", "transfer", "delete", "grant permission", "otp", "password",
+    "পে করুন", "মুছুন", "পাসওয়ার্ড", "ওটিপি", "পিন দিন",
+  )
+
+  private fun hasSensitiveUi(node: AccessibilityNodeInfo?, depth: Int = 0): Boolean {
+    if (node == null || depth > 8) return false
+    val txt = ((node.text?.toString() ?: "") + " " + (node.contentDescription?.toString() ?: "")).lowercase()
+    if (txt.isNotBlank() && pauseWords.any { txt.contains(it) }) return true
+    for (i in 0 until minOf(node.childCount, 24)) {
+      if (hasSensitiveUi(node.getChild(i), depth + 1)) return true
+    }
+    return false
+  }
+
   override fun onAccessibilityEvent(event: AccessibilityEvent?) {
     val pkg = event?.packageName?.toString() ?: return
+    if (pkg in blockedPackages || pkg.contains("bank", ignoreCase = true) || pkg.contains("bkash", ignoreCase = true) || pkg.contains("nagad", ignoreCase = true)) {
+      AutoSendQueue.disarm()
+      return
+    }
     if (!AutoSendQueue.peek(pkg)) return
     val root = rootInActiveWindow ?: return
+    if (hasSensitiveUi(root)) {
+      AutoSendQueue.disarm()
+      return
+    }
     try {
       val btn = findSendButton(root, pkg) ?: return
       if (btn.isClickable && btn.isEnabled) {

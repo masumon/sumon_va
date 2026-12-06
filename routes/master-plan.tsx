@@ -5,6 +5,7 @@ import { AppText as Text } from '../src/ui/AppText';
 import { Card, Field, FormBar, ToggleRow, useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { errTone, va, type CallLineStatus } from '../src/va/api';
+import { getStatus, speakBriefing } from '../modules/va-bridge';
 import { useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
 
@@ -129,12 +130,16 @@ function AboIntegrationCard({ bn }: { bn: boolean }) {
  * the কল সেটিং (call settings) for the Brilliant server-side SIP line.
  */
 export default function MasterPlanScreen() {
-  const { bn } = useKit();
+  const { bn, colors } = useKit();
   const { showSnackbar } = useAppFeedback();
   const st = useLoad(() => va.masterPlanStatus(), 'master-plan-status', 30000);
   const acfg = useLoad(() => va.assistantConfig(), 'assistant-config-mp', 30000);
+  const sched = useLoad(() => va.scheduledCalls(), 'mp-scheduled', 20000);
+  const audit = useLoad(() => va.auditChain(), 'mp-audit', 30000);
+  const [mcToken, setMcToken] = useState('');
   const d = st.data;
   const c = acfg.data?.config;
+  const bridge = getStatus();
   const on = (d?.switches ?? []).filter((s) => s.on);
   const off = (d?.switches ?? []).filter((s) => !s.on);
 
@@ -213,6 +218,48 @@ export default function MasterPlanScreen() {
                 <Text key={k} style={{ lineHeight: 22 }}>{k}: {v}</Text>
               ))}
               {d.prayer_today.in_prayer ? <Text style={{ lineHeight: 22 }}>{bn ? `এখন নামাজের সময় (${d.prayer_today.in_prayer})` : `Prayer time now (${d.prayer_today.in_prayer})`}</Text> : null}
+            </View>
+          </Card>
+
+          <Card title={bn ? `নির্ধারিত কল ও ফলো-আপ (${sched.data?.items.filter((j) => j.status === 'pending' || j.status === 'paused_quiet').length ?? 0}টি)` : 'Scheduled calls & follow-ups'}>
+            {(sched.data?.items ?? []).length === 0 ? (
+              <Text style={{ opacity: 0.75, lineHeight: 22 }}>{bn ? '“সহকারীকে বলুন” পর্দায় ভয়েস বা লিখে সময় ঠিক করলে এখানে দেখাবে।' : 'Voice/text scheduled calls appear here.'}</Text>
+            ) : (
+              <View style={{ gap: 8 }}>
+                {(sched.data?.items ?? []).slice(0, 8).map((j) => (
+                  <View key={j.id} style={{ gap: 2, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+                    <Text style={{ fontWeight: '600', lineHeight: 22 }}>{j.name} · {j.when_iso.slice(0, 16).replace('T', ' ')} · {j.status}</Text>
+                    <Text style={{ opacity: 0.8, lineHeight: 20 }}>{j.message}</Text>
+                    {j.result ? <Text style={{ opacity: 0.65, fontSize: 12 }}>{j.result}</Text> : null}
+                    {(j.status === 'pending' || j.status === 'paused_quiet') ? (
+                      <Pressable onPress={() => void va.cancelScheduledCall(j.id).then(() => sched.reload())}>
+                        <Text style={{ color: '#f87171', fontSize: 12, marginTop: 2 }}>{bn ? 'বাতিল করুন' : 'Cancel'}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            )}
+          </Card>
+
+          <Card title={bn ? 'ওয়েব মিশন কন্ট্রোল ও হার্ডওয়্যার সুরক্ষা' : 'Web Mission Control & Hardware Security'}>
+            <View style={{ gap: 6 }}>
+              <Text style={{ lineHeight: 22 }}>
+                {bridge.biometricStrong ? '✓' : '○'} {bn ? 'হার্ডওয়্যার আঙুলের ছাপ (Class 3 Biometric)' : 'Class 3 Strong Biometric'} · {bridge.strongBox ? 'StrongBox ✓' : 'TEE'}
+              </Text>
+              <Text style={{ lineHeight: 22 }}>
+                {bridge.batteryExempt ? '✓' : '○'} Battery Unrestricted · {bridge.notificationAccess ? '✓' : '○'} Notification · {bridge.fullScreen ? '✓' : '○'} Full-Screen Alarm
+              </Text>
+              <Text style={{ lineHeight: 22 }}>
+                {audit.data?.verified ? '✓' : '⚠'} {bn ? `অপরিবর্তনীয় HMAC অডিট চেইন (${audit.data?.total ?? 0}টি এন্ট্রি)` : `Audit chain (${audit.data?.total ?? 0})`}
+              </Text>
+              <Pressable onPress={() => void va.mintMissionSession().then((r) => setMcToken(r.token)).catch((e) => showSnackbar(e instanceof Error ? e.message : '', errTone(e)))} style={({ pressed }) => [{ marginTop: 6, paddingVertical: 10, alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.borderStrong }, pressed && { opacity: 0.85 }]}>
+                <Text style={{ fontWeight: '600' }}>{bn ? '১৫ মিনিটের ওয়েব লগইন টোকেন নিন' : 'Mint 15m Web Token'}</Text>
+              </Pressable>
+              {mcToken ? <Text selectable style={{ fontSize: 12, opacity: 0.85 }}>{mcToken}</Text> : null}
+              <Pressable onPress={() => void speakBriefing(`${d.identity}। চালু আছে ${on.length}টি সুবিধা। আজকের নামাজ ${d.prayer_today.in_prayer ?? 'স্বাভাবিক সময়'}।`, true)} style={({ pressed }) => [{ marginTop: 4, paddingVertical: 10, alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.borderStrong }, pressed && { opacity: 0.85 }]}>
+                <Text style={{ fontWeight: '600' }}>{bn ? 'ব্লুটুথ/স্পিকারে সারাংশ শুনুন' : 'Hear Bangla briefing'}</Text>
+              </Pressable>
             </View>
           </Card>
         </>

@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>সুমন ভাইয়ের সহকারী — Mission Control</title>
+  <style>
+    :root { color-scheme: dark; --bg: #0b111b; --card: #121c2c; --border: #243248; --accent: #10b981; --muted: #94a3b8; --text: #f1f5f9; }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Noto Sans Bengali', sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); line-height: 1.5; padding: 20px; }
+    .wrap { max-width: 960px; margin: 0 auto; display: grid; gap: 16px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+    h1, h2 { margin: 0 0 10px; font-weight: 700; }
+    h1 { font-size: 20px; } h2 { font-size: 16px; color: #a7f3d0; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input, button { border-radius: 10px; padding: 10px 12px; border: 1px solid var(--border); font-size: 14px; }
+    input { background: #0f172a; color: var(--text); flex: 1; min-width: 210px; }
+    button { background: var(--accent); color: #052e16; font-weight: 700; cursor: pointer; border: none; }
+    button.sec { background: #1e293b; color: var(--text); border: 1px solid var(--border); }
+    .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; background: #1e293b; color: #cbd5e1; }
+    .ok { background: #064e3b; color: #6ee7b7; }
+    .warn { background: #451a03; color: #fcd34d; }
+    .list { display: grid; gap: 8px; }
+    .item { background: #0f172a; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    small { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>মিশন কন্ট্রোল — সুমন ভাইয়ের ভার্চুয়াল সেক্রেটারি</h1>
+      <small>কোনো স্থায়ী পাসওয়ার্ড নেই: আপনার Vivo ফোনের "মাস্টার প্ল্যান" পর্দা থেকে নেওয়া ১৫ মিনিটের টোকেন দিয়ে নিরাপদে খুলুন (§২২)।</small>
+      <div class="row" style="margin-top:12px;">
+        <input id="apiBase" value="https://va-api.aboenterprise.com/api/v1" placeholder="API ঠিকানা" />
+        <input id="mcToken" placeholder="ফোন থেকে পাওয়া mc. টোকেন দিন" />
+        <button onclick="loadDashboard()">খুলুন</button>
+      </div>
+      <div id="err" style="color:#fda4af;margin-top:8px;"></div>
+    </div>
+
+    <div id="dash" style="display:none;gap:16px;" class="wrap">
+      <div class="card">
+        <h2>পরিচয় ও লাইভ কল অবস্থা (§১৬ / §২২)</h2>
+        <div id="identityLine"></div>
+        <div id="callLineBox" style="margin-top:8px;"></div>
+        <div class="row" style="margin-top:10px;">
+          <button class="sec" onclick="setMode('listen')">👁️ চুপচাপ শুনুন (Listen)</button>
+          <button class="sec" onclick="setMode('whisper')">🤫 AI-কে ফিসফিস করুন (Whisper)</button>
+          <button onclick="setMode('takeover')">🎙️ নিজে কথা হাতে নিন (Takeover)</button>
+          <span id="modeNote" class="pill">মোড: নির্বাচন করুন</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>নির্ধারিত কল ও হোয়াটসঅ্যাপ তালিকা (§২১)</h2>
+        <div id="schedList" class="list"></div>
+      </div>
+
+      <div class="card">
+        <h2>অপরিবর্তনীয় HMAC অডিট চেইন (§১৯.৪) <span id="auditBadge" class="pill"></span></h2>
+        <div id="auditList" class="list" style="margin-top:8px;"></div>
+      </div>
+    </div>
+  </div>
+  <script>
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    async function loadDashboard() {
+      const base = document.getElementById('apiBase').value.replace(/\/$/, '');
+      const tok = document.getElementById('mcToken').value.trim();
+      const err = document.getElementById('err');
+      err.textContent = '';
+      if (!tok.startsWith('mc.')) { err.textContent = 'অবৈধ টোকেন: ফোন থেকে পাওয়া mc. টোকেন দিন।'; return; }
+      try {
+        const res = await fetch(`${base}/admin/wa/master-plan/mission/overview?token=${encodeURIComponent(tok)}`);
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.detail || 'লগইন ব্যর্থ');
+        const d = json.data;
+        document.getElementById('dash').style.display = 'grid';
+        document.getElementById('identityLine').textContent = d.identity || '';
+        const cl = d.call_line || {};
+        document.getElementById('callLineBox').innerHTML =
+          `<span class="pill ${cl.ready ? 'ok' : 'warn'}">${cl.ready ? 'লাইভ কল প্রস্তুত ✓' : 'কল সুইচ বন্ধ বা তথ্য বাকি'}</span> ` +
+          `<small>${esc(cl.number || '')} · ${esc(cl.note_bn || '')}</small>`;
+        const sl = document.getElementById('schedList');
+        sl.innerHTML = (d.scheduled || []).length ? d.scheduled.map(j =>
+          `<div class="item"><b>${esc(j.name)}</b> · <span class="pill">${esc(j.status)}</span> <small>${esc(j.when_iso)}</small><br/><small>${esc(j.message)} ${j.result ? '· ' + esc(j.result) : ''}</small></div>`
+        ).join('') : '<small>কোনো নির্ধারিত কল বা ফলো-আপ নেই।</small>';
+        const au = d.audit || {};
+        const badge = document.getElementById('auditBadge');
+        badge.className = `pill ${au.verified ? 'ok' : 'warn'}`;
+        badge.textContent = au.verified ? `যাচাইকৃত ✓ (${au.total || 0})` : 'চেইন অমিল!';
+        document.getElementById('auditList').innerHTML = (au.entries || []).slice(0, 12).map(e =>
+          `<div class="item"><b>#${e.seq} ${esc(e.event)}</b><br/><small>${esc(e.detail)} · hash: ${esc((e.hash||'').slice(0,16))}…</small></div>`
+        ).join('') || '<small>অডিট এন্ট্রি এখনো তৈরি হয়নি।</small>';
+      } catch (e) {
+        err.textContent = e.message || 'সার্ভারে সংযোগ হয়নি';
+      }
+    }
+    function setMode(m) {
+      const notes = {
+        listen: 'Listen মোড (hidden: true, canPublish: false) — LiveKit রুমে শুধু শুনবেন',
+        whisper: 'Whisper মোড (publish_only_to: ai_secretary) — কলার শুনবে না',
+        takeover: 'Takeover মোড — AI মিউট হয়ে আপনি সরাসরি কথা বলবেন',
+      };
+      document.getElementById('modeNote').textContent = notes[m] || m;
+    }
+  </script>
+</body>
+</html>

@@ -222,6 +222,21 @@ async def send_app_digest(db: AsyncSession) -> bool:
         who = c.name or c.phone.split(":", 1)[-1]
         lines.append(f"• {who}" + ("" if (c.is_family or privacy.is_private(c)) else f": {(c.need or c.summary or '')[:70]}"))
     lines += [f"✓ {t.title[:80]}" for t in tasks[:4]]
+    app_cfg: dict[str, Any] | None = None
+    try:
+        from app.assistant import wa_config as wcfg
+        from app.assistant.master_plan import briefing as _briefing
+        from app.assistant.master_plan import switches as _mp_switches
+
+        app_cfg = await wcfg.load_config(db, scope="app")
+        if _mp_switches.is_on("chief_briefing", app_cfg):
+            _bluf = _briefing.compose_bluf({
+                "waiting": [{"name": c.name or c.phone} for c in waiting],
+                "promises": [{"title": t.title} for t in tasks],
+            })
+            lines = _bluf["lines"] + lines
+    except Exception:  # noqa: BLE001
+        pass
     text = "\n".join(lines)
     if telegram.configured() and settings.TELEGRAM_OWNER_ID:
         try:
@@ -230,9 +245,10 @@ async def send_app_digest(db: AsyncSession) -> bool:
             logger.warning("app digest telegram failed", exc_info=True)
     db.add(InboxCommand(device_id=None, kind="alert", target="p3", body=text[:400]))
     try:
-        from app.assistant import wa_config as wcfg
+        if app_cfg is None:
+            from app.assistant import wa_config as wcfg
 
-        app_cfg = await wcfg.load_config(db, scope="app")
+            app_cfg = await wcfg.load_config(db, scope="app")
         _queue_owner_whatsapp(db, app_cfg, text)
     except Exception:  # noqa: BLE001
         pass

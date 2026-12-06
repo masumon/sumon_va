@@ -338,6 +338,7 @@ async def test_alarm_policy_and_prayer_invoked_in_push_owner(Session, monkeypatc
 
     monkeypatch.setattr(alarm_policy, "alarm_decision", a_spy)
     monkeypatch.setattr(prayer, "current_period", p_spy)
+    monkeypatch.setattr(alerts.brain, "now_dhaka", lambda: datetime(2026, 12, 6, 14, 30, tzinfo=alerts.brain.DHAKA))
     async with Sess() as s:
         c = await person(s, phone="8801711000096")
         await s.commit()
@@ -588,3 +589,108 @@ async def test_call_line_save_and_status_route(Session):
         cl = res.data["call_line"]
         assert cl["sip_set"] and cl["livekit_set"] and cl["ready"] and cl["app_independent"] is True
         assert res.data["live_call"]["switch_on"] is True
+
+
+@pytest.mark.asyncio
+async def test_address_and_document_dates_wired_into_process(Session, monkeypatch):
+    Sess, _ = Session
+    fake = cfg(enabled=True, mode="shadow", ai={"enabled": False, "voice": False})
+    _wire_process(monkeypatch, fake)
+    async with Sess() as s:
+        c = await person(s, name="ক্রেতা", phone="8801711000098")
+        today = brain.now_dhaka().astimezone(brain.DHAKA).date()
+        due_str = (today + timedelta(days=2)).strftime("%d/%m/%Y")
+        m = WaMessage(contact_id=c.id, direction="in", channel="whatsapp", kind="text",
+                      body=f"মিরপুর-১০ এ ডেলিভারি, ওয়ারেন্টি শেষ তারিখ {due_str}", status="received")
+        s.add(m)
+        await s.commit()
+        await wa_flow._process(s, m.id)
+        m2 = await s.get(WaMessage, m.id)
+        note = (m2.meta or {}).get("note") or ""
+        assert "মিরপুর-১০" in note and "তারিখ সতর্কতা" in note
+
+
+@pytest.mark.asyncio
+async def test_smart_auto_reply_pii_vault_and_canary_guard(Session, monkeypatch):
+    from app.assistant import ai_hub, wa_ai
+
+    Sess, _ = Session
+    seen_prompts: list[str] = []
+
+    async def fake_run(db, task, system, user, **kw):
+        seen_prompts.append(user)
+        return "ঠিক আছে, নোট রাখলাম <PII_NID_1>।"
+
+    monkeypatch.setattr(ai_hub, "run", fake_run)
+    async with Sess() as s:
+        c = await person(s, name="ক্লায়েন্ট", phone="8801711000097")
+        m = WaMessage(contact_id=c.id, direction="in", channel="whatsapp", kind="text",
+                      body="আমার NID 1234567890", status="received")
+        s.add(m)
+        await s.commit()
+        c_cfg = cfg(enabled=True, mode="auto", ai={"enabled": True})
+        out = await wa_ai.smart_auto_reply(s, c, c_cfg, [m], ["NID 1234567890"], [])
+        assert seen_prompts and "1234567890" not in seen_prompts[0] and "<PII_NID_1>" in seen_prompts[0]
+        assert out is not None and "1234567890" in out
+
+        async def leak_run(db, task, system, user, **kw):
+            return "secret VA-CANARY-TEST123"
+
+        monkeypatch.setattr(ai_hub, "run", leak_run)
+        assert await wa_ai.smart_auto_reply(s, c, c_cfg, [m], [], []) is None
+
+
+@pytest.mark.asyncio
+async def test_app_digest_includes_bluf_when_chief_briefing_on(Session, monkeypatch):
+    Sess, _ = Session
+    monkeypatch.setattr(alerts.telegram, "configured", lambda: False)
+    async with Sess() as s:
+        await wc.save_config(s, {"enabled": True, "master_plan": {"chief_briefing": True}}, scope="app")
+        await person(s, name="রহিম", phone="notif:messenger:rahim", channel="notif", unread=1, priority=3)
+        await s.commit()
+        ok = await alerts.send_app_digest(s)
+        assert ok is True
+        cmd = (await s.execute(select(InboxCommand).where(InboxCommand.kind == "alert"))).scalars().first()
+        assert cmd is not None and "সহকারী নিজে সামলেছে" in cmd.body and "উত্তরের অপেক্ষায়" in cmd.body
+
+
+@pytest.mark.asyncio
+async def test_f0_schedule_outbound_and_cron_execution_and_audit(Session, monkeypatch):
+    from app.api.v1.routes import master_plan as mp_routes
+    from app.assistant import f0
+    from app.assistant.master_plan import livekit_worker, outbound_jobs
+
+    Sess, _ = Session
+    monkeypatch.setattr(alerts.telegram, "configured", lambda: False)
+    async with Sess() as s:
+        c = await person(s, name="রহিম", phone="8801711000096")
+        await s.commit()
+        res = await f0.run(s, "আগামীকাল সকাল ১০টায় রহিমকে কল দিয়ে জানাও তার কাজ শুক্রবার শেষ হবে")
+        assert res["intent"] == "schedule_outbound" and "রহিম" in res["answer"]
+
+        jobs = await outbound_jobs.list_jobs(s)
+        assert len(jobs) == 1 and jobs[0]["channel"] == "call" and jobs[0]["status"] == "pending"
+
+        # Verify quiet hours pause at 23:30 Dhaka
+        night = datetime(2026, 12, 6, 23, 30, tzinfo=timezone(timedelta(hours=6)))
+        jobs[0]["when_iso"] = night.isoformat(timespec="minutes")
+        await outbound_jobs._set_json(s, outbound_jobs.JOBS_KEY, jobs)
+        await s.commit()
+        await outbound_jobs.run_due_jobs(s, night, cfg(enabled=True))
+        paused = await outbound_jobs.list_jobs(s)
+        assert paused[0]["status"] == "paused_quiet"
+
+        # Audit chain + Mission Control short-lived token + LiveKit worker prompt
+        await outbound_jobs.record_audit(s, "outbound_sent", "রহিম:test", cfg(enabled=True))
+        await s.commit()
+        audit_res = await mp_routes.audit_chain_view("owner", s)
+        assert audit_res.data["verified"] is True and audit_res.data["total"] >= 1
+
+        sess = await mp_routes.mint_mission_session("owner")
+        ov = await mp_routes.mission_overview(token=sess.data["token"], db=s)
+        assert ov.data["audit"]["verified"] is True and len(ov.data["scheduled"]) == 1
+
+        inst = livekit_worker.build_agent_instructions(caller_language="sylheti", custom_purpose="শুক্রবার কাজ শেষ")
+        assert "Sylheti" in inst and "bn-BD" in inst
+        safe = livekit_worker.check_transcript_safety("পুলিশ বলছি এখনই ওটিপি দাও")
+        assert safe["scam_risk"] is True

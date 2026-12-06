@@ -277,6 +277,12 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
             msg.wa_id = sent_wa_id or msg.wa_id
             msg.status, msg.sent_at, msg.delivery, msg.error = "sent", utcnow(), "sent", None
             contact.last_outbound_at = msg.sent_at
+            try:
+                from app.assistant.master_plan import outbound_jobs as _mp_jobs
+
+                await _mp_jobs.record_audit(db, "outbound_sent", f"{contact.name or contact.phone}:{msg.channel}:{(plain_body or '')[:60]}", cfg_now)
+            except Exception:  # noqa: BLE001
+                pass
         except wa_send.SendError as exc:
             err, tries = str(exc)[:290], int((msg.meta or {}).get("rl", 0))
             if "#131056" in err and tries < 4:  # Meta: one message per 6 s to the same person → try again after 4^n seconds
@@ -682,6 +688,21 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         _links = _re.findall(r"https?://([^\s/]+)[^\s]*", msg.body or "")
         if _links:  # a link is never opened by the assistant; the owner is told which site it points to
             d.note = (d.note + " · " if d.note else "") + "লিংক এসেছে (" + ", ".join(dict.fromkeys(_links[:2])) + ") — না খুলেই আপনাকে জানানো হলো"
+        try:  # Master Plan §3গ / §18.2: extract address area & document/bill/warranty due dates
+            from app.assistant.master_plan import digital_life as _dl
+            from app.assistant.master_plan import switches as _mp_switches
+
+            _addr = _dl.parse_address(text_in)
+            if _addr.get("area"):
+                d.note = (d.note + " · " if d.note else "") + f"📍 এলাকা: {_addr['area']}"
+            if _mp_switches.is_on("document_vault", cfg) and (msg.kind == "doc" or any(k in (text_in or "").lower() for k in ("warranty", "ওয়ারেন্টি", "বিল", "bill", "nid", "passport", "পাসপোর্ট", "টিকিট"))):
+                _dates = [dt for dt in _dl.extract_dates(text_in, now.astimezone(brain.DHAKA).date()) if dt.get("warn")]
+                if _dates:
+                    _first = _dates[0]
+                    d.note = (d.note + " · " if d.note else "") + f"📅 তারিখ সতর্কতা ({_first['kind']}): {_first['date']}"
+                    d.notify = True
+        except Exception:  # noqa: BLE001 — vault/address hints must never break the flow
+            pass
     plain = msg.body or transcript or ""  # before sealing: the owner's own Telegram card shows the words
     via_tg = getattr(contact, "mode", None) == "telegram"
 
@@ -870,6 +891,22 @@ async def sweep_unprocessed(db: AsyncSession, now: datetime) -> int:
     lost = [m for m in rows if not any(k in (m.meta or {}) for k in HANDLED)]
     if not lost:
         return 0
+    try:  # Master Plan §14.3: 20-min stale-offline flood guard — never fire a storm of queued auto-replies after outage
+        from app.assistant.master_plan import fraud_guard, outbound_jobs as _mp_jobs
+
+        _last_raw = await _get_val(db, _mp_jobs.LAST_CRON_KEY)
+        _down_since = brain._parse_dt(_last_raw) if _last_raw else None
+        _flood = fraud_guard.stale_flood([{"id": str(m.id)} for m in lost], _down_since, now)
+        if _flood.get("hold_for_owner") and len(lost) > 3:
+            stamp = now.isoformat(timespec="seconds")
+            for m in lost:
+                m.meta = {**(m.meta or {}), "swept": stamp, "stale_held": True}
+            await db.commit()
+            await create_notification(db, type="wa_stale", severity="warning", title="অনেকক্ষণ বন্ধ ছিল — জমে থাকা বার্তা থামানো হয়েছে",
+                                      body=f"{len(lost)}টি পুরোনো বার্তা একসাথে অটো-উত্তর না পাঠিয়ে আপনার দেখার জন্য রাখা হলো।", link="/sumon/whatsapp")
+            return 0
+    except Exception:  # noqa: BLE001
+        pass
     stamp = now.isoformat(timespec="seconds")
     run: list[uuid.UUID] = []
     seen_text: set[uuid.UUID] = set()
@@ -1028,7 +1065,8 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
     try:
         out["swept"] = await sweep_unprocessed(db, now)
     except Exception:  # noqa: BLE001 - recovery must never stop the housekeeping below
-        pass
+        logger.exception("sweep of unprocessed messages failed")
+        await db.rollback()
     try:
         from app.assistant import ai_hub
         out["ai_keepalive"] = await ai_hub.keep_alive(db, every_minutes=20)
@@ -1051,8 +1089,16 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
             )).rowcount or 0
             await db.commit()
         except Exception:  # noqa: BLE001
-            pass
-        logger.exception("sweep of unprocessed messages failed")
+            logger.exception("auto_spam_clean failed")
+            await db.rollback()
+    try:  # Master Plan §21 + §13.4 + §12: execute due scheduled calls/WhatsApps, dynamic knock, and fingerprint refresh
+        from app.assistant.master_plan import outbound_jobs as _mp_jobs
+
+        out["scheduled_done"] = await _mp_jobs.run_due_jobs(db, now, app_cfg)
+        out["knock"] = bool(await _mp_jobs.maybe_knock(db, now, app_cfg))
+        await _set_val(db, _mp_jobs.LAST_CRON_KEY, now.isoformat(timespec="seconds"))
+    except Exception:  # noqa: BLE001
+        logger.exception("master_plan cron jobs failed")
         await db.rollback()
     try:
         out["sms_unconfirmed"] = await expire_unconfirmed_sms(db, now)

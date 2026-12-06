@@ -247,6 +247,9 @@ export type SentAuditItem = { to: string; channel: string; status: string; at: s
 export type SentAudit = { days: number; counts: Record<string, number>; total: number; items: SentAuditItem[] };
 export type CallLogItem = { name: string; channel: string; at: string; missed: boolean; duration_sec: number; duration_text: string };
 export type CallLog = { days: number; total: number; items: CallLogItem[] };
+export type ScheduledCallJob = { id: string; name: string; phone: string; channel: string; when_iso: string; message: string; status: string; result: string };
+export type AuditChainReport = { verified: boolean; total: number; entries: { seq: number; event: string; detail: string; hash: string }[] };
+export type MissionSession = { token: string; expires: number };
 
 export type IdentityRef = { id: string; name: string; channel: string; key: string };
 export type IdentitySuggestion = { a: IdentityRef; b: IdentityRef; level: 'high' | 'medium'; reasons: string[] };
@@ -261,7 +264,7 @@ export type HistoryReport = {
 };
 export type F0Draft = { id: string; to: string; channel: string; body: string; warnings: string[] };
 export type F0Result = {
-  intent: 'reply' | 'remember' | 'add_task' | 'set_owner_wa' | 'ai_answer' | 'task_status' | 'missed_calls' | 'pending' | 'tasks' | 'person' | 'memory' | 'search' | 'alerts' | 'drafts' | 'history' | 'system' | 'rules' | 'help' | 'bulk_clean_spam' | 'bulk_organize' | 'bulk_approve_drafts' | 'smart_tasks' | 'send_report_wa' | 'switch_role' | 'toggle_auto' | 'sync_catalog' | 'unknown';
+  intent: 'reply' | 'remember' | 'add_task' | 'set_owner_wa' | 'ai_answer' | 'task_status' | 'missed_calls' | 'pending' | 'tasks' | 'person' | 'memory' | 'search' | 'alerts' | 'drafts' | 'history' | 'system' | 'rules' | 'help' | 'bulk_clean_spam' | 'bulk_organize' | 'bulk_approve_drafts' | 'smart_tasks' | 'send_report_wa' | 'switch_role' | 'toggle_auto' | 'sync_catalog' | 'schedule_outbound' | 'scheduled_list' | 'unknown';
   answer: string; items: { title: string; subtitle?: string; contact_id?: string }[];
   choices: { contact_id: string; label: string }[]; draft: F0Draft | null;
   /** Present when auto mode sent it at once: the message's own stored status. */
@@ -291,6 +294,10 @@ export const va = {
   connectCallLine: () => call<{ ok: boolean; reason?: string; note?: string; missing?: string[] }>('POST', '/admin/wa/master-plan/call-line/connect', {}),
   sentAudit: (days = 7) => cachedGet<SentAudit>(`/admin/wa/master-plan/sent-audit?days=${days}`, 15000),
   callLog: (days = 30) => cachedGet<CallLog>(`/admin/wa/master-plan/call-log?days=${days}`, 15000),
+  scheduledCalls: () => call<{ total: number; items: ScheduledCallJob[] }>('GET', '/admin/wa/master-plan/scheduled'),
+  cancelScheduledCall: (id: string) => call<{ ok: boolean }>('DELETE', `/admin/wa/master-plan/scheduled/${id}`),
+  auditChain: () => call<AuditChainReport>('GET', '/admin/wa/master-plan/audit-chain'),
+  mintMissionSession: () => call<MissionSession>('POST', '/admin/wa/master-plan/mission/session', {}),
   aiAdd: (d: { key: string; provider: string; base_url?: string; account_id?: string; label?: string }) => call<HubConn>('POST', '/admin/ai-hub/connections', d),
   aiTest: (id: string) => call<HubConn>('POST', `/admin/ai-hub/connections/${id}/test`, {}),
   aiPatch: (id: string, d: { enabled?: boolean; move?: -1 | 0 | 1; tier?: 'free' | 'paid' }) => call<HubConn>('PATCH', `/admin/ai-hub/connections/${id}`, d),
