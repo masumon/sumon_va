@@ -59,8 +59,9 @@ async def ingest(db: AsyncSession, *, channel: str, key: str, name: str | None, 
         junk = False
     if junk:
         contact.category = "spam"  # straight to the spam folder: never in the inbox, no reply, no alert; kept 3 days
+    stored_body = privacy.seal(safe_body) if privacy.is_private(contact) else safe_body
     msg = WaMessage(contact_id=contact.id, direction="in", channel=channel, wa_id=ext, kind=kind,
-                    body=safe_body, status="received", meta={**(meta or {}), **({"masked": True} if masked else {}), **({"promo": True} if junk else {}), **mp_flags}, created_at=ts)
+                    body=stored_body, status="received", meta={**(meta or {}), **({"masked": True} if masked else {}), **({"promo": True} if junk else {}), **mp_flags}, created_at=ts)
     db.add(msg)
     contact.unread += 1
     contact.last_inbound_at = contact.last_message_at = ts

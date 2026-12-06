@@ -924,7 +924,7 @@ async def learn(cid: uuid.UUID, body: LearnIn, db: AsyncSession = Depends(get_db
     except Exception:  # noqa: BLE001
         raise HTTPException(status_code=503, detail="এই মুহূর্তে AI পাওয়া যাচ্ছে না — Admin → AI সংযোগ দেখে আবার চেষ্টা করুন")
     prof["learned_at"], prof["messages"] = _now().isoformat(timespec="minutes"), len(rows)
-    c.profile = {**prof, **{k: c.profile[k] for k in ("facts", "aliases") if (c.profile or {}).get(k)}}  # only this summary is kept (the chat text itself is never stored); the owner's remembered facts survive
+    c.profile = {**prof, **{k: c.profile[k] for k in ("facts", "aliases", "crm_facts", "context_type") if (c.profile or {}).get(k)}}  # only this summary is kept (the chat text itself is never stored); the owner's remembered facts survive
     for field in ("calls_him", "relation", "gender"):
         if prof.get(field) and not getattr(c, field):
             setattr(c, field, str(prof[field])[:40])
@@ -1099,6 +1099,8 @@ async def bulk_inbox_action(body: BulkInboxIn, db: AsyncSession = Depends(get_db
 
     n = brain.bn_digits
     if body.action == "approve_all_drafts":
+        app_cfg = await wcfg.load_config(db, scope="app")
+        web_cfg = await wcfg.load_config(db, scope="web")
         q = select(WaMessage).where(WaMessage.direction == "out", WaMessage.status == "draft")
         if body.contact_ids:
             q = q.where(WaMessage.contact_id.in_(body.contact_ids))
@@ -1106,6 +1108,11 @@ async def bulk_inbox_action(body: BulkInboxIn, db: AsyncSession = Depends(get_db
         sent_n = 0
         for m in drafts:
             c = await db.get(WaContact, m.contact_id)
+            if c and c.is_blocked:
+                continue
+            sc_cfg = web_cfg if (c and (c.channel or "whatsapp") == "whatsapp") else app_cfg
+            if not wcfg.is_active(sc_cfg):
+                continue
             m.status, m.send_after = "queued", _now()
             if c:
                 c.unread = 0
@@ -1140,26 +1147,27 @@ async def bulk_inbox_action(body: BulkInboxIn, db: AsyncSession = Depends(get_db
         _audit(db, admin_id, "wa_bulk_delete", None, {"count": cnt})
         return ApiResponse(data={"count": cnt}, message=f"{n(cnt)}টি চ্যাট মুছে ফেলা হয়েছে")
 
-    # auto_organize: clear spam, mark simple thanks/ok done, and prepare drafts for waiting chats without drafts
-    waiting = (await db.execute(select(WaContact).where(WaContact.unread > 0, WaContact.state != "done", WaContact.is_blocked == False).limit(30))).scalars().all()  # noqa: E712
-    drafted, done_cnt, spam_cnt = 0, 0, 0
-    for c in waiting:
-        if c.category == "spam":
-            c.state, c.unread = "done", 0
-            spam_cnt += 1
-            continue
-        has_draft = (await db.execute(select(WaMessage.id).where(WaMessage.contact_id == c.id, WaMessage.status == "draft").limit(1))).first() is not None
-        if not has_draft and not c.is_family:
-            try:
-                res = await wa_ai.suggest_reply(db, c.id)
-                if res.get("text"):
-                    db.add(WaMessage(contact_id=c.id, direction="out", kind="text", body=res["text"], reason="auto_organize", status="draft"))
-                    drafted += 1
-            except Exception:  # noqa: BLE001
-                pass
-    await db.commit()
-    return ApiResponse(data={"drafted": drafted, "spam_cleared": spam_cnt, "done": done_cnt},
-                       message=f"সাজানো হয়েছে: {n(drafted)}টি নতুন খসড়া, {n(spam_cnt)}টি স্প্যাম আলাদা")
+    if body.action == "auto_organize":
+        waiting = (await db.execute(select(WaContact).where(WaContact.unread > 0, WaContact.state != "done", WaContact.is_blocked == False).limit(30))).scalars().all()  # noqa: E712
+        drafted, done_cnt, spam_cnt = 0, 0, 0
+        for c in waiting:
+            if c.category == "spam":
+                c.state, c.unread = "done", 0
+                spam_cnt += 1
+                continue
+            has_draft = (await db.execute(select(WaMessage.id).where(WaMessage.contact_id == c.id, WaMessage.status == "draft").limit(1))).first() is not None
+            if not has_draft and not privacy.is_private(c):
+                try:
+                    res = await wa_ai.suggest_reply(db, c.id)
+                    if res.get("text"):
+                        db.add(WaMessage(contact_id=c.id, direction="out", kind="text", body=res["text"], reason="auto_organize", status="draft"))
+                        drafted += 1
+                except Exception:  # noqa: BLE001
+                    pass
+        await db.commit()
+        return ApiResponse(data={"drafted": drafted, "spam_cleared": spam_cnt, "done": done_cnt},
+                           message=f"সাজানো হয়েছে: {n(drafted)}টি নতুন খসড়া, {n(spam_cnt)}টি স্প্যাম আলাদা")
+    return ApiResponse(data={}, message="কোনো কাজ করা হয়নি")
 
 
 @router.post("/admin/wa/tasks/clean-old", response_model=ApiResponse)

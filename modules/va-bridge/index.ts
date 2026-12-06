@@ -60,6 +60,7 @@ type Native = {
   loginTelegramPoll(base: string, requestId: string): Promise<{ ok: boolean; status: 'pending' | 'approved' | 'denied' | 'expired' | 'used' | 'error'; name?: string }>;
   loginVerify(base: string, email: string, code: string, totp: string | null, name: string): Promise<{ ok: boolean; needTotp?: boolean; name?: string; error?: string }>;
   addListener(event: 'inboxChanged', listener: () => void): { remove(): void };
+  addListener(event: 'audioState', listener: (ev: { playing?: boolean; at?: number }) => void): { remove(): void };
   request(method: string, path: string, body: string | null): Promise<{ status: number; body: string }>;
   flush(): Promise<boolean>;
   startService(): boolean;
@@ -129,6 +130,14 @@ export const loginVerify = (base: string, email: string, code: string, totp: str
 export function onInboxChanged(listener: () => void): () => void {
   try {
     const sub = native?.addListener('inboxChanged', listener);
+    return () => { try { sub?.remove(); } catch { /* already gone */ } };
+  } catch { return () => {}; }
+}
+
+/** Called when native audio playback starts, finishes, errors, or is stopped. */
+export function onAudioState(listener: (playing: boolean) => void): () => void {
+  try {
+    const sub = native?.addListener('audioState', (ev) => listener(Boolean(ev?.playing)));
     return () => { try { sub?.remove(); } catch { /* already gone */ } };
   } catch { return () => {}; }
 }

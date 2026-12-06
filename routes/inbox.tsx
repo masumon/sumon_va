@@ -44,10 +44,17 @@ export default function InboxScreen() {
   const params = useLocalSearchParams<{ view?: string }>();
   const fromLink = VIEWS.find((v) => v.key === params.view)?.key as InboxView | undefined;
   const [view, setView] = useState<InboxView>(fromLink ?? 'waiting');
-  const [linkSeen, setLinkSeen] = useState(params.view);
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<Contact[]>([]);
-  if (params.view !== linkSeen) { setLinkSeen(params.view); if (fromLink) { setView(fromLink); setPage(1); setItems([]); } }
+  useEffect(() => {
+    if (!fromLink) return undefined;
+    const t = setTimeout(() => {
+      setView(fromLink);
+      setPage(1);
+      setItems([]);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [params.view, fromLink]);
   const [q, setQ] = useState('');
   const [askClear, setAskClear] = useState(false);
   const [selectMode, setSelectMode] = useState(false);

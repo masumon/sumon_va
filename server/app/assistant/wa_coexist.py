@@ -13,6 +13,7 @@ from typing import Any, Callable
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.assistant import privacy
 from app.assistant import wa_brain as brain
 from app.assistant import wa_flow as flow
 from app.core.notifications import create_notification
@@ -103,7 +104,9 @@ async def edit_or_revoke(db: AsyncSession, m: dict[str, Any], text_of: TextOf) -
         else:
             _, text, _ = text_of(body.get("message") or {})
             if text:
-                row.body = text[:4000]
+                c = await db.get(WaContact, row.contact_id)
+                plain_edit = text[:4000]
+                row.body = privacy.seal(plain_edit) if c and privacy.is_private(c) else plain_edit
                 row.meta = {**(row.meta or {}), "edited": True}
     return True
 
@@ -145,7 +148,8 @@ async def history(db: AsyncSession, cfg: dict[str, Any], val: dict[str, Any], te
                 kind, body, _ = text_of(x)
             out = force_out if force_out is not None else (bool(x.get("to")) or (bool(biz) and brain.normalize_phone(str(x.get("from") or "")) == biz))
             contact = contact or await flow.upsert_contact(db, phone, profile_names.get(phone) or None)
-            db.add(WaMessage(contact_id=contact.id, direction="out" if out else "in", wa_id=x["id"], kind=kind, body=body[:4000],
+            stored_body = privacy.seal(body[:4000]) if privacy.is_private(contact) else body[:4000]
+            db.add(WaMessage(contact_id=contact.id, direction="out" if out else "in", wa_id=x["id"], kind=kind, body=stored_body,
                              status=IMPORTED, reason="owner" if out else None, created_at=ts, meta={"imported": True, "phase": phase}))
             if contact.last_message_at is None or ts > contact.last_message_at:
                 contact.last_message_at = ts

@@ -154,18 +154,26 @@ async def _save_conns(db: AsyncSession, conns: list[dict[str, Any]]) -> None:
 
 
 async def _flush_stats(force: bool = False) -> None:
-    """Persist stats at most every 30 s, on a separate session (never the caller's)."""
+    """Persist stats at most every 30 s, outside the caller's session via a serialized background write."""
     if not force and time.monotonic() - _state["dirty_at"] < 30:
         return
     _state["dirty_at"] = time.monotonic()
-    try:
-        from app.core.database import AsyncSessionLocal
+    snapshot = json.dumps(_state["stats"], ensure_ascii=False)
 
-        async with AsyncSessionLocal() as s:
-            await _put(s, STATS_SETTING, json.dumps(_state["stats"], ensure_ascii=False), False)
-            await s.commit()
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("AI hub: stats save failed: %s", exc)
+    async def _persist() -> None:
+        try:
+            from app.core.database import AsyncSessionLocal
+
+            async with AsyncSessionLocal() as s:
+                await _put(s, STATS_SETTING, snapshot, False)
+                await s.commit()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("AI hub: stats save failed: %s", exc)
+
+    if force:
+        await _persist()
+    else:
+        asyncio.create_task(_persist())
 
 
 def _stats() -> dict[str, Any]:
@@ -567,12 +575,21 @@ async def add(db: AsyncSession, key: str, provider: str = "auto", base_url: str 
         if not re.fullmatch(r"[0-9a-f]{32}", (account_id or "").strip()):
             raise HubError("Cloudflare-এর Account ID দিন (৩২ অক্ষরের)।", "Enter your 32-character Cloudflare Account ID.", 400)
         base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id.strip()}/ai/v1"
-    if prov not in ("local", "custom") and len(key) < 12:
-        raise HubError("কী-টা পুরোটা কপি করে বসান।", "Paste the whole key.", 400)
-    if prov in ("local", "custom") and not base_url:
-        raise HubError("সার্ভারের ঠিকানা (Base URL) দিন।", "Enter the server address (Base URL).", 400)
-    if prov in ("local", "custom") and not re.match(r"https://[^\s/]+", base_url.strip()):
-        raise HubError("সার্ভারের ঠিকানা https:// দিয়ে শুরু হতে হবে।", "The server address must start with https://.", 400)
+    if prov not in ("local", "custom"):
+        if base_url.strip():
+            raise HubError("এই প্রোভাইডারের ঠিকানা বদলানো যায় না।", "Custom Base URL is not allowed for this provider.", 400)
+        if len(key) < 12:
+            raise HubError("কী-টা পুরোটা কপি করে বসান।", "Paste the whole key.", 400)
+    else:
+        from app.core.url_safety import validate_external_url
+
+        if not base_url:
+            raise HubError("সার্ভারের ঠিকানা (Base URL) দিন।", "Enter the server address (Base URL).", 400)
+        try:
+            base_url = validate_external_url(base_url)
+        except ValueError as exc:
+            msg_bn = "লোকাল বা প্রাইভেট ঠিকানা অনুমোদিত নয়; পাবলিক https:// ঠিকানা দিন।" if "private" in str(exc) or "ip" in str(exc) else "সার্ভারের ঠিকানা https:// দিয়ে শুরু হতে হবে।"
+            raise HubError(msg_bn, f"Invalid Base URL: {exc}", 400) from exc
     conns = list(_state["conns"] or [])
     if key and any(c.get("key") == key and c.get("base_url", "") == (base_url or "") for c in conns):
         raise HubError("এই কী আগেই যোগ করা আছে।", "This key is already added.", 409)

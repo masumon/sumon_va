@@ -375,6 +375,13 @@ def current_scope() -> str:
 
 def scope_for_channel(channel: str | None) -> str:
     return "web" if (channel or "whatsapp") == "whatsapp" else "app"
+
+
+def is_active(cfg: dict[str, Any] | None) -> bool:
+    """True only when Master switch is ON and Emergency Stop is OFF."""
+    return bool(cfg and cfg.get("enabled") and not bool((cfg.get("master_plan") or {}).get("emergency_stop")))
+
+
 _TTL = 20.0
 
 

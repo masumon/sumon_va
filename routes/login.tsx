@@ -58,6 +58,8 @@ export default function LoginScreen() {
   const [tgLeft, setTgLeft] = useState(120);
   const [tgError, setTgError] = useState('');
   const startTelegram = async () => {
+    if (busy) return;
+    setBusy(true);
     setStep('telegram'); setTgState('asking'); setTgError(''); setTgId(''); setTgCode('');
     try {
       const r = await loginTelegramRequest(SERVER, name);
@@ -66,11 +68,14 @@ export default function LoginScreen() {
     } catch {
       const msg = bn ? 'সংযোগ হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন, অথবা অন্যভাবে ঢুকুন' : 'Could not connect. Check the internet and try again, or use another way';
       setTgError(msg); setTgState('error'); showSnackbar(msg, 'danger');
+    } finally {
+      setBusy(false);
     }
   };
   useEffect(() => {
     if (step !== 'telegram' || tgState !== 'waiting' || !tgId) return undefined;
     let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = async () => {
       let r: Awaited<ReturnType<typeof loginTelegramPoll>>;
       try { r = await loginTelegramPoll(SERVER, tgId); } catch {
@@ -84,11 +89,14 @@ export default function LoginScreen() {
       if (r.status === 'approved') { stop = true; router.replace('/lock-setup' as never); return; }
       if (r.status === 'denied') { setTgState('denied'); return; }
       if (r.status === 'expired' || r.status === 'used') { setTgState('expired'); return; }
-      // pending, or a short network blip: keep waiting, count the time down
-      setTgLeft((n) => { if (n <= 2) { setTgState('expired'); return 0; } return n - 2; });
+      setTgLeft((n) => {
+        if (n <= 2) { setTgState('expired'); return 0; }
+        timer = setTimeout(() => { void tick(); }, 2000);
+        return n - 2;
+      });
     };
-    const id = setInterval(() => { void tick(); }, 2000);
-    return () => { stop = true; clearInterval(id); };
+    timer = setTimeout(() => { void tick(); }, 2000);
+    return () => { stop = true; if (timer) clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, tgState, tgId]);
 
@@ -96,11 +104,11 @@ export default function LoginScreen() {
   const signIn = async () => {
     setBusy(true);
     try {
-      const r = await loginPassword(SERVER, email, password, step === 'totp' ? totp : null, name);
+      const r = await loginPassword(SERVER, email, password, step === 'totp' ? latin(totp).replace(/\s+/g, '') : null, name);
       if (r.ok) { rememberEmail(); router.replace('/lock-setup' as never); return; }
       if (r.needTotp) { setStep('totp'); return; }
       fail(r.error);
-    } finally { setBusy(false); }
+    } catch { fail(); } finally { setBusy(false); }
   };
 
   // ── e-mail code ──
@@ -109,16 +117,17 @@ export default function LoginScreen() {
     try {
       const r = await loginRequest(SERVER, email);
       if (r.ok) { setStep('mailcode'); showSnackbar(bn ? 'কোড পাঠানো হয়েছে, ইমেইল দেখুন' : 'Code sent — check your e-mail', 'success'); } else fail(r.error);
-    } finally { setBusy(false); }
+    } catch { fail(); } finally { setBusy(false); }
   };
   const verifyMail = async () => {
     setBusy(true);
     try {
-      const r = await loginVerify(SERVER, email, mailCode, null, name);
+      const cleanCode = latin(mailCode).replace(/\D/g, '');
+      const r = await loginVerify(SERVER, email, cleanCode, null, name);
       if (r.ok) { rememberEmail(); router.replace('/lock-setup' as never); return; }
       if (r.needTotp) { setStep('totp'); showSnackbar(bn ? 'এবার পাসওয়ার্ড দিয়ে ঢুকুন' : 'Please sign in with your password', 'info'); return; }
       fail(r.error);
-    } finally { setBusy(false); }
+    } catch { fail(); } finally { setBusy(false); }
   };
 
   // ── passkey / fingerprint ──
@@ -146,7 +155,9 @@ export default function LoginScreen() {
   const verifyPhone = async () => {
     setBusy(true);
     try {
-      const r = await loginVerify(SERVER, phoneClean, mailCode, step === 'phonetotp' ? totp : null, name);
+      const cleanCode = latin(mailCode).replace(/\D/g, '');
+      const cleanTotp = step === 'phonetotp' ? latin(totp).replace(/\s+/g, '') : null;
+      const r = await loginVerify(SERVER, phoneClean, cleanCode, cleanTotp, name);
       if (r.ok) { router.replace('/lock-setup' as never); return; }
       if (r.needTotp && step !== 'phonetotp') { setStep('phonetotp'); showSnackbar(bn ? 'এবার অথেনটিকেটর কোড দিন' : 'Now enter your authenticator code', 'info'); return; }
       fail(r.error);

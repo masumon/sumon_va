@@ -99,7 +99,8 @@ object ChatOpener {
     if (!granted) return Triple(false, "", "সরাসরি কল করার অনুমতি (CALL_PHONE) চালু নেই")
     val trimmed = target.trim()
     val rawDigits = trimmed.filter { it.isDigit() }
-    val num = numberFor(ctx, target) ?: (if (rawDigits.length in 3..15) rawDigits else null)
+    val looksDirect = Regex("^\\+?[0-9][0-9 ()\\-]{6,}$").matches(trimmed)
+    val num = numberFor(ctx, target) ?: (if (looksDirect && rawDigits.length in 7..15) rawDigits else null)
       ?: return Triple(false, "", "সঠিক ফোন নম্বর পাওয়া যায়নি")
     val dialNum = if (trimmed.startsWith("+") || num.startsWith("880")) "+$num" else num
     val uri = Uri.parse("tel:$dialNum")

@@ -10,14 +10,20 @@ const CACHE_PREFIX = 'cache:';
 /** In-memory instant cache so switching tabs or pages renders immediately (0ms) with zero blank flash. */
 const memCache = new Map<string, unknown>();
 
-/** Only non-private list/summary views are cached locally for offline reading; individual chat threads (`contact:*`) are never cached. */
-const isCacheable = (key: string): boolean =>
+/** Fast 0ms in-memory tab-switching cache across views (cleared automatically when the process exits or unpairs). */
+const isMemCacheable = (key: string): boolean =>
   key === 'overview' || key === 'assistant-config' || key === 'channels' ||
   key === 'family' || key === 'urgent' || key === 'drafts-home' || key === 'work' || key === 'business' ||
   key === 'tasks-open' || key === 'ai-hub' || key === 'module-counts' ||
   key === 'brain-status' || key === 'master-plan-status' ||
   key.startsWith('comm:') || key.startsWith('comm-calls:') ||
   key.startsWith('report-') || key.startsWith('tasks:') || key.startsWith('contacts:');
+
+/** Non-PII operational summaries/configs only: private/family contact names and message previews are never persisted to plaintext SQLite. */
+const isDiskCacheable = (key: string): boolean =>
+  key === 'assistant-config' || key === 'channels' || key === 'ai-hub' ||
+  key === 'module-counts' || key === 'brain-status' || key === 'master-plan-status' ||
+  key === 'tasks-open' || key.startsWith('tasks:') || key.startsWith('report-');
 
 export async function clearOfflineCache(db: SQLiteDatabase): Promise<void> {
   memCache.clear();
@@ -53,18 +59,19 @@ export function sameValue(a: unknown, b: unknown): boolean {
 export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: number, opts?: { always?: boolean }) {
   const db = useSQLiteContext();
   const always = !!opts?.always; // true for things that live outside a screen (the header, the problem banner)
-  const syncInitial = isCacheable(queryKey) ? (memCache.get(queryKey) as T | undefined) ?? null : null;
+  const syncInitial = isMemCacheable(queryKey) ? (memCache.get(queryKey) as T | undefined) ?? null : null;
   const [data, setData] = useState<T | null>(syncInitial);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(syncInitial === null);
   const [fails, setFails] = useState(0); // consecutive failed loads: a screen that HAD data can still be honest when the server goes away
   const hasDataRef = useRef(syncInitial !== null);
+  const runIdRef = useRef(0);
   const loadRef = useRef(load);
   useEffect(() => { loadRef.current = load; });
 
   // Sync in-memory update when queryKey changes
   useEffect(() => {
-    if (!isCacheable(queryKey)) return undefined;
+    if (!isMemCacheable(queryKey)) return undefined;
     const hit = memCache.get(queryKey) as T | undefined;
     if (hit === undefined) return undefined;
     const t = setTimeout(() => {
@@ -75,9 +82,9 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
     return () => clearTimeout(t);
   }, [queryKey]);
 
-  // Offline read-cache: immediately hydrate last-synced summary/list data so Home, Tasks & Inbox remain readable without internet.
+  // Offline read-cache: only non-PII config/task/report snapshots are hydrated from disk.
   useEffect(() => {
-    if (!isCacheable(queryKey)) return undefined;
+    if (!isDiskCacheable(queryKey)) return undefined;
     let active = true;
     void db.getFirstAsync<{ value: string }>('SELECT value FROM app_preferences WHERE key = ?', [`${CACHE_PREFIX}${queryKey}`]).then((row) => {
       if (!active || !row?.value) return;
@@ -93,23 +100,26 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
   }, [db, queryKey]);
 
   const run = useCallback(async (quiet = false, bust = false) => {
+    const seq = ++runIdRef.current;
     if (bust) clearApiCache();
     if (!quiet) setLoading(true);
     try {
       const fresh = await loadRef.current();
-      if (isCacheable(queryKey)) memCache.set(queryKey, fresh);
+      if (runIdRef.current !== seq) return;
+      if (isMemCacheable(queryKey)) memCache.set(queryKey, fresh);
       hasDataRef.current = true;
       setData(fresh);
       setError(null);
       setFails(0);
-      if (isCacheable(queryKey)) {
+      if (isDiskCacheable(queryKey)) {
         void db.runAsync('INSERT OR REPLACE INTO app_preferences (key, value) VALUES (?, ?)', [`${CACHE_PREFIX}${queryKey}`, JSON.stringify(fresh)]).catch(() => {});
       }
     } catch (e) {
+      if (runIdRef.current !== seq) return;
       setError(e instanceof Error ? e.message : 'কিছু একটা সমস্যা হয়েছে');
       setFails((n) => n + 1);
     } finally {
-      setLoading(false);
+      if (runIdRef.current === seq) setLoading(false);
     }
   }, [db, queryKey]);
   const tick = useShell((st) => st.tick);

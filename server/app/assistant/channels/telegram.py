@@ -17,6 +17,7 @@ import httpx
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.assistant import privacy
 from app.assistant import wa_config as wcfg
 from app.assistant import presence, timectx
 from app.assistant import wa_brain as brain
@@ -234,10 +235,12 @@ async def _owner_command(db: AsyncSession, text: str) -> tuple[str, dict[str, An
     if cmd in ("/start", "/help"):
         return HELP, None
     if cmd == "/stop":
-        await wcfg.save_config(db, {"mode": "shadow"})
+        for sc in ("app", "web"):
+            await wcfg.save_config(db, {"mode": "shadow"}, scope=sc)
         return "সব অটো-উত্তর বন্ধ। এখন শুধু খসড়া হবে। আবার চালু করতে /resume", None
     if cmd == "/resume":
-        await wcfg.save_config(db, {"mode": "auto"})
+        for sc in ("app", "web"):
+            await wcfg.save_config(db, {"mode": "auto"}, scope=sc)
         return "অটো-উত্তর চালু হয়েছে।", None
     if cmd == "/status":
         cfg = await _effective_cfg(db)
@@ -278,7 +281,8 @@ async def send_approval(db: AsyncSession, contact: WaContact, incoming: WaMessag
     who = contact.name or contact.phone.split(":")[-1]
     lines = [f"📩 {who} · {channel_label(contact.channel or 'whatsapp')}", (text or "(লেখা নেই)")[:1500]]
     if draft is not None:
-        lines += ["", "✍ সহকারীর খসড়া উত্তর:", (draft.body or "")[:1500]]
+        draft_plain = privacy.unseal(draft.body) or ""
+        lines += ["", "✍ সহকারীর খসড়া উত্তর:", draft_plain[:1500]]
     lines += ["", "↩ এই বার্তার Reply-তে নিজে লিখলে সেটাই ওই মানুষের কাছে যাবে।"]
     try:
         mid = await send_text(settings.TELEGRAM_OWNER_ID, chr(10).join(lines), reply_markup=_approval_keyboard(draft.id) if draft is not None else None)
@@ -374,6 +378,9 @@ async def _approve_from_telegram(db: AsyncSession, draft_id: str, send: bool) ->
         m.status = "discarded"
         await db.commit()
         return "🗑 বাদ দেওয়া হলো"
+    contact = await db.get(WaContact, m.contact_id)
+    if contact and contact.is_blocked:
+        return "এই ব্যক্তি ব্লক করা আছেন — পাঠানো হয়নি"
     m.status, m.send_after, m.error = "queued", datetime.now(timezone.utc), None
     await db.commit()
     ok = await flow.deliver(db, m.id)
@@ -537,7 +544,8 @@ async def handle_update(db: AsyncSession, update: dict[str, Any]) -> list[uuid.U
         if contact:
             now = datetime.now(timezone.utc)
             cfg = await wcfg.load_config(db)
-            db.add(WaMessage(contact_id=contact.id, direction="out", channel="telegram", kind="text", body=(text or "")[:4000],
+            stored_tg_self = privacy.seal((text or "")[:4000]) if privacy.is_private(contact) else (text or "")[:4000]
+            db.add(WaMessage(contact_id=contact.id, direction="out", channel="telegram", kind="text", body=stored_tg_self,
                              status="sent", reason="owner", sent_at=now))
             contact.state, contact.unread = "owner", 0
             contact.hold_until = now + timedelta(hours=int(cfg.get("hold_hours", 12)))

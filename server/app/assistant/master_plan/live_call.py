@@ -59,7 +59,9 @@ def ready(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | None = No
         missing.append("sip_trunk_id")
     if not c["from_number"]:
         missing.append("from_number")
-    return {"switch_on": switches.is_on("live_call", cfg), "env_ready": not missing,
+    master_ok = not bool(((cfg or {}).get("master_plan") or {}).get("emergency_stop"))
+    sw = master_ok and switches.is_on("live_call", cfg)
+    return {"switch_on": sw, "env_ready": not missing,
             "missing_env": missing, "model": c["live_model"]}
 
 

@@ -234,6 +234,10 @@ async def _auto_send(db: AsyncSession, res: dict[str, Any]) -> dict[str, Any]:
     m = await db.get(WaMessage, uuid.UUID(d["id"]))
     if not m or m.status != "draft":
         return res
+    cfg = await wcfg.load_config(db, scope="app")
+    if not wcfg.is_active(cfg):
+        res["answer"] = res["answer"] + " · মাস্টার সুইচ বা ইমার্জেন্সি স্টপ বন্ধ — খসড়া হিসেবে রাখা হলো"
+        return res
     m.status, m.send_after, m.error = "queued", flow.utcnow(), None
     await db.commit()
     ok = await flow.deliver(db, m.id)
@@ -616,7 +620,9 @@ async def _overview_intents(db: AsyncSession, intent: str, p: dict[str, Any], no
         return _reply("switch_role", f"রোল চালু হয়েছে: {hit['name']}")
     if intent == "toggle_auto":
         on = p.get("msg") == "on"
-        await wcfg.save_config(db, {"enabled": True if on else cfg.get("enabled"), "mode": "auto" if on else "shadow"}, scope="app")
+        for sc in ("app", "web"):
+            sc_cfg = await wcfg.load_config(db, scope=sc)
+            await wcfg.save_config(db, {"enabled": True if on else sc_cfg.get("enabled"), "mode": "auto" if on else "shadow"}, scope=sc)
         return _reply("toggle_auto", "অটো-উত্তর চালু করা হয়েছে ✓" if on else "অটো-উত্তর বন্ধ করা হয়েছে (এখন শুধু খসড়া হবে)")
     if intent == "sync_catalog":
         from app.assistant import abo_store_sync

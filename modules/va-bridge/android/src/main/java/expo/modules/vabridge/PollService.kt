@@ -33,14 +33,20 @@ class PollService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     try {
       channels(this)
-      val note = serviceNote(this)
-      // Android 15 stops a "data sync" service after 6 hours a day and never lets it start at boot: that is why sync used to die
-      // after a few hours and never came back after a restart. A messaging service has neither limit (Android 14+).
+      val bootNote = Notification.Builder(this, CH_SERVICE)
+        .setContentTitle("সহকারী চলছে")
+        .setSmallIcon(smallIcon(this))
+        .setOngoing(true)
+        .setOnlyAlertOnce(true)
+        .build()
       when {
-        Build.VERSION.SDK_INT >= 34 -> startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
-        Build.VERSION.SDK_INT >= 29 -> startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        else -> startForeground(1, note)
+        Build.VERSION.SDK_INT >= 34 -> startForeground(1, bootNote, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
+        Build.VERSION.SDK_INT >= 29 -> startForeground(1, bootNote, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        else -> startForeground(1, bootNote)
       }
+      try {
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(1, serviceNote(this))
+      } catch (_: Exception) {}
     } catch (e: Exception) {
       // The phone refused a foreground start (e.g. started from the background): stop quietly instead of crashing the app.
       running = false
@@ -180,9 +186,13 @@ class PollService : Service() {
         val sms = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
         val parts = sms.divideMessage(body)
         // Ask the phone for a real "sent" result and a real "delivered" report; SmsStatusReceiver tells the server what happened.
-        fun pi(action: String) = PendingIntent.getBroadcast(ctx, (id + action).hashCode(), Intent(action).setPackage(ctx.packageName).putExtra("cmd", id), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val sentIntents = ArrayList<PendingIntent>().apply { repeat(parts.size) { add(pi(SmsStatusReceiver.SENT)) } }
-        val deliveredIntents = ArrayList<PendingIntent>().apply { repeat(parts.size) { add(pi(SmsStatusReceiver.DELIVERED)) } }
+        fun pi(action: String, partIdx: Int) = PendingIntent.getBroadcast(
+          ctx, "$id|$action|$partIdx".hashCode(),
+          Intent(action).setPackage(ctx.packageName).putExtra("cmd", id),
+          PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val sentIntents = ArrayList<PendingIntent>().apply { repeat(parts.size) { idx -> add(pi(SmsStatusReceiver.SENT, idx)) } }
+        val deliveredIntents = ArrayList<PendingIntent>().apply { repeat(parts.size) { idx -> add(pi(SmsStatusReceiver.DELIVERED, idx)) } }
         sms.sendMultipartTextMessage(number, null, parts, sentIntents, deliveredIntents)
         null
       } }
@@ -202,7 +212,7 @@ class PollService : Service() {
               try { ctx.packageManager.getPackageInfo(it, 0); true } catch (_: Exception) { false }
             }
             if (installedPkg != null) {
-              AutoSendQueue.arm(installedPkg, 15_000L)
+              AutoSendQueue.arm(installedPkg, clean, 15_000L)
               val (how, _) = ChatOpener.open(ctx, installedPkg, clean, body)
               if (how == "chat") {
                 sent = true
@@ -248,13 +258,15 @@ class PollService : Service() {
     @Volatile private var nudge = false
     @Volatile private var generation = 0
 
-    fun start(ctx: Context) {
+    fun start(ctx: Context, fromBackground: Boolean = false) {
       Watchdog.arm(ctx)  // Round 2: keep the watchdog chain alive whenever the service is (re)started
       val i = Intent(ctx, PollService::class.java)
       try {
         if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
       } catch (e: Exception) {
-        Store.note(ctx, "ব্যাকগ্রাউন্ড সেবা চালু করা যায়নি: ${e.javaClass.simpleName}")
+        if (!fromBackground || Build.VERSION.SDK_INT < 31 || e !is android.app.ForegroundServiceStartNotAllowedException) {
+          Store.note(ctx, "ব্যাকগ্রাউন্ড সেবা চালু করা যায়নি: ${e.javaClass.simpleName}")
+        }
       }
     }
 
@@ -657,7 +669,7 @@ object Watchdog {
 
   fun onDue(ctx: Context) {
     if (!Store.paired(ctx)) { cancel(ctx); return }
-    try { if (!PollService.alive) PollService.start(ctx) } catch (_: Exception) {}
+    try { if (!PollService.alive) PollService.start(ctx, fromBackground = true) } catch (_: Exception) {}
     arm(ctx)
   }
 }

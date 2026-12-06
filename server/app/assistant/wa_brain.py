@@ -24,7 +24,10 @@ from app.assistant.wa_config import DEFAULT_ASK_EN, DEFAULT_SAY_EN, fill
 logger = logging.getLogger(__name__)
 DHAKA = timezone(timedelta(hours=6))
 
-PROTECTED = {"urgent", "identity", "note", "blocked", "owner_active", "family"}  # never reworded by the AI
+PROTECTED = {
+    "urgent", "identity", "note", "blocked", "owner_active", "family",
+    "condolence", "sick", "sensitive", "vip_tactful", "voice", "media_ack", "call_missed",
+}  # never reworded or overwritten by casual AI rewrites
 _CARE_REASONS = ("urgent", "sick", "condolence")  # one caring acknowledgement per 30 minutes, whichever came first
 _SPLIT = re.compile(r"[\s,.!?;:।'\"()\-]+")
 _BANGLISH = {"ami", "apni", "apnar", "kemon", "bhai", "vai", "koren", "korben", "kobe", "lagbe", "ase", "achen", "achhen", "kaj",

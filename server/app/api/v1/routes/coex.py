@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.routes.wa_assistant import OWNER, _api_base, _audit
 from app.assistant import abo_store_sync
+from app.assistant import privacy
 from app.assistant import wa_brain as brain
 from app.assistant import wa_coexist as coexist
 from app.assistant import wa_config as wcfg
@@ -152,7 +153,8 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
             val, field = ch.get("value") or {}, ch.get("field")
             names = {c.get("wa_id"): (c.get("profile") or {}).get("name") for c in val.get("contacts") or []}
             pid = str((val.get("metadata") or {}).get("phone_number_id") or "")
-            if field in ("messages", "history", "smb_app_state_sync", "smb_message_echoes") and pid and creds.get("phone_number_id") and pid not in (creds["phone_number_id"], META_SAMPLE_PHONE_ID):
+            allowed_pids = (creds["phone_number_id"],) if settings.APP_ENV == "production" else (creds["phone_number_id"], META_SAMPLE_PHONE_ID)
+            if field in ("messages", "history", "smb_app_state_sync", "smb_message_echoes") and pid and creds.get("phone_number_id") and pid not in allowed_pids:
                 continue
 
             if field == "messages":
@@ -170,12 +172,25 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                         async with db.begin_nested():
                             contact = await flow.upsert_contact(db, phone, names.get(m.get("from")))
                             kind, body, media = _text_of(m)
+                            safe_body, masked = privacy.mask_secrets((body or "")[:4000])
+                            mp_flags: dict[str, Any] = {}
+                            try:
+                                from app.assistant.master_plan import digital_life, security_guard
+
+                                if security_guard.looks_like_trap(safe_body):
+                                    mp_flags["injection_suspect"] = True
+                                if digital_life.scam_check(safe_body)["scam_risk"]:
+                                    mp_flags["scam_risk"] = True
+                            except Exception:  # noqa: BLE001
+                                mp_flags = {}
                             ts = datetime.fromtimestamp(int(m.get("timestamp") or _now().timestamp()), tz=timezone.utc)
                             is_self = bool(biz_phone and phone == biz_phone)
+                            stored_body = privacy.seal(safe_body) if privacy.is_private(contact) else safe_body
+                            msg_meta: dict[str, Any] = {**({"media_id": media} if media else {}), **({"masked": True} if masked else {}), **mp_flags}
                             msg = WaMessage(
                                 contact_id=contact.id, direction="in", wa_id=wid, kind=kind,
-                                body=body[:4000], status="received",
-                                meta={"media_id": media} if media else {}, created_at=ts,
+                                body=stored_body, status="received",
+                                meta=msg_meta, created_at=ts,
                             )
                             db.add(msg)
                             if is_self:
@@ -209,10 +224,12 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                         async with db.begin_nested():
                             contact = await flow.upsert_contact(db, to_ph, None)
                             kind, body, _ = _text_of(m)
+                            safe_echo, _ = privacy.mask_secrets((body or "")[:4000])
+                            stored_echo = privacy.seal(safe_echo) if privacy.is_private(contact) else safe_echo
                             ts = datetime.fromtimestamp(int(m.get("timestamp") or _now().timestamp()), tz=timezone.utc)
                             db.add(WaMessage(
                                 contact_id=contact.id, direction="out", wa_id=wid, kind=kind,
-                                body=body[:4000], status="sent", reason="owner", sent_at=ts, created_at=ts,
+                                body=stored_echo, status="sent", reason="owner", sent_at=ts, created_at=ts,
                             ))
                             contact.unread = 0
                             contact.state = "owner"
@@ -628,11 +645,11 @@ async def coex_send_voice(
     db: AsyncSession = Depends(get_db),
     _a: str = Depends(owner_or_device(OWNER)),
 ):
-    from app.assistant import wa_privacy as privacy
+    from app.assistant import privacy
 
     cfg = await wcfg.load_config(db)
-    if not cfg.get("enabled"):
-        raise HTTPException(status_code=409, detail="মূল সহকারী সুইচ বন্ধ আছে — আগে সুইচ চালু করুন")
+    if not wcfg.is_active(cfg):
+        raise HTTPException(status_code=409, detail="মূল সহকারী বা ইমার্জেন্সি স্টপ বন্ধ অবস্থায় আছে — আগে চালু করুন")
     c = await db.get(WaContact, body.contact_id)
     if not c:
         raise HTTPException(status_code=404, detail="ব্যক্তি পাওয়া যায়নি")

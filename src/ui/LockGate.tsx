@@ -140,26 +140,51 @@ export function LockGate({ children }: PropsWithChildren) {
     setEntry(prev => (prev + digit).slice(0, 8));
   }, []);
 
+  const wrongLenRef = useRef<number | null>(null);
+
   // Auto-unlocks the moment a typed prefix matches, so a shorter PIN never needs the OK
   // button. `verifyAppLockPin` derives a key with PBKDF2 and yields while it works, so a
   // fast second keystroke can resolve before this one does — the token guards against that
   // stale result flipping the screen open (or shut) after a newer attempt is already
-  // underway.
+  // underway. Counts 4–7 digit probing guesses on pause or backspace so brute force cannot bypass the brake.
   useEffect(() => {
-    if (entry.length < 4) return;
+    if (entry.length < 4) {
+      if (wrongLenRef.current !== null && entry.length < wrongLenRef.current) {
+        wrongLenRef.current = null;
+        registerFail(); saveBrake(); setFailed(true); setWait(waitLeft());
+      }
+      return undefined;
+    }
     const token = ++verifyToken.current;
     let cancelled = false;
+    let pauseTimer: ReturnType<typeof setTimeout> | undefined;
     (async () => {
       const ok = await verifyAppLockPin(entry);
       if (cancelled || verifyToken.current !== token) return;
-      if (ok) { clearBrake(); setUnlocked(true); setEntry(''); }
-      else if (entry.length >= 8) { registerFail(); saveBrake(); setFailed(true); setEntry(''); setWait(waitLeft()); }
+      if (ok) {
+        wrongLenRef.current = null;
+        clearBrake(); setUnlocked(true); setEntry('');
+      } else if (entry.length >= 8) {
+        wrongLenRef.current = null;
+        registerFail(); saveBrake(); setFailed(true); setEntry(''); setWait(waitLeft());
+      } else {
+        if (wrongLenRef.current !== null && entry.length < wrongLenRef.current) {
+          registerFail(); saveBrake(); setFailed(true); setWait(waitLeft());
+        }
+        wrongLenRef.current = entry.length;
+        pauseTimer = setTimeout(() => {
+          if (cancelled || verifyToken.current !== token) return;
+          wrongLenRef.current = null;
+          registerFail(); saveBrake(); setFailed(true); setEntry(''); setWait(waitLeft());
+        }, 1400);
+      }
     })();
-    return () => { cancelled = true; };
+    return () => { cancelled = true; if (pauseTimer) clearTimeout(pauseTimer); };
   }, [entry, verifyAppLockPin, clearBrake, saveBrake]);
 
   const submit = useCallback(() => {
     if (waitLeft() > 0) { setWait(waitLeft()); setEntry(''); return; }
+    wrongLenRef.current = null;
     const token = ++verifyToken.current;
     void (async () => {
       const ok = await verifyAppLockPin(entry);

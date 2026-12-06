@@ -67,7 +67,7 @@ def owner_or_device(permission: str):
         dev = await device_from_token(db, token)
         if not dev or not dev.admin_id:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="device not recognised")
-        user = (await db.execute(select(AdminUser).where(AdminUser.id == dev.admin_id, AdminUser.is_active == True))).scalar_one_or_none()  # noqa: E712
+        user = (await db.execute(select(AdminUser).where(AdminUser.id == dev.admin_id, AdminUser.is_active == True, AdminUser.is_deleted == False))).scalar_one_or_none()  # noqa: E712
         if not user:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Admin account not found")
         check_role(user.role, permission)

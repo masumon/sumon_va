@@ -232,8 +232,8 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
         # after the owner turned everything off — it stays queued and goes when he turns it back on.
         # The owner's own manual sends are not the assistant and are never blocked here.
         wcfg.use_scope(wcfg.scope_for_channel(contact.channel))
-        if not (await wcfg.load_config(db)).get("enabled"):
-            msg.status, msg.error = "queued", "মাস্টার সুইচ বন্ধ — পাঠানো হয়নি; চালু করলে যাবে"
+        if not wcfg.is_active(await wcfg.load_config(db)):
+            msg.status, msg.error = "queued", "মাস্টার সুইচ বা ইমার্জেন্সি স্টপ বন্ধ — পাঠানো হয়নি; চালু করলে যাবে"
             await db.commit()
             return False
     if (contact.channel or "whatsapp") != "whatsapp":
@@ -266,12 +266,14 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
             ).scalar_one_or_none()
             vpol = wa_voice_tts.resolve_voice_policy(cfg_now, inbound_is_audio=(last_in_kind == "audio"))
             sent_wa_id = ""
-            if vpol["should_send_voice"] and plain_body:
+            audio_already_sent = bool((msg.meta or {}).get("audio_sent"))
+            if vpol["should_send_voice"] and plain_body and not audio_already_sent:
                 tts = await wa_voice_tts.synthesize_bangla_voice(plain_body, gender=vpol["gender"])
                 if tts:
                     audio_bytes, audio_mime, audio_name = tts
                     media_id = await wa_send.upload_media(creds, audio_bytes, audio_mime, audio_name)
                     sent_wa_id = await wa_send.send_audio(creds, contact.phone, media_id)
+                    msg.meta = {**(msg.meta or {}), "audio_sent": True}
                     if vpol["mode"] == "TEXT_AND_VOICE":
                         await wa_send.send_text(creds, contact.phone, plain_body)
                 elif vpol["fallback_to_text"]:
@@ -595,28 +597,29 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             transcript = msg.transcript = await _transcribe(db, cfg, (msg.meta or {}).get("media_id", ""))
         elif contact.channel == "telegram":
             transcript = msg.transcript = await _transcribe_telegram(db, cfg, (msg.meta or {}).get("file_id", ""))
-    elif msg.kind in ("image", "video") and not transcript and _ai_may_read(cfg, contact):
+    msg_plain = privacy.unseal(msg.body) or ""
+    if msg.kind in ("image", "video") and not transcript and _ai_may_read(cfg, contact):
         if (contact.channel or "whatsapp") == "whatsapp" and (msg.meta or {}).get("media_id"):
-            transcript = msg.transcript = await _describe_media_wa(db, cfg, (msg.meta or {}).get("media_id", ""), msg.kind, msg.body or "")
+            transcript = msg.transcript = await _describe_media_wa(db, cfg, (msg.meta or {}).get("media_id", ""), msg.kind, msg_plain)
         if contact.channel == "telegram" and (msg.meta or {}).get("file_id"):
-            transcript = msg.transcript = await _describe_media_telegram(db, cfg, (msg.meta or {}).get("file_id", ""), msg.kind, msg.body or "")
+            transcript = msg.transcript = await _describe_media_telegram(db, cfg, (msg.meta or {}).get("file_id", ""), msg.kind, msg_plain)
     elif msg.kind == "doc" and not transcript and _ai_may_read(cfg, contact):
         if (contact.channel or "whatsapp") == "whatsapp" and (msg.meta or {}).get("media_id"):
-            transcript = msg.transcript = await _extract_document(db, cfg, (msg.meta or {}).get("media_id", ""), msg.body or "")
+            transcript = msg.transcript = await _extract_document(db, cfg, (msg.meta or {}).get("media_id", ""), msg_plain)
     recent = [m for m in await recent_messages(db, contact.id) if m["id"] != msg.id]
-    notes = await active_notes(db, contact.id) + await abo_order_facts(db, cfg, contact, msg.body or transcript or "")
-    is_missed_call = msg.direction == "in" and call_ctx.is_call({"meta": msg.meta, "body": msg.body})
+    notes = await active_notes(db, contact.id) + await abo_order_facts(db, cfg, contact, msg_plain or transcript or "")
+    is_missed_call = msg.direction == "in" and call_ctx.is_call({"meta": msg.meta, "body": msg_plain})
     if (contact.channel or "whatsapp") == "whatsapp" and msg.wa_id and not is_missed_call and not (msg.meta or {}).get("group") and cfg.get("typing_indicator", True) and effective_mode(cfg, contact) == "auto":
         try:
             await wa_send.mark_read_and_typing(await wcfg.get_secrets(db), msg.wa_id, typing=True)
         except Exception:  # noqa: BLE001
             pass
-    raw_body = (msg.body or "").strip()
+    raw_body = msg_plain.strip()
     media_placeholder = raw_body in ("", "[ছবি]", "[ভিডিও]", "[ভয়েস]", "[অডিও]", "📷 Photo", "🎥 Video", "🎤 Voice")
     if is_missed_call or (msg.meta or {}).get("group") or transcript:
-        text_in, burst_n = (transcript if (transcript and media_placeholder) else (msg.body or "")), 1
+        text_in, burst_n = (transcript if (transcript and media_placeholder) else msg_plain), 1
     else:
-        text_in, burst_n = ts.grouped_text(recent, msg.body or "", msg.created_at, ts.settings_grouping(cfg))
+        text_in, burst_n = ts.grouped_text(recent, msg_plain, msg.created_at, ts.settings_grouping(cfg))
     privacy.NAMES.set(tuple(n for n in (contact.name, *((contact.profile or {}).get("aliases") or [])) if n))  # masked before any AI call
     try:  # Master Plan §20 (Round 2): the dialect engine reads the incoming words first — Sylheti gets a
         # glossary hint into the brain's notes (the "[SYLHETI" prefix is internal: decide never echoes it).
@@ -638,7 +641,9 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 _card = _crm.crm_card({"id": str(contact.id), "name": contact.name or "", "category": contact.category or "",
                                        "channel": contact.channel or "whatsapp"}, [], _facts, at=now)
                 if _card["next_talking_points"]:
-                    notes = notes + ["[CRM] এই ব্যক্তি সম্পর্কে আগের তথ্য: " + "; ".join(_card["next_talking_points"])]
+                    pts = [privacy.unseal(p) or "" for p in _card["next_talking_points"] if privacy.unseal(p)]
+                    if pts:
+                        notes = notes + ["[CRM] এই ব্যক্তি সম্পর্কে আগের তথ্য: " + "; ".join(pts)]
     except Exception:  # noqa: BLE001 — memory recall must never break the flow
         pass
     d = await brain.decide(db, cfg, contact, text_in, msg.kind, transcript, recent, notes)
@@ -665,7 +670,8 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             if _val and not _val.startswith("ব্যক্তিগত বার্তা"):
                 _prof = dict(contact.profile or {})
                 _facts = list(_prof.get("crm_facts") or [])
-                _crm.remember(_facts, f"need:{contact.id}", _val, now)
+                _stored_val = privacy.seal(_val) if privacy.is_private(contact, d.category) else _val
+                _crm.remember(_facts, f"need:{contact.id}", _stored_val, now)
                 _prof["crm_facts"] = _facts[-40:]
                 contact.profile = _prof
     except Exception:  # noqa: BLE001 — remembering must never break the flow
@@ -687,7 +693,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             d.note = f"{d.note} · {late}" if d.note else late
     if msg.direction == "in" and not privacy.is_private(contact):
         import re as _re
-        _links = _re.findall(r"https?://([^\s/]+)[^\s]*", msg.body or "")
+        _links = _re.findall(r"https?://([^\s/]+)[^\s]*", msg_plain)
         if _links:  # a link is never opened by the assistant; the owner is told which site it points to
             d.note = (d.note + " · " if d.note else "") + "লিংক এসেছে (" + ", ".join(dict.fromkeys(_links[:2])) + ") — না খুলেই আপনাকে জানানো হলো"
         try:  # Master Plan §3গ / §18.2: extract address area & document/bill/warranty due dates
@@ -705,7 +711,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                     d.notify = True
         except Exception:  # noqa: BLE001 — vault/address hints must never break the flow
             pass
-    plain = msg.body or transcript or ""  # before sealing: the owner's own Telegram card shows the words
+    plain = msg_plain or transcript or ""  # before sealing: the owner's own Telegram card shows the words
     via_tg = getattr(contact, "mode", None) == "telegram"
 
     if (msg.meta or {}).get("group"):  # a group chat: you read it, you answer in the group yourself
@@ -841,7 +847,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 await _telegram_card(db, contact, msg, plain, waiting)
             return
         # Your own phone's chats (WhatsApp, Messenger, ...) get a draft only when there is something to answer (or the owner explicitly set this person to draft mode).
-        if (contact.channel or "whatsapp") == "notif" and d.priority >= 5 and not brain.is_question(msg.body or transcript or "") and not via_tg and getattr(contact, "mode", None) != "draft":
+        if (contact.channel or "whatsapp") == "notif" and d.priority >= 5 and not brain.is_question(msg_plain or transcript or "") and not via_tg and getattr(contact, "mode", None) != "draft":
             return
     delay = random.randint(int(cfg["delay"]["min"]), max(int(cfg["delay"]["min"]), int(cfg["delay"]["max"])))
     if (contact.channel or "whatsapp") == "whatsapp":

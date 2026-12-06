@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
@@ -42,10 +42,15 @@ export default function RulesScreen() {
   const [dropRole, setDropRole] = useState<CustomRole | null>(null);
   const [sendingReport, setSendingReport] = useState(false);
   const [showAllCats, setShowAllCats] = useState(false);
+  const saveChain = useRef<Promise<boolean>>(Promise.resolve(true));
 
   const save = async (patch: Record<string, unknown>): Promise<boolean> => {
-    try { await va.saveAssistantConfig(patch); await cfg.reload(); showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success'); return true; }
-    catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); return false; }
+    const next = saveChain.current.then(async () => {
+      try { await va.saveAssistantConfig(patch); await cfg.reload(); showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success'); return true; }
+      catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); return false; }
+    });
+    saveChain.current = next;
+    return next;
   };
 
   return (

@@ -26,18 +26,28 @@ class VaBridgeModule : Module() {
   private val io = java.util.concurrent.Executors.newFixedThreadPool(6)
   @Volatile private var voicePromise: Promise? = null
   private val VOICE_REQ_CODE = 7421
+  private val audioExec = java.util.concurrent.Executors.newSingleThreadExecutor()
   private val audioLock = Any()
   @Volatile private var audioPlayer: android.media.MediaPlayer? = null
   @Volatile private var audioFile: java.io.File? = null
 
+  private fun emitAudioState(playing: Boolean) {
+    try { sendEvent("audioState", mapOf("playing" to playing, "at" to System.currentTimeMillis())) } catch (_: Exception) {}
+  }
+
+  private fun optJson(raw: String): org.json.JSONObject? = try { org.json.JSONObject(raw) } catch (_: Exception) { null }
+
   private fun stopAudioPlayer() {
+    var hadPlayer = false
     synchronized(audioLock) {
+      hadPlayer = audioPlayer != null || audioFile != null
       try { audioPlayer?.stop() } catch (_: Exception) {}
       try { audioPlayer?.release() } catch (_: Exception) {}
       audioPlayer = null
       try { audioFile?.delete() } catch (_: Exception) {}
       audioFile = null
     }
+    if (hadPlayer) emitAudioState(false)
   }
 
   private fun granted(permission: String) = ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED
@@ -55,7 +65,7 @@ class VaBridgeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("VaBridge")
 
-    Events("inboxChanged")
+    Events("inboxChanged", "audioState")
     OnStartObserving { Bus.listener = { sendEvent("inboxChanged", mapOf("at" to System.currentTimeMillis())) } }
     OnStopObserving { Bus.listener = null }
 
@@ -116,7 +126,8 @@ class VaBridgeModule : Module() {
       val body = JSONObject().put("code", code.trim().uppercase()).put("name", name.take(80)).put("app_version", appVersion(c)).toString()
       val r = Http.call(c, "POST", "/device/pair", body, auth = false, baseOverride = base.trimEnd('/'))
       if (r.code in 200..299) {
-        val token = JSONObject(r.body).optString("token")
+        val json = optJson(r.body)
+        val token = json?.optString("token").orEmpty()
         if (token.isEmpty()) {
           restoreBase()
           return@AsyncFunction mapOf("ok" to false, "error" to "সার্ভার ভুল উত্তর দিয়েছে")
@@ -142,9 +153,9 @@ class VaBridgeModule : Module() {
       val detail = try { JSONObject(r.body).optString("detail") } catch (_: Exception) { "" }
       when {
         r.code in 200..299 -> {
-          val json = JSONObject(r.body)
-          val token = json.optString("token")
-          if (token.isEmpty()) return@AsyncFunction mapOf("ok" to false, "error" to "সার্ভার ভুল উত্তর দিয়েছে")
+          val json = optJson(r.body)
+          val token = json?.optString("token").orEmpty()
+          if (token.isEmpty() || json == null) return@AsyncFunction mapOf("ok" to false, "error" to "সার্ভার ভুল উত্তর দিয়েছে")
           Store.setPaired(c, clean, token)
           Store.setAccount(c, json.optString("name"), email.trim())
           PollService.start(c)
@@ -175,9 +186,9 @@ class VaBridgeModule : Module() {
       val detail = try { JSONObject(r.body).optString("detail") } catch (_: Exception) { "" }
       when {
         r.code in 200..299 -> {
-          val json = JSONObject(r.body)
-          val token = json.optString("token")
-          if (token.isEmpty()) return@AsyncFunction mapOf("ok" to false, "error" to "সার্ভার ভুল উত্তর দিয়েছে")
+          val json = optJson(r.body)
+          val token = json?.optString("token").orEmpty()
+          if (token.isEmpty() || json == null) return@AsyncFunction mapOf("ok" to false, "error" to "সার্ভার ভুল উত্তর দিয়েছে")
           Store.setPaired(c, clean, token)
           Store.setAccount(c, json.optString("name"), email.trim())
           PollService.start(c)
@@ -196,7 +207,7 @@ class VaBridgeModule : Module() {
       val detail = try { JSONObject(r.body).optString("detail") } catch (_: Exception) { "" }
       when {
         r.code in 200..299 -> {
-          val json = JSONObject(r.body)
+          val json = optJson(r.body) ?: return@AsyncFunction mapOf("ok" to false, "error" to "সার্ভার ভুল উত্তর দিয়েছে")
           mapOf("ok" to true, "requestId" to json.optString("request_id"), "code" to json.optString("code"), "expiresIn" to json.optInt("expires_in", 120))
         }
         r.code == 0 -> mapOf("ok" to false, "error" to "ইন্টারনেট নেই বা সার্ভারে পৌঁছানো যাচ্ছে না")
@@ -211,7 +222,7 @@ class VaBridgeModule : Module() {
       if (!clean.startsWith("https://")) return@AsyncFunction mapOf("ok" to false, "status" to "error")
       val r = Http.call(c, "GET", "/device/login-telegram/status?request_id=" + Uri.encode(requestId) + "&app_version=" + Uri.encode(appVersion(c)), null, auth = false, baseOverride = clean)
       if (r.code !in 200..299) return@AsyncFunction mapOf("ok" to false, "status" to "error")
-      val json = JSONObject(r.body)
+      val json = optJson(r.body) ?: return@AsyncFunction mapOf("ok" to false, "status" to "error")
       val status = json.optString("status", "error")
       if (status == "approved") {
         val token = json.optString("token")
@@ -267,16 +278,15 @@ class VaBridgeModule : Module() {
       if (num.isNullOrEmpty()) return@Function mapOf("ok" to false, "error" to "এই মানুষের ফোন নম্বর পাওয়া যায়নি")
       val body = text.trim().take(1500)
       if (body.isEmpty()) return@Function mapOf("ok" to false, "error" to "বার্তা ফাঁকা")
-      // Same guard as the server-command path (audit K5, 2026-12-06): a normal-looking number
-      // only, at most 30 SMS an hour, counted in the same shared ledger — one rule, both paths.
-      val guard = PollService.smsGuard(ctx, "+$num")
+      val dialNum = if (phoneOrName.trim().startsWith("+") || num.startsWith("880")) "+$num" else num
+      val guard = PollService.smsGuard(ctx, dialNum)
       if (guard != null) return@Function mapOf("ok" to false, "error" to guard)
       try {
         val mgr = if (android.os.Build.VERSION.SDK_INT >= 31) ctx.getSystemService(android.telephony.SmsManager::class.java) else @Suppress("DEPRECATION") android.telephony.SmsManager.getDefault()
         val parts = mgr.divideMessage(body)
-        if (parts.size > 1) mgr.sendMultipartTextMessage("+$num", null, parts, null, null)
-        else mgr.sendTextMessage("+$num", null, body, null, null)
-        mapOf("ok" to true, "number" to "+$num")
+        if (parts.size > 1) mgr.sendMultipartTextMessage(dialNum, null, parts, null, null)
+        else mgr.sendTextMessage(dialNum, null, body, null, null)
+        mapOf("ok" to true, "number" to dialNum)
       } catch (e: Exception) {
         mapOf("ok" to false, "error" to "SMS পাঠানো যায়নি: ${e.javaClass.simpleName}")
       }
@@ -301,7 +311,7 @@ class VaBridgeModule : Module() {
       if (!VaAutoSendService.isEnabled(ctx)) return@Function mapOf("armed" to false, "how" to "none", "reason" to "accessibility_off")
       val (how, hasNumber) = ChatOpener.open(ctx, pkg, name, text.take(4000))
       val armed = how == "chat"
-      if (armed) AutoSendQueue.arm(pkg) else AutoSendQueue.disarm()
+      if (armed) AutoSendQueue.arm(pkg, name) else AutoSendQueue.disarm()
       mapOf("armed" to armed, "how" to how, "hasNumber" to hasNumber, "reason" to if (armed) "" else "no_direct_chat")
     }
 
@@ -309,10 +319,14 @@ class VaBridgeModule : Module() {
     AsyncFunction("speakBriefing") { text: String, preferBluetooth: Boolean, promise: Promise ->
       val msg = text.trim().take(600)
       if (msg.isEmpty()) { promise.resolve(false); return@AsyncFunction }
-      val c = ctx
+      val c = ctx.applicationContext
       var ttsRef: android.speech.tts.TextToSpeech? = null
       var scoStarted = false
+      val settled = java.util.concurrent.atomic.AtomicBoolean(false)
       val am = c.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+      fun resolveOnce(ok: Boolean) {
+        if (settled.compareAndSet(false, true)) promise.resolve(ok)
+      }
       fun cleanup() {
         try { ttsRef?.shutdown() } catch (_: Exception) {}
         if (scoStarted) {
@@ -324,7 +338,7 @@ class VaBridgeModule : Module() {
       ttsRef = android.speech.tts.TextToSpeech(c) { status ->
         if (status != android.speech.tts.TextToSpeech.SUCCESS) {
           cleanup()
-          promise.resolve(false)
+          resolveOnce(false)
           return@TextToSpeech
         }
         try {
@@ -345,11 +359,16 @@ class VaBridgeModule : Module() {
           })
           val res = ttsRef?.setLanguage(java.util.Locale.forLanguageTag("bn-BD")) ?: android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
           if (res < 0) ttsRef?.setLanguage(java.util.Locale.ENGLISH)
-          ttsRef?.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "va-brief-" + System.currentTimeMillis())
-          promise.resolve(true)
+          val rc = ttsRef?.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "va-brief-" + System.currentTimeMillis()) ?: android.speech.tts.TextToSpeech.ERROR
+          if (rc == android.speech.tts.TextToSpeech.ERROR) {
+            cleanup()
+            resolveOnce(false)
+          } else {
+            resolveOnce(true)
+          }
         } catch (_: Exception) {
           cleanup()
-          promise.resolve(false)
+          resolveOnce(false)
         }
       }
     }
@@ -372,7 +391,11 @@ class VaBridgeModule : Module() {
     // (an AI test can take 90 s) made every other screen wait behind it: endless "loading", tests that never seemed to finish.
     AsyncFunction("request") { method: String, path: String, body: String?, promise: Promise ->
       val m = method.uppercase()
-      if (m !in setOf("GET", "POST", "PUT", "PATCH", "DELETE") || !(path.startsWith("/admin/wa/") || path.startsWith("/admin/inbox/") || path.startsWith("/admin/ai-hub") || path == "/device/logout") || path.contains("..")) {
+      val cleanPath = path.substringBefore('?')
+      val hasTraversal = cleanPath.split('/').any { it == ".." || it == "." }
+      val allowedPath = cleanPath.startsWith("/admin/wa/") || cleanPath.startsWith("/admin/inbox/") ||
+        cleanPath == "/admin/ai-hub" || cleanPath.startsWith("/admin/ai-hub/") || cleanPath == "/device/logout"
+      if (m !in setOf("GET", "POST", "PUT", "PATCH", "DELETE") || !allowedPath || hasTraversal) {
         promise.resolve(mapOf("status" to 0, "body" to "path not allowed"))
         return@AsyncFunction
       }
@@ -506,7 +529,7 @@ class VaBridgeModule : Module() {
     }
     AsyncFunction("playAudioBase64") { dataB64: String, mime: String, promise: Promise ->
       val c = ctx
-      io.execute {
+      audioExec.execute {
         try {
           stopAudioPlayer()
           val bytes = android.util.Base64.decode(dataB64, android.util.Base64.DEFAULT)
@@ -538,6 +561,7 @@ class VaBridgeModule : Module() {
             audioFile = tmp
           }
           mp.start()
+          emitAudioState(true)
           promise.resolve(mapOf("ok" to true, "durationMs" to mp.duration))
         } catch (e: Exception) {
           stopAudioPlayer()
@@ -551,6 +575,7 @@ class VaBridgeModule : Module() {
     }
     OnDestroy {
       stopAudioPlayer()
+      try { audioExec.shutdownNow() } catch (_: Exception) {}
       try { io.shutdownNow() } catch (_: Exception) {}
     }
   }

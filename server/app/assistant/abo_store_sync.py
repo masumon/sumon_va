@@ -55,12 +55,15 @@ ORDER_STATUS_BN = {
 
 
 def normalize_api_base(raw: str | None) -> str:
-    """Normalize an ABO Enterprise API base URL to end cleanly with `/api/v1`."""
+    """Normalize and validate an ABO Enterprise API base URL to HTTPS public host ending with `/api/v1`."""
+    from app.core.url_safety import validate_external_url
+
     base = str(raw or "").strip().rstrip("/")
     if not base:
         return DEFAULT_API_BASE
     if not base.startswith(("http://", "https://")):
         base = "https://" + base
+    base = validate_external_url(base)
     if base.endswith("/api/v1"):
         return base
     if base.endswith("/api"):
@@ -309,7 +312,7 @@ async def sync_abo_store(
         errors: list[str] = []
         ok_count = 0
 
-        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True, transport=transport) as client:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=False, transport=transport) as client:
             try:
                 raw_prods = await _fetch_paginated(client, base, "/products", max_pages=5, per_page=100)
                 next_snap["products"] = [_compact_product(p) for p in raw_prods]

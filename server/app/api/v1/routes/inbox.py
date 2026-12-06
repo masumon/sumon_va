@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.routes.wa_assistant import OWNER, _api_base, _audit
 from app.assistant import channels as ch
+from app.assistant import privacy
 from app.assistant import wa_config as wcfg
 from app.assistant import wa_flow as flow
 from app.assistant.channels import alerts, email_filter, imap_mail, phone_login, telegram, wake
@@ -136,6 +137,15 @@ async def current_device(authorization: str | None = Header(default=None), db: A
     dev = await device_from_token(db, (authorization or "").removeprefix("Bearer ").strip())
     if not dev:
         raise HTTPException(status_code=401, detail="device not recognised")
+    if settings.APP_ENV == "production" and not dev.admin_id:
+        raise HTTPException(status_code=401, detail="device owner missing")
+    if dev.admin_id is not None:
+        from app.models.models import AdminUser
+        owner = (await db.execute(select(AdminUser).where(
+            AdminUser.id == dev.admin_id, AdminUser.is_active == True, AdminUser.is_deleted == False  # noqa: E712
+        ))).scalar_one_or_none()
+        if not owner:
+            raise HTTPException(status_code=401, detail="Admin account not active")
     wcfg.use_scope("app")  # everything the phone sends or asks is the app's business, under the app's own settings
     return dev
 
@@ -215,9 +225,12 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
                         for d in (await db.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.direction == "out", WaMessage.status.in_(("draft", "failed"))))).scalars().all():
                             d.status = "discarded"
                         if text_in:
-                            stored_self = privacy.seal(text_in) if privacy.is_private(c) else text_in
-                            db.add(WaMessage(contact_id=c.id, direction="out", kind="text", body=stored_self, reason="owner",
-                                             status="sent", delivery="manual", sent_at=now, ext_id=ext, meta={"via": "phone-self"}))
+                            self_wa_id = f"self:{ext}"[:120]
+                            exists = (await db.execute(select(WaMessage.id).where(WaMessage.wa_id == self_wa_id))).first()
+                            if not exists:
+                                stored_self = privacy.seal(text_in) if privacy.is_private(c) else text_in
+                                db.add(WaMessage(contact_id=c.id, direction="out", kind="text", body=stored_self, reason="owner",
+                                                 status="sent", delivery="manual", sent_at=now, wa_id=self_wa_id, meta={"via": "phone-self"}))
                         c.state, c.unread = "owner", 0
                         c.hold_until = now + timedelta(hours=int(cfg.get("hold_hours", 12)))
                         c.last_message_at = c.last_outbound_at = now
@@ -296,7 +309,7 @@ async def device_poll(wait: int = Query(default=0, ge=0, le=25), dev: InboxDevic
         changed = await wake.wait(wait)
         rows = await pending()
     for c in rows:
-        if c.kind == "sms":  # at most once: a text message must never be sent twice because the same command was served again
+        if c.kind in ("sms", "reply", "owner_wa"):  # at most once: never risk double-sending on overlapping polls
             c.status = "fetched"
     if any(c.status == "fetched" for c in rows):
         await db.commit()

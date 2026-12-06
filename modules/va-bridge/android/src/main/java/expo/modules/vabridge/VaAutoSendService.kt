@@ -14,21 +14,21 @@ import android.view.accessibility.AccessibilityNodeInfo
  * Off by default until the owner enables it in Android Accessibility Settings.
  */
 object AutoSendQueue {
-  private data class Pending(val pkg: String, val expiresAt: Long)
+  private data class Pending(val pkg: String, val targetName: String, val expiresAt: Long)
 
   @Volatile private var pending: Pending? = null
 
-  fun arm(pkg: String, ttlMs: Long = 15_000L) {
-    pending = Pending(pkg, System.currentTimeMillis() + ttlMs)
+  fun arm(pkg: String, targetName: String = "", ttlMs: Long = 15_000L) {
+    pending = Pending(pkg, targetName.trim(), System.currentTimeMillis() + ttlMs)
   }
 
-  fun peek(pkg: String?): Boolean {
-    val p = pending ?: return false
+  fun peekTarget(pkg: String?): String? {
+    val p = pending ?: return null
     if (System.currentTimeMillis() > p.expiresAt) {
       pending = null
-      return false
+      return null
     }
-    return pkg != null && p.pkg == pkg
+    return if (pkg != null && p.pkg == pkg) p.targetName else null
   }
 
   fun disarm() {
@@ -62,11 +62,29 @@ class VaAutoSendService : AccessibilityService() {
       AutoSendQueue.disarm()
       return
     }
-    if (!AutoSendQueue.peek(pkg)) return
+    val expected = AutoSendQueue.peekTarget(pkg) ?: return
     val root = rootInActiveWindow ?: return
     if (hasSensitiveUi(root)) {
       AutoSendQueue.disarm()
       return
+    }
+    if (expected.length >= 2) {
+      val headerIds = listOf("$pkg:id/conversation_contact_name", "com.whatsapp:id/conversation_contact_name", "com.whatsapp.w4b:id/conversation_contact_name")
+      val hdr = headerIds.firstNotNullOfOrNull { id ->
+        root.findAccessibilityNodeInfosByViewId(id)?.firstOrNull()?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+      }
+      if (hdr != null) {
+        val hLow = hdr.lowercase()
+        val expLow = expected.lowercase()
+        val hDigits = hdr.filter { it.isDigit() }
+        val expDigits = expected.filter { it.isDigit() }
+        val digitsMatch = expDigits.length >= 6 && hDigits.endsWith(expDigits.takeLast(8))
+        val nameMatch = hLow.contains(expLow) || expLow.contains(hLow)
+        if (!nameMatch && !digitsMatch) {
+          AutoSendQueue.disarm()
+          return
+        }
+      }
     }
     try {
       val btn = findSendButton(root, pkg) ?: return

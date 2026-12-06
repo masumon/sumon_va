@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { Pressable, View } from 'react-native';
 import { AppText as Text } from '../src/ui/AppText';
@@ -150,15 +150,21 @@ export default function MasterPlanScreen() {
   const on = (d?.switches ?? []).filter((s) => s.on);
   const off = (d?.switches ?? []).filter((s) => !s.on);
 
+  const saveChain = useRef<Promise<void>>(Promise.resolve());
+
   const savePatch = async (patch: Record<string, unknown>) => {
-    try {
-      await va.saveConfig(patch);
-      await acfg.reload();
-      await st.reload();
-      showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success');
-    } catch (e) {
-      showSnackbar(e instanceof Error ? e.message : '', errTone(e));
-    }
+    const next = saveChain.current.then(async () => {
+      try {
+        await va.saveConfig(patch);
+        await acfg.reload();
+        await st.reload();
+        showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success');
+      } catch (e) {
+        showSnackbar(e instanceof Error ? e.message : '', errTone(e));
+      }
+    });
+    saveChain.current = next;
+    return next;
   };
 
   const cl = d?.call_line;

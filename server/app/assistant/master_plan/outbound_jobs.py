@@ -159,6 +159,8 @@ async def run_due_jobs(db: AsyncSession, now: datetime, cfg: dict[str, Any]) -> 
     from app.assistant.master_plan import live_call, switches
     from app.core.config import settings as core_settings
 
+    if not wcfg.is_active(cfg):
+        return 0
     jobs = await list_jobs(db)
     if not jobs:
         return 0
@@ -213,14 +215,16 @@ async def run_due_jobs(db: AsyncSession, now: datetime, cfg: dict[str, Any]) -> 
                 except ValueError:
                     contact = None
             if contact is not None:
-                from app.assistant import wa_flow
+                from app.assistant import privacy, wa_flow
 
+                raw_body = j["message"]
+                stored_body = privacy.seal(raw_body) if privacy.is_private(contact) else raw_body
                 msg = WaMessage(
                     contact_id=contact.id,
                     direction="out",
                     kind="text",
-                    body=j["message"],
-                    reason="owner",
+                    body=stored_body,
+                    reason="scheduled_job",
                     status="queued",
                     send_after=now,
                     meta={"via": "scheduled_job", "job_id": j["id"]},

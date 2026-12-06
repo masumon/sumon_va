@@ -190,14 +190,23 @@ async def approve_and_send_confirmation(
 
     now = datetime.now(timezone.utc)
     now_iso = _now_iso()
+
+    from app.assistant import privacy, wa_config as wcfg, wa_flow as flow
+
+    wcfg.use_scope(wcfg.scope_for_channel(c.channel))
+    cfg = await wcfg.load_config(db)
+    if bool((cfg.get("master_plan") or {}).get("emergency_stop")):
+        raise ValueError("emergency_stop_active")
+
     rec["state"] = "APPROVAL_GRANTED"
     rec["history"].append({"state": "APPROVAL_GRANTED", "at": now_iso, "note": "মালিক অনুমোদন দিয়েছেন"})
 
+    stored_body = privacy.seal(msg_text) if privacy.is_private(c) else msg_text
     out_msg = WaMessage(
         contact_id=c.id,
         direction="out",
         kind="text",
-        body=msg_text,
+        body=stored_body,
         reason="manual",
         status="queued",
         send_after=now,
@@ -207,14 +216,13 @@ async def approve_and_send_confirmation(
     await db.commit()
     await db.refresh(out_msg)
 
-    from app.assistant import wa_flow as flow
-    await flow.deliver(db, out_msg.id)
+    sent_ok = await flow.deliver(db, out_msg.id)
+    await db.refresh(out_msg)
 
     try:  # Master Plan §15.2 (Round 2): the outbox item is retired only on proven delivery; when the
         # proof is unclear the verdict is "ask" and the owner is told to verify — never silently dropped.
         from app.assistant.master_plan import approvals as _appr
 
-        await db.refresh(out_msg)
         _verdict = _appr.outbox_verdict(
             {"message_id": out_msg.wa_id or "", "api_ok": out_msg.status == "sent", "failed": out_msg.status == "failed"},
             {out_msg.wa_id} if out_msg.wa_id else set())
@@ -223,11 +231,14 @@ async def approve_and_send_confirmation(
     except Exception:  # noqa: BLE001 — the verdict note must never break the payment flow
         pass
 
-    rec["state"] = "AWAITING_RECIPIENT_REPLY"
+    if sent_ok or out_msg.status in ("sent", "sending", "queued"):
+        rec["state"] = "AWAITING_RECIPIENT_REPLY"
+        rec["history"].append({"state": "CONFIRMATION_SENT", "at": now_iso, "note": "জিজ্ঞাসা পাঠানো হয়েছে"})
+        rec["history"].append({"state": "AWAITING_RECIPIENT_REPLY", "at": now_iso, "note": "প্রাপকের উত্তরের অপেক্ষায়"})
+    else:
+        rec["history"].append({"state": "APPROVAL_GRANTED", "at": now_iso, "note": f"পাঠানো যায়নি: {out_msg.error or 'অজানা ত্রুটি'}"})
     rec["draft_message"] = msg_text
     rec["updated_at"] = now_iso
-    rec["history"].append({"state": "CONFIRMATION_SENT", "at": now_iso, "note": "জিজ্ঞাসা পাঠানো হয়েছে"})
-    rec["history"].append({"state": "AWAITING_RECIPIENT_REPLY", "at": now_iso, "note": "প্রাপকের উত্তরের অপেক্ষায়"})
     await _save_store(db, items)
     return rec
 

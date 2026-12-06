@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../ui/AppText';
 import { AppButton, AppIconButton } from '../ui/AppSurface';
@@ -30,6 +30,8 @@ export function VoiceSettingsCard({
   const { showSnackbar } = useAppFeedback();
   const [testing, setTesting] = useState(false);
 
+  useEffect(() => () => { stopAudio(); }, []);
+
   const cur = voice ?? { mode: 'TEXT_AND_VOICE', gender: 'male', on_text_inbound: false };
 
   const testVoice = async () => {
@@ -39,13 +41,18 @@ export function VoiceSettingsCard({
       const sample = bn ? 'আসসালামু আলাইকুম, আমি সুমন ভাইয়ের সহকারী বলছি।' : 'Assalamu Alaikum, this is Sumon Vai assistant.';
       const res = await va.voicePreview(sample, cur.gender ?? 'male');
       const kb = Math.max(1, Math.round((res.audio_b64?.length ?? 0) * 0.75 / 1024));
-      const played = res.audio_b64 ? await playAudioBase64(res.audio_b64, res.mime || 'audio/mpeg') : { ok: false };
-      showSnackbar(
-        bn
-          ? `✓ ${cur.gender === 'female' ? 'নবনীতা' : 'প্রদীপ'} কণ্ঠ ${played.ok ? 'বাজছে' : 'প্রস্তুত হয়েছে'} (${kb} KB)`
-          : `✓ Voice ${played.ok ? 'playing' : 'ready'} (${kb} KB)`,
-        'success',
-      );
+      const played = res.audio_b64 ? await playAudioBase64(res.audio_b64, res.mime || 'audio/mpeg') : { ok: false, error: '' };
+      if (played.ok) {
+        showSnackbar(
+          bn ? `✓ ${cur.gender === 'female' ? 'নবনীতা' : 'প্রদীপ'} কণ্ঠ বাজছে (${kb} KB)` : `✓ Voice playing (${kb} KB)`,
+          'success',
+        );
+      } else {
+        showSnackbar(
+          played.error || (bn ? 'ভয়েস অডিও ফোনে চালানো যায়নি' : 'Could not play voice audio'),
+          'danger',
+        );
+      }
     } catch (e) {
       showSnackbar(e instanceof Error ? e.message : (bn ? 'কণ্ঠ পরীক্ষা হয়নি' : 'Voice test failed'), errTone(e));
     } finally {

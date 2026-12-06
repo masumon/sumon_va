@@ -113,6 +113,8 @@ export default function SettingsScreen() {
   const autoCfg = acfg.data?.config.automation;
   const limits = channels.data?.limits;
   const [pin, setPin] = useState('');
+  const [askOffPin, setAskOffPin] = useState(false);
+  const [offPin, setOffPin] = useState('');
 
   const saveLimits = async (patch: Partial<Limits>) => {
     try { await va.saveConfig({ limits: patch }); await channels.reload(); showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success'); }
@@ -156,32 +158,64 @@ export default function SettingsScreen() {
         <AppButton label={p.appLockEnabled ? (bn ? 'PIN বদলান' : 'Change PIN') : (bn ? 'অ্যাপ-লক চালু করুন' : 'Turn on app lock')} disabled={pin.length < 4}
           onPress={() => { void p.setAppLockPin(pin).then(() => { setPin(''); showSnackbar(bn ? 'অ্যাপ-লক চালু' : 'App lock on', 'success'); }); }} />
         {p.appLockEnabled ? (
-          <AppButton
-            variant="secondary"
-            label={bn ? 'অ্যাপ-লক বন্ধ করুন' : 'Turn off app lock'}
-            onPress={() => {
-              void (async () => {
-                try {
-                  const has = await LocalAuthentication.hasHardwareAsync();
-                  const enrolled = has ? await LocalAuthentication.isEnrolledAsync() : false;
-                  if (enrolled) {
-                    const res = await LocalAuthentication.authenticateAsync({
-                      promptMessage: bn ? 'অ্যাপ-লক বন্ধ করতে পরিচয় যাচাই করুন' : 'Verify identity to turn off app lock',
-                      cancelLabel: bn ? 'বাতিল' : 'Cancel',
-                    });
-                    if (!res.success) {
-                      showSnackbar(bn ? 'যাচাই হয়নি — অ্যাপ-লক চালু আছে' : 'Not verified — app lock kept on', 'danger');
-                      return;
+          <>
+            <AppButton
+              variant="secondary"
+              label={bn ? 'অ্যাপ-লক বন্ধ করুন' : 'Turn off app lock'}
+              onPress={() => {
+                void (async () => {
+                  try {
+                    const has = await LocalAuthentication.hasHardwareAsync();
+                    const enrolled = has ? await LocalAuthentication.isEnrolledAsync() : false;
+                    if (enrolled) {
+                      const res = await LocalAuthentication.authenticateAsync({
+                        promptMessage: bn ? 'অ্যাপ-লক বন্ধ করতে পরিচয় যাচাই করুন' : 'Verify identity to turn off app lock',
+                        cancelLabel: bn ? 'বাতিল' : 'Cancel',
+                        disableDeviceFallback: true,
+                      });
+                      if (!res.success) {
+                        setAskOffPin(true);
+                        showSnackbar(bn ? 'আঙুলের ছাপ মেলেনি — বর্তমান PIN দিয়ে বন্ধ করুন' : 'Verify current PIN to turn off lock', 'info');
+                        return;
+                      }
+                      await p.setAppLockPin(null);
+                      setAskOffPin(false);
+                      setOffPin('');
+                      showSnackbar(bn ? 'অ্যাপ-লক বন্ধ করা হয়েছে' : 'App lock turned off', 'info');
+                    } else {
+                      setAskOffPin(true);
                     }
+                  } catch {
+                    setAskOffPin(true);
                   }
-                  await p.setAppLockPin(null);
-                  showSnackbar(bn ? 'অ্যাপ-লক বন্ধ করা হয়েছে' : 'App lock turned off', 'info');
-                } catch {
-                  showSnackbar(bn ? 'পরিচয় যাচাই করা যায়নি' : 'Could not verify identity', 'danger');
-                }
-              })();
-            }}
-          />
+                })();
+              }}
+            />
+            {askOffPin ? (
+              <View style={{ marginTop: 8, gap: 6 }}>
+                <Field label={bn ? 'বন্ধ করতে বর্তমান PIN দিন' : 'Enter current PIN to turn off'} value={offPin} onChangeText={(v) => setOffPin(v.replace(/\D/g, '').slice(0, 8))} keyboardType="numeric" secure />
+                <AppButton
+                  variant="danger"
+                  label={bn ? 'PIN যাচাই করে লক বন্ধ করুন' : 'Verify PIN & turn off'}
+                  disabled={offPin.length < 4}
+                  onPress={() => {
+                    void (async () => {
+                      const ok = await p.verifyAppLockPin(offPin);
+                      if (!ok) {
+                        setOffPin('');
+                        showSnackbar(bn ? 'ভুল PIN — অ্যাপ-লক চালু আছে' : 'Wrong PIN — app lock kept on', 'danger');
+                        return;
+                      }
+                      await p.setAppLockPin(null);
+                      setAskOffPin(false);
+                      setOffPin('');
+                      showSnackbar(bn ? 'অ্যাপ-লক বন্ধ করা হয়েছে' : 'App lock turned off', 'info');
+                    })();
+                  }}
+                />
+              </View>
+            ) : null}
+          </>
         ) : null}
       </Card>
 

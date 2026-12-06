@@ -35,6 +35,7 @@ SWITCHES: dict[str, tuple[bool, str]] = {
     "document_vault": (True, "§18 বিল/রশিদ/ওয়ারেন্টি/NID মেয়াদের তারিখ পড়ে সতর্ক"),
     "dialect_engine": (True, "§20 সিলেটি/শুদ্ধ বাংলা/ইংরেজি শনাক্ত ও কন্টাক্ট-ভিত্তিক ভাষা"),
     "knock_mode": (True, "§13 বুদ্ধিমান 'দরজায় টোকা' (দিনে ৩–৬ বার, একবারে একটি বিষয়)"),
+    "emergency_stop": (False, "১-ট্যাপ ইমার্জেন্সি স্টপ — চালু থাকলে সব অটো-উত্তর ও আউটবাউন্ড অটোমেশন বন্ধ থাকে"),
     # ── ready-to-use, OFF until the owner activates the outside service ──
     "live_call": (False, "§16 লাইভ ভয়েস কল (096XX IPTSP + LiveKit + Gemini Live) — env: VA_LIVEKIT_*, VA_IPTSP_*"),
     "scheduled_outbound": (False, "§21 নির্দিষ্ট সময়ে স্বয়ংক্রিয় আউটবাউন্ড কল (live_call লাগবে)"),

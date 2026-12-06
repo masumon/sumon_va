@@ -44,8 +44,12 @@ export default function F0Screen() {
   const params = useLocalSearchParams<{ cmd?: string; pick?: string }>();
   const { showSnackbar } = useAppFeedback();
   const [text, setText] = useState(params.cmd ?? '');
-  const [cmdSeen, setCmdSeen] = useState(params.cmd);
-  if (params.cmd !== cmdSeen) { setCmdSeen(params.cmd); if (params.cmd) setText(params.cmd); }
+  useEffect(() => {
+    if (!params.cmd) return undefined;
+    const cmd = params.cmd;
+    const t = setTimeout(() => { setText(cmd); }, 0);
+    return () => clearTimeout(t);
+  }, [params.cmd]);
   const [asked, setAsked] = useState('');
   const [res, setRes] = useState<F0Result | null>(null);
   const [body, setBody] = useState('');

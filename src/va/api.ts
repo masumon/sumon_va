@@ -29,7 +29,7 @@ function networkReason(reason?: string): string {
 // Short cache + shared in-flight request for a few read-only GETs. Errors are never cached; any change (non-GET) clears everything.
 const cache = new Map<string, { at: number; value: unknown }>();
 const inflight = new Map<string, Promise<unknown>>();
-export function clearApiCache(): void { cache.clear(); inflight.clear(); }
+export function clearApiCache(): void { cache.clear(); }
 function cachedGet<T>(path: string, ttlMs: number): Promise<T> {
   const hit = cache.get(path);
   if (hit && Date.now() - hit.at < ttlMs) return Promise.resolve(hit.value as T);

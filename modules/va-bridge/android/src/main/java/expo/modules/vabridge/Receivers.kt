@@ -67,10 +67,10 @@ class VaNotificationListener : NotificationListenerService() {
           val mcKey = "${sbn.packageName}|$callChat|${sbn.postTime / 60000}"
           if (!Outbox.duplicate("mc|$mcKey")) {
             val mcItem = item("call", "notif", callChat, sbn.packageName, "[মিসড কল]", "mc:" + sha(mcKey), null, false)
-            worker.execute {
+            persistExec.execute {
               try {
                 Outbox.add(ctx, mcItem)
-                Awake.hold(ctx, 30_000, "call") { Outbox.flush(ctx) }
+                flushExec.execute { Awake.hold(ctx, 30_000, "call") { Outbox.flush(ctx) } }
               } catch (_: Exception) {}
             }
           }
@@ -95,10 +95,10 @@ class VaNotificationListener : NotificationListenerService() {
         if (!Outbox.duplicate(selfKey)) {
           val extSelf = "sr:" + sha(selfKey)
           val selfItem = item("self_replied", "notif", chat, sbn.packageName, selfMsg.first, extSelf, null, group)
-          worker.execute {
+          persistExec.execute {
             try {
               Outbox.add(ctx, selfItem)
-              Awake.hold(ctx, 30_000, "notif") { Outbox.flush(ctx) }
+              flushExec.execute { Awake.hold(ctx, 30_000, "notif") { Outbox.flush(ctx) } }
             } catch (_: Exception) {}
           }
         }
@@ -117,10 +117,10 @@ class VaNotificationListener : NotificationListenerService() {
         toAdd.add(item("msg", "notif", chat, sbn.packageName, line, ext, null, group))
       }
       // Storing and uploading can wait for the disk/network: do it on one ordered background thread so this callback returns at once.
-      if (toAdd.isNotEmpty()) worker.execute {
+      if (toAdd.isNotEmpty()) persistExec.execute {
         try {
           for (it in toAdd) Outbox.add(ctx, it)
-          Awake.hold(ctx, 30_000, "notif") { Outbox.flush(ctx) }  // upload at once, even if the screen is off
+          flushExec.execute { Awake.hold(ctx, 30_000, "notif") { Outbox.flush(ctx) } }  // upload at once, even if the screen is off
         } catch (_: Exception) {}
       }
     } catch (_: Exception) {
@@ -154,10 +154,10 @@ class VaNotificationListener : NotificationListenerService() {
       val key = "${sbn.packageName}|$chat|$minute"
       if (Outbox.duplicate("seen|$key")) return  // one "seen" per chat per minute
       val seen = item("seen", "notif", chat, sbn.packageName, "", "s:" + sha(key), null, false)
-      worker.execute {
+      persistExec.execute {
         try {
           Outbox.add(ctx, seen)
-          Awake.hold(ctx, 30_000, "notif") { Outbox.flush(ctx) }
+          flushExec.execute { Awake.hold(ctx, 30_000, "notif") { Outbox.flush(ctx) } }
         } catch (_: Exception) {}
       }
     } catch (_: Exception) {
@@ -213,7 +213,8 @@ class VaNotificationListener : NotificationListenerService() {
 
   companion object {
     @Volatile var instance: VaNotificationListener? = null
-    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val persistExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val flushExec = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val SELF_NAMES = setOf("you", "আপনি", "me", "আমি")
     private val NOT_MESSAGE_CATEGORIES = setOf(Notification.CATEGORY_PROGRESS, Notification.CATEGORY_SERVICE, Notification.CATEGORY_SYSTEM, Notification.CATEGORY_STATUS,
       Notification.CATEGORY_TRANSPORT, Notification.CATEGORY_CALL, Notification.CATEGORY_ALARM, Notification.CATEGORY_RECOMMENDATION, Notification.CATEGORY_PROMO, Notification.CATEGORY_NAVIGATION)
@@ -352,7 +353,7 @@ class CallReceiver : BroadcastReceiver() {
                 queued = true
               }
               if (queued) {
-                Thread { Awake.hold(ctx, 25_000, "call-flush") { Outbox.flush(ctx) } }.start()
+                Awake.hold(ctx, 25_000, "call-flush") { Outbox.flush(ctx) }
               }
             } catch (_: Exception) {
             } finally { pending.finish() }
@@ -453,6 +454,7 @@ object Presence {
   private var screenReceiver: BroadcastReceiver? = null
   private var stepListener: android.hardware.SensorEventListener? = null
 
+  @Synchronized
   fun start(ctx: Context) {
     if (started) return
     started = true
@@ -469,7 +471,7 @@ object Presence {
       }
     }
     screenReceiver = rx
-    app.registerReceiver(rx, filter)
+    androidx.core.content.ContextCompat.registerReceiver(app, rx, filter, androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
     try {
       val sm0 = app.getSystemService(Context.SENSOR_SERVICE) as android.hardware.SensorManager
       val steps = sm0.getDefaultSensor(android.hardware.Sensor.TYPE_STEP_COUNTER)
@@ -495,6 +497,7 @@ object Presence {
     } catch (_: Exception) {}
   }
 
+  @Synchronized
   fun stop(ctx: Context) {
     if (!started) return
     started = false

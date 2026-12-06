@@ -23,6 +23,7 @@ import {
   callDirect,
   hasReplyBox,
   isAccessibilityEnabled,
+  onAudioState,
   openAccessibilitySettings,
   openChat,
   phoneNumberFor,
@@ -514,10 +515,18 @@ export default function ContactScreen() {
   const [loadingMediaId, setLoadingMediaId] = useState<string | null>(null);
   const [playingMsgId, setPlayingMsgId] = useState<string | null>(null);
   const [listening, setListening] = useState(false);
-  const a11yOn = appActive ? isAccessibilityEnabled() : isAccessibilityEnabled();
+  const a11yOn = useMemo(() => (appActive ? isAccessibilityEnabled() : isAccessibilityEnabled()), [appActive]);
   const aliases = useLoad(() => (cid ? va.aliases(cid) : Promise.resolve({ contact_id: '', aliases: [] })), `aliases:${cid}`, 60000);
 
-  useEffect(() => () => { stopAudio(); }, []);
+  useEffect(() => {
+    const off = onAudioState((playing) => {
+      if (!playing) setPlayingMsgId(null);
+    });
+    return () => {
+      off();
+      stopAudio();
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -557,7 +566,11 @@ export default function ContactScreen() {
   const pr = c ? (PRIORITY[c.priority] ?? PRIORITY[5]!) : null;
   const chatPkg = c ? pkgForContact(c) : '';
   const chatName = c ? targetNameFor(c) : '';
-  const smsNumber = c ? (phoneNumberFor(chatName) || phoneNumberFor(c.phone.split(':').slice(-1)[0] ?? '')) : '';
+  const cPhone = c?.phone ?? '';
+  const smsNumber = useMemo(
+    () => (cPhone ? (phoneNumberFor(chatName) || phoneNumberFor(cPhone.split(':').slice(-1)[0] ?? '')) : ''),
+    [cPhone, chatName],
+  );
 
   const filteredMessages = useMemo(() => {
     const list = detail.data?.messages ?? [];
@@ -660,7 +673,7 @@ export default function ContactScreen() {
   };
 
   const sendViaOpenApp = (msgText: string, clearAfter = false) => {
-    if (!c || !chatPkg || !msgText.trim()) return;
+    if (!c || !chatPkg || !msgText.trim() || busy) return;
     const res = openChat(chatPkg, chatName, msgText.trim());
     if (res.how === 'none') {
       showSnackbar(bn ? 'এই চ্যাট-অ্যাপটি খোলা যায়নি' : 'Could not open this chat app', 'danger');
@@ -677,7 +690,7 @@ export default function ContactScreen() {
   };
 
   const sendViaSms = (msgText: string, clearAfter = false) => {
-    if (!c || !msgText.trim()) return;
+    if (!c || !msgText.trim() || busy) return;
     const target = smsNumber || chatName;
     const res = sendDirectSms(target, msgText.trim());
     if (!res.ok) {
@@ -689,7 +702,7 @@ export default function ContactScreen() {
   };
 
   const sendViaAutoClick = (msgText: string, clearAfter = false) => {
-    if (!c || !chatPkg || !msgText.trim()) return;
+    if (!c || !chatPkg || !msgText.trim() || busy) return;
     if (!isAccessibilityEnabled()) {
       showSnackbar(bn ? 'অটো-Send চালাতে আগে Android Accessibility চালু করুন' : 'Enable Android Accessibility first', 'info');
       openAccessibilitySettings();
@@ -946,17 +959,17 @@ export default function ContactScreen() {
           {text.trim() && fallbacks.length > 0 ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {fallbacks.includes('app') && chatPkg ? (
-                <Pressable accessibilityRole="button" onPress={() => sendViaOpenApp(text, true)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface }}>
+                <Pressable accessibilityRole="button" disabled={busy} onPress={() => sendViaOpenApp(text, true)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface, opacity: busy ? 0.5 : 1 }}>
                   <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>{bn ? 'অ্যাপে খুলে পাঠান' : 'Open in app'}</Text>
                 </Pressable>
               ) : null}
               {fallbacks.includes('sms') && smsNumber ? (
-                <Pressable accessibilityRole="button" onPress={() => sendViaSms(text, true)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+                <Pressable accessibilityRole="button" disabled={busy} onPress={() => sendViaSms(text, true)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, opacity: busy ? 0.5 : 1 }}>
                   <Text style={{ fontSize: 12, color: colors.textPrimary, fontWeight: '600' }}>{bn ? 'SMS পাঠান' : 'Send SMS'}</Text>
                 </Pressable>
               ) : null}
               {fallbacks.includes('auto') && chatPkg ? (
-                <Pressable accessibilityRole="button" onPress={() => sendViaAutoClick(text, true)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+                <Pressable accessibilityRole="button" disabled={busy} onPress={() => sendViaAutoClick(text, true)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, opacity: busy ? 0.5 : 1 }}>
                   <Text style={{ fontSize: 12, color: colors.textPrimary, fontWeight: '600' }}>{bn ? 'অটো-Send' : 'Auto-Send'}</Text>
                 </Pressable>
               ) : null}
