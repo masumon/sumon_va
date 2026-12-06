@@ -5,7 +5,7 @@ import { AppText as Text } from '../src/ui/AppText';
 import { Card, Field, FormBar, ToggleRow, useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { errTone, va, type CallLineStatus } from '../src/va/api';
-import { getStatus, speakBriefing } from '../modules/va-bridge';
+import { callDirect, getStatus, speakBriefing } from '../modules/va-bridge';
 import { useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
 
@@ -137,6 +137,7 @@ export default function MasterPlanScreen() {
   const sched = useLoad(() => va.scheduledCalls(), 'mp-scheduled', 20000);
   const audit = useLoad(() => va.auditChain(), 'mp-audit', 30000);
   const [mcToken, setMcToken] = useState('');
+  const [callNum, setCallNum] = useState('');
   const d = st.data;
   const c = acfg.data?.config;
   const bridge = getStatus();
@@ -259,6 +260,10 @@ export default function MasterPlanScreen() {
               {mcToken ? <Text selectable style={{ fontSize: 12, opacity: 0.85 }}>{mcToken}</Text> : null}
               <Pressable onPress={() => void speakBriefing(`${d.identity}। চালু আছে ${on.length}টি সুবিধা। আজকের নামাজ ${d.prayer_today.in_prayer ?? 'স্বাভাবিক সময়'}।`, true)} style={({ pressed }) => [{ marginTop: 4, paddingVertical: 10, alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.borderStrong }, pressed && { opacity: 0.85 }]}>
                 <Text style={{ fontWeight: '600' }}>{bn ? 'ব্লুটুথ/স্পিকারে সারাংশ শুনুন' : 'Hear Bangla briefing'}</Text>
+              </Pressable>
+              <Field label={bn ? 'সরাসরি সিম-কল পরীক্ষা' : 'Direct SIM call test'} value={callNum} onChangeText={setCallNum} placeholder="01..." keyboardType="phone-pad" />
+              <Pressable onPress={() => { const r = callDirect(callNum); if (!r.ok) showSnackbar(r.error ?? 'কল করা যায়নি', 'danger'); else showSnackbar(`${r.number ?? callNum} কল হচ্ছে`, 'success'); }} style={({ pressed }) => [{ marginTop: 2, paddingVertical: 10, alignItems: 'center', borderRadius: 10, borderWidth: 1, borderColor: colors.borderStrong }, pressed && { opacity: 0.85 }]}>
+                <Text style={{ fontWeight: '600' }}>{bn ? 'এখনই সরাসরি কল করুন' : 'Place direct call'}</Text>
               </Pressable>
             </View>
           </Card>

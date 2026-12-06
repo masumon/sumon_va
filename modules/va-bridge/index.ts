@@ -31,6 +31,10 @@ export type BridgeStatus = {
   fullScreen: boolean;
   /** READ_SMS granted (old SMS can be brought in). */
   smsRead?: boolean;
+  /** CALL_PHONE granted (direct SIM call allowed). */
+  callPhone?: boolean;
+  /** BLUETOOTH_CONNECT granted (earbud/headset briefing allowed). */
+  bluetooth?: boolean;
   /** The device-admin guard is on. */
   deviceAdmin?: boolean;
   biometricStrong?: boolean;
@@ -49,6 +53,7 @@ type Native = {
   hasReplyBox(key: string): boolean;
   phoneNumberFor(name: string): string;
   sendDirectSms(phoneOrName: string, text: string): { ok: boolean; number?: string; error?: string };
+  callDirect(phoneOrName: string): { ok: boolean; number?: string; error?: string };
   isAccessibilityEnabled(): boolean;
   openAccessibilitySettings(): boolean;
   autoSendInApp(pkg: string, name: string, text: string): { armed: boolean; how: 'chat' | 'share' | 'app' | 'none'; hasNumber?: boolean; reason?: string };
@@ -185,6 +190,10 @@ export const phoneNumberFor = (name: string): string => {
 };
 export const sendDirectSms = (phoneOrName: string, text: string): { ok: boolean; number?: string; error?: string } => {
   try { return native?.sendDirectSms ? native.sendDirectSms(phoneOrName, text) : { ok: false, error: 'unsupported' }; }
+  catch { return { ok: false, error: 'error' }; }
+};
+export const callDirect = (phoneOrName: string): { ok: boolean; number?: string; error?: string } => {
+  try { return native?.callDirect ? native.callDirect(phoneOrName) : { ok: false, error: 'unsupported' }; }
   catch { return { ok: false, error: 'error' }; }
 };
 export const isAccessibilityEnabled = (): boolean => {

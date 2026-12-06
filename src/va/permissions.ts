@@ -1,5 +1,5 @@
 import { PermissionsAndroid, type Permission } from 'react-native';
-import { openBatterySettings, openDndAccess, openFullScreenSettings, openNotificationAccess, requestDeviceAdmin, startService, type BridgeStatus } from '../../modules/va-bridge';
+import { openBatterySettings, openDndAccess, openExactAlarmSettings, openFullScreenSettings, openNotificationAccess, requestDeviceAdmin, startService, type BridgeStatus } from '../../modules/va-bridge';
 
 /**
  * Every permission the app can use, in one list: what it is for, whether it is needed, how to check it, how to ask for it.
@@ -44,6 +44,7 @@ export const PERMISSIONS: PermDef[] = [
   { key: 'calls', group: 'catch', grade: 'must', bn: 'মিসড কল ধরা', en: 'Catch missed calls', whyBn: 'কে কল করেছিল তা জানাতে।', whyEn: 'To tell you who called.', ok: (s) => s.phoneState && s.callLog, runtime: [P.READ_PHONE_STATE, P.READ_CALL_LOG] },
   { key: 'dnd', group: 'alarm', grade: 'good', bn: 'ডোন্ট ডিস্টার্ব অ্যাক্সেস', en: 'Do Not Disturb access', whyBn: 'এটা দিলে ফোন সাইলেন্ট থাকলেও পরিবারের জরুরি বার্তায় বাজবে।', whyEn: 'Lets urgent family messages ring even on silent.', ok: (s) => s.dndAccess, open: () => { openDndAccess(); } },
   { key: 'fullscreen', group: 'alarm', grade: 'good', bn: 'লক-স্ক্রিনে অ্যালার্ম', en: 'Alarm on the lock screen', whyBn: 'ফোন লক থাকলেও জরুরি বার্তায় স্ক্রিন জ্বলে উঠবে।', whyEn: 'Wakes the screen for urgent messages while locked.', ok: (s) => s.fullScreen, open: () => { openFullScreenSettings(); } },
+  { key: 'exactalarm', group: 'alarm', grade: 'good', bn: 'সঠিক সময়ে অ্যালার্ম', en: 'Exact-time alarms', whyBn: 'সার্ভিস ও জরুরি পুনরাবৃত্তি দেরি না করে ঠিক সময়ে চালাতে।', whyEn: 'Runs urgent repeats and watchdog checks right on time.', ok: (s) => s.exactAlarm, open: () => { openExactAlarmSettings(); } },
   { key: 'battery', group: 'background', grade: 'must', bn: 'ব্যাটারি সীমাহীন', en: 'Unrestricted battery', whyBn: 'না দিলে ফোন অ্যাপটাকে বন্ধ করে দেয়, তখন বার্তা দেরিতে আসে।', whyEn: 'Otherwise the phone puts the app to sleep and messages arrive late.', ok: (s) => s.batteryExempt, open: () => { openBatterySettings(); } },
   { key: 'service', group: 'background', grade: 'must', bn: 'ব্যাকগ্রাউন্ড সিঙ্ক চালু', en: 'Background sync running', whyBn: 'সার্ভারের সাথে সবসময় যুক্ত থাকে, তাই বার্তা সাথে সাথে আসে।', whyEn: 'Stays connected to the server so messages arrive at once.', ok: (s) => s.serviceAlive, open: () => { startService(); } },  // starts PollService directly without leaving the app
   { key: 'activity', group: 'optional', grade: 'optional', bn: 'চলাফেরা বোঝা (স্টেপ সেন্সর)', en: 'Activity (step sensor)', whyBn: 'আপনি হাঁটছেন কিনা বুঝতে, যাতে সহকারী আপনার অবস্থা (বিশ্রামে বা পথে) ঠিকমতো ধরতে পারে।', whyEn: 'To know you are walking or using the phone, so the assistant sets the right status (resting / on the road).', ok: (s) => s.activity, runtime: [P.ACTIVITY_RECOGNITION] },
@@ -51,12 +52,13 @@ export const PERMISSIONS: PermDef[] = [
   { key: 'guard', group: 'background', grade: 'good', bn: 'সুরক্ষা (ডিভাইস অ্যাডমিন)', en: 'Protection (device admin)', whyBn: 'চালু থাকলে কেউ অ্যাপ মুছতে বা সুরক্ষা বন্ধ করতে চাইলে আপনার Telegram-এ সঙ্গে সঙ্গে খবর যায়। ফোনের কিছু মোছে না।', whyEn: 'Someone removing the app or its protection is reported to your Telegram at once. Never wipes anything.', ok: (s) => !!s.deviceAdmin, open: () => { requestDeviceAdmin(); } },
   { key: 'contacts', group: 'optional', grade: 'optional', bn: 'কন্টাক্টস (নাম চেনার জন্য)', en: 'Contacts (know names)', whyBn: 'SMS ও কলের নম্বরের পাশে আপনার ফোনে সেভ করা নাম দেখাতে।', whyEn: 'Shows the name saved on your phone next to SMS and call numbers.', ok: (s) => s.contacts, runtime: [P.READ_CONTACTS] },
   { key: 'location', group: 'optional', grade: 'optional', bn: 'লোকেশন', en: 'Location', whyBn: '“রুটিন ও জায়গা” পাতায় এখনকার জায়গা সেভ করতে (যেমন অফিস, বাসা), যাতে সহকারী জানে আপনি কোথায় আছেন। না দিলেও বাকি সব চলবে।', whyEn: 'To save your current place (office, home) on the Routine page so the assistant knows where you are. Everything else works without it.', ok: (s) => s.location, runtime: [P.ACCESS_FINE_LOCATION, P.ACCESS_COARSE_LOCATION] },
+  { key: 'callphone', group: 'optional', grade: 'good', bn: 'সরাসরি ফোন কল', en: 'Direct phone calls', whyBn: 'আপনার নির্দেশে সহকারী যেন ফোন থেকে সরাসরি সিম-কল ডায়াল করতে পারে।', whyEn: 'Lets the assistant dial SIM phone calls when asked.', ok: (s) => !!s.callPhone, runtime: [P.CALL_PHONE] },
 ];
 
 /** The microphone entry was removed: RECORD_AUDIO is not declared in the manifest and nothing uses it, so it could never be granted. */
 
 /** Switches that live only in system Settings (no runtime dialog): the walk-through opens them one by one. */
-export const SPECIAL_ORDER = ['access', 'battery', 'dnd', 'fullscreen', 'guard'];
+export const SPECIAL_ORDER = ['access', 'battery', 'dnd', 'fullscreen', 'exactalarm', 'guard'];
 export const specialDefs = (): PermDef[] => SPECIAL_ORDER.map((k) => PERMISSIONS.find((p) => p.key === k)).filter((d): d is PermDef => !!d && !!d.open);
 
 export type Outcome = { ok: boolean; reasonBn: string; reasonEn: string };

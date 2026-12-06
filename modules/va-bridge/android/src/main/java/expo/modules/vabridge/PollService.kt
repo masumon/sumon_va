@@ -215,6 +215,10 @@ class PollService : Service() {
           }
         }
       }
+      "call" -> {
+        val (ok, _, err) = ChatOpener.placeCall(ctx, target)
+        if (ok) null else err
+      }
       else -> "অজানা নির্দেশ"
     }
   } catch (e: SecurityException) {
@@ -573,10 +577,7 @@ object UrgentRepeat {
   }
 
   private fun schedule(ctx: Context, id: String) {
-    try {
-      val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-      am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + EVERY_MS, pi(ctx, ACTION, id))
-    } catch (_: Exception) {}
+    scheduleWakeAlarm(ctx, EVERY_MS, pi(ctx, ACTION, id))
   }
 
   @Synchronized fun stop(ctx: Context, id: String) {
@@ -626,15 +627,29 @@ object Watchdog {
   }
 
   fun arm(ctx: Context) {
-    try {
-      val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-      am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + EVERY_MS, pi(ctx))
-    } catch (_: Exception) {}
+    scheduleWakeAlarm(ctx, EVERY_MS, pi(ctx))
   }
 
   fun onDue(ctx: Context) {
     try { if (Store.paired(ctx) && !PollService.alive) PollService.start(ctx) } catch (_: Exception) {}
     arm(ctx)
   }
+}
+
+private fun scheduleWakeAlarm(ctx: Context, delayMs: Long, pi: PendingIntent) {
+  try {
+    val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val triggerAt = SystemClock.elapsedRealtime() + delayMs
+    if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) {
+      am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+    } else {
+      am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pi)
+    }
+  } catch (_: SecurityException) {
+    try {
+      val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+      am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + delayMs, pi)
+    } catch (_: Exception) {}
+  } catch (_: Exception) {}
 }
 

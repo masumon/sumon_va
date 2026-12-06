@@ -91,4 +91,18 @@ object ChatOpener {
     if (launch != null && start(launch)) return "app" to (number != null)
     return "none" to (number != null)
   }
+
+  /** Direct cellular call via SIM (uses CALL_PHONE; falls back safely with Bangla error when missing). */
+  fun placeCall(ctx: Context, target: String): Triple<Boolean, String, String> {
+    val granted = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.CALL_PHONE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    if (!granted) return Triple(false, "", "সরাসরি কল করার অনুমতি (CALL_PHONE) চালু নেই")
+    val num = numberFor(ctx, target) ?: return Triple(false, "", "সঠিক ফোন নম্বর পাওয়া যায়নি")
+    return try {
+      val i = Intent(Intent.ACTION_CALL, Uri.parse("tel:+$num")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      ctx.startActivity(i)
+      Triple(true, "+$num", "")
+    } catch (e: Exception) {
+      Triple(false, "+$num", "কল শুরু করা যায়নি: ${e.javaClass.simpleName}")
+    }
+  }
 }

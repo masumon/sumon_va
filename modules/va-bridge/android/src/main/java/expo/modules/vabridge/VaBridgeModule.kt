@@ -68,6 +68,8 @@ class VaBridgeModule : Module() {
         "microphone" to granted(Manifest.permission.RECORD_AUDIO),
         "exactAlarm" to (if (Build.VERSION.SDK_INT >= 31) (c.getSystemService(android.app.AlarmManager::class.java)?.canScheduleExactAlarms() ?: false) else true),
         "smsRead" to granted(Manifest.permission.READ_SMS),
+        "callPhone" to granted(Manifest.permission.CALL_PHONE),
+        "bluetooth" to (Build.VERSION.SDK_INT < 31 || granted(Manifest.permission.BLUETOOTH_CONNECT)),
         "deviceAdmin" to Guard.active(c),
         "fullScreen" to (if (Build.VERSION.SDK_INT >= 34) (nm?.canUseFullScreenIntent() ?: false) else true),
         "serviceAlive" to PollService.alive,
@@ -260,6 +262,12 @@ class VaBridgeModule : Module() {
       }
     }
 
+    /** Direct cellular phone call via SIM (requires CALL_PHONE permission). */
+    Function("callDirect") { phoneOrName: String ->
+      val (ok, num, err) = ChatOpener.placeCall(ctx, phoneOrName)
+      if (ok) mapOf("ok" to true, "number" to num) else mapOf("ok" to false, "number" to num, "error" to err)
+    }
+
     /** Solution 3: Opt-in Accessibility auto-send helpers. */
     Function("isAccessibilityEnabled") { VaAutoSendService.isEnabled(ctx) }
     Function("openAccessibilitySettings") {
@@ -291,9 +299,12 @@ class VaBridgeModule : Module() {
         }
         try {
           if (preferBluetooth) {
-            val am = c.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
-            @Suppress("DEPRECATION")
-            am?.startBluetoothSco()
+            val btOk = Build.VERSION.SDK_INT < 31 || androidx.core.content.ContextCompat.checkSelfPermission(c, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+            if (btOk) {
+              val am = c.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+              @Suppress("DEPRECATION")
+              am?.startBluetoothSco()
+            }
           }
           val res = ttsRef?.setLanguage(java.util.Locale.forLanguageTag("bn-BD")) ?: android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
           if (res < 0) ttsRef?.setLanguage(java.util.Locale.ENGLISH)
