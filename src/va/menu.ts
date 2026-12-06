@@ -14,6 +14,7 @@ export const MENU: MenuSection[] = [
     items: [
       { href: '/', icon: 'view-dashboard-outline', bn: 'হোম', en: 'Home', hintBn: 'আজকের অবস্থা এক নজরে', hintEn: 'Today at a glance' },
       { href: '/inbox', icon: 'inbox-outline', bn: 'ইনবক্স', en: 'Inbox', hintBn: 'সব মাধ্যমের সব বার্তা', hintEn: 'Every message, every channel' },
+      { href: '/communication', icon: 'forum-outline', bn: 'যোগাযোগ কেন্দ্র', en: 'Communication Hub', hintBn: 'WhatsApp, ইমেইল, Facebook, Messenger, কল ও SMS আলাদাভাবে', hintEn: 'WhatsApp, Email, Facebook, Messenger, Calls & SMS' },
       { href: '/f0', icon: 'microphone-message', bn: 'সহকারীকে বলুন', en: 'Tell the assistant', hintBn: 'যা জানতে চান বা যাকে যা বলতে চান', hintEn: 'Ask, or have it tell someone' },
       { href: '/tasks', icon: 'checkbox-marked-circle-outline', bn: 'কাজের তালিকা', en: 'Tasks', hintBn: 'কার কাছে কী করতে হবে', hintEn: 'Who needs what from you' },
       { href: '/coex', icon: 'storefront-outline', bn: 'দোকান ও পেমেন্ট', en: 'Shop & Payments', hintBn: 'দোকানের তালিকা, দ্রুত দাম ও পেমেন্ট যাচাই', hintEn: 'Shop catalog, quick prices & payment checks' },

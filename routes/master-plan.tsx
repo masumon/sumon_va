@@ -138,6 +138,7 @@ export default function MasterPlanScreen() {
   const audit = useLoad(() => va.auditChain(), 'mp-audit', 30000);
   const [mcToken, setMcToken] = useState('');
   const [callNum, setCallNum] = useState('');
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const d = st.data;
   const c = acfg.data?.config;
   const bridge = getStatus();
@@ -192,27 +193,43 @@ export default function MasterPlanScreen() {
             </Text>
           </Card>
 
-          <AboIntegrationCard bn={bn} />
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setShowAdvanced((v) => !v)}
+            style={({ pressed }) => [{ paddingVertical: 13, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1, borderColor: colors.borderStrong, backgroundColor: colors.surface, alignItems: 'center' }, pressed && { opacity: 0.85 }]}
+          >
+            <Text style={{ fontWeight: '700' }}>
+              {showAdvanced
+                ? (bn ? '⚙ উন্নত ও টেকনিক্যাল সেটিংস লুকান ▴' : '⚙ Hide advanced technical settings ▴')
+                : (bn ? `⚙ উন্নত ও টেকনিক্যাল সেটিংস দেখুন (${on.length}টি চালু) ▾` : `⚙ Show advanced technical settings (${on.length} on) ▾`)}
+            </Text>
+          </Pressable>
 
-          <Card title={bn ? `চালু আছে (${on.length}টি)` : `On (${on.length})`}>
-            <View style={{ gap: 8 }}>
-              {on.map((s) => (
-                <Text key={s.name} style={{ lineHeight: 22 }}>✓ {s.note}</Text>
-              ))}
-            </View>
-          </Card>
-          <Card title={bn ? 'তৈরি, কিন্তু বন্ধ (আপনি চালু করলে চলবে)' : 'Ready but off (you switch these on)'}>
-            <View style={{ gap: 8 }}>
-              {off.map((s) => (
-                <Text key={s.name} style={{ lineHeight: 22, opacity: 0.85 }}>○ {s.note}</Text>
-              ))}
-              <Text style={{ opacity: 0.7, lineHeight: 22 }}>
-                {bn
-                  ? `লাইভ কল: সুইচ ${d.live_call.switch_on ? 'চালু' : 'বন্ধ'} · সার্ভারের তথ্য ${d.live_call.env_ready ? 'ঠিক আছে' : `বাকি: ${d.live_call.missing_env.join(', ')}`}`
-                  : `Live calls: switch ${d.live_call.switch_on ? 'on' : 'off'} · server details ${d.live_call.env_ready ? 'ready' : `missing: ${d.live_call.missing_env.join(', ')}`}`}
-              </Text>
-            </View>
-          </Card>
+          {showAdvanced ? (
+            <>
+              <AboIntegrationCard bn={bn} />
+
+              <Card title={bn ? `চালু আছে (${on.length}টি)` : `On (${on.length})`}>
+                <View style={{ gap: 8 }}>
+                  {on.map((s) => (
+                    <Text key={s.name} style={{ lineHeight: 22 }}>✓ {s.note}</Text>
+                  ))}
+                </View>
+              </Card>
+              <Card title={bn ? 'তৈরি, কিন্তু বন্ধ (আপনি চালু করলে চলবে)' : 'Ready but off (you switch these on)'}>
+                <View style={{ gap: 8 }}>
+                  {off.map((s) => (
+                    <Text key={s.name} style={{ lineHeight: 22, opacity: 0.85 }}>○ {s.note}</Text>
+                  ))}
+                  <Text style={{ opacity: 0.7, lineHeight: 22 }}>
+                    {bn
+                      ? `লাইভ কল: সুইচ ${d.live_call.switch_on ? 'চালু' : 'বন্ধ'} · সার্ভারের তথ্য ${d.live_call.env_ready ? 'ঠিক আছে' : `বাকি: ${d.live_call.missing_env.join(', ')}`}`
+                      : `Live calls: switch ${d.live_call.switch_on ? 'on' : 'off'} · server details ${d.live_call.env_ready ? 'ready' : `missing: ${d.live_call.missing_env.join(', ')}`}`}
+                  </Text>
+                </View>
+              </Card>
+            </>
+          ) : null}
           <Card title={bn ? 'আজকের নামাজ (ঢাকা/সিলেট, অফলাইন হিসাব)' : "Today's prayers (offline)"}>
             <View style={{ gap: 6 }}>
               {Object.entries(d.prayer_today.times).map(([k, v]) => (

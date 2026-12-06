@@ -261,6 +261,23 @@ export type F0Result = {
   sent?: { status: string; error?: string | null };
 };
 
+export type BrainAgent = { id: string; bn: string; en: string; task: string; scope: string; tools: string[]; autonomy: string };
+export type BrainStatus = {
+  orchestrator: string; enabled: boolean; mode: string; emergency_stop: boolean;
+  agents_count: number; agents: BrainAgent[];
+  priority_levels: { code: string; rank: number; bn: string; en: string; bypass_quiet: boolean }[];
+  execution_policies: Record<string, string>;
+  communication_categories: string[];
+  switches_on: number; switches_total: number;
+};
+export type BrainPlan = {
+  identity: string; source: string; intent: string; role: string;
+  priority: string; priority_bn: string; agent_id: string; agent_bn: string;
+  model_order: string[]; permission_ok: boolean; risk_level: string;
+  execution_policy: string; approval_required: boolean;
+  blocked: boolean; block_reason: string; steps: string[]; timestamp: string;
+};
+
 /** How to show an error: a slow answer is only a note, everything else is a real error. */
 export const errTone = (e: unknown): 'info' | 'danger' => (e instanceof VaError && e.kind === 'timeout' ? 'info' : 'danger');
 
@@ -278,6 +295,9 @@ export const va = {
   assistantConfig: () => call<{ config: AssistantConfig }>('GET', '/admin/wa/config'),
   saveAssistantConfig: (config: Record<string, unknown>) => call<unknown>('PUT', '/admin/wa/config', { config }),
   aiHub: () => cachedGet<HubSummary>('/admin/ai-hub', 20000),
+  brainStatus: () => cachedGet<BrainStatus>('/admin/wa/brain/status', 20000),
+  brainPlan: (text: string, channel = '', is_family = false) => call<BrainPlan>('POST', '/admin/wa/brain/plan', { text, channel, is_family }),
+  emergencyStop: (stop: boolean) => call<{ emergency_stop: boolean; enabled: boolean; note: string }>('POST', '/admin/wa/brain/emergency-stop', { stop }),
   masterPlanStatus: () => cachedGet<MasterPlanStatus>('/admin/wa/master-plan/status', 20000),
   aboIntegrationStatus: () => cachedGet<AboIntegrationStatus>('/admin/wa/integrations/abo/status', 20000),
   saveCallLine: (d: CallLineIn) => call<{ call_line: CallLineStatus }>('PUT', '/admin/wa/master-plan/call-line', d),

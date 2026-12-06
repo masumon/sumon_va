@@ -337,8 +337,9 @@ export default function DashboardScreen() {
             <AppIcon name="video-outline" size={19} color={colors.primary} />
           </Pressable>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
           {[
+            { bn: '💬 যোগাযোগ কেন্দ্র', en: '💬 Channels', cmd: '', href: '/communication' },
             { bn: '📞 মিসড কল', en: '📞 Missed calls', cmd: 'মিসড কল', href: '' },
             { bn: '⏳ কার উত্তর বাকি', en: '⏳ Who is waiting', cmd: 'কার উত্তর বাকি', href: '' },
             { bn: '📋 আমার কাজ', en: '📋 My tasks', cmd: 'আমার কাজ', href: '' },
@@ -358,7 +359,7 @@ export default function DashboardScreen() {
       </View>
 
       {o?.alerts_held && o.alerts_held.count > 0 ? (
-        <Card icon="bell-sleep-outline" title={bn ? 'আটকে থাকা অ্যালার্ট' : 'Held-back alerts'}>
+        <Card icon="bell-sleep-outline" title={bn ? 'নীরব সময়ে আটকে থাকা অ্যালার্ট' : 'Quiet-hours held alerts'}>
           <Text>{bn ? `${n(o.alerts_held.count)}টি জরুরি অ্যালার্ট নীরব সময় বা দৈনিক সীমার কারণে আটকে ছিল (হারায়নি)।` : `${o.alerts_held.count} urgent alert(s) were held back.`}</Text>
           <Text style={{ opacity: 0.7, fontSize: 12, marginTop: 4 }}>{[...new Set(o.alerts_held.items.map((i) => i.who))].join(', ')}</Text>
           <View style={{ marginTop: 8 }}><AppButton variant="secondary" label={bn ? 'জরুরিগুলো দেখুন' : 'See urgent'} onPress={() => go('/inbox', { view: 'urgent' })} /></View>

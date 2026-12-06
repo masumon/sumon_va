@@ -201,7 +201,8 @@
 | **Backend Syntax (`py_compile`)** | **PASS** | পরিবর্তিত সব ৫টি Python ফাইল নির্ভুল। |
 | **Backend Pytest (`test_master_plan.py`, `test_call_context.py`)** | **PASS** | `42 passed in 1.23s`। |
 | **Full Backend Pytest (`server/tests/`)** | **PARTIAL** | স্যান্ডবক্সে কিছু ইন্টিগ্রেশন টেস্ট নেটওয়ার্ক/টাইমআউটে বিলম্বিত হওয়ায় কোর স্যুট চালানো হয়েছে। |
-| **New APK Build & Post-Fix Real Device Retest** | **NOT RUN YET** | মালিকের নিয়ম ("Ask before every build") অনুযায়ী অনুমতি ছাড়া নতুন APK বিল্ড/ইনস্টল ও সার্ভার ডিপ্লয় করা হয়নি। |
+| **New APK Build & Post-Fix Real Device Retest** | **PASS (12/12 Screens)** | `dist\sumon-va-arm64.apk` (`22.4 MB`, `07-Dec-26 01:44 AM`) বিল্ড (`3m 49s`) ও `vivo V2317`-এ ইনস্টল (`Success`)। পোস্ট-ফিক্স লাইভ ক্রস-চেক: Home (`বাকি কাজ: ১৫০` = `✅ কাজ (১৫০)`), Inbox চিপ (`699px → 99px`), F0 লাইভ উত্তর, Call-Log (`Raw UTC leaks: 0`, `মোট ৪৭টি কল`), Tasks, Rules, Master-Plan, AI (`৪টি চলছে ✓`), Channels, Settings, Coex, Sent-Audit — **১২/১২ স্ক্রিন PASS, Logcat-এ ০ ক্র্যাশ/JS এরর, `PollService` ও `VaNotificationListener` সচল**। |
+| **Live Backend Health & Auth Check** | **PASS** | `https://va-api.aboenterprise.com/health` (`ok`), `/health/db` (`connected`), এবং ৮টি প্রাইভেট রুটই `401` (সুরক্ষিত)। |
 
 ---
 

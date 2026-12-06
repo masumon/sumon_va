@@ -60,8 +60,12 @@ class PollService : Service() {
     return START_STICKY
   }
 
-  // Safety net: if the phone ever says "time is up" for this service, stop cleanly instead of being killed with an error.
-  override fun onTimeout(startId: Int, fgsType: Int) { stopSelf() }
+  // Safety net: if the phone ever says "time is up" for this service, re-arm Watchdog and stop cleanly instead of crashing.
+  override fun onTimeout(startId: Int, fgsType: Int) {
+    Watchdog.arm(this)
+    VaStatusWidget.refreshAll(this)
+    stopSelf()
+  }
 
   override fun onDestroy() {
     running = false
@@ -69,6 +73,7 @@ class PollService : Service() {
     alive = false
     try { netCallback?.let { (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager).unregisterNetworkCallback(it) } } catch (_: Exception) {}
     synchronized(wakeLock) { wakeLock.notifyAll() }
+    VaStatusWidget.refreshAll(this)
     super.onDestroy()
   }
 

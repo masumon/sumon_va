@@ -27,8 +27,8 @@ export function AppFeedbackProvider({ children }: PropsWithChildren) {
       : message;
     sequence.current += 1; setSnackbar({ id: sequence.current, message: shown, tone, action });
   }, [feedbackLanguage]);
-  // An action snackbar (e.g. Undo) lingers longer so it can actually be tapped.
-  useEffect(() => { if (!snackbar) return; const timeout = setTimeout(() => setSnackbar(current => current?.id === snackbar.id ? null : current), snackbar.action ? 6000 : 2600); return () => clearTimeout(timeout); }, [snackbar]);
+  // M3 Snackbar guideline: 4–10s for non-technical readability; action snackbars linger longer (8s) so Undo can be tapped calmly.
+  useEffect(() => { if (!snackbar) return; const timeout = setTimeout(() => setSnackbar(current => current?.id === snackbar.id ? null : current), snackbar.action ? 8000 : 4500); return () => clearTimeout(timeout); }, [snackbar]);
   const dismiss = useCallback(() => setSnackbar(null), []);
   const value = useMemo(() => ({ showSnackbar }), [showSnackbar]);
   return <FeedbackContext.Provider value={value}>{children}{snackbar ? <AppSnackbar {...snackbar} onDismiss={dismiss} /> : null}</FeedbackContext.Provider>;
