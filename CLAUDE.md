@@ -2,9 +2,9 @@
 
 > **START HERE: `docs/START_HERE.md`** (what the project is, where things are, where to work, reading order, what to update when you finish). Rules: `docs/PROJECT_RULES.md`. Work order: `docs/TRANSFER.md` section 13.
 >
-> **Brain upgrade (2026-11-06):** the owner's master directive is `Brain_Prompt.md` (limits: `docs/PROJECT_RULES.md` §9). **All remaining work, its exact order and the owner's open decisions: `docs/REMAINING_WORK.md`.** Device checklist: `docs/BRAIN_ROLLOUT_PLAN.md`.
+> **Brain upgrade (2026-11-06):** the owner's master directive is `Brain_Prompt.md` (limits: `docs/PROJECT_RULES.md` §9). **All remaining work, its exact order and the owner's open decisions: `SUMON_VA_MASTER_DOCUMENTATION.md`.** Device checklist: `docs/BRAIN_ROLLOUT_PLAN.md`.
 >
-> **READ FIRST: `docs/HANDOFF.md`** — current status, owner rules, what is verified, and the ordered TODO. Do not start work before reading it. Update it at the end of every work session.
+> **READ FIRST: `SUMON_VA_MASTER_DOCUMENTATION.md`** — current status, owner rules, what is verified, and the ordered TODO. Do not start work before reading it. Update it at the end of every work session.
 
 ## What this project is
 "সুমনের ভার্চুয়াল সহকারী": a single-owner Android app (Expo 57, React Native 0.86.2, expo-router, zustand, Kotlin module `modules/va-bridge`). It relays chat-app notifications/SMS/calls to the ABO server and shows an inbox and assistant console. All business data lives on the server; the phone keeps only an encrypted token, an offline queue, and app preferences. Owner writes Bangla and is non-technical.

@@ -386,41 +386,74 @@ async def _whisper_first(db: AsyncSession, cfg: dict[str, Any], data: bytes, mim
         return None
 
 
-async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str) -> str | None:
-    if not (cfg.get("ai", {}).get("enabled") and cfg["ai"].get("voice") and media_id):
-        return None
+async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str) -> tuple[str | None, str]:
+    """Transcribe a WhatsApp voice note. Returns (text, reason_bn): `reason_bn`
+    is a Bangla explanation when transcription was allowed but failed, so the
+    thread shows why instead of silent nothing. Empty reason = not attempted
+    (AI/voice switch off) or success."""
+    if not (cfg.get("ai", {}).get("enabled") and cfg["ai"].get("voice")):
+        return None, ""
+    if not media_id:
+        return None, "ভয়েস লেখা যায়নি — অডিওর ঠিকানা পাওয়া যায়নি"
     try:
         from app.assistant import ai_hub
 
-        mime, data = await wa_send.fetch_media(await wcfg.get_secrets(db), media_id)
+        try:
+            mime, data = await wa_send.fetch_media(await wcfg.get_secrets(db), media_id)
+        except Exception:  # noqa: BLE001 — old/expired media: say so, never the raw error
+            logger.info("wa transcribe: media fetch failed for %s", (media_id or "")[:12])
+            return None, "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি"
         heard = await _whisper_first(db, cfg, data, mime)
         if heard:
-            return heard[:1500]
+            return heard[:1500], ""
         out = await ai_hub.run(db, "vision", "Transcribe this voice message exactly as spoken, in its original language (Bangla/Sylheti/English). "
                                "Output only the text. If it is unintelligible output nothing.", "Transcribe.", images=[(mime, data)], max_tokens=500)
-        return out.strip()[:1500] or None
-    except Exception as exc:  # noqa: BLE001 — never block the flow; the owner will just see "voice"
+        if out.strip():
+            return out.strip()[:1500], ""
+        return None, "ভয়েস লেখা যায়নি — AI কিছু শুনতে পারেনি"
+    except Exception as exc:  # noqa: BLE001 — never block the flow; the owner sees the reason, not the raw error
         logger.info("wa transcribe skipped: %s", type(exc).__name__)
-        return None
+        return None, "ভয়েস লেখা যায়নি — AI শুনতে পারেনি"
 
 
-async def _transcribe_telegram(db: AsyncSession, cfg: dict[str, Any], file_id: str) -> str | None:
-    if not (cfg.get("ai", {}).get("enabled") and cfg["ai"].get("voice") and file_id):
-        return None
+def _store_transcript(msg, text: str | None, why: str) -> str | None:
+    """Store a transcription — or, when it was allowed but failed, the Bangla
+    reason as the visible transcript (plus machine-readable meta), so the
+    thread shows why instead of silent nothing. Returns what was stored."""
+    if text:
+        msg.transcript = text
+        return text
+    if why:
+        msg.transcript = why
+        msg.meta = {**(msg.meta or {}), "transcribe_error": why}
+        return why
+    return None
+
+
+async def _transcribe_telegram(db: AsyncSession, cfg: dict[str, Any], file_id: str) -> tuple[str | None, str]:
+    if not (cfg.get("ai", {}).get("enabled") and cfg["ai"].get("voice")):
+        return None, ""
+    if not file_id:
+        return None, "ভয়েস লেখা যায়নি — অডিওর ঠিকানা পাওয়া যায়নি"
     try:
         from app.assistant import ai_hub
         from app.assistant.channels import telegram
 
-        mime, data = await telegram.fetch_file(file_id)
+        try:
+            mime, data = await telegram.fetch_file(file_id)
+        except Exception:  # noqa: BLE001
+            return None, "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি"
         heard = await _whisper_first(db, cfg, data, mime)
         if heard:
-            return heard[:1500]
+            return heard[:1500], ""
         out = await ai_hub.run(db, "vision", "Transcribe this voice message exactly as spoken, in its original language (Bangla/Sylheti/English). "
                                "Output only the text. If it is unintelligible output nothing.", "Transcribe.", images=[(mime, data)], max_tokens=500)
-        return out.strip()[:1500] or None
+        if out.strip():
+            return out.strip()[:1500], ""
+        return None, "ভয়েস লেখা যায়নি — AI কিছু শুনতে পারেনি"
     except Exception as exc:  # noqa: BLE001 - never block the flow
         logger.info("telegram transcribe skipped: %s", type(exc).__name__)
-        return None
+        return None, "ভয়েস লেখা যায়নি — AI শুনতে পারেনি"
 
 
 def extract_doc_text(mime: str, data: bytes, filename: str = "") -> str | None:
@@ -459,6 +492,9 @@ async def _extract_document(db: AsyncSession, cfg: dict[str, Any], media_id: str
         mime, data = await wa_send.fetch_media(await wcfg.get_secrets(db), media_id)
         text = extract_doc_text(mime, data, filename)
         return (text or "").strip()[:4000] or None
+    except wa_send.SendError as exc:  # old/expired file: say so in the thread, never the raw Graph error
+        logger.info("wa document extract: fetch failed: %s", str(exc)[:60])
+        return "ফাইলটি আর পাওয়া যাচ্ছে না" if "আর পাওয়া যাচ্ছে না" in str(exc) else str(exc)
     except Exception as exc:  # noqa: BLE001 — never block the flow
         logger.info("wa document extract skipped: %s", type(exc).__name__)
         return None
@@ -499,6 +535,9 @@ async def _describe_media_wa(db: AsyncSession, cfg: dict[str, Any], media_id: st
         user_q = f"Caption: {caption[:200]}" if caption and caption not in ("[ছবি]", "[ভিডিও]") else "Analyze."
         out = await ai_hub.run(db, "vision", prompt, user_q, images=[(mime, data)], max_tokens=450)
         return out.strip()[:1500] or None
+    except wa_send.SendError as exc:  # old photo/video: Meta no longer has it — say so in the thread, never the raw Graph error
+        logger.info("wa media describe: fetch failed: %s", str(exc)[:60])
+        return str(exc)
     except Exception as exc:  # noqa: BLE001 - never block the flow
         logger.info("wa media describe skipped: %s", type(exc).__name__)
         return None
@@ -594,9 +633,9 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     transcript = msg.transcript
     if msg.kind == "audio" and not transcript and _ai_may_read(cfg, contact):  # family/personal voice never goes to an AI service (unless family_ai is on)
         if (contact.channel or "whatsapp") == "whatsapp":
-            transcript = msg.transcript = await _transcribe(db, cfg, (msg.meta or {}).get("media_id", ""))
+            transcript = _store_transcript(msg, *await _transcribe(db, cfg, (msg.meta or {}).get("media_id", "")))
         elif contact.channel == "telegram":
-            transcript = msg.transcript = await _transcribe_telegram(db, cfg, (msg.meta or {}).get("file_id", ""))
+            transcript = _store_transcript(msg, *await _transcribe_telegram(db, cfg, (msg.meta or {}).get("file_id", "")))
     msg_plain = privacy.unseal(msg.body) or ""
     if msg.kind in ("image", "video") and not transcript and _ai_may_read(cfg, contact):
         if (contact.channel or "whatsapp") == "whatsapp" and (msg.meta or {}).get("media_id"):
@@ -646,8 +685,16 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                         notes = notes + ["[CRM] এই ব্যক্তি সম্পর্কে আগের তথ্য: " + "; ".join(pts)]
     except Exception:  # noqa: BLE001 — memory recall must never break the flow
         pass
-    d = await brain.decide(db, cfg, contact, text_in, msg.kind, transcript, recent, notes)
-    if d.reply and d.reason not in brain.PROTECTED and (cfg.get("ai") or {}).get("enabled") and not is_missed_call and _ai_may_read(cfg, contact, d.category):
+    engine = brain.contact_engine(contact)
+    if engine == "telegram":
+        # Phase 5 (2026-12-08): the Telegram bot decides — no brain/AI reply here. The owner sees the
+        # message on Telegram (via_tg card below) and answers or approves there.
+        d = brain.Decision(priority=3, kind="other", lang=brain.detect_lang(text_in, getattr(contact, "lang", None)),
+                           summary=(text_in or "")[:140], need=(text_in or "")[:100], notify=True, handoff=True,
+                           reason="telegram_engine", note="টেলিগ্রাম বটে পাঠানো হয়েছে — সেখানে সিদ্ধান্ত নিন")
+    else:
+        d = await brain.decide(db, cfg, contact, text_in, msg.kind, transcript, recent, notes)
+    if d.reply and d.reason not in brain.PROTECTED and (cfg.get("ai") or {}).get("enabled") and engine in ("combined", "ai") and not is_missed_call and _ai_may_read(cfg, contact, d.category):
         try:
             from app.assistant import wa_ai
             thread_msgs = list(reversed((await db.execute(
@@ -712,7 +759,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         except Exception:  # noqa: BLE001 — vault/address hints must never break the flow
             pass
     plain = msg_plain or transcript or ""  # before sealing: the owner's own Telegram card shows the words
-    via_tg = getattr(contact, "mode", None) == "telegram"
+    via_tg = getattr(contact, "mode", None) == "telegram" or engine == "telegram"
 
     if (msg.meta or {}).get("group"):  # a group chat: you read it, you answer in the group yourself
         d.reply, d.notify, d.reason, d.note = None, False, "group", "গ্রুপের বার্তা — সহকারী উত্তর লেখে না, আপনি নিজে গ্রুপে উত্তর দেবেন"
@@ -822,7 +869,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     greeted = reply.lstrip().lower().startswith(("আসসালামু", "assalam", "ওয়া আলাইকুম", "wa alaikum", "শুভ", "good "))
     if not greeted and d.reason not in ("urgent", "identity") and (d.category == "business" or any(brain.has_any(str(t.get("label", "")), cfg.get("tag_client_words") or []) for t in (contact.tags or []))):
         reply = f"{brain.mood_prefix(now.astimezone(brain.DHAKA), d.lang)} {reply}"  # time-aware greeting for clients
-    if contact.profile and d.reason not in brain.PROTECTED and not d.reason.startswith("urgent"):
+    if contact.profile and d.reason not in brain.PROTECTED and not d.reason.startswith("urgent") and engine in ("combined", "ai"):
         reply = await brain.polish(db, cfg, reply, contact.profile)
     mode, mode_rule = explain_mode(cfg, contact)
     unanswered = 1

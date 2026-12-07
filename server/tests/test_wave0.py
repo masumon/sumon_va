@@ -229,35 +229,32 @@ def test_wp2b_guard_blocks_invented_promises():
 @pytest.mark.asyncio
 async def test_wp3_held_alert_is_recorded_and_summarised(monkeypatch):
     """A quiet-time / over-cap alert is not silently lost: recorded with a reason, then summarised once."""
-    from app.assistant.channels import alerts
     from app.assistant import wa_flow as flow
+    from app.models.models import Notification
 
-    store: dict[str, str] = {}
-
-    async def get(db, key):
-        return store.get(key, "")
-
-    async def put(db, key, val):
-        store[key] = val
-
-    class DB:
-        def add(self, o): self.added = getattr(self, "added", []) + [o]
-        async def commit(self): pass
-
-    monkeypatch.setattr(flow, "_get_val", get)
-    monkeypatch.setattr(flow, "_set_val", put)
-    db = DB()
-    await alerts._record_held(db, "রহিম", 2, "নীরব সময়")
-    await alerts._record_held(db, "করিম", 2, "নীরব সময়")
-    held = await alerts.held_alerts(db)
-    assert [h["who"] for h in held] == ["রহিম", "করিম"] and held[0]["why"] == "নীরব সময়"
-    cfg = {"limits": {"quiet_from": "23:00", "quiet_to": "07:00"}}
-    monkeypatch.setattr(alerts, "in_quiet_hours", lambda l, n: True)
-    assert await alerts.send_held_digest(db, cfg) == 0  # still quiet: keep holding
-    monkeypatch.setattr(alerts, "in_quiet_hours", lambda l, n: False)
-    assert await alerts.send_held_digest(db, cfg) == 2
-    assert await alerts.held_alerts(db) == []  # told once, not repeated
-    assert "রহিম" in db.added[-1].body
+    # Held alerts live in the notifications table now (Phase 4, 2026-12-08):
+    # this test uses a real session with that table instead of the old settings-blob stub.
+    engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    async with engine.begin() as conn:
+        for model in (Setting, Notification, WaContact, InboxCommand):
+            await conn.run_sync(model.__table__.create)
+    mk = async_sessionmaker(engine, expire_on_commit=False)
+    try:
+        async with mk() as db:
+            await alerts._record_held(db, "রহিম", 2, "নীরব সময়")
+            await alerts._record_held(db, "করিম", 2, "নীরব সময়")
+            held = await alerts.held_alerts(db)
+            assert [h["who"] for h in held] == ["রহিম", "করিম"] and held[0]["why"] == "নীরব সময়"
+            cfg = {"limits": {"quiet_from": "23:00", "quiet_to": "07:00"}}
+            monkeypatch.setattr(alerts, "in_quiet_hours", lambda l, n: True)
+            assert await alerts.send_held_digest(db, cfg) == 0  # still quiet: keep holding
+            monkeypatch.setattr(alerts, "in_quiet_hours", lambda l, n: False)
+            assert await alerts.send_held_digest(db, cfg) == 2
+            assert await alerts.held_alerts(db) == []  # told once, not repeated
+            sent = (await db.execute(select(InboxCommand).where(InboxCommand.kind == "alert"))).scalars().all()
+            assert sent and "রহিম" in (sent[-1].body or "")
+    finally:
+        await engine.dispose()
 
 
 def test_wp2d_pseudonymize_round_trip():

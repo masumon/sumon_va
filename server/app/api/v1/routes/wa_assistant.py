@@ -144,7 +144,7 @@ def _contact(c: WaContact, preview: str | None = None, draft_id: Any = None, dra
             from app.assistant import draft_writer as dw
             purpose = dw.read_pattern(raw_prev).label
     return {"id": str(c.id), "channel": c.channel or "whatsapp", "category": c.category, "tags": c.tags or [], "phone": c.phone, "name": c.name, "calls_him": c.calls_him, "relation": c.relation, "gender": c.gender,
-            "mode": c.mode, "is_vip": c.is_vip, "is_family": c.is_family, "is_blocked": c.is_blocked, "state": c.state,
+            "mode": c.mode, "engine": brain.contact_engine(c), "is_vip": c.is_vip, "is_family": c.is_family, "is_blocked": c.is_blocked, "state": c.state,
             "hold_until": _iso(c.hold_until), "priority": c.priority, "need": c.need, "summary": c.summary, "profile": c.profile,
             "unread": c.unread, "lang": c.lang, "last_message_at": _iso(c.last_message_at), "window_minutes_left": window_left,
             "ago": _ago_bn(c.last_message_at), "source_label": _source_bn(c), "purpose": purpose,
@@ -164,7 +164,8 @@ def _message(m: WaMessage) -> dict[str, Any]:
     return {"id": str(m.id), "wa_id": m.wa_id, "direction": m.direction, "kind": m.kind, "body": privacy.unseal(m.body), "transcript": privacy.unseal(m.transcript), "status": m.status,
             "reason": m.reason, "delivery": m.delivery, "error": m.error, "feedback": m.feedback, "created_at": _iso(m.created_at),
             "send_after": _iso(m.send_after), "note": meta.get("note"), "ai": meta.get("ai"), "tag": _tag(m),
-            "media_id": meta.get("media_id"), "reaction": meta.get("reaction")}
+            "media_id": meta.get("media_id"), "reaction": meta.get("reaction"),
+            "voice_duration_sec": meta.get("voice_duration_sec")}
 
 
 async def _get_contact(db: AsyncSession, cid: uuid.UUID) -> WaContact:
@@ -398,6 +399,7 @@ class ContactPatch(BaseModel):
     relation: str | None = Field(default=None, max_length=40)
     gender: str | None = Field(default=None, pattern="^(male|female|unknown)?$")
     mode: str | None = Field(default=None, pattern="^(inherit|auto|draft|notify|telegram)$")
+    engine: str | None = Field(default=None, pattern="^(combined|ai|rules|brain|telegram)$")  # Phase 5: per-contact engine, stored in profile["engine"]
     is_vip: bool | None = None
     is_family: bool | None = None
     is_blocked: bool | None = None
@@ -409,6 +411,10 @@ class ContactPatch(BaseModel):
 async def patch_contact(cid: uuid.UUID, body: ContactPatch, db: AsyncSession = Depends(get_db), admin_id: str = Depends(owner_or_device(OWNER))):
     c = await _get_contact(db, cid)
     data = body.model_dump(exclude_unset=True)
+    if "engine" in data:  # not a column: merge into profile JSON (no schema change)
+        eng = data.pop("engine")
+        if eng is not None:
+            c.profile = {**(c.profile or {}), "engine": eng}
     if "tags" in data:
         data["tags"] = [{"label": t["label"].strip(), "value": t["value"].strip(), "important": bool(t["important"])} for t in (data["tags"] or []) if t["label"].strip()]
     for k, v in data.items():

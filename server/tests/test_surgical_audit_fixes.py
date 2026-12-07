@@ -1,6 +1,7 @@
 """Regression tests for critical/high production audit fixes."""
 from __future__ import annotations
 
+import socket
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -193,7 +194,12 @@ async def test_auto_organize_skips_personal_private_contacts(Session, monkeypatc
 
 
 @pytest.mark.asyncio
-async def test_ssrf_blocks_private_and_insecure_urls():
+async def test_ssrf_blocks_private_and_insecure_urls(monkeypatch):
+    # The SSRF guard resolves hostnames; this sandbox's DNS answers every name
+    # with a 198.18.0.0/15 (CGNAT) address, which the guard correctly rejects.
+    # Fake DNS so the test asserts the guard's logic, not the sandbox resolver.
+    monkeypatch.setattr(socket, "getaddrinfo",
+                        lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))])
     for bad in ("http://127.0.0.1:8000", "https://localhost/v1", "https://169.254.169.254/latest", "https://10.0.0.1/api", "wss://192.168.1.5", "https://user:pass@example.com"):
         with pytest.raises(ValueError):
             validate_external_url(bad, allow_ws=bad.startswith("ws"))

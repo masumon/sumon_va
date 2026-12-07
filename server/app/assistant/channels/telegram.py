@@ -269,8 +269,17 @@ async def _reply(chat_id: Any, text: str, markup: dict[str, Any] | None) -> None
 # A chat whose reply style is "telegram": every new message is sent to the owner's own chat with the bot, with the assistant's
 # draft and two buttons (send / discard). Whatever the owner writes as a Telegram *reply* to that card goes to the person instead.
 
-def _approval_keyboard(draft_id: uuid.UUID) -> dict[str, Any]:
-    return {"inline_keyboard": [[{"text": "✅ পাঠান", "callback_data": f"a:{draft_id}"}, {"text": "🗑 বাদ দিন", "callback_data": f"x:{draft_id}"}]]}
+def _engine_keyboard(contact_id: uuid.UUID) -> dict[str, Any]:
+    """Per-contact engine switch, shown on every approval card (Phase 5, 2026-12-08)."""
+    return {"inline_keyboard": [[{"text": brain.ENGINE_LABELS[e], "callback_data": f"e:{e}:{contact_id}"} for e in ("ai", "rules", "brain")],
+                               [{"text": brain.ENGINE_LABELS[e], "callback_data": f"e:{e}:{contact_id}"} for e in ("telegram", "combined")]]}
+
+
+def _approval_keyboard(draft_id: uuid.UUID, contact_id: uuid.UUID | None = None) -> dict[str, Any]:
+    rows = [[{"text": "✅ পাঠান", "callback_data": f"a:{draft_id}"}, {"text": "🗑 বাদ দিন", "callback_data": f"x:{draft_id}"}]]
+    if contact_id is not None:
+        rows += _engine_keyboard(contact_id)["inline_keyboard"]
+    return {"inline_keyboard": rows}
 
 
 async def send_approval(db: AsyncSession, contact: WaContact, incoming: WaMessage, text: str, draft: WaMessage | None) -> None:
@@ -283,9 +292,12 @@ async def send_approval(db: AsyncSession, contact: WaContact, incoming: WaMessag
     if draft is not None:
         draft_plain = privacy.unseal(draft.body) or ""
         lines += ["", "✍ সহকারীর খসড়া উত্তর:", draft_plain[:1500]]
+    else:
+        lines += ["", "⚙ এই মানুষের ইঞ্জিন বদলাতে নিচের বোতাম চাপুন — পরের বার্তা থেকে সেভাবেই উত্তর যাবে।"]
     lines += ["", "↩ এই বার্তার Reply-তে নিজে লিখলে সেটাই ওই মানুষের কাছে যাবে।"]
     try:
-        mid = await send_text(settings.TELEGRAM_OWNER_ID, chr(10).join(lines), reply_markup=_approval_keyboard(draft.id) if draft is not None else None)
+        mid = await send_text(settings.TELEGRAM_OWNER_ID, chr(10).join(lines),
+                              reply_markup=_approval_keyboard(draft.id, contact.id) if draft is not None else _engine_keyboard(contact.id))
     except SendError:
         logger.warning("telegram approval card failed", exc_info=True)
         return
@@ -422,6 +434,28 @@ async def handle_callback(db: AsyncSession, cb: dict[str, Any]) -> None:
             await owner_f0(db, chat_id, f"{_PICK['cmd']} #{ids[int(arg)]}")
         elif chat_id is not None:
             await send_text(chat_id, "তালিকাটা পুরোনো হয়ে গেছে, কথাটা আবার লিখুন।")
+        return
+    if kind == "e":  # the owner picked this contact's engine from an approval card (Phase 5)
+        eng, _, cid = arg.partition(":")
+        note = "বোঝা গেল না"
+        if eng in brain.ENGINES:
+            try:
+                c = await db.get(WaContact, uuid.UUID(cid))
+            except ValueError:
+                c = None
+            if c is not None:
+                c.profile = {**(c.profile or {}), "engine": eng}
+                await db.commit()
+                note = f"✓ ইঞ্জিন: {brain.ENGINE_LABELS[eng]} — পরের বার্তা থেকে এভাবেই উত্তর যাবে"
+        try:
+            await answer_callback(str(cb.get("id") or ""), note[:190])
+        except SendError:
+            pass
+        if chat_id is not None and mid is not None:
+            try:
+                await edit_text(chat_id, mid, (msg.get("text") or "")[:3800] + chr(10) * 2 + note, None)
+            except SendError:
+                pass
         return
     if kind in ("a", "x"):  # an approval card: send or discard the assistant's draft
         note = await _approve_from_telegram(db, arg, kind == "a")

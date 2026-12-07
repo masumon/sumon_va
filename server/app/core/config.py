@@ -10,6 +10,9 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     STARTUP_BOOTSTRAP_ENABLED: bool = False
     SECRET_KEY: str
+    # Previous SECRET_KEY, set ONLY while rotating the key (see totp_crypto.py).
+    # Empty in normal operation. Lets values sealed under the old key stay readable.
+    SECRET_KEY_PREVIOUS: str = ""
     ALLOWED_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     DATABASE_URL: str

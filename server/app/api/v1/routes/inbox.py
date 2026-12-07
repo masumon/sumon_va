@@ -187,6 +187,36 @@ class IngestIn(BaseModel):
 
 _CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
+_BN_TO_ASCII = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+_ASCII_TO_BN = str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯")
+# WhatsApp's notification text is the ONLY place a voice note's length exists:
+# the Coexistence webhook audio object carries no duration, and Meta's Graph
+# media endpoint does not return one either. So parse it here, from the text
+# the phone already sends — never guessed, never faked.
+_VOICE_NOTIF_RE = re.compile(
+    r"^(?:(.{1,60}):\s*)?(?:🎤\s*)?(?:Voice message|ভয়েস মেসেজ|ভয়েস নোট)\s*\(\s*(\d+)\s*:\s*(\d{1,2})\s*\)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _voice_note_seconds(text: str) -> int | None:
+    """Seconds from a WhatsApp voice-note notification ("Voice message (0:24)").
+    None when the text is not a voice-note notification."""
+    m = _VOICE_NOTIF_RE.match((text or "").strip().translate(_BN_TO_ASCII))
+    if not m:
+        return None
+    try:
+        return int(m.group(2)) * 60 + int(m.group(3))
+    except ValueError:
+        return None
+
+
+def _voice_note_label(text: str, secs: int) -> str:
+    """Bangla thread label for a notification-path voice note, e.g. "🎤 ভয়েস মেসেজ (০:২৪)"."""
+    m = _VOICE_NOTIF_RE.match((text or "").strip().translate(_BN_TO_ASCII))
+    prefix = f"{m.group(1).strip()}: " if m and m.group(1) else ""
+    return f"{prefix}🎤 ভয়েস মেসেজ ({secs // 60}:{secs % 60:02d})".translate(_ASCII_TO_BN)
+
 
 def _clean(v: str | None) -> str | None:
     """Drop NUL and other control characters (keep newline and tab): Postgres refuses NUL, and one bad SMS must not sink the batch."""
@@ -249,8 +279,14 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
                 is_talked = it.type == "call" and "কথা:" in text_in
                 text = (text_in or "[মিসড কল]") if it.type == "call" else text_in
                 at = datetime.fromtimestamp(it.at / 1000, tz=timezone.utc) if it.at and it.at > 10**11 else None
+                voice_secs = _voice_note_seconds(text) if it.channel == "notif" and it.type == "msg" else None
+                if voice_secs is not None:
+                    # Notification-path voice note: keep its length in meta and
+                    # show it in Bangla in the thread (the phone supplies the
+                    # duration inside the notification text; nothing is guessed).
+                    text = _voice_note_label(text, voice_secs)
                 mid = await ingest(db, channel=it.channel, key=key, name=(name or sender), body=text, ext_id=ext,
-                                   meta={"app": app_, "call": (it.type == "call" and not is_talked), "talked": is_talked, "device": str(dev.id), **({"group": True} if it.group else {})}, at=at)
+                                   meta={"app": app_, "call": (it.type == "call" and not is_talked), "talked": is_talked, "device": str(dev.id), **({"group": True} if it.group else {}), **({"voice_duration_sec": voice_secs, "voice_note": True} if voice_secs is not None else {})}, at=at)
                 if mid:
                     ids.append(mid)
         except IntegrityError:  # the same ext_id arrived twice at once: already stored, nothing to do

@@ -278,6 +278,8 @@ class VaBridgeModule : Module() {
       if (num.isNullOrEmpty()) return@Function mapOf("ok" to false, "error" to "এই মানুষের ফোন নম্বর পাওয়া যায়নি")
       val body = text.trim().take(1500)
       if (body.isEmpty()) return@Function mapOf("ok" to false, "error" to "বার্তা ফাঁকা")
+      // Same guard as the server-command path (audit K5, 2026-12-06): a normal-looking number
+      // only, at most 30 SMS an hour, counted in the same shared ledger — one rule, both paths.
       val dialNum = if (phoneOrName.trim().startsWith("+") || num.startsWith("880")) "+$num" else num
       val guard = PollService.smsGuard(ctx, dialNum)
       if (guard != null) return@Function mapOf("ok" to false, "error" to guard)

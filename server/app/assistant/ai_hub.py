@@ -54,6 +54,22 @@ DEFAULT_PREFS: dict[str, Any] = {"allow_paid": True, "paid_daily_cap": 100, "tas
 
 # Rest periods after a failure (seconds).
 REST_BAD_KEY, REST_LIMIT, REST_ERROR = 6 * 3600, 15 * 60, 120
+REST_RATE = 60  # pure rate-limit ("too many requests right now"): back in 1 minute
+
+def _limit_kind(exc: httpx.HTTPStatusError) -> str:
+    """'quota' when the provider says the daily/free quota is really used up,
+    'rate' when it is only a short burst/rate limit. The two must never be
+    confused: a rate limit clears in a minute, a quota only tomorrow (or with
+    billing). Reads the error body, because the status code (429) is the same."""
+    try:
+        body = (exc.response.text or "").lower()
+    except Exception:  # noqa: BLE001
+        body = ""
+    if any(k in body for k in ("quota", "daily", "insufficient", "billing", "credit", "out of credits", "usage limit", "free tier")):
+        return "quota"
+    if any(k in body for k in ("rate_limit", "rate limit", "too many requests", "slow down", "throttl")):
+        return "rate"
+    return "rate"  # no quota wording: assume a transient burst limit
 
 _VISION = re.compile(r"gemini|gpt-4o|gpt-4\.1|gpt-5|claude|llama-4|maverick|scout|vision|gemma-?[34]|qwen.*vl|-vl|pixtral|grok-4|nemotron.*vl|glm-[\d.]+v", re.I)
 _NOT_CHAT = re.compile(r"embed|whisper|tts|audio|image-gen|dall|moderation|realtime|transcri|guard|rerank|bge|sdxl|flux|stable-diff|speech|ocr-only", re.I)
@@ -381,18 +397,28 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
             if code in (401, 403):
                 _rest[conn["id"]] = time.time() + REST_BAD_KEY
                 conn["status"], conn["note"] = "bad", "কী কাজ করছে না — নতুন কী দিন"
+                conn["last_error"] = last
             elif code == 402:
                 _rest[conn["id"]] = time.time() + REST_BAD_KEY
                 conn["status"], conn["note"] = "limit", "পেমেন্ট/বিলিং প্রয়োজন — অন্য ফ্রি AI চলছে"
+                conn["last_error"] = last
             elif code == 429:
-                _rest[conn["id"]] = time.time() + REST_LIMIT
-                conn["status"], conn["note"] = "limit", "ফ্রি সীমা শেষ — ১৫ মিনিট পরে নিজে চালু হবে"
+                if _limit_kind(exc) == "quota":
+                    _rest[conn["id"]] = time.time() + REST_LIMIT
+                    conn["status"], conn["note"] = "limit", "দৈনিক সীমা শেষ — আগামীকাল আবার চালু হবে"
+                else:  # pure rate limit: a short burst, back in a minute
+                    _rest[conn["id"]] = time.time() + REST_RATE
+                    conn["status"], conn["note"] = "limit", "একটু বেশি চাপ — ১ মিনিট পরে আবার"
+                conn["last_error"] = last
             elif code == 404:
                 _rest[f"{conn['id']}|{model['id']}"] = time.time() + REST_BAD_KEY
+                conn["last_error"] = last
             elif code == 400:
                 _rest[f"{conn['id']}|{model['id']}"] = time.time() + REST_ERROR
+                conn["last_error"] = last
             else:
                 _rest[f"{conn['id']}|{model['id']}"] = time.time() + REST_ERROR
+                conn["last_error"] = last
             logger.info("AI hub: %s/%s failed for %s: %s", conn.get("provider"), model["id"], task, _why(exc))
     await _flush_stats()
     ag._note_error(last or "সব AI সংযোগ ব্যর্থ")
@@ -448,7 +474,7 @@ async def check(conn: dict[str, Any], probe_limit: int = 4) -> dict[str, Any]:
         return conn
     auths = ["header", "bearer"] if conn["provider"] == "gemini" and conn["key"].startswith("AQ.") else [conn.get("auth") or "header"]
     good: list[dict[str, Any]] = []
-    bad_key = limited = False
+    bad_key = limited = credits = quota = False
     last = ""
     for auth in auths:
         conn["auth"] = auth
@@ -456,8 +482,12 @@ async def check(conn: dict[str, Any], probe_limit: int = 4) -> dict[str, Any]:
             names = await _discover(conn)
         except Exception as exc:  # noqa: BLE001
             names, last = [], _why(exc)
-        if not names and conn["provider"] not in ("gemini",):
-            names = list(ap.PROVIDERS.get(conn["provider"], {}).get("models", ()))[:3]
+        if not names:
+            # Discovery failed: probe the known seed models instead of giving
+            # up. Gemini used to get NO fallback here, so a discovery hiccup
+            # wrongly marked a good Gemini key as "bad".
+            names = list(ag.PREFERRED_MODELS)[:3] if conn["provider"] == "gemini" else \
+                list(ap.PROVIDERS.get(conn["provider"], {}).get("models", ()))[:3]
         for name in names:
             if len(good) >= probe_limit:
                 break
@@ -471,21 +501,39 @@ async def check(conn: dict[str, Any], probe_limit: int = 4) -> dict[str, Any]:
                 if code in (401, 403):
                     bad_key = True
                     break
-                if code == 429:  # exists, just rate-limited right now
+                if code == 402:  # out of credits / billing needed — the key is fine, money is not
+                    credits = True
+                    break
+                if code == 429:  # exists, just limited right now
                     limited = True
+                    if _limit_kind(exc) == "quota":
+                        quota = True
+                        _rest[conn["id"]] = time.time() + REST_LIMIT
+                    else:  # pure rate limit: back in a minute
+                        _rest[conn["id"]] = time.time() + REST_RATE
                     good.append({"id": name, "vision": bool(_VISION.search(name)), "score": 1, "ms": 0})
             except Exception as exc:  # noqa: BLE001
                 last = _why(exc)
-        if good:
+        if good or bad_key or credits:
             break
     good.sort(key=lambda m: (-m["score"], m["ms"] or 99999))
     conn["models"] = good
+    conn["last_error"] = last[:200]
     if good:
         conn["status"] = "limit" if limited and all(m["ms"] == 0 for m in good) else "ok"
         best = good[0]
-        conn["note"] = ("ফ্রি সীমা এই মুহূর্তে শেষ, তবে কী ঠিক আছে" if conn["status"] == "limit"
-                        else f"{bn_digits(len(good))}টি মডেল কাজ করছে · সেরা: {best['id']}" + (" · বাংলায় ভালো" if best["score"] >= 3 else ""))
-        _rest.pop(conn["id"], None)
+        if conn["status"] == "limit":
+            conn["note"] = ("দৈনিক সীমা শেষ — আগামীকাল নিজে চালু হবে, তবে কী ঠিক আছে" if quota
+                            else "একটু বেশি চাপ — ১ মিনিট পরে আবার, তবে কী ঠিক আছে")
+        else:
+            conn["note"] = (f"{bn_digits(len(good))}টি মডেল কাজ করছে · সেরা: {best['id']}"
+                            + (" · বাংলায় ভালো" if best["score"] >= 3 else ""))
+            conn["last_error"] = ""
+            _rest.pop(conn["id"], None)  # healthy again: no rest (a "limit" result keeps its rest)
+    elif credits:  # 402 on every model: never "bad key" — the key works, the credit ran out
+        conn["status"] = "limit"
+        conn["note"] = "পেমেন্ট/বিলিং প্রয়োজন — ক্রেডিট/ফ্রি সীমা শেষ; অন্য ফ্রি AI চলছে"
+        _rest[conn["id"]] = time.time() + REST_BAD_KEY
     else:
         conn["status"] = "bad"
         conn["note"] = "কী সঠিক নয় বা অনুমতি নেই" if bad_key else f"কোনো মডেল কাজ করেনি ({last[:80]})" if last else "কোনো মডেল পাওয়া যায়নি"
@@ -526,11 +574,12 @@ def _public(c: dict[str, Any]) -> dict[str, Any]:
     resting = rest > now_ts
     mins_left = max(1, int((rest - now_ts) // 60)) if resting else 0
     prof = QUOTA_PROFILES.get(c["provider"], {"window": "daily", "reset": "স্বয়ংক্রিয় রিসেট", "bn": "ফ্রি সীমা"})
-    fkind = "" if c.get("status") == "ok" else classify_failure(0, str(c.get("status") or ""))
+    fkind = "" if c.get("status") in ("ok", "new") else classify_failure(0, str(c.get("status") or ""))
     return {
         "id": c["id"], "provider": c["provider"], "label": c.get("label") or c["provider"], "hint": ag.key_hint(c.get("key", "")),
         "base_url": c.get("base_url", ""), "enabled": c.get("enabled", True), "tier": c.get("tier", "free"),
         "status": c.get("status", "new"), "note": c.get("note", ""), "checked_at": c.get("checked_at", ""),
+        "last_error": c.get("last_error", ""),
         "resting_until": datetime.fromtimestamp(rest, timezone.utc).isoformat(timespec="seconds") if resting else "",
         "retry_in_minutes": mins_left,
         "failure_kind": fkind,

@@ -5,6 +5,8 @@ Brilliant server-side call line. SQLite + mocks only: no network, no real AI, no
 from __future__ import annotations
 
 import copy
+import json
+import uuid
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
@@ -165,8 +167,8 @@ async def test_transcribe_uses_whisper_first(monkeypatch):
     monkeypatch.setattr(wa_flow.wcfg, "get_secrets", lambda db: _async({}))
     monkeypatch.setattr(stt, "transcribe", fake_stt)
     monkeypatch.setattr(ai_hub, "run", fake_hub)
-    out = await wa_flow._transcribe(None, cfg(ai={"enabled": True, "voice": True}), "m1")
-    assert out == "সিলেটি ভয়েসের লেখা"
+    out, why = await wa_flow._transcribe(None, cfg(ai={"enabled": True, "voice": True}), "m1")
+    assert out == "সিলেটি ভয়েসের লেখা" and why == ""
 
 
 @pytest.mark.asyncio
@@ -187,8 +189,8 @@ async def test_transcribe_falls_back_to_gemini_when_whisper_fails(monkeypatch):
     monkeypatch.setattr(wa_flow.wcfg, "get_secrets", lambda db: _async({}))
     monkeypatch.setattr(stt, "transcribe", fake_stt)
     monkeypatch.setattr(ai_hub, "run", fake_hub)
-    out = await wa_flow._transcribe(None, cfg(ai={"enabled": True, "voice": True}), "m1")
-    assert out == "Gemini লেখা"
+    out, why = await wa_flow._transcribe(None, cfg(ai={"enabled": True, "voice": True}), "m1")
+    assert out == "Gemini লেখা" and why == ""
 
 
 async def _async(v):
@@ -694,3 +696,329 @@ async def test_f0_schedule_outbound_and_cron_execution_and_audit(Session, monkey
         assert "Sylheti" in inst and "bn-BD" in inst
         safe = livekit_worker.check_transcript_safety("পুলিশ বলছি এখনই ওটিপি দাও")
         assert safe["scam_risk"] is True
+
+
+# ── Phase 2 (2026-12-08): a failed transcription shows its Bangla reason in
+# the thread instead of silent None; voice-note length is parsed from the
+# notification text (the only place it exists).
+
+@pytest.mark.asyncio
+async def test_transcribe_failure_returns_bangla_reason(monkeypatch):
+    from app.assistant.master_plan import stt
+
+    async def boom_fetch(creds, media_id):
+        raise RuntimeError("graph 400")
+
+    async def fake_stt(db, raw, mime, cfg=None, language=""):
+        return None, ""
+
+    monkeypatch.setattr(wa_flow.wa_send, "fetch_media", boom_fetch)
+    monkeypatch.setattr(wa_flow.wcfg, "get_secrets", lambda db: _async({}))
+    monkeypatch.setattr(stt, "transcribe", fake_stt)
+    out, why = await wa_flow._transcribe(None, cfg(ai={"enabled": True, "voice": True}), "m1")
+    assert out is None and why.startswith("ভয়েস লেখা যায়নি")
+    # Not attempted at all (switch off / no audio reference): no reason to show.
+    out, why = await wa_flow._transcribe(None, cfg(ai={"enabled": False, "voice": True}), "m1")
+    assert out is None and why == ""
+    out, why = await wa_flow._transcribe(None, cfg(ai={"enabled": True, "voice": True}), "")
+    assert out is None and "ঠিকানা" in why
+
+
+def test_store_transcript_keeps_failure_reason_visible():
+    from app.models.wa import WaMessage
+
+    m = WaMessage(contact_id=None, direction="in", kind="audio", body="", status="received", meta={})
+    assert wa_flow._store_transcript(m, None, "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি") == "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি"
+    assert m.transcript.startswith("ভয়েস লেখা যায়নি") and m.meta["transcribe_error"].startswith("ভয়েস লেখা যায়নি")
+    m2 = WaMessage(contact_id=None, direction="in", kind="audio", body="", status="received", meta={})
+    assert wa_flow._store_transcript(m2, "আসসালামু আলাইকুম", "") == "আসসালামু আলাইকুম"
+    assert "transcribe_error" not in (m2.meta or {})
+
+
+def test_voice_note_duration_parsed_from_notification():
+    from app.api.v1.routes import inbox as ib
+
+    assert ib._voice_note_seconds("Voice message (0:24)") == 24
+    assert ib._voice_note_seconds("🎤 Voice message (1:05)") == 65
+    assert ib._voice_note_seconds("Voice message (০:২৪)") == 24  # Bangla digits
+    assert ib._voice_note_seconds("Rahim: Voice message (2:03)") == 123  # group prefix kept out of the seconds
+    assert ib._voice_note_seconds("Voice message") is None
+    assert ib._voice_note_seconds("hello, call me") is None
+    assert ib._voice_note_seconds("Voice message (0:24) and more text") is None  # not a bare notification
+    assert ib._voice_note_label("Voice message (0:24)", 24) == "🎤 ভয়েস মেসেজ (০:২৪)"
+    assert ib._voice_note_label("Rahim: Voice message (2:03)", 123) == "Rahim: 🎤 ভয়েস মেসেজ (২:০৩)"
+
+
+# ── Phase 3 (2026-12-08): media fetch never shows Meta's raw error; sealed
+# values carry a key id so a rotated SECRET_KEY does not silently orphan them.
+
+@pytest.mark.asyncio
+async def test_fetch_media_400_is_bangla_not_raw_graph_error(monkeypatch):
+    import httpx as _httpx
+    from app.assistant import wa_send
+
+    class FakeResp:
+        def __init__(self, code, body):
+            self.status_code = code
+            self._body = body
+            self.content = b""
+
+        def json(self):
+            return self._body
+
+    class FakeClient:
+        def __init__(self, *a, **k):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get(self, url, headers=None):
+            return FakeResp(400, {"error": {"message": "Unsupported get request. Object with ID '2263488757534006' does not exist, cannot be loaded due to missing permissions."}})
+
+    monkeypatch.setattr(wa_send.httpx, "AsyncClient", FakeClient)
+    with pytest.raises(wa_send.SendError) as ei:
+        await wa_send.fetch_media({"token": "t", "phone_number_id": "1"}, "2263488757534006")
+    assert str(ei.value) == "ছবিটি আর পাওয়া যাচ্ছে না"
+    assert "2263488757534006" not in str(ei.value) and "Unsupported" not in str(ei.value)
+
+
+@pytest.mark.asyncio
+async def test_describe_media_wa_returns_bangla_reason_on_gone_photo(monkeypatch):
+    from app.assistant import wa_send
+
+    async def boom_fetch(creds, media_id):
+        raise wa_send.SendError("ছবিটি আর পাওয়া যাচ্ছে না")
+
+    monkeypatch.setattr(wa_flow.wa_send, "fetch_media", boom_fetch)
+    monkeypatch.setattr(wa_flow.wcfg, "get_secrets", lambda db: _async({}))
+    out = await wa_flow._describe_media_wa(None, {"ai": {"enabled": True}}, "m1", "image", "")
+    assert out == "ছবিটি আর পাওয়া যাচ্ছে না"
+    out = await wa_flow._extract_document(None, {"ai": {"enabled": True}}, "m1", "x.pdf")
+    assert out == "ফাইলটি আর পাওয়া যাচ্ছে না"
+
+
+def test_sealed_values_carry_key_id_and_survive_rotation(monkeypatch):
+    from app.core import totp_crypto as tc
+    from app.core.config import settings
+
+    old_key, new_key = "old-secret-key-123", "new-secret-key-456"
+    monkeypatch.setattr(settings, "SECRET_KEY", old_key)
+    monkeypatch.setattr(settings, "SECRET_KEY_PREVIOUS", "")
+    sealed_old = tc.encrypt_totp_secret("আমার গোপন কথা")
+    assert sealed_old.startswith("enc2:")  # new writes carry their key id
+    # Rotate: new key live, old key kept as previous → old values still read.
+    monkeypatch.setattr(settings, "SECRET_KEY", new_key)
+    monkeypatch.setattr(settings, "SECRET_KEY_PREVIOUS", old_key)
+    assert tc.decrypt_totp_secret(sealed_old) == "আমার গোপন কথা"
+    # New writes use the new key id and also read back.
+    sealed_new = tc.encrypt_totp_secret("নতুন কথা")
+    assert sealed_new != sealed_old and tc.decrypt_totp_secret(sealed_new) == "নতুন কথা"
+    # A bare pre-versioning token (no enc2: prefix) still decrypts with the current key.
+    import base64 as _b64, hashlib as _hl
+    from cryptography.fernet import Fernet as _Fernet
+    bare = _Fernet(_b64.urlsafe_b64encode(_hl.sha256(new_key.encode()).digest())).encrypt("পুরনো লেখা".encode()).decode()
+    assert tc.decrypt_totp_secret(bare) == "পুরনো লেখা"
+    # Rotated WITHOUT keeping the old key: the value is flagged unrecoverable
+    # (returned unchanged, so privacy.unseal shows "(এই লেখা পড়া যায়নি)").
+    monkeypatch.setattr(settings, "SECRET_KEY_PREVIOUS", "")
+    assert tc.decrypt_totp_secret(sealed_old) == sealed_old
+    from app.assistant import privacy
+    assert privacy.unseal(privacy.PREFIX + sealed_old) == privacy.UNREADABLE
+    # ...while a value sealed under the CURRENT key still opens.
+    assert privacy.unseal(privacy.seal("নতুন কথা")) == "নতুন কথা"
+
+
+# ── Phase 4 (2026-12-08): held urgent alerts live in the DB now — the old
+# 30-item settings blob silently dropped the 31st alert.
+
+@pytest.mark.asyncio
+async def test_held_alerts_persist_in_db_without_30_cap(Session):
+    from app.assistant.channels import alerts as al
+
+    (mk, _engine) = Session
+    async with mk() as s:
+        c = await person(s, name="রহিম", phone="8801711000020")
+        for i in range(35):  # more than the old 30-item blob cap
+            await al._record_held(s, f"ব্যক্তি {i}", 2, "নীরব সময়", str(c.id) if i < 5 else f"other-{i}")
+        held = await al.held_alerts(s)
+        assert len(held) == 35  # nothing silently dropped
+        assert held[0]["who"] == "ব্যক্তি 0" and held[-1]["who"] == "ব্যক্তি 34"
+        # Legacy blob items (recorded before the move) still show up until they age out.
+        await wa_flow._set_val(s, al.HELD_KEY, json.dumps({"items": [{"who": "পুরনো", "cid": "", "p": 1, "why": "নীরব সময়", "ts": wa_flow.utcnow().isoformat(timespec="seconds")}]}, ensure_ascii=False))
+        await s.commit()
+        assert len(await al.held_alerts(s)) == 36
+        # Clearing for one contact removes only theirs (5 of 35).
+        await al.clear_held_for_contact(s, c)
+        await s.commit()
+        assert len(await al.held_alerts(s)) == 31  # 30 DB rows + 1 legacy blob item
+
+
+@pytest.mark.asyncio
+async def test_held_digest_consumes_db_rows(Session):
+    from app.assistant.channels import alerts as al
+
+    (mk, _engine) = Session
+    async with mk() as s:
+        c = await person(s, name="রহিম", phone="8801711000020", unread=1, state="assistant", priority=2)
+        await al._record_held(s, "রহিম", 2, "নীরব সময়", str(c.id))
+        n = await al.send_held_digest(s, cfg(limits={"quiet_from": "00:00", "quiet_to": "00:00", "urgent_per_day": 5}))
+        assert n == 1
+        assert await al.held_alerts(s) == []  # digested = gone, not re-sent tomorrow
+
+
+# ── 5. per-contact engine selector ─────────────────────────────────────────────
+
+def _engine_contact(engine, **kw):
+    base = dict(name="রহিম", phone="8801711000020", channel="whatsapp", is_family=False, is_vip=False,
+                is_blocked=False, state="assistant", hold_until=None, mode="inherit", lang="bn",
+                category="business", tags=[], profile={"engine": engine} if engine else None)
+    base.update(kw)
+    return SimpleNamespace(**base)
+
+
+def _ai_answer(monkeypatch):
+    async def fake_analyze(db, cfg, body, recent, facts):
+        return {"kind": "work", "summary": "দাম জানতে চান", "need": "দাম জানা", "category": "business",
+                "urgent": False, "upset": False, "tasks": [], "answer": "AI-এর উত্তর: দামটা পরে জানাচ্ছি।"}
+    monkeypatch.setattr(brain, "analyze", fake_analyze)
+
+
+def _no_ai(monkeypatch):
+    async def boom(*a, **k):
+        raise AssertionError("analyze() must not run for this engine")
+    monkeypatch.setattr(brain, "analyze", boom)
+
+
+def test_contact_engine_defaults_and_validation():
+    assert brain.contact_engine(SimpleNamespace(profile=None)) == "combined"
+    assert brain.contact_engine(SimpleNamespace(profile={"engine": "bogus"})) == "combined"
+    assert brain.contact_engine(SimpleNamespace(profile={"engine": "telegram"})) == "telegram"
+    assert set(brain.ENGINES) == {"combined", "ai", "rules", "brain", "telegram"}
+
+
+@pytest.mark.asyncio
+async def test_engine_rules_never_calls_ai(monkeypatch):
+    _no_ai(monkeypatch)
+    c = cfg(enabled=True, mode="auto", ai={"enabled": True, "voice": False, "family_ai": False})
+    d = await brain.decide(None, c, _engine_contact("rules"), "দাম কত?", "text", None, [], [])
+    assert d.reason == "ask1" and d.reply and not d.ai_used  # rule questions answer, AI never read
+
+
+@pytest.mark.asyncio
+async def test_engine_ai_uses_ai_answer(monkeypatch):
+    _ai_answer(monkeypatch)
+    c = cfg(enabled=True, mode="auto", ai={"enabled": True, "voice": False, "family_ai": False})
+    d = await brain.decide(None, c, _engine_contact("ai"), "দাম কত?", "text", None, [], [])
+    assert d.reason == "answer" and d.source == "ai" and d.reply and "AI-এর উত্তর" in d.reply
+
+
+@pytest.mark.asyncio
+async def test_engine_ai_no_answer_means_honest_handoff_not_rule_question(monkeypatch):
+    async def none_analyze(*a, **k):
+        return None
+    monkeypatch.setattr(brain, "analyze", none_analyze)
+    c = cfg(enabled=True, mode="auto", ai={"enabled": True, "voice": False, "family_ai": False})
+    d = await brain.decide(None, c, _engine_contact("ai"), "দাম কত?", "text", None, [], [])
+    assert d.reason == "unknown" and d.tasks  # honest "I'll ask him" + a task for the owner, never ask1
+
+
+@pytest.mark.asyncio
+async def test_engine_brain_skips_ai_and_rule_questions(monkeypatch):
+    _no_ai(monkeypatch)
+    c = cfg(enabled=True, mode="auto", ai={"enabled": True, "voice": False, "family_ai": False})
+    d = await brain.decide(None, c, _engine_contact("brain"), "দাম কত?", "text", None, [], [])
+    assert d.reason == "unknown" and not d.ai_used  # brain alone: no AI, no rule question, honest handoff
+
+
+@pytest.mark.asyncio
+async def test_engine_ai_vip_gets_no_rule_tactful_reply(monkeypatch):
+    c = cfg(enabled=True, mode="auto", ai={"enabled": True, "voice": False, "family_ai": False})
+    # No AI answer: the VIP branch is reached — the ai engine must not send a rule_draft tactful reply.
+    async def none_analyze(*a, **k):
+        return None
+    monkeypatch.setattr(brain, "analyze", none_analyze)
+    d = await brain.decide(None, c, _engine_contact("ai", is_vip=True), "দাম কত?", "text", None, [], [])
+    assert d.handoff and d.reply is None and d.reason == "vip_tactful"  # VIP: told the owner, no rule_draft sent
+    # With a real AI answer, the VIP still gets it (existing behaviour: AI answer + owner notified).
+    _ai_answer(monkeypatch)
+    d2 = await brain.decide(None, c, _engine_contact("ai", is_vip=True), "দাম কত?", "text", None, [], [])
+    assert d2.handoff and d2.reply and "AI-এর উত্তর" in d2.reply
+
+
+def test_telegram_approval_card_has_engine_buttons():
+    from app.assistant.channels import telegram as tg
+
+    kb = tg._approval_keyboard(uuid.uuid4(), uuid.uuid4())
+    flat = [b["callback_data"] for row in kb["inline_keyboard"] for b in row]
+    assert any(d.startswith("a:") for d in flat) and any(d.startswith("x:") for d in flat)
+    assert {d.split(":")[1] for d in flat if d.startswith("e:")} == set(brain.ENGINES)
+
+
+@pytest.mark.asyncio
+async def test_telegram_engine_callback_sets_contact_engine(Session, monkeypatch):
+    from app.assistant.channels import telegram as tg
+
+    async def noop(*a, **k):
+        return None
+    monkeypatch.setattr(tg, "is_owner", lambda uid: True)
+    monkeypatch.setattr(tg, "answer_callback", noop)
+    monkeypatch.setattr(tg, "edit_text", noop)
+    (mk, _engine) = Session
+    async with mk() as s:
+        c = await person(s, name="রহিম", phone="8801711000020")
+        await tg.handle_callback(s, {"id": "cb1", "from": {"id": 999}, "message": {"chat": {"id": 111}, "message_id": 7, "text": "card"},
+                                 "data": f"e:rules:{c.id}"})
+        await s.refresh(c)
+        assert (c.profile or {}).get("engine") == "rules"
+
+
+@pytest.mark.asyncio
+async def test_process_telegram_engine_skips_decide_and_cards_owner(Session, monkeypatch):
+    from app.assistant.channels import telegram as tg
+
+    Sess, _ = Session
+    fake = cfg(enabled=True, mode="auto", ai={"enabled": False, "voice": False, "family_ai": False})
+    _wire_process(monkeypatch, fake)
+
+    async def boom(*a, **k):
+        raise AssertionError("decide() must not run for the telegram engine")
+    monkeypatch.setattr(brain, "decide", boom)
+    seen: list = []
+
+    async def fake_card(db, contact, incoming, text, draft):
+        seen.append((contact.id, draft))
+    monkeypatch.setattr(tg, "send_approval", fake_card)
+    async with Sess() as s:
+        c = await person(s, name="রহিম", phone="8801711000020", profile={"engine": "telegram"})
+        m = WaMessage(contact_id=c.id, direction="in", channel="whatsapp", kind="text",
+                      body="দাম কত?", status="received")
+        s.add(m)
+        await s.commit()
+        await wa_flow._process(s, m.id)
+        await s.refresh(m)
+        outs = (await s.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.direction == "out"))).scalars().all()
+        assert outs == []  # no draft, no auto-reply — the bot decides
+        assert (m.meta or {}).get("reason") == "telegram_engine"
+        assert len(seen) == 1 and seen[0][0] == c.id and seen[0][1] is None  # owner got the Telegram card, no draft attached
+
+
+@pytest.mark.asyncio
+async def test_patch_contact_engine_saved_in_profile(Session):
+    from pydantic import ValidationError
+
+    from app.api.v1.routes import wa_assistant as wa_api
+
+    with pytest.raises(ValidationError):
+        wa_api.ContactPatch(engine="bogus")
+    (mk, _engine) = Session
+    async with mk() as s:
+        c = await person(s, name="রহিম", phone="8801711000020")
+        res = await wa_api.patch_contact(c.id, wa_api.ContactPatch(engine="ai"), db=s, admin_id=str(uuid.uuid4()))
+        assert res.data["engine"] == "ai"
+        await s.refresh(c)
+        assert (c.profile or {}).get("engine") == "ai"
+        assert wa_api._contact(c)["engine"] == "ai"

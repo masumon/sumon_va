@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Linking, Pressable, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { Image, Linking, Pressable, ScrollView, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { Card, ChipGroup, Field, ToggleRow, useKit } from '../src/ui/AppKit';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { formatBangladeshDateTime } from '../src/i18n/date-time';
-import { va, type Contact, type Message, type QuickCatalogItem, errTone } from '../src/va/api';
+import { va, type Contact, type Engine, type Message, type QuickCatalogItem, errTone } from '../src/va/api';
 import { useAppActive, useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
 import { BrandLogo, brandFor, brandName } from '../src/va/BrandLogo';
@@ -34,6 +34,15 @@ import {
 } from '../modules/va-bridge';
 
 const MODES: Contact['mode'][] = ['inherit', 'auto', 'telegram', 'draft', 'notify'];
+// Phase 5 (2026-12-08): per-contact engine — who answers this person.
+const ENGINES: Engine[] = ['combined', 'ai', 'rules', 'brain', 'telegram'];
+const ENGINE_LABEL: Record<Engine, { bn: string; en: string }> = {
+  combined: { bn: '🔀 মিলিয়ে', en: '🔀 Combined' },
+  ai: { bn: '🤖 শুধু AI', en: '🤖 AI only' },
+  rules: { bn: '📏 শুধু নিয়ম', en: '📏 Rules only' },
+  brain: { bn: '🧠 শুধু ব্রেন', en: '🧠 Brain only' },
+  telegram: { bn: '✈️ টেলিগ্রাম বট', en: '✈️ Telegram bot' },
+};
 type DraftTone = 'auto' | 'short' | 'warm' | 'formal';
 type FallbackMethod = 'app' | 'sms' | 'auto';
 type ToolTab = 'tpl' | 'ai' | 'pro';
@@ -560,6 +569,10 @@ export default function ContactScreen() {
 
   const c = detail.data?.contact;
   const ac = cfg.data?.config;
+  // The family_ai switch (Rules screen) is the root switch for family: when it
+  // is on, family chats follow the same auto/draft rules as everyone else.
+  // The master switch (ac.enabled) still stops everything.
+  const familyAi = !!ac?.ai?.family_ai;
   const isWhatsApp = c?.channel === 'whatsapp';
   const isPrivateChat = Boolean(c?.is_family || c?.category === 'personal');
   const drafts = (detail.data?.messages ?? []).filter((m) => m.status === 'draft');
@@ -733,22 +746,21 @@ export default function ContactScreen() {
   };
 
   const replyExplain = !c ? '' : !ac ? ''
-    : !ac.enabled ? (bn ? 'মূল সহকারী বন্ধ থাকায় এখন অটো উত্তর বা খসড়া কিছুই তৈরি হবে না।' : 'Main assistant is off.')
-      : c.is_blocked ? (bn ? 'ব্লক করা: এই মানুষের কোনো উত্তর বা খসড়া তৈরি হবে না।' : 'Blocked.')
-        : isPrivateChat ? (bn ? 'পরিবার ও ব্যক্তিগত চ্যাটে নিরাপত্তার কারণে অটো উত্তর বন্ধ থাকে; শুধু আপনাকে জানাবে।' : 'Auto-reply stays off for family/personal chats.')
-          : c.category === 'spam' ? (bn ? 'স্প্যাম: এখানে কোনো অটো উত্তর বা অ্যালার্ট যাবে না।' : 'Spam.')
-            : c.mode === 'auto' ? (bn ? `✓ অটো উত্তর চালু${ac.ai.enabled ? ' (AI বুঝে উত্তর দেবে)' : ' (শুধু আপনার নিয়মে উত্তর দেবে)'}` : '✓ Auto-reply on')
-              : c.mode === 'telegram' ? (bn ? 'Telegram বট মোড: খসড়া আপনার বটে যাবে, আপনি “পাঠান” চাপলে তবেই যাবে।' : 'Telegram bot approval mode.')
-                : c.mode === 'draft' ? (bn ? 'ম্যানুয়াল মোড: সহকারী খসড়া লিখে রাখবে, আপনি দেখে পাঠালে তবেই যাবে।' : 'Draft mode.')
-                  : c.mode === 'notify' ? (bn ? 'শুধু জানাবে: কোনো অটো উত্তর বা খসড়া তৈরি হবে না।' : 'Notify only.')
-                    : (bn ? `অ্যাপের সাধারণ নিয়মে চলবে (${ac.mode === 'auto' ? 'অটো চালু' : 'শুধু খসড়া'}${ac.ai.enabled ? ' · AI চালু' : ' · AI বন্ধ'})।` : 'Follows app default.');
+    : !ac.enabled ? (bn ? 'মূল সহকারী বন্ধ থাকায় এখন অটো উত্তর বা খসড়া কিছুই তৈরি হবে না।' : 'Main assistant is off — no auto-replies or drafts will be made.')
+      : c.is_blocked ? (bn ? 'ব্লক করা: এই মানুষের কোনো উত্তর বা খসড়া তৈরি হবে না।' : 'Blocked: no replies or drafts will be made.')
+        : (c.is_family || c.category === 'personal') && !familyAi ? (bn ? 'পরিবার ও ব্যক্তিগত চ্যাটে নিরাপত্তার কারণে অটো উত্তর বন্ধ থাকে; শুধু আপনাকে জানাবে। (নিয়ম পাতায় “পরিবারের চ্যাটেও AI” চালু করলে এখানেও অটো উত্তর যাবে।)' : 'Auto-reply stays off for family and personal chats; you are notified only. (Switch on “AI in family chats too” in Rules to allow auto-reply here.)')
+          : c.category === 'spam' ? (bn ? 'স্প্যাম: এখানে কোনো অটো উত্তর বা অ্যালার্ট যাবে না।' : 'Spam: no auto-replies or alerts.')
+            : c.mode === 'auto' ? (bn ? `✓ অটো উত্তর চালু${ac.ai.enabled ? ' (AI বুঝে উত্তর দেবে)' : ' (শুধু আপনার নিয়মে উত্তর দেবে)'}` : `✓ Auto-reply on${ac.ai.enabled ? ' (AI enabled)' : ' (rules only)'}`)
+              : c.mode === 'telegram' ? (bn ? 'Telegram বট মোড: খসড়া আপনার বটে যাবে, আপনি “পাঠান” চাপলে তবেই যাবে।' : 'Telegram bot mode: drafts go to your bot for approval.')
+                : c.mode === 'draft' ? (bn ? 'ম্যানুয়াল মোড: সহকারী খসড়া লিখে রাখবে, আপনি দেখে পাঠালে তবেই যাবে।' : 'Manual mode: assistant prepares drafts for you to send.')
+                  : c.mode === 'notify' ? (bn ? 'শুধু জানাবে: কোনো অটো উত্তর বা খসড়া তৈরি হবে না।' : 'Notify only: no auto-replies or drafts.')
+                    : (bn ? `অ্যাপের সাধারণ নিয়মে চলবে (${ac.mode === 'auto' ? 'অটো চালু' : 'শুধু খসড়া'}${ac.ai.enabled ? ' · AI চালু' : ' · AI বন্ধ'})।` : `Follows app default (${ac.mode === 'auto' ? 'auto' : 'drafts'}${ac.ai.enabled ? ' · AI on' : ' · AI off'}).`);
 
   return (
     <Page
       title={c ? displayName(c) : '…'}
       subtitle={c ? [c.source_label || (bn ? CHANNEL[c.channel]?.bn : CHANNEL[c.channel]?.en) || c.channel, c.ago].filter(Boolean).join(' · ') : undefined}
-      back={bn ? 'ইনবক্স' : 'Inbox'}
-      right={c ? <ChatMenuButton contact={c} onChanged={() => void detail.reload()} size={26} /> : null}
+      hideHeader
       onRefresh={detail.reload}
       refreshing={detail.loading && !!detail.data}
       footer={c ? (
@@ -976,24 +988,54 @@ export default function ContactScreen() {
             </View>
           ) : null}
         </View>
+      ) : null}>
+      {/* Phase 6 (2026-12-08): one WhatsApp-style top bar — back + avatar + name/phone + call + ⋮ menu.
+          The Page header is hidden for this screen (hideHeader above); this bar is the only header. */}
+      {c ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingVertical: 2 }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={bn ? 'ইনবক্স' : 'Inbox'}
+            onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/' as never); }}
+            style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <AppIcon name="arrow-left" size={24} color={colors.primary} />
+          </Pressable>
+          <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ fontSize: 17, fontWeight: '800', color: colors.primary }}>
+              {displayName(c).split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?'}
+            </Text>
+          </View>
+          <View style={{ flex: 1, minWidth: 0, marginLeft: 6 }}>
+            <Text numberOfLines={1} style={{ fontSize: 17, fontWeight: '700', color: colors.textPrimary }}>{displayName(c)}</Text>
+            <Text numberOfLines={1} style={{ fontSize: 12.5, color: colors.textMuted }}>
+              {c.phone.split(':').slice(-1)[0]}{c.ago ? ` · ${c.ago}` : ''}
+            </Text>
+          </View>
+          {(c.channel === 'whatsapp' || c.channel === 'sms' || c.channel === 'notif') ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={bn ? 'কল করুন' : 'Call'}
+              onPress={() => {
+                const num = smsNumber || c.phone.split(':').slice(-1)[0] || c.phone;
+                const r = callDirect(num);
+                if (!r.ok) showSnackbar(r.error ?? (bn ? 'কল করা যায়নি' : 'Could not call'), 'danger');
+                else showSnackbar(bn ? `${r.number ?? num} — কল হচ্ছে` : `Calling ${r.number ?? num}`, 'success');
+              }}
+              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <AppIcon name="phone" size={24} color={colors.primary} />
+            </Pressable>
+          ) : null}
+          <ChatMenuButton contact={c} onChanged={() => void detail.reload()} size={26} />
+        </View>
       ) : null}
-    >
       <Status loading={detail.loading && !detail.data} error={detail.data ? null : detail.error} onRetry={detail.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {c && pr ? (
         <>
-          {/* Top Action Bar (Search, Call, Done, Open App) */}
-          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-            {c.state !== 'done' ? (
-              <Pressable
-                accessibilityRole="button"
-                disabled={busy}
-                onPress={() => void act(() => va.patchContact(c.id, { state: 'done' }), bn ? '✓ কাজ শেষ হয়েছে' : '✓ Marked done')}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary }}
-              >
-                <AppIcon name="check" size={14} color={colors.primary} />
-                <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.primary }}>{bn ? 'কাজ শেষ' : 'Done'}</Text>
-              </Pressable>
-            ) : null}
+          {/* Phase 6: the old action row is now one compact strip under the header. "কাজ শেষ" lives in the ⋮ menu
+              (ChatMenuButton already has it), so only the actions with no menu equivalent stay here. */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingVertical: 2 }}>
             <Pressable
               accessibilityRole="button"
               onPress={() => { setSearchOpen((v) => !v); if (searchOpen) setChatSearch(''); }}
@@ -1002,19 +1044,6 @@ export default function ContactScreen() {
               <AppIcon name="magnify" size={14} color={searchOpen ? colors.primary : colors.textPrimary} />
               <Text style={{ fontSize: 11.5, fontWeight: '700', color: searchOpen ? colors.primary : colors.textPrimary }}>{bn ? 'খুঁজুন' : 'Search'}</Text>
             </Pressable>
-            {smsNumber ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  const r = callDirect(smsNumber);
-                  if (!r.ok) showSnackbar(r.error || (bn ? 'কল করা যায়নি' : 'Could not call'), 'danger');
-                }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
-              >
-                <AppIcon name="phone-outline" size={14} color={colors.primary} />
-                <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'কল' : 'Call'}</Text>
-              </Pressable>
-            ) : null}
             {chatPkg ? (
               <Pressable
                 accessibilityRole="button"
@@ -1028,7 +1057,7 @@ export default function ContactScreen() {
                 <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'অ্যাপে খুলুন' : 'Open app'}</Text>
               </Pressable>
             ) : null}
-          </View>
+          </ScrollView>
 
           {/* In-Chat Search Bar */}
           {searchOpen ? (
@@ -1040,7 +1069,7 @@ export default function ContactScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: colors.primary + '44', backgroundColor: colors.primaryTint }}>
               <AppIcon name="shield-lock-outline" size={16} color={colors.primary} />
               <Text style={{ flex: 1, fontSize: 12, fontWeight: '600', color: colors.textPrimary }}>
-                {bn ? 'ব্যক্তিগত ও পরিবারের চ্যাট সুরক্ষিত — অটো-উত্তর বন্ধ থাকে, শুধু আপনি চাইলে খসড়া পাবেন।' : 'Private/family chat protected — auto-reply is always off.'}
+                {c?.is_family && familyAi ? (bn ? 'পরিবারের চ্যাটে AI পড়া ও অটো উত্তর চালু আছে (নিয়ম পাতায় “পরিবারের চ্যাটেও AI” চালু)। বন্ধ করতে নিয়ম পাতা থেকে বন্ধ করুন।' : 'AI reading & auto-reply are on for this family chat (“AI in family chats too” is on in Rules).') : (bn ? 'ব্যক্তিগত ও পরিবারের চ্যাট সুরক্ষিত — অটো-উত্তর বন্ধ থাকে, শুধু আপনি চাইলে খসড়া পাবেন।' : 'Private/family chat protected — auto-reply is always off.')}
               </Text>
             </View>
           ) : null}
@@ -1081,8 +1110,8 @@ export default function ContactScreen() {
                   labelOf={(m) => m === 'auto' ? (bn ? 'অটো উত্তর' : 'Auto-reply') : m === 'draft' ? (bn ? 'শুধু খসড়া' : 'Draft only') : m === 'telegram' ? (bn ? 'বটে অনুমোদন' : 'Bot approval') : m === 'notify' ? (bn ? 'শুধু জানাবে' : 'Notify only') : (bn ? 'সাধারণ নিয়ম' : 'App default')}
                   onChange={(m) => {
                     if (!m || busy) return;
-                    if (m === 'auto' && c.is_family) {
-                      showSnackbar(bn ? 'পরিবারের চ্যাটে নিরাপত্তার কারণে অটো উত্তর বন্ধ থাকে' : 'Family chats never auto-reply', 'info');
+                    if (m === 'auto' && c.is_family && !familyAi) {
+                      showSnackbar(bn ? 'পরিবারের চ্যাটে নিরাপত্তার কারণে অটো উত্তর বন্ধ থাকে — নিয়ম পাতায় “পরিবারের চ্যাটেও AI” চালু করুন' : 'Family chats never auto-reply — switch on “AI in family chats too” in Rules', 'info');
                       return;
                     }
                     const promote = (m === 'auto' || m === 'draft' || m === 'telegram') && !c.is_family && (c.category === 'personal' || c.category === 'spam');
@@ -1095,12 +1124,26 @@ export default function ContactScreen() {
                     );
                   }}
                 />
+                <ChipGroup<Engine>
+                  label={bn ? 'কোন ইঞ্জিন উত্তর দেবে' : 'Which engine answers'}
+                  options={ENGINES}
+                  value={c.engine ?? 'combined'}
+                  labelOf={(e) => (bn ? ENGINE_LABEL[e].bn : ENGINE_LABEL[e].en)}
+                  hint={bn ? '“মিলিয়ে”: AI + নিয়ম + ব্রেন — এখন যেমন চলছে। “শুধু AI”: শুধু AI উত্তর দেবে, না পারলে সৎভাবে জানাবে। “শুধু নিয়ম”: শুধু আপনার লেখা নিয়মে উত্তর দেবে, AI কিছু পড়বে না। “শুধু ব্রেন”: ভেতরের ব্রেনের তৈরি উত্তর — AI-ও না, নিয়মের প্রশ্নও না। “টেলিগ্রাম বট”: বার্তা আপনার Telegram বটে যাবে, সেখানেই সিদ্ধান্ত নেবেন।' : '“Combined”: AI + rules + brain, as today. “AI only”: only AI answers. “Rules only”: only your written rules, no AI reading. “Brain only”: the built-in brain’s scripted answers. “Telegram bot”: the message goes to your Telegram bot for your decision.'}
+                  onChange={(e) => {
+                    if (!e || busy) return;
+                    void act(
+                      () => va.patchContact(c.id, { engine: e }),
+                      bn ? `✓ ইঞ্জিন: ${ENGINE_LABEL[e].bn}` : `✓ Engine: ${ENGINE_LABEL[e].en}`,
+                    );
+                  }}
+                />
                 <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
                   <View style={{ flex: 1 }}>
                     <AppButton
                       variant={c.category === 'business' || c.category === 'social' ? 'primary' : 'secondary'}
                       icon="brain"
-                      label={c.is_family ? (bn ? 'পরিবার (অটো বন্ধ)' : 'Family (auto off)') : c.category === 'personal' ? (bn ? 'AI অটো-পড়া চালু' : 'Enable AI read') : (bn ? 'AI অটো-পড়া: চালু ✓' : 'AI read: On ✓')}
+                      label={c.is_family ? (familyAi ? (bn ? 'পরিবার (AI অটো-পড়া: চালু ✓)' : 'Family (AI auto-read: On ✓)') : (bn ? 'পরিবার (অটো বন্ধ · খসড়া চালু)' : 'Family (auto off · drafts on)')) : c.category === 'personal' ? (bn ? 'AI অটো-পড়া চালু করুন' : 'Enable AI auto-read') : (bn ? 'AI অটো-পড়া: চালু ✓' : 'AI auto-read: On ✓')}
                       disabled={busy || c.is_family}
                       onPress={() => void act(
                         () => va.patchContact(c.id, { category: c.category === 'personal' ? 'business' : 'personal', ...(c.category !== 'personal' && c.mode === 'auto' ? { mode: 'draft' } : {}) }),
@@ -1118,6 +1161,7 @@ export default function ContactScreen() {
                     />
                   </View>
                 </View>
+                {c.is_family ? <Text style={{ marginTop: 6, fontSize: 11, opacity: 0.7 }}>{familyAi ? (bn ? 'পরিবারের চ্যাটেও AI পড়া ও অটো উত্তর চালু আছে — বন্ধ করতে নিয়ম পাতায় “পরিবারের চ্যাটেও AI” বন্ধ করুন।' : 'AI reading & auto-reply are on for this family chat too — switch off “AI in family chats too” in Rules to stop it.') : (bn ? 'পরিবারের চ্যাটে অটো উত্তর সবসময় বন্ধ থাকে; তবে নিচের “সহকারী লিখে দিক” চেপে যেকোনো সময় খসড়া লিখিয়ে নিতে পারবেন।' : 'Auto-reply stays off for family chats, but you can tap “Let it write” below anytime for a draft.')}</Text> : null}
                 <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border, gap: 6 }}>
                   <Text style={{ fontSize: 12, fontWeight: '600', opacity: 0.85 }}>{bn ? 'নোটিফিকেশন না থাকলে উত্তর পাঠানোর উপায়' : 'Fallback reply options'}</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -1301,11 +1345,12 @@ export default function ContactScreen() {
             </Card>
 
             <Card title={bn ? 'এই মানুষটির নিয়ম' : 'Rules for this person'}>
-              <ToggleRow icon="account-heart-outline" label={bn ? 'পরিবার' : 'Family'} hint={bn ? 'পরিবারকে কখনও নিজে উত্তর দেওয়া হয় না, শুধু আপনাকে জানানো হয়।' : 'Family never gets auto-replies.'}
+              <ToggleRow icon="account-heart-outline" label={bn ? 'পরিবার' : 'Family'} hint={familyAi ? (bn ? 'পরিবারের চ্যাটেও এখন AI পড়বে ও অটো উত্তর যাবে — নিয়ম পাতায় “পরিবারের চ্যাটেও AI” চালু আছে।' : 'Family chats now get AI reading & auto-replies — “AI in family chats too” is on in Rules.') : (bn ? 'পরিবারকে কখনও নিজে উত্তর দেওয়া হয় না, শুধু আপনাকে জানানো হয়।' : 'Family never gets auto-replies; you are only notified.')}
                 value={c.is_family} onChange={(v) => void act(() => va.patchContact(c.id, { is_family: v }))} />
               <ToggleRow icon="star-outline" label="VIP" value={c.is_vip} onChange={(v) => void act(() => va.patchContact(c.id, { is_vip: v }))} />
               <ToggleRow icon="block-helper" label={bn ? 'ব্লক' : 'Block'} value={c.is_blocked} onChange={(v) => void act(() => va.patchContact(c.id, { is_blocked: v }))} />
               <ChipGroup<Contact['mode']> label={bn ? 'উত্তরের ধরন' : 'Reply style'} options={MODES} value={c.mode} labelOf={(m) => (bn ? MODE[m]?.bn : MODE[m]?.en) ?? m}
+                hint={familyAi ? (bn ? '“নিজে উত্তর”: সহকারী এই মানুষকে নিজেই উত্তর দেবে। “Telegram-এ অনুমোদন”: প্রতিটি বার্তা খসড়াসহ আপনার Telegram বটে যাবে, সেখানে “পাঠান” চাপুন বা Reply-তে নিজে লিখুন। “শুধু খসড়া”: আপনি অ্যাপে দেখে পাঠাবেন। পরিবারের চ্যাটেও এখন নিজে উত্তর যায় (পরিবার AI চালু আছে)।' : '“Auto-reply”: the assistant answers this person itself. “Approve in Telegram”: each message comes to your Telegram bot with a draft; tap Send or reply there. “Drafts only”: you send from the app. Family chats now get auto-replies too (family AI is on in Rules).') : (bn ? '“নিজে উত্তর”: সহকারী এই মানুষকে নিজেই উত্তর দেবে। “Telegram-এ অনুমোদন”: প্রতিটি বার্তা খসড়াসহ আপনার Telegram বটে যাবে, সেখানে “পাঠান” চাপুন বা Reply-তে নিজে লিখুন। “শুধু খসড়া”: আপনি অ্যাপে দেখে পাঠাবেন। পরিবার ও ব্যক্তিগত মানুষকে কখনও নিজে উত্তর যায় না।' : '“Auto-reply”: the assistant answers this person itself. “Approve in Telegram”: each message comes to your Telegram bot with a draft; tap Send or reply there. “Drafts only”: you send from the app. Family and personal people never get auto-replies.')}
                 onChange={(m) => { if (m) void act(() => va.patchContact(c.id, { mode: m })); }} />
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
                 {c.state !== 'owner' ? <AppButton variant="secondary" label={bn ? 'আমি নিজে দেখব (সহকারী চুপ থাকবে)' : "I'll handle it"} onPress={() => void act(() => va.patchContact(c.id, { state: 'owner' }))} /> : null}

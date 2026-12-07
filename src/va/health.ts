@@ -60,8 +60,11 @@ export function computeIssues({ bridge, overview, overviewError, channels, hub, 
     if (hub.connections.length === 0 || hub.working === 0) {
       out.push({ key: 'ai-down', severity: 'critical', bn: 'কোনো AI চলছে না', en: 'No AI is working', whyBn: `সহকারী বার্তা ভালো করে বুঝতে পারছে না, শুধু সাধারণ নিয়মে চলছে। তাই উত্তরের মান কমে যাবে। “AI ঠিক করুন” চেপে চাবি বা সংযোগ দেখুন।${bd(hub.last_error?.text ? ' শেষ সমস্যা: ' + hub.last_error.text : '')}`, whyEn: `The assistant cannot understand messages and falls back to plain rules.${hub.last_error?.text ? ' Last problem: ' + hub.last_error.text : ''}`, fix: { route: '/ai', bn: 'AI ঠিক করুন', en: 'Fix AI' } });
     } else if (hub.connections.some((c) => c.enabled && (c.status === 'limit' || c.status === 'bad' || c.status === 'error'))) {
-      const bad = hub.connections.filter((c) => c.enabled && (c.status === 'limit' || c.status === 'bad' || c.status === 'error')).map((c) => c.label || c.provider).join(', ');
-      out.push({ key: 'ai-partial', severity: 'warn', bn: 'কিছু AI সংযোগে সমস্যা আছে', en: 'Some AI connections have problems', whyBn: `${bd(bad)}: সীমা শেষ হয়ে গেছে, নয়তো কী (চাবি) কাজ করছে না। বাকিগুলো চলছে।`, whyEn: `${bad} — limit reached or key not working. Others still run.`, fix: { route: '/ai', bn: 'দেখুন', en: 'Review' } });
+      const troubled = hub.connections.filter((c) => c.enabled && (c.status === 'limit' || c.status === 'bad' || c.status === 'error'));
+      // A "limit" (credits/quota spent) is not a bad key: say which is which, so the owner is not sent to replace a good key.
+      const parts = troubled.map((c) => `${c.label || c.provider}: ${c.status === 'limit' ? 'সীমা শেষ' : 'কী কাজ করছে না'}`);
+      const partsEn = troubled.map((c) => `${c.label || c.provider}: ${c.status === 'limit' ? 'limit reached' : 'key not working'}`);
+      out.push({ key: 'ai-partial', severity: 'warn', bn: 'কিছু AI সংযোগে সমস্যা আছে', en: 'Some AI connections have problems', whyBn: `${bd(parts.join(' · '))}। বাকিগুলো চলছে।`, whyEn: `${partsEn.join(' · ')}. Others still run.`, fix: { route: '/ai', bn: 'দেখুন', en: 'Review' } });
     }
   }
 

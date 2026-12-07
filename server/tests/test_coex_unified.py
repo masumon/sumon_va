@@ -1,6 +1,8 @@
 """Tests for unified WhatsApp Coexistence, ABO Local Cache, Sylheti/Teach, Payments & OTP Reset in Sumon VA."""
 from __future__ import annotations
 
+import socket
+
 import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -63,7 +65,13 @@ def _mock_abo_api(calls: list[str]) -> httpx.MockTransport:
 
 
 @pytest.mark.asyncio
-async def test_unified_abo_cache_context_firewall_teach_and_payments():
+async def test_unified_abo_cache_context_firewall_teach_and_payments(monkeypatch):
+    # The ABO sync validates its base URL through the SSRF guard, which resolves
+    # hostnames; this sandbox's DNS answers every name with a 198.18.0.0/15
+    # (CGNAT) address, which the guard correctly rejects. Fake DNS so the test
+    # asserts the sync logic, not the sandbox resolver.
+    monkeypatch.setattr(socket, "getaddrinfo",
+                        lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 0))])
     sync_mod.invalidate_memory_cache()
     wcfg.invalidate()
     db = await _make_db()

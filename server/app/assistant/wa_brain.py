@@ -352,6 +352,22 @@ def _compose(parts: list[str]) -> str:
     return " ".join(p for p in parts if p).strip()
 
 
+ENGINES = ("combined", "ai", "rules", "brain", "telegram")
+ENGINE_LABELS = {"combined": "🔀 মিলিয়ে", "ai": "🤖 শুধু AI", "rules": "📏 শুধু নিয়ম", "brain": "🧠 শুধু ব্রেন", "telegram": "✈️ টেলিগ্রাম বট"}
+ENGINE_HINTS = {"combined": "AI + নিয়ম + ব্রেন — এখন যেমন চলছে",
+                "ai": "শুধু AI উত্তর দেবে; AI না পারলে সৎভাবে জানিয়ে আপনাকে দেবে",
+                "rules": "শুধু আপনার লেখা নিয়মে উত্তর দেবে — AI কিছু পড়বে না",
+                "brain": "শুধু ভেতরের ব্রেন (শ্রেণি, নিরাপত্তা, তৈরি উত্তর) — AI-ও না, নিয়মের প্রশ্নও না",
+                "telegram": "বার্তাটি আপনার Telegram বটে যাবে — সেখানেই সিদ্ধান্ত নেবেন"}
+
+
+def contact_engine(contact: Any) -> str:
+    """Which engine answers this person. Stored in the contact's profile JSON — no schema change.
+    Anything unknown falls back to "combined" (today's behaviour)."""
+    eng = ((getattr(contact, "profile", None) or {}).get("engine") or "combined")
+    return eng if eng in ENGINES else "combined"
+
+
 async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_media: str, transcript: str | None,
                  recent: list[dict[str, Any]], notes: list[str], now: datetime | None = None) -> Decision:
     now = (now or now_dhaka()).astimezone(DHAKA)
@@ -463,6 +479,7 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
     from app.assistant import draft_writer as dw
     from app.assistant import memory
 
+    engine = contact_engine(contact)  # Phase 5 (2026-12-08): per-contact engine — rules/brain never call the AI
     facts = "\n".join(notes)
     if cfg.get("abo", {}).get("enabled") and cfg["abo"].get("info") and cfg["abo"].get("facts"):
         facts = (facts + "\n" + cfg["abo"]["facts"]).strip()
@@ -475,7 +492,7 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
         if mem_lines:
             facts = (facts + "\n" + "\n".join(mem_lines[:6])).strip()
     ai = None
-    if cfg.get("ai", {}).get("enabled") and len(body) >= 2 and not is_salam_only(body) and not private:
+    if cfg.get("ai", {}).get("enabled") and len(body) >= 2 and not is_salam_only(body) and not private and engine not in ("rules", "brain"):
         ai = await analyze(db, cfg, body, recent, facts)
     if ai:
         d.ai_used = True
@@ -592,6 +609,10 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
         if owner_replied or _recent_out(recent, ("vip_tactful", "sensitive", "urgent", "note", "answer", "ask1", "ask2", "thanks"), quiet, now):
             d.reply, d.reason = None, "quiet"
             d.note = "VIP বার্তা — একটু আগেই উত্তর গেছে, তাই আবার উত্তর দেওয়া হয়নি"
+        elif engine in ("ai", "brain"):
+            # this engine never sends a rule-pattern tactful reply: stay silent, the owner was already told
+            d.reply, d.reason = None, "vip_tactful"
+            d.note = "VIP বার্তা — এই ইঞ্জিনে নিয়মের কৌশলী উত্তর নেই, আপনাকে জানানো হয়েছে"
         else:
             pat_reply = dw.rule_draft(pat, lang, "আপনি", False, 0)
             d.reply = _compose([pat_reply, status_line])
@@ -637,10 +658,17 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
         (q for q in cfg.get("questions") or [] if q.get("kind") == "other"), {"ask": []})
     asked = _asked_count(recent)
     ask = (qs.get("ask_en") or DEFAULT_ASK_EN.get(qs.get("kind", ""), []) or qs.get("ask") or []) if en else (qs.get("ask") or [])
-    if asked < min(len(ask), int(cfg.get("max_questions", 2))):
+    if asked < min(len(ask), int(cfg.get("max_questions", 2))) and engine not in ("ai", "brain"):
         intro = say("ask_intro") if asked == 0 else ""
         d.reply = _compose([say("greeting") if not recent else "", status_line if asked == 0 else "", intro, ask[asked]])
         d.reason = f"ask{asked + 1}"
+        return d
+    if engine in ("ai", "brain") and is_question(body):
+        # AI gave no usable answer (or the brain has no patterns) and rule questions are off for this contact:
+        # honest handoff, never a scripted question
+        d.reply, d.reason = say("unknown_ack"), "unknown"
+        about = "" if d.summary.startswith("ব্যক্তিগত বার্তা") else f": {d.summary[:80]}"
+        d.tasks = d.tasks or [{"title": f"{name or 'একজন'}-এর প্রশ্নের উত্তর দিন{about}", "due": None}]
         return d
     d.reply = _compose([say("thanks"), say("away_notice") if st["key"] != "free" else ""])
     d.reason = "thanks"

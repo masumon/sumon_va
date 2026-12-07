@@ -169,3 +169,76 @@ def test_measured_rank_beats_plan_order(state):
     state["stats"]["models"]["gem|m1|chat"] = {"ok": 20, "fail": 0, "ms": 100}
     pairs = hub._candidates("chat", False)
     assert pairs[0][0]["provider"] == "gemini"  # proven model outranks the plan's cold favourite
+
+
+# ── Phase 1 (2026-12-08): AI status must not lie — 402 is "limit" (credits),
+# 429 rate-limit and true quota exhaustion are different notes/rests, and
+# Gemini gets the same seed-model fallback as other providers.
+
+def _err_body(code, body):
+    req = httpx.Request("POST", "https://x")
+    return httpx.HTTPStatusError("e", request=req,
+                                 response=httpx.Response(code, request=req, text=body))
+
+
+def test_check_402_is_limit_not_bad_key(state, monkeypatch):
+    async def fake_discover(conn):
+        return ["m1"]
+
+    async def fake_call(conn, model, *a, **k):
+        raise _err_body(402, '{"error": {"message": "Payment Required: out of credits"}}')
+
+    monkeypatch.setattr(hub, "_discover", fake_discover)
+    monkeypatch.setattr(hub, "_call", fake_call)
+    conn = asyncio.run(hub.check(_conn("mistral1", provider="mistral")))
+    assert conn["status"] == "limit"
+    assert "পেমেন্ট" in conn["note"] or "বিলিং" in conn["note"]
+    assert conn["last_error"]
+
+
+def test_check_429_rate_vs_quota(state, monkeypatch):
+    async def fake_discover(conn):
+        return ["m1"]
+
+    async def rate_call(conn, model, *a, **k):
+        raise _err_body(429, '{"error": {"message": "rate_limit_exceeded: too many requests"}}')
+
+    async def quota_call(conn, model, *a, **k):
+        raise _err_body(429, '{"error": {"message": "quota exceeded for daily limit"}}')
+
+    monkeypatch.setattr(hub, "_discover", fake_discover)
+    monkeypatch.setattr(hub, "_call", rate_call)
+    conn = asyncio.run(hub.check(_conn("r1")))
+    assert conn["status"] == "limit" and "১ মিনিট" in conn["note"]
+    assert 0 < hub._rest["r1"] - __import__("time").time() <= 120  # short rest, not 15 min
+    monkeypatch.setattr(hub, "_call", quota_call)
+    conn = asyncio.run(hub.check(_conn("q1")))
+    assert conn["status"] == "limit" and "দৈনিক সীমা" in conn["note"]
+    assert hub._rest["q1"] - __import__("time").time() > 60
+
+
+def test_check_gemini_seed_fallback_when_discovery_fails(state, monkeypatch):
+    async def boom_discover(conn):
+        raise RuntimeError("list failed")
+
+    async def fake_call(conn, model, *a, **k):
+        return '{"text": "বাংলাদেশের রাজধানী ঢাকা।"}'
+
+    monkeypatch.setattr(hub, "_discover", boom_discover)
+    monkeypatch.setattr(hub, "_call", fake_call)
+    conn = asyncio.run(hub.check(_conn("gem1", provider="gemini")))
+    assert conn["status"] == "ok" and conn["models"]
+    assert conn["models"][0]["id"] in __import__("app.assistant.ai_gemini", fromlist=["x"]).PREFERRED_MODELS
+
+
+def test_run_402_and_429_notes(state, monkeypatch):
+    state["conns"] = [_conn("a"), _conn("b")]
+
+    async def fake_call(conn, model, *a, **k):
+        if conn["id"] == "a":
+            raise _err_body(402, "out of credits")
+        return "ok"
+
+    monkeypatch.setattr(hub, "_call", fake_call)
+    assert asyncio.run(hub.run(None, "json", "s", "u")) == "ok"
+    assert state["conns"][0]["status"] == "limit"  # never "bad" for 402

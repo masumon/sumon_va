@@ -57,7 +57,8 @@ async def allowed(db: AsyncSession, cfg: dict[str, Any], priority: int, now: dat
     return not await block_reason(db, cfg, priority, now)
 
 
-HELD_KEY, HELD_MAX = "inbox_alerts_held", 30
+HELD_KEY, HELD_MAX = "inbox_alerts_held", 200  # legacy blob only (items recorded before 2026-12-08)
+HELD_TYPE = "held_alert"  # new held alerts live in the notifications table (no cap)
 
 
 def _load_held(raw: str) -> list[dict[str, Any]]:
@@ -68,25 +69,60 @@ def _load_held(raw: str) -> list[dict[str, Any]]:
     return [i for i in items if isinstance(i, dict)]
 
 
+async def _held_rows(db: AsyncSession, hours: int = 24) -> list[tuple[Any, dict[str, Any]]]:
+    """(row id, item) pairs for held alerts in the window: durable DB rows plus
+    legacy blob items recorded before the DB move (they age out within 24h)."""
+    from sqlalchemy import select
+
+    from app.models.models import Notification
+
+    cut = flow.utcnow() - timedelta(hours=hours)
+    out: list[tuple[Any, dict[str, Any]]] = []
+    try:
+        rows = (await db.execute(
+            select(Notification).where(Notification.type == HELD_TYPE, Notification.is_deleted == False,  # noqa: E712
+                                       Notification.created_at >= cut).order_by(Notification.created_at))).scalars().all()
+        out = [(r.id, {"who": r.title or "", "cid": (r.meta or {}).get("cid", ""), "p": (r.meta or {}).get("p", 3),
+                       "why": r.body or "", "ts": r.created_at.isoformat(timespec="seconds")}) for r in rows]
+    except Exception:  # noqa: BLE001 — a caller with a partial schema (or a stub) still gets the legacy blob
+        logger.warning("held alerts: notifications table unreadable, using legacy blob only")
+    cut_s = cut.isoformat(timespec="seconds")
+    for i in _load_held(await flow._get_val(db, HELD_KEY)):
+        if str(i.get("ts", "")) >= cut_s:
+            out.append((None, i))
+    out.sort(key=lambda t: str(t[1].get("ts", "")))
+    return out
+
+
 async def held_alerts(db: AsyncSession, hours: int = 24) -> list[dict[str, Any]]:
     """Alerts that the limits held back (not yet summarised): who, priority, reason, time. Names only, never message text."""
-    cut = (flow.utcnow() - timedelta(hours=hours)).isoformat(timespec="seconds")
-    return [i for i in _load_held(await flow._get_val(db, HELD_KEY)) if str(i.get("ts", "")) >= cut]
+    return [item for _, item in await _held_rows(db, hours)]
 
 
 async def _record_held(db: AsyncSession, who: str, priority: int, reason: str, contact_id: str | None = None) -> None:
-    items = _load_held(await flow._get_val(db, HELD_KEY))
-    items.append({"who": who[:60], "cid": contact_id or "", "p": priority, "why": reason, "ts": flow.utcnow().isoformat(timespec="seconds")})
-    await flow._set_val(db, HELD_KEY, json.dumps({"items": items[-HELD_MAX:]}, ensure_ascii=False))
+    """Held alerts are durable DB rows now (notifications table, type held_alert):
+    the old 30-item settings blob silently dropped the 31st alert."""
+    from app.models.models import Notification
+
+    sev = "critical" if priority <= 1 else "warning" if priority == 2 else "info"
+    db.add(Notification(type=HELD_TYPE, severity=sev, title=who[:60], body=reason,
+                        meta={"cid": contact_id or "", "p": priority}))
     await db.commit()
 
 
 async def clear_held_for_contact(db: AsyncSession, contact: WaContact) -> None:
     """Remove any held urgent alert for this contact and cancel unsent alert commands once the owner replied or marked done."""
-    from sqlalchemy import update
+    from sqlalchemy import select, update
+
+    from app.models.models import Notification
 
     who = (contact.name or contact.phone.split(":", 1)[-1])[:60]
     cid = str(contact.id)
+    rows = (await db.execute(
+        select(Notification).where(Notification.type == HELD_TYPE, Notification.is_deleted == False))).scalars().all()  # noqa: E712
+    for r in rows:
+        if (r.meta or {}).get("cid") == cid:
+            r.is_deleted = True
     items = _load_held(await flow._get_val(db, HELD_KEY))
     kept = [i for i in items if i.get("cid") != cid and i.get("who") != who]
     if len(kept) != len(items):
@@ -165,11 +201,19 @@ async def send_held_digest(db: AsyncSession, cfg: dict[str, Any]) -> int:
 
     now = brain.now_dhaka()
     limits = cfg.get("limits") or {}
-    items = await held_alerts(db)
+    held = await _held_rows(db)
+    items = [item for _, item in held]
     if not items or in_quiet_hours(limits, now):
         return 0
     # Filter out contacts already handled/replied/done
-    cids = [i["cid"] for i in items if i.get("cid")]
+    import uuid as _uuid
+
+    cids = []
+    for i in items:
+        try:
+            cids.append(_uuid.UUID(str(i.get("cid"))))
+        except (ValueError, TypeError, AttributeError):
+            continue  # a held item without a usable contact id stays in the digest
     still_waiting_ids: set[str] = set()
     if cids:
         rows = (await db.execute(select(WaContact).where(WaContact.id.in_(cids)))).scalars().all()
@@ -178,6 +222,14 @@ async def send_held_digest(db: AsyncSession, cfg: dict[str, Any]) -> int:
                 still_waiting_ids.add(str(c.id))
     active_items = [i for i in items if (not i.get("cid")) or (i["cid"] in still_waiting_ids)]
     await flow._set_val(db, HELD_KEY, json.dumps({"items": []}))
+    consumed = [rid for rid, _ in held if rid is not None]
+    if consumed:  # digest ran: the held alerts are dealt with, in the DB as in the blob
+        from sqlalchemy import select
+
+        from app.models.models import Notification
+
+        for r in (await db.execute(select(Notification).where(Notification.id.in_(consumed)))).scalars().all():
+            r.is_deleted = True
     if not active_items:
         await db.commit()
         return 0

@@ -215,6 +215,17 @@ def send_reason(err: dict[str, Any]) -> str:
     return f"{head} (Meta: {meta_str})"[:290]
 
 
+def _media_why(r: httpx.Response) -> str:
+    """Bangla reason for a failed media download. Meta's raw error text is
+    NEVER shown to the owner (old media ids return a long English "Object
+    with ID ... does not exist" that used to land in a toast)."""
+    if r.status_code in (400, 404):
+        return "ছবিটি আর পাওয়া যাচ্ছে না"  # old media id: expired or deleted on Meta's side
+    if r.status_code in (401, 403):
+        return "Meta সংযোগের অনুমতি নেই — টোকেন দেখুন"
+    return "মিডিয়া ডাউনলোড হয়নি"
+
+
 async def fetch_media(creds: dict[str, str], media_id: str) -> tuple[str, bytes]:
     """Download a voice note/photo. Capped at 8 MB."""
     if not ready(creds):
@@ -224,7 +235,7 @@ async def fetch_media(creds: dict[str, str], media_id: str) -> tuple[str, bytes]
         async with httpx.AsyncClient(timeout=httpx.Timeout(25.0, connect=6.0)) as client:
             meta = await client.get(f"{GRAPH}/{_ver(creds)}/{media_id}", headers=headers)
             if meta.status_code != 200:
-                raise SendError(_why(meta))
+                raise SendError(_media_why(meta))
             info = meta.json()
             if int(info.get("file_size") or 0) > MAX_MEDIA:
                 raise SendError("ফাইল অনেক বড়")
@@ -232,7 +243,7 @@ async def fetch_media(creds: dict[str, str], media_id: str) -> tuple[str, bytes]
     except httpx.HTTPError as exc:
         raise SendError(f"নেটওয়ার্ক ত্রুটি: {type(exc).__name__}") from exc
     if r.status_code != 200 or len(r.content) > MAX_MEDIA:
-        raise SendError(_why(r))
+        raise SendError(_media_why(r))
     mime = (info.get("mime_type") or "audio/ogg").split(";")[0]
     return mime, r.content
 

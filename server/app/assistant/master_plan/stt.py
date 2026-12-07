@@ -16,6 +16,7 @@ quiet None, never an exception into the media pipeline.
 """
 from __future__ import annotations
 
+import base64
 import logging
 import os
 import re
@@ -62,12 +63,12 @@ async def _cloudflare_whisper(key: str, base_url: str, raw: bytes) -> str:
 
     The account id is read back out of the connection's base URL (the hub
     built it as .../accounts/<id>/ai/v1 when the connection was added).
-    The /ai/run endpoint takes the raw audio bytes as the request body.
+    The /ai/run endpoint for whisper-large-v3-turbo takes JSON
+    {"audio": "<base64-encoded audio>"}.
     """
     m = _ACCT_IN_URL.search(base_url or "")
     if not m:
         return ""
-    import base64
     async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=8.0)) as client:
         r = await client.post(_CF_WHISPER_URL.format(acct=m.group(1)),
                               headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},

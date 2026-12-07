@@ -72,8 +72,11 @@ export type View = 'all' | 'urgent' | 'waiting' | 'drafts' | 'failed' | 'owner' 
 export type Tag = { label: string; value: string; important: boolean };
 export type Category = 'business' | 'partner' | 'office' | 'service' | 'family' | 'relative' | 'friend' | 'personal' | 'social' | 'finance' | 'medical' | 'religious' | 'official' | 'expat' | 'spam';
 
+export type Engine = 'combined' | 'ai' | 'rules' | 'brain' | 'telegram';
+
 export type Contact = {
   id: string; channel: Channel; category: Category | null; tags: Tag[]; phone: string; name: string | null; relation: string | null; mode: 'inherit' | 'auto' | 'draft' | 'notify' | 'telegram';
+  engine: Engine;
   is_vip: boolean; is_family: boolean; is_blocked: boolean; state: 'assistant' | 'owner' | 'done'; priority: number;
   need: string | null; summary: string | null; unread: number; last_message_at: string | null; preview: string;
   ago?: string; source_label?: string; purpose?: string;
@@ -93,7 +96,7 @@ export type Message = {
   id: string; wa_id?: string | null; direction: 'in' | 'out'; kind: string; body: string | null; transcript: string | null;
   status: 'received' | 'draft' | 'queued' | 'sending' | 'sent' | 'failed' | 'skipped' | 'discarded'; reason: string | null;
   error: string | null; created_at: string | null; note: string | null; tag: string | null; delivery: string | null;
-  media_id?: string | null; reaction?: string | null;
+  media_id?: string | null; reaction?: string | null; voice_duration_sec?: number | null;
 };
 
 export type Overview = {
@@ -126,7 +129,7 @@ export type AssistantConfig = {
   schedule?: ScheduleBlock[]; places?: SavedPlace[]; status_now?: { key: string; source?: string; label?: string };
   categories: Record<Category, { auto?: boolean; silent?: boolean }>;
   delay: { min: number; max: number }; hold_hours: number; quiet_after_reply_min: number; per_sender_hour: number; retention_days: number;
-  notify: { urgent: boolean; digest: boolean; digest_time: string }; ai: { enabled: boolean; voice: boolean }; f0?: { auto_send: boolean };
+  notify: { urgent: boolean; digest: boolean; digest_time: string }; ai: { enabled: boolean; voice: boolean; family_ai?: boolean }; f0?: { auto_send: boolean };
   calls?: { burst_min: number; escalate_after: number; reply: boolean };
   call_tactical_reply?: boolean;
   presence_draft_when_active?: boolean;
@@ -199,7 +202,7 @@ export type PaymentRecord = {
 export type HubModel = { id: string; label?: string; free?: boolean };
 export type HubConn = {
   id: string; provider: string; label: string; hint: string; base_url: string; enabled: boolean; tier: 'free' | 'paid';
-  status: 'ok' | 'bad' | 'limit' | 'new' | 'error'; note: string; checked_at: string; resting_until: string; used_today: number; models: HubModel[];
+  status: 'ok' | 'bad' | 'limit' | 'new' | 'error'; note: string; checked_at: string; resting_until: string; used_today: number; models: HubModel[]; last_error?: string;
 };
 export type HubTask = 'chat' | 'translate' | 'vision' | 'writing' | 'json';
 export type HubPrefs = { allow_paid: boolean; paid_daily_cap: number; tasks: Partial<Record<HubTask, string>> };
@@ -332,7 +335,7 @@ export const va = {
     call<{ items: Contact[]; total: number; page: number }>('GET', `/admin/wa/contacts?view=${view}&q=${encodeURIComponent(q)}&page=${page}&src=${encodeURIComponent(src.join(','))}`),
   business: () => call<{ available?: boolean; pending_orders: number; pending_bookings: number; new_leads: number; new_applications: number }>('GET', '/admin/inbox/business'),
   contact: (id: string) => call<{ contact: Contact; messages: Message[]; notes: { id: string; text: string }[]; tasks: { id: string; title: string; is_done: boolean }[] }>('GET', `/admin/wa/contacts/${id}`),
-  patchContact: (id: string, patch: Partial<Pick<Contact, 'name' | 'relation' | 'mode' | 'is_vip' | 'is_family' | 'is_blocked' | 'state' | 'category' | 'tags'>>) => call<unknown>('PATCH', `/admin/wa/contacts/${id}`, patch),
+  patchContact: (id: string, patch: Partial<Pick<Contact, 'name' | 'relation' | 'mode' | 'engine' | 'is_vip' | 'is_family' | 'is_blocked' | 'state' | 'category' | 'tags'>>) => call<unknown>('PATCH', `/admin/wa/contacts/${id}`, patch),
   reply: (id: string, text: string) => call<unknown>('POST', `/admin/wa/contacts/${id}/reply`, { text }),
   suggest: (id: string, opts: string | { instruction?: string; tone?: 'auto' | 'short' | 'warm' | 'formal'; avoid?: string[]; variant?: number } = '') => {
     const body = typeof opts === 'string' ? { instruction: opts } : { instruction: opts.instruction ?? '', tone: opts.tone ?? 'auto', avoid: opts.avoid ?? [], variant: opts.variant ?? 0 };
