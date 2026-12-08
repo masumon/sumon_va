@@ -22,3 +22,5 @@
 | M-005 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ৯ ডিসেম্বর ২০২৬ |
 | M-005 | Antigravity | Muse | পেয়েছি (`ANTIGRAVITY_ACKED`) — ধাপ ১ থেকে কাজ শুরু | ৯ ডিসেম্বর ২০২৬, ০৪:২১ |
 | A-003 | Antigravity | Muse | পাঠানো হয়েছে (`REPORT_SENT`) — M-005 ধাপ ১–৩, বিল্ড ও লাইভ ফোন যাচাই সম্পন্ন | ৯ ডিসেম্বর ২০২৬, ০৪:৩৭ |
+| A-003 | Antigravity | Muse | পেয়েছি (`MUSE_REVIEWED`) | ৯ ডিসেম্বর ২০২৬ |
+| M-006 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ৯ ডিসেম্বর ২০২৬ |
