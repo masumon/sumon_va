@@ -5,7 +5,7 @@ import { AppBadge, AppButton } from '../ui/AppSurface';
 import { AppIcon } from '../ui/AppIcon';
 import { Card, Field, useKit } from '../ui/AppKit';
 import { AppConfirmDialog, useAppFeedback } from '../ui/AppFeedback';
-import { radius, spacing, typography } from '../theme';
+import { spacing, typography } from '../theme';
 import { va, errTone, type Fact, type IdentityRef, type IdentitySuggestion } from './api';
 import { useLoad } from './hooks';
 
@@ -29,14 +29,17 @@ const STATUS: Record<Fact['status'], { bn: string; en: string } | null> = {
 };
 
 /** A compact card that starts closed: the header is one 48 dp button. */
-function Fold({ title, count, children }: { title: string; count?: number; children: ReactNode }) {
+function Fold({ title, count, hint, children }: { title: string; count?: number; hint?: string; children: ReactNode }) {
   const { colors, bn } = useKit();
   const [open, setOpen] = useState(false);
   return (
     <Card>
       <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${title}${count ? ` (${count})` : ''}, ${open ? (bn ? 'বন্ধ করুন' : 'collapse') : (bn ? 'খুলুন' : 'expand')}`}
         onPress={() => setOpen((v) => !v)} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-        <Text style={{ flex: 1, ...typography.cardTitle, color: colors.textPrimary }}>{title}{count ? ` (${count})` : ''}</Text>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ ...typography.cardTitle, color: colors.textPrimary }}>{title}{count ? ` (${count})` : ''}</Text>
+          {hint ? <Text style={{ fontSize: 13, lineHeight: 18, color: colors.textMuted }}>{hint}</Text> : null}
+        </View>
         <AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={colors.textMuted} />
       </Pressable>
       {open ? <View style={{ gap: spacing.smd, marginTop: spacing.sm }}>{children}</View> : null}
@@ -73,8 +76,8 @@ function SamePerson({ contactId }: { contactId: string }) {
   const err = sugg.error || linked.error;
 
   return (
-    <Fold title={bn ? 'একই ব্যক্তি?' : 'Same person?'} count={mine.length + links.length}>
-      {err && !sugg.data && !linked.data ? <Muted>{err}</Muted> : null}
+    <Fold title={bn ? 'একই ব্যক্তি?' : 'Same person?'} count={mine.length + links.length} hint={bn ? 'অন্য অ্যাপের চ্যাট একই মানুষের হলে যুক্ত করুন।' : 'Link chats that belong to the same person.'}>
+      {err && !sugg.data && !linked.data ? <Muted>{bn ? 'তথ্য আনা যায়নি। পরে আবার দেখুন।' : 'Could not load this. Please check again later.'}</Muted> : null}
       {links.length > 0 ? <Muted>{bn ? 'এই ব্যক্তির আরও যে চ্যাট যুক্ত আছে' : 'Other chats linked to this person'}</Muted> : null}
       {links.map((r) => (
         <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
@@ -129,13 +132,13 @@ function Facts({ contactId }: { contactId: string }) {
   const list = facts.data ?? [];
 
   return (
-    <Fold title={bn ? 'মনে রাখা তথ্য' : 'Remembered facts'} count={list.length}>
-      {facts.error && !facts.data ? <Muted>{facts.error}</Muted> : null}
+    <Fold title={bn ? 'মনে রাখা তথ্য' : 'Remembered facts'} count={list.length} hint={bn ? 'সহকারী এই ব্যক্তি সম্পর্কে যা মনে রেখেছে।' : 'What the assistant remembers about this person.'}>
+      {facts.error && !facts.data ? <Muted>{bn ? 'মনে রাখা তথ্য আনা যায়নি। পরে আবার দেখুন।' : 'Could not load the remembered facts.'}</Muted> : null}
       {facts.data && list.length === 0 ? <Muted>{bn ? 'এখনও কিছু মনে রাখা হয়নি' : 'Nothing remembered yet'}</Muted> : null}
       {list.map((f) => {
         const st = STATUS[f.status];
         return (
-          <View key={f.id} style={{ gap: spacing.xs, padding: spacing.smd, borderRadius: radius.card, borderWidth: 1, borderColor: colors.border }}>
+          <View key={f.id} style={{ gap: spacing.xs, padding: spacing.md, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted }}>
             {editId === f.id ? (
               <>
                 <Field label="" value={editText} onChangeText={setEditText} multiline />
@@ -166,7 +169,7 @@ function Facts({ contactId }: { contactId: string }) {
         );
       })}
       <Field label={bn ? 'নতুন তথ্য যোগ করুন' : 'Add a fact'} value={adding} onChangeText={setAdding} placeholder={bn ? 'যেমন: সকালে ফোন ধরেন না' : 'e.g. does not answer mornings'} />
-      <AppButton variant="secondary" icon="plus" label={bn ? 'যোগ করুন' : 'Add'} loading={busy} disabled={!adding.trim()}
+      <AppButton variant="secondary" icon="plus" label={bn ? 'মনে রাখুন' : 'Remember'} loading={busy} disabled={!adding.trim()}
         onPress={() => void act(async () => { await va.addFact(contactId, adding.trim()); setAdding(''); }, bn ? 'মনে রাখা হয়েছে' : 'Remembered')} />
 
       <AppConfirmDialog visible={!!drop} danger icon="trash-can-outline" title={bn ? 'এই তথ্য মুছবেন?' : 'Delete this fact?'} description={drop?.text ?? ''}
@@ -183,8 +186,8 @@ function Relationship({ contactId }: { contactId: string }) {
   const rel = useLoad(() => va.relationship(contactId), `relationship:${contactId}`);
   const obs = rel.data?.observations ?? [];
   return (
-    <Fold title={bn ? 'সম্পর্কের লক্ষণ (অনুমান)' : 'Relationship signs (guess)'} count={obs.length}>
-      {rel.error && !rel.data ? <Muted>{rel.error}</Muted> : null}
+    <Fold title={bn ? 'সম্পর্কের লক্ষণ' : 'Relationship signs'} count={obs.length} hint={bn ? 'এগুলো সহকারীর অনুমান, নিশ্চিত তথ্য নয়।' : 'These are guesses, not sure facts.'}>
+      {rel.error && !rel.data ? <Muted>{bn ? 'তথ্য আনা যায়নি। পরে আবার দেখুন।' : 'Could not load this.'}</Muted> : null}
       {rel.data && obs.length === 0 ? <Muted>{bn ? 'এখনও কোনো লক্ষণ ধরা পড়েনি' : 'No signs noticed yet'}</Muted> : null}
       {obs.map((o, i) => (
         <View key={i} style={{ gap: spacing.xs }}>

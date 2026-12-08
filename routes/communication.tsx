@@ -50,11 +50,14 @@ export default function CommunicationHubScreen() {
   return (
     <Page
       title={bn ? 'যোগাযোগ কেন্দ্র' : 'Communication Hub'}
-      subtitle={bn ? 'WhatsApp, ইমেইল, Facebook, Messenger, কল ও SMS — প্রতিটি আলাদাভাবে' : 'WhatsApp, Email, Facebook, Messenger, Calls & SMS'}
+      subtitle={bn ? 'প্রতিটি মাধ্যমের বার্তা আলাদাভাবে দেখুন' : 'See each channel separately'}
       onRefresh={() => { void list.reload(); void calls.reload(); }}
       refreshing={(cat === 'calls' ? calls.loading : list.loading)}
       bottomPadding={96}
     >
+      <View style={{ paddingHorizontal: 16, paddingVertical: 12, borderRadius: 20, backgroundColor: colors.primaryTint }}>
+        <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textPrimary }}>{bn ? 'কী করবেন? ওপরে মাধ্যম বেছে নিন, তারপর নাম লিখে খুঁজুন বা তালিকা থেকে খুলুন।' : 'Pick a channel above, then search or open from the list.'}</Text>
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingVertical: 2, alignItems: 'center' }}>
         {CATS.map((c) => {
           const sel = c.key === cat;
@@ -66,7 +69,7 @@ export default function CommunicationHubScreen() {
               onPress={() => { setCat(c.key); setQ(''); }}
               style={{
                 flexDirection: 'row', alignItems: 'center', gap: 6,
-                paddingHorizontal: 14, paddingVertical: 10, minHeight: 44, borderRadius: 14,
+                paddingHorizontal: 16, paddingVertical: 12, minHeight: 48, borderRadius: 999,
                 backgroundColor: sel ? colors.primary : colors.surface,
                 borderWidth: 1, borderColor: sel ? colors.primary : colors.border,
               }}
@@ -80,7 +83,7 @@ export default function CommunicationHubScreen() {
         })}
       </ScrollView>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, minHeight: 46, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, minHeight: 56, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
         <AppIcon name="magnify" size={18} color={colors.textMuted} />
         <TextInput
           value={q}
@@ -92,10 +95,10 @@ export default function CommunicationHubScreen() {
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push(active.settingsHref as never)}
-          style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.surfaceMuted }}
+          style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.surfaceMuted }}
         >
           <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.primary }}>
-            {bn ? 'সেটিংস ও অটোমেশন' : 'Settings'}
+            {bn ? 'সেটিংস' : 'Settings'}
           </Text>
         </Pressable>
       </View>
@@ -112,7 +115,7 @@ export default function CommunicationHubScreen() {
                   let when = it.at;
                   try { if (it.at) when = formatBangladeshDateTime(it.at, language); } catch { /* keep raw */ }
                   return (
-                    <View key={`${it.at}-${i}`} style={{ paddingBottom: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+                    <View key={`${it.at}-${i}`} style={{ padding: 14, borderRadius: 20, backgroundColor: colors.surfaceMuted, gap: 2 }}>
                       <Text style={{ fontWeight: '700', lineHeight: 22 }}>{it.name} · {it.missed ? (bn ? 'মিসড কল' : 'Missed call') : (bn ? 'কল' : 'Call')}</Text>
                       {it.duration_text ? <Text style={{ opacity: 0.8 }}>{it.duration_text}</Text> : null}
                       <Text style={{ opacity: 0.6, fontSize: 12 }}>{when}</Text>
@@ -122,14 +125,14 @@ export default function CommunicationHubScreen() {
               </View>
             )}
             <View style={{ marginTop: 10, gap: 8 }}>
-              <AppButton variant="secondary" icon="phone-settings-outline" label={bn ? 'লাইভ কল ও সরাসরি কল সেটিংস' : 'Live & direct call settings'} onPress={() => router.push('/master-plan' as never)} />
+              <AppButton variant="secondary" icon="phone-settings-outline" label={bn ? 'কলের সেটিংস' : 'Call settings'} onPress={() => router.push('/master-plan' as never)} />
             </View>
           </Card>
         </>
       ) : (
         <>
           <Status loading={list.loading && !list.data} error={list.data ? null : list.error} onRetry={list.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
-          <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+          <Text style={{ fontSize: 13.5, fontWeight: '700', color: colors.textSecondary }}>
             {bn ? `${active.bn}: মোট ${n(list.data?.total ?? 0)}টি কথোপকথন` : `${active.en}: ${list.data?.total ?? 0} conversations`}
           </Text>
           {(list.data?.items ?? []).length === 0 && !list.loading ? (

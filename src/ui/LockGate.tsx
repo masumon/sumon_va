@@ -29,7 +29,7 @@ const waitLeft = (): number => Math.max(0, Math.ceil((brake.until - Date.now()) 
 
 export function LockGate({ children }: PropsWithChildren) {
   const db = useSQLiteContext();
-  const { appLockEnabled, verifyAppLockPin, colors, language, reduceMotion } = useAppPreferences();
+  const { appLockEnabled, verifyAppLockPin, colors, language, reduceMotion, design } = useAppPreferences();
   const bn = language === 'bn';
   const saveBrake = useCallback(() => {
     void db.runAsync('INSERT OR REPLACE INTO app_preferences (key, value) VALUES (?, ?)', [BRAKE_KEY, JSON.stringify(brake)]).catch(() => {});
@@ -196,12 +196,12 @@ export function LockGate({ children }: PropsWithChildren) {
 
   if (!appLockEnabled || !locked) return <>{children}</>;
 
-  const styles = makeStyles(colors);
+  const styles = makeStyles(colors, design);
   const dotCount = Math.max(6, Math.min(8, entry.length));
   return (
     <View style={styles.wrap} accessibilityViewIsModal accessibilityLabel={bn ? 'অ্যাপ লক' : 'App locked'}>
       <Animated.View style={[styles.card, shakeStyle]}>
-        <View style={styles.badge}><AppIcon name="lock-check-outline" size={control.iconSize + 10} color={colors.primary} /></View>
+        <View style={styles.badge}><AppIcon name="lock-check-outline" size={control.iconSize + 12} color={design.lime} /></View>
         <View style={styles.dots}>
           {Array.from({ length: dotCount }, (_, i) => (
             <View key={i} style={[styles.dot, i < entry.length && styles.dotOn, failed && styles.dotFail]} />
@@ -240,7 +240,7 @@ export function LockGate({ children }: PropsWithChildren) {
                 onPress={submit}
                 style={({ pressed }) => StyleSheet.flatten([styles.key, styles.keyOk, entry.length < 4 && styles.keyDisabled, pressed && styles.pressed])}
               >
-                <AppIcon name="arrow-right" size={control.iconSize} color={colors.onPrimary} />
+                <AppIcon name="arrow-right" size={control.iconSize} color={design.limeInk} />
               </Pressable>
             );
           }
@@ -261,23 +261,23 @@ export function LockGate({ children }: PropsWithChildren) {
   );
 }
 
-function makeStyles(colors: ReturnType<typeof useAppPreferences>['colors']) {
+function makeStyles(colors: ReturnType<typeof useAppPreferences>['colors'], design: ReturnType<typeof useAppPreferences>['design']) {
   return StyleSheet.create({
-    wrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', padding: spacing.xl, gap: spacing.lg, zIndex: layout.feedbackZIndex + 10, elevation: 2000 },
+    wrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.xl, gap: spacing.lg, zIndex: layout.feedbackZIndex + 10, elevation: 2000 },
     card: { alignItems: 'center', gap: spacing.xs },
-    badge: { width: 76, height: 76, borderRadius: radius.xxl, borderWidth: border.thin, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm },
+    badge: { width: 84, height: 84, borderRadius: 28, backgroundColor: design.deepGreen, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm, ...(design.heroShadow ?? {}) },
     dots: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md, marginBottom: spacing.xs },
     dot: { width: 13, height: 13, borderRadius: radius.pill, borderWidth: border.medium, borderColor: colors.border },
     dotOn: { backgroundColor: colors.primary, borderColor: colors.primary },
     dotFail: { borderColor: colors.danger },
     error: { color: colors.danger, ...typography.bodySmall, fontWeight: '800', marginTop: spacing.xs, minHeight: 44 },
     errorHidden: { opacity: 0 },
-    bioBtn: { width: layout.minTouchTarget, height: layout.minTouchTarget, alignItems: 'center', justifyContent: 'center', marginTop: spacing.xs, borderRadius: radius.pill, borderWidth: border.thin, borderColor: colors.border, backgroundColor: colors.surface },
+    bioBtn: { width: 56, height: 56, alignItems: 'center', justifyContent: 'center', marginTop: spacing.xs, borderRadius: 18, borderWidth: border.thin, borderColor: colors.border, backgroundColor: colors.surface },
     pad: { width: 264, flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, justifyContent: 'center' },
-    key: { width: 72, height: 72, borderRadius: radius.xl, alignItems: 'center', justifyContent: 'center' },
+    key: { width: 72, height: 72, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
     keyFilled: { backgroundColor: colors.surface, borderWidth: border.thin, borderColor: colors.border },
     keyGhost: { backgroundColor: 'transparent' },
-    keyOk: { backgroundColor: colors.primary },
+    keyOk: { backgroundColor: design.lime },
     keyDisabled: { opacity: opacity.disabled },
     keyText: { color: colors.textPrimary, ...typography.title, fontFamily: typography.numeric.fontFamily },
     pressed: { opacity: opacity.pressed },

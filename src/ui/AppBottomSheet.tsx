@@ -32,20 +32,20 @@ export function AppBottomSheet({ visible, onClose, title, subtitle, children }: 
         onPress={onClose}
         style={{
           flex: 1,
-          backgroundColor: 'rgba(2, 6, 23, 0.52)',
+          backgroundColor: 'rgba(5, 35, 27, 0.52)',
           justifyContent: 'flex-end',
         }}
       >
         <Pressable
           onPress={(e) => e.stopPropagation()}
           style={{
-            maxHeight: '62%',
-            borderTopLeftRadius: 24,
-            borderTopRightRadius: 24,
+            maxHeight: '86%',
+            borderTopLeftRadius: 30,
+            borderTopRightRadius: 30,
             backgroundColor: colors.surface,
             borderTopWidth: 1,
             borderColor: colors.border,
-            paddingHorizontal: 16,
+            paddingHorizontal: 18,
             paddingTop: 10,
             paddingBottom: Math.max(18, insets.bottom + 14),
             gap: 10,
@@ -56,9 +56,9 @@ export function AppBottomSheet({ visible, onClose, title, subtitle, children }: 
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
             <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 16, fontWeight: '800', color: colors.textPrimary }}>{title}</Text>
+              <Text style={{ fontSize: 20, fontWeight: '800', color: colors.textPrimary }}>{title}</Text>
               {subtitle ? (
-                <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 2 }}>{subtitle}</Text>
+                <Text style={{ fontSize: 14, lineHeight: 20, color: colors.textMuted, marginTop: 4 }}>{subtitle}</Text>
               ) : null}
             </View>
             <Pressable
@@ -67,9 +67,9 @@ export function AppBottomSheet({ visible, onClose, title, subtitle, children }: 
               onPress={onClose}
               hitSlop={10}
               style={{
-                width: 34,
-                height: 34,
-                borderRadius: 17,
+                width: 48,
+                height: 48,
+                borderRadius: 16,
                 backgroundColor: colors.surfaceMuted,
                 borderWidth: 1,
                 borderColor: colors.border,
@@ -77,7 +77,7 @@ export function AppBottomSheet({ visible, onClose, title, subtitle, children }: 
                 justifyContent: 'center',
               }}
             >
-              <AppIcon name="close" size={18} color={colors.textPrimary} />
+              <AppIcon name="close" size={22} color={colors.textPrimary} />
             </Pressable>
           </View>
           <ScrollView

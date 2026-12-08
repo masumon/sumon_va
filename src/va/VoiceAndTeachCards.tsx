@@ -61,11 +61,11 @@ export function VoiceSettingsCard({
   };
 
   return (
-    <Card icon="account-voice" title={bn ? 'বাংলাদেশি বাংলা কণ্ঠে উত্তর (প্রদীপ ও নবনীতা)' : 'Bangladeshi Bangla Voice Reply'}>
+    <Card icon="account-voice" title={bn ? 'বাংলা কণ্ঠে উত্তর' : 'Bangla voice reply'}>
       <InfoHint
         text={
           bn
-            ? 'ক্লাউড WhatsApp ও সহকারীর জন্য বাংলাদেশি বাংলা উচ্চারণে কণ্ঠ। ব্যক্তিগত ও পরিবারের চ্যাটে এটি স্বয়ংক্রিয়ভাবে বন্ধ থাকে।'
+            ? 'সহকারী বাংলাদেশি বাংলা উচ্চারণে কণ্ঠে উত্তর দেবে।'
             : 'Natural Bangladeshi Bangla voice notes. Automatically off in family chats.'
         }
       />
@@ -88,7 +88,7 @@ export function VoiceSettingsCard({
           label={bn ? 'কণ্ঠশিল্পী বেছে নিন' : 'Choose voice'}
           options={VOICE_GENDERS}
           value={(cur.gender as VoiceGender) ?? 'male'}
-          labelOf={(g) => (g === 'male' ? (bn ? '🎙 প্রদীপ (পুরুষ)' : '🎙 Pradeep') : (bn ? '🎙 নবনীতা (নারী)' : '🎙 Nabanita'))}
+          labelOf={(g) => (g === 'male' ? (bn ? 'প্রদীপ (পুরুষ কণ্ঠ)' : 'Pradeep (male voice)') : (bn ? 'নবনীতা (নারী কণ্ঠ)' : 'Nabanita (female voice)'))}
           onChange={(g) => { if (g) void onSave({ voice: { ...cur, gender: g } }); }}
         />
 
@@ -103,7 +103,7 @@ export function VoiceSettingsCard({
         <AppButton
           variant="secondary"
           icon="play-circle-outline"
-          label={bn ? 'সার্ভারে কণ্ঠ তৈরি পরীক্ষা করুন' : 'Test Voice Synthesis'}
+          label={bn ? 'কণ্ঠ শুনে দেখুন' : 'Listen to the voice'}
           loading={testing}
           onPress={() => void testVoice()}
         />
@@ -114,7 +114,7 @@ export function VoiceSettingsCard({
 
 /** Unified Teach Rules & Sylheti Dialect Glossary inside Rules -> Categories & Teach. */
 export function TeachAndSylhetiCards() {
-  const { bn, colors, design } = useKit();
+  const { bn, colors } = useKit();
   const { showSnackbar } = useAppFeedback();
   const teach = useLoad(() => va.teachList(), 'coex-teach', 30000);
   const sylheti = useLoad(() => va.sylhetiList(), 'coex-sylheti', 60000);
@@ -141,7 +141,7 @@ export function TeachAndSylhetiCards() {
 
   return (
     <>
-      <Card icon="school-outline" title={bn ? 'সহকারীকে নতুন নিয়ম শেখান (সব মাধ্যমের জন্য)' : 'Teach Assistant a Rule'}>
+      <Card icon="school-outline" title={bn ? 'সহকারীকে নতুন নিয়ম শেখান' : 'Teach the assistant a rule'}>
         <View style={styles.stack}>
           <Field
             label={bn ? 'নিয়মের ছোট নাম' : 'Short title'}
@@ -165,7 +165,7 @@ export function TeachAndSylhetiCards() {
           />
           <AppButton
             icon="plus-circle-outline"
-            label={bn ? 'নতুন নিয়ম সংরক্ষণ করুন' : 'Save Rule'}
+            label={bn ? 'নিয়মটি সংরক্ষণ করুন' : 'Save the rule'}
             loading={busy}
             disabled={ruleTitle.trim().length < 2 || ruleText.trim().length < 3}
             onPress={() =>
@@ -189,7 +189,7 @@ export function TeachAndSylhetiCards() {
                     {
                       borderColor: colors.border,
                       backgroundColor: colors.surfaceMuted,
-                      borderRadius: design.radiusCard - 4,
+                      borderRadius: 20,
                     },
                   ]}
                 >
@@ -210,12 +210,12 @@ export function TeachAndSylhetiCards() {
         </View>
       </Card>
 
-      <Card icon="translate" title={bn ? 'সিলেটি ভাষা অভিধান (৩৮+ শব্দ যুক্ত আছে)' : 'Sylheti Dialect Glossary'}>
+      <Card icon="translate" title={bn ? 'সিলেটি শব্দের অর্থ' : 'Sylheti word meanings'}>
         <View style={styles.stack}>
           <InfoHint
             text={
               bn
-                ? 'গ্রাহক সিলেটি বা বাংলিশে লিখলে (“কিতা করলায়”, “ভালা নি”, “কই আছো”) সহকারী অভিধান দেখে অর্থ বুঝে শুদ্ধ বাংলায় উত্তর দেয়।'
+                ? 'কেউ সিলেটিতে লিখলে সহকারী এখানকার অর্থ দেখে বুঝে উত্তর দেবে।'
                 : 'Helps the assistant understand Sylheti customer messages accurately.'
             }
           />
@@ -224,7 +224,7 @@ export function TeachAndSylhetiCards() {
           <AppButton
             variant="secondary"
             icon="plus"
-            label={bn ? 'সিলেটি শব্দ যোগ করুন' : 'Add Sylheti Word'}
+            label={bn ? 'শব্দটি যোগ করুন' : 'Add the word'}
             loading={busy}
             disabled={!sylTerm.trim() || !sylMean.trim()}
             onPress={() =>
@@ -245,7 +245,7 @@ export function TeachAndSylhetiCards() {
                   {
                     backgroundColor: colors.surfaceMuted,
                     borderColor: colors.border,
-                    borderRadius: design.radiusCard - 6,
+                    borderRadius: 999,
                   },
                 ]}
               >
@@ -264,12 +264,13 @@ const styles = StyleSheet.create({
   list: { gap: spacing.sm, marginTop: spacing.xs },
   grow: { flex: 1, gap: 2 },
   itemRow: {
-    padding: spacing.smd,
+    padding: spacing.md,
+    minHeight: 56,
     borderWidth: border.thin,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
   },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs + 2, marginTop: spacing.xs },
-  glossChip: { paddingHorizontal: spacing.smd - 2, paddingVertical: spacing.xs + 2, borderWidth: border.thin },
+  glossChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderWidth: border.thin },
 });

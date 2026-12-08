@@ -5,6 +5,8 @@ import { formatBangladeshNumber } from '../src/i18n/date-time';
 import { va } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
+import { Hero, HeroStat } from '../src/va/Hero';
+import { StatTile, TileGrid } from '../src/va/StatTile';
 import { num } from '../src/va/bd';
 import { buildDigest, costLineBn } from '../src/va/digest';
 
@@ -28,10 +30,18 @@ export default function DigestScreen() {
   }) : null;
 
   return (
-    <Page title={bn ? 'সকালের হিসাব' : 'Morning digest'} subtitle={bn ? 'গতকাল কী হলো, আজ কী বাকি, খরচ কত' : 'Yesterday, today, and the cost'} onRefresh={() => { void rep.reload(); void sent.reload(); void latest.reload(); }} refreshing={loading}>
+    <Page title={bn ? 'সকালের হিসাব' : 'Morning digest'} subtitle={bn ? 'গতকাল কী হলো, আজ কী বাকি' : 'Yesterday and today'} onRefresh={() => { void rep.reload(); void sent.reload(); void latest.reload(); }} refreshing={loading}>
+      <Hero icon="weather-sunny" title={bn ? 'সকালের সারাংশ' : 'Morning summary'} subtitle={bn ? 'কী করবেন? আগে আজকের বাকি কাজ দেখুন, তারপর খরচের হিসাব।' : 'See what is left today, then the cost.'}>
+        {d ? (
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <HeroStat value={formatBangladeshNumber(d.freeRemaining, language)} label={bn ? 'ফ্রি উত্তর বাকি' : 'Free replies left'} />
+            <HeroStat value={formatBangladeshNumber(d.sent30, language)} label={bn ? '৩০ দিনে উত্তর' : 'Replies in 30 days'} />
+          </View>
+        ) : null}
+      </Hero>
       <Status loading={loading} error={error} onRetry={() => { void rep.reload(); void sent.reload(); }} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {latest.data?.lines?.length ? (
-        <Card title={bn ? 'সার্ভারের সকালের সারাংশ' : 'Server morning summary'}>
+        <Card title={bn ? 'আজকের খবর' : "Today's news"}>
           {latest.data.lines.map((l, i) => (
             <Text key={i} style={{ fontSize: 14, lineHeight: 22, color: colors.textPrimary, marginBottom: 4 }}>• {l}</Text>
           ))}
@@ -44,29 +54,22 @@ export default function DigestScreen() {
               <Text key={i} style={{ fontSize: 14, lineHeight: 22, color: colors.textPrimary, marginBottom: 4 }}>• {l}</Text>
             ))}
           </Card>
-          <Card title={bn ? 'খরচের হিসাব (WhatsApp API)' : 'Cost (WhatsApp API)'}>
+          <Card title={bn ? 'WhatsApp খরচ' : 'WhatsApp cost'}>
             <Text style={{ fontSize: 14, lineHeight: 22, color: colors.textPrimary }}>{costLineBn(d)}</Text>
-            <View style={{ flexDirection: 'row', gap: 12, marginTop: 10 }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 20, fontWeight: '800', color: colors.textPrimary }}>{formatBangladeshNumber(d.sent30, language)}</Text>
-                <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'গত ৩০ দিনে উত্তর' : 'Replies in 30 days'}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 20, fontWeight: '800', color: colors.success }}>{formatBangladeshNumber(d.freeRemaining, language)}</Text>
-                <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'ফ্রি বাকি (আনুমানিক)' : 'Free left (estimate)'}</Text>
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 20, fontWeight: '800', color: colors.textPrimary }}>৳{num(d.costTaka30.toFixed(2), bn)}</Text>
-                <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'সার্ভারের হিসাবে খরচ' : 'Cost per server'}</Text>
-              </View>
+            <View style={{ marginTop: 12 }}>
+              <TileGrid>
+                <StatTile icon="send-check-outline" label={bn ? 'গত ৩০ দিনে উত্তর' : 'Replies in 30 days'} value={formatBangladeshNumber(d.sent30, language)} />
+                <StatTile icon="gift-outline" label={bn ? 'ফ্রি বাকি (আনুমানিক)' : 'Free left (estimate)'} value={formatBangladeshNumber(d.freeRemaining, language)} />
+                <StatTile icon="cash" label={bn ? 'মোট খরচ' : 'Total cost'} value={`৳${num(d.costTaka30.toFixed(2), bn)}`} />
+              </TileGrid>
             </View>
             <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 8 }}>
-              {bn ? 'মাসে প্রথম ১,০০০টি WhatsApp উত্তর ফ্রি। "ফ্রি বাকি" গত ৩০ দিনের হিসাব থেকে আনুমানিক — সার্ভারের মাসিক কাউন্টার এলে এখানে নিখুঁত হবে।' : 'First 1,000 WhatsApp replies a month are free. “Free left” is estimated from the last 30 days.'}
+              {bn ? 'মাসে প্রথম ১,০০০টি WhatsApp উত্তর ফ্রি। ফ্রি বাকির হিসাবটি আনুমানিক।' : 'First 1,000 WhatsApp replies a month are free. Free left is an estimate.'}
             </Text>
           </Card>
         </>
       ) : !loading ? (
-        <EmptyNote icon="weather-sunny" text={bn ? 'ডাইজেস্টের তথ্য এখনো আসেনি।' : 'Digest data has not arrived yet.'} />
+        <EmptyNote icon="weather-sunny" text={bn ? 'সারাংশ এখনো তৈরি হয়নি। একটু পরে আবার দেখুন।' : 'Summary is not ready yet.'} />
       ) : null}
     </Page>
   );

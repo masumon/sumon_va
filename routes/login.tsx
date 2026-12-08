@@ -27,7 +27,7 @@ type TgState = 'asking' | 'waiting' | 'denied' | 'expired' | 'error';
  *   3. Google passkey (coming).   4. A 6-digit code by e-mail.   5. E-mail and password (+ authenticator code if the admin uses one).
  */
 export default function LoginScreen() {
-  const { bn } = useKit();
+  const { bn, colors } = useKit();
   const { showSnackbar } = useAppFeedback();
   const [step, setStep] = useState<Step>('choose');
   const db = useSQLiteContext();
@@ -159,7 +159,7 @@ export default function LoginScreen() {
       const cleanTotp = step === 'phonetotp' ? latin(totp).replace(/\s+/g, '') : null;
       const r = await loginVerify(SERVER, phoneClean, cleanCode, cleanTotp, name);
       if (r.ok) { router.replace('/lock-setup' as never); return; }
-      if (r.needTotp && step !== 'phonetotp') { setStep('phonetotp'); showSnackbar(bn ? 'এবার অথেনটিকেটর কোড দিন' : 'Now enter your authenticator code', 'info'); return; }
+      if (r.needTotp && step !== 'phonetotp') { setStep('phonetotp'); showSnackbar(bn ? 'এবার Authenticator অ্যাপের কোড দিন' : 'Now enter the authenticator app code', 'info'); return; }
       fail(r.error);
     } catch { fail(); } finally { setBusy(false); }
   };
@@ -200,7 +200,7 @@ export default function LoginScreen() {
         setResetOtp('');
         setNewPass('');
         setStep('password');
-        showSnackbar(json.message || (bn ? '✓ পাসওয়ার্ড বদলে গেছে! এবার ঢুকুন' : '✓ Password updated! Sign in now'), 'success');
+        showSnackbar(json.message || (bn ? 'পাসওয়ার্ড বদলে গেছে। এবার ঢুকুন।' : 'Password updated. Sign in now.'), 'success');
       } else {
         fail(json.detail || json.message);
       }
@@ -217,20 +217,28 @@ export default function LoginScreen() {
   const emailField = <Field label={bn ? 'ইমেইল বা ফোন নম্বর' : 'E-mail or phone number'} value={email} onChangeText={setEmail} placeholder="you@example.com / 01XXXXXXXXX" autofill="email" />;
 
   return (
-    <Page title={bn ? 'স্বাগতম' : 'Welcome'} subtitle={step === 'choose' ? (bn ? 'যেভাবে সহজ মনে হয়, সেভাবে ঢুকুন' : 'Sign in the way you like') : (bn ? 'আপনার ফোন চালু করুন' : 'Switch this phone on')} bottomPadding={40}>
-      <View style={{ alignItems: 'center', marginVertical: 8 }}><BrandMark size={88} /></View>
+    <Page title={bn ? 'লগইন' : 'Sign in'} subtitle={bn ? 'অ্যাকাউন্টে ঢুকুন' : 'Sign in to your account'} bottomPadding={48}>
+      <View style={{ alignItems: 'center', gap: 10, paddingTop: 12, paddingHorizontal: 8 }}>
+        <BrandMark size={88} />
+        <Text accessibilityRole="header" style={{ fontSize: 25, lineHeight: 33, fontWeight: '800', color: colors.textPrimary, textAlign: 'center' }}>
+          {bn ? 'সুমন সহকারীতে স্বাগতম' : 'Welcome to Sumon Assistant'}
+        </Text>
+        <Text style={{ fontSize: 15.5, lineHeight: 24, color: colors.textSecondary, textAlign: 'center', maxWidth: 420 }}>
+          {bn ? 'আপনার অ্যাকাউন্ট দিয়ে ঢুকুন। সহকারী আপনার বার্তা আর কাজ সামলে রাখবে। যেভাবে সহজ মনে হয়, সেভাবে ঢুকুন।' : 'Sign in with your account. The assistant will look after your messages and work.'}
+        </Text>
+      </View>
 
       {step === 'choose' ? (
         <View style={{ gap: 10 }}>
           <AppButton label={bn ? 'Telegram-এ অনুমোদন (পাসওয়ার্ড ছাড়া)' : 'Approve in Telegram (no password)'} icon="send" onPress={() => void startTelegram()} />
           <View style={{ gap: 6 }}>
-            <AppButton variant="secondary" loading={busy} label={bn ? 'Google পাসকি / আঙুলের ছাপ' : 'Google passkey / fingerprint'} icon="fingerprint" accessibilityLabel={bn ? 'Google পাসকি বা আঙুলের ছাপ দিয়ে ঢুকুন' : 'Sign in with Google passkey or fingerprint'} onPress={() => void signInPasskey()} />
-            {pkNone ? <Text style={{ opacity: 0.8, fontSize: 13, lineHeight: 19, textAlign: 'center' }}>প্রথমবার? অন্যভাবে ঢুকে “পাসকি বানান” চাপুন (লক-সেটআপ পাতায় বা সেটিংসে)</Text> : null}
+            <AppButton variant="secondary" loading={busy} label={bn ? 'আঙুলের ছাপ বা মুখ দিয়ে ঢুকুন' : 'Sign in with fingerprint or face'} icon="fingerprint" accessibilityLabel={bn ? 'আঙুলের ছাপ বা মুখ দিয়ে ঢুকুন' : 'Sign in with fingerprint or face'} onPress={() => void signInPasskey()} />
+            {pkNone ? <Text style={{ opacity: 0.8, fontSize: 13, lineHeight: 19, textAlign: 'center' }}>প্রথমবার হলে অন্যভাবে ঢুকুন, তারপর তালার পেজে বা সেটিংসে আঙুলের ছাপ চালু করে নিন।</Text> : null}
           </View>
           <AppButton variant="secondary" label={bn ? 'ফোন নম্বর দিয়ে ঢুকুন' : 'Sign in with phone number'} icon="phone-outline" accessibilityLabel={bn ? 'ফোন নম্বর দিয়ে ঢুকুন' : 'Sign in with phone number'} onPress={() => setStep('phone')} />
-          <AppButton variant="secondary" label={bn ? 'জোড়া লাগানোর কোড (অ্যাডমিন সাইট থেকে)' : 'Pairing code (from the admin site)'} icon="link-variant" onPress={() => router.push('/pair' as never)} />
+          <AppButton variant="secondary" label={bn ? 'কোড দিয়ে যুক্ত করুন' : 'Pair with a code'} icon="link-variant" onPress={() => router.push('/pair' as never)} />
           <AppButton variant="secondary" label={bn ? 'ইমেইল ও পাসওয়ার্ড' : 'E-mail and password'} icon="lock-outline" onPress={() => setStep('password')} />
-          <InfoHint text={bn ? 'একবার ঢুকলে এই ফোন মনে রাখবে। পরের বার শুধু PIN বা আঙুলের ছাপ লাগবে। ফোন হারালে অ্যাডমিন সাইট থেকে এক চাপে এর ঢোকা বন্ধ করা যায়।' : 'Once signed in, this phone is remembered; next time only your PIN or fingerprint is needed. If the phone is lost, you can cut it off from the admin site with one tap.'} />
+          <InfoHint text={bn ? 'একবার ঢুকলে এই ফোন মনে রাখবে। পরের বার শুধু PIN বা আঙুলের ছাপ লাগবে। ফোন হারালে ওয়েবসাইট থেকে এক চাপে এই ফোনের ঢোকা বন্ধ করা যায়।' : 'Once signed in, this phone is remembered; next time only your PIN or fingerprint is needed. If the phone is lost, you can cut it off from the admin site with one tap.'} />
         </View>
       ) : null}
 
@@ -240,13 +248,13 @@ export default function LoginScreen() {
             {tgState === 'asking' ? <Text>{bn ? 'আপনার Telegram বটকে জানাচ্ছি…' : 'Telling your Telegram bot…'}</Text> : null}
             {tgState === 'waiting' ? (
               <>
-                <Text style={{ lineHeight: 24 }}>{bn ? 'Telegram খুলে আপনার বটের বার্তায় এই কোড মিলিয়ে ✅ চাপুন:' : 'Open Telegram and tap ✅ on your bot’s message with this code:'}</Text>
+                <Text style={{ lineHeight: 24 }}>{bn ? 'Telegram খুলুন। আপনার বটের বার্তায় এই কোড মিলিয়ে “হ্যাঁ” চাপুন:' : 'Open Telegram and tap ✅ on your bot’s message with this code:'}</Text>
                 <Text style={{ fontSize: 44, fontWeight: '800', letterSpacing: 10, textAlign: 'center', marginVertical: 10 }}>{tgCode}</Text>
-                <Text style={{ opacity: 0.7, textAlign: 'center' }}>{bn ? `অপেক্ষা করছি… ${tgLeft} সেকেন্ড বাকি` : `Waiting… ${tgLeft} s left`}</Text>
+                <Text style={{ opacity: 0.7, textAlign: 'center' }}>{bn ? `অপেক্ষা করছি… ${tgLeft} সেকেন্ড বাকি আছে` : `Waiting… ${tgLeft} s left`}</Text>
               </>
             ) : null}
-            {tgState === 'denied' ? <Text style={{ lineHeight: 24 }}>{bn ? '❌ আপনি “না” চেপেছেন, তাই ঢোকা হয়নি।' : '❌ You pressed “No”, so this phone was not let in.'}</Text> : null}
-            {tgState === 'expired' ? <Text style={{ lineHeight: 24 }}>{bn ? '⏱ সময় শেষ হয়ে গেছে। আবার চেষ্টা করুন।' : '⏱ Time ran out. Please try again.'}</Text> : null}
+            {tgState === 'denied' ? <Text style={{ lineHeight: 24 }}>{bn ? 'আপনি “না” চেপেছেন, তাই ঢোকা হয়নি।' : '❌ You pressed “No”, so this phone was not let in.'}</Text> : null}
+            {tgState === 'expired' ? <Text style={{ lineHeight: 24 }}>{bn ? 'সময় শেষ হয়ে গেছে। আবার চেষ্টা করুন।' : '⏱ Time ran out. Please try again.'}</Text> : null}
             {tgState === 'error' ? <Text style={{ lineHeight: 24 }}>{tgError || (bn ? 'অনুরোধ যায়নি। অন্য পথে ঢুকুন।' : 'The request did not go. Use another way.')}</Text> : null}
           </Card>
           {tgState === 'denied' || tgState === 'expired' || tgState === 'error' ? <AppButton icon="refresh" label={bn ? 'আবার চেষ্টা করুন' : 'Try again'} onPress={() => void startTelegram()} /> : null}
@@ -258,7 +266,7 @@ export default function LoginScreen() {
         <View style={{ gap: 10 }}>
           <Card>
             {emailField}
-            <View style={{ marginTop: 6 }}><InfoHint text={bn ? 'অ্যাডমিনের ইমেইলে একটা ৬ সংখ্যার কোড যাবে। পাসওয়ার্ড লাগবে না।' : 'A 6-digit code is sent to the admin e-mail. No password needed.'} /></View>
+            <View style={{ marginTop: 6 }}><InfoHint text={bn ? 'আপনার ইমেইলে একটা ৬ সংখ্যার কোড যাবে। পাসওয়ার্ড লাগবে না।' : 'A 6-digit code is sent to the admin e-mail. No password needed.'} /></View>
           </Card>
           <AppButton label={bn ? 'কোড পাঠান' : 'Send the code'} icon="email-fast-outline" loading={busy} disabled={!isEmail} onPress={() => void sendMail()} />
           {back}
@@ -280,8 +288,8 @@ export default function LoginScreen() {
         <View style={{ gap: 10 }}>
           <Card>
             <Field label={bn ? 'আপনার সেভ করা মোবাইল নম্বর' : 'Your saved mobile number'} value={phone} onChangeText={setPhone} placeholder="01XXXXXXXXX" keyboardType="numeric" autoFocus />
-            {phone.length > 0 && !phoneOk ? <Text style={{ color: '#C13B2E', marginTop: 6 }}>{bn ? 'নম্বরটি ১১ সংখ্যার হতে হবে, যেমন ০১৭XXXXXXXX' : 'It must be an 11-digit number like 017XXXXXXXX'}</Text> : null}
-            <View style={{ marginTop: 6 }}><InfoHint text={bn ? 'মালিকের ইমেইল ও Telegram-এ একটা ৬ সংখ্যার কোড যাবে। পাসওয়ার্ড লাগবে না।' : 'A 6-digit code is sent to the owner’s e-mail and Telegram. No password needed.'} /></View>
+            {phone.length > 0 && !phoneOk ? <Text style={{ color: colors.danger, marginTop: 6 }}>{bn ? 'নম্বরটি ১১ সংখ্যার হতে হবে, যেমন ০১৭XXXXXXXX' : 'It must be an 11-digit number like 017XXXXXXXX'}</Text> : null}
+            <View style={{ marginTop: 6 }}><InfoHint text={bn ? 'আপনার ইমেইল ও Telegram-এ একটা ৬ সংখ্যার কোড যাবে। পাসওয়ার্ড লাগবে না।' : 'A 6-digit code is sent to the owner’s e-mail and Telegram. No password needed.'} /></View>
           </Card>
           <AppButton label={bn ? 'কোড পাঠান' : 'Send the code'} icon="message-text-outline" accessibilityLabel={bn ? 'ফোন নম্বরে কোড পাঠান' : 'Send the code for this phone number'} loading={busy} disabled={!phoneOk} onPress={() => void sendPhone()} />
           {back}
@@ -291,12 +299,12 @@ export default function LoginScreen() {
       {step === 'phonecode' || step === 'phonetotp' ? (
         <View style={{ gap: 10 }}>
           <Card>
-            <Text style={{ marginBottom: 6 }}>{bn ? `${bd(phoneClean)} নম্বরের কোড মালিকের ইমেইল ও Telegram-এ পাঠানো হয়েছে।` : `The code for ${phoneClean} was sent to the owner’s e-mail and Telegram.`}</Text>
+            <Text style={{ marginBottom: 6 }}>{bn ? `${bd(phoneClean)} নম্বরের কোড আপনার ইমেইল ও Telegram-এ পাঠানো হয়েছে।` : `The code for ${phoneClean} was sent to the owner’s e-mail and Telegram.`}</Text>
             <Field label={bn ? '৬ সংখ্যার কোড' : '6-digit code'} value={mailCode} onChangeText={(v) => setMailCode(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus={step === 'phonecode'} />
             {step === 'phonetotp' ? (
               <>
-                <Text style={{ marginTop: 6, marginBottom: 4 }}>{bn ? 'আপনার অ্যাকাউন্টে Google Authenticator চালু আছে। সেখানকার ৬ সংখ্যার কোডটি লিখুন।' : 'Your account uses Google Authenticator. Enter its 6-digit code.'}</Text>
-                <Field label={bn ? 'অথেনটিকেটর কোড' : 'Authenticator code'} value={totp} onChangeText={(v) => setTotp(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
+                <Text style={{ marginTop: 6, marginBottom: 4 }}>{bn ? 'আপনার অ্যাকাউন্টে বাড়তি সুরক্ষা চালু আছে। Google Authenticator অ্যাপের ৬ সংখ্যার কোডটি লিখুন।' : 'Your account uses Google Authenticator. Enter its 6-digit code.'}</Text>
+                <Field label={bn ? 'Authenticator অ্যাপের কোড' : 'Authenticator app code'} value={totp} onChangeText={(v) => setTotp(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
               </>
             ) : null}
           </Card>
@@ -312,8 +320,8 @@ export default function LoginScreen() {
             <Field label={bn ? 'পাসওয়ার্ড' : 'Password'} value={password} onChangeText={setPassword} secure autofill="password" />
             {step === 'totp' ? (
               <>
-                <Text style={{ marginTop: 6, marginBottom: 4 }}>{bn ? 'আপনার অ্যাকাউন্টে Google Authenticator চালু আছে। সেখানকার ৬ সংখ্যার কোডটি লিখুন।' : 'Your account uses Google Authenticator. Enter its 6-digit code.'}</Text>
-                <Field label={bn ? 'অথেনটিকেটর কোড' : 'Authenticator code'} value={totp} onChangeText={(v) => setTotp(v.replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
+                <Text style={{ marginTop: 6, marginBottom: 4 }}>{bn ? 'আপনার অ্যাকাউন্টে বাড়তি সুরক্ষা চালু আছে। Google Authenticator অ্যাপের ৬ সংখ্যার কোডটি লিখুন।' : 'Your account uses Google Authenticator. Enter its 6-digit code.'}</Text>
+                <Field label={bn ? 'Authenticator অ্যাপের কোড' : 'Authenticator app code'} value={totp} onChangeText={(v) => setTotp(v.replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
               </>
             ) : null}
           </Card>
@@ -326,10 +334,10 @@ export default function LoginScreen() {
       {step === 'reset_req' ? (
         <View style={{ gap: 10 }}>
           <Card>
-            <Field label={bn ? 'আপনার অ্যাডমিন ইমেইল' : 'Your admin e-mail'} value={email} onChangeText={setEmail} placeholder="you@example.com" autofill="email" autoFocus />
+            <Field label={bn ? 'আপনার ইমেইল' : 'Your e-mail'} value={email} onChangeText={setEmail} placeholder="you@example.com" autofill="email" autoFocus />
             <View style={{ marginTop: 6 }}><InfoHint text={bn ? 'আপনার Telegram বট ও ইমেইলে একটি ৬ সংখ্যার কোড যাবে। সেটি দিয়ে নতুন পাসওয়ার্ড সেট করতে পারবেন।' : 'A 6-digit code will be sent to your Telegram bot & e-mail.'} /></View>
           </Card>
-          <AppButton label={bn ? '৬ সংখ্যার কোড পাঠান' : 'Send 6-digit OTP'} icon="shield-key-outline" loading={busy} disabled={!isEmail} onPress={() => void requestResetOtp()} />
+          <AppButton label={bn ? '৬ সংখ্যার কোড পাঠান' : 'Send the 6-digit code'} icon="shield-key-outline" loading={busy} disabled={!isEmail} onPress={() => void requestResetOtp()} />
           {back}
         </View>
       ) : null}
@@ -341,7 +349,7 @@ export default function LoginScreen() {
             <Field label={bn ? '৬ সংখ্যার যাচাই কোড' : '6-digit code'} value={resetOtp} onChangeText={(v) => setResetOtp(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
             <Field label={bn ? 'নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)' : 'New password (min 8 chars)'} value={newPass} onChangeText={setNewPass} secure autofill="password" />
           </Card>
-          <AppButton label={bn ? 'নতুন পাসওয়ার্ড সংরক্ষণ করুন' : 'Save New Password'} icon="check" loading={busy} disabled={resetOtp.length !== 6 || newPass.length < 8} onPress={() => void confirmResetOtp()} />
+          <AppButton label={bn ? 'নতুন পাসওয়ার্ড রাখুন' : 'Save the new password'} icon="check" loading={busy} disabled={resetOtp.length !== 6 || newPass.length < 8} onPress={() => void confirmResetOtp()} />
           {back}
         </View>
       ) : null}

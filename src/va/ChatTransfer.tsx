@@ -25,7 +25,7 @@ function safeFileName(name: unknown): string {
  * export this person's chat as a text file. Only a short summary of the person is kept; the imported text itself is not stored.
  */
 export function ChatTransfer({ contactId, isPrivate, onLearned }: { contactId: string; isPrivate: boolean; onLearned: () => void }) {
-  const { bn } = useKit();
+  const { bn, colors } = useKit();
   const { showSnackbar } = useAppFeedback();
   const [busy, setBusy] = useState<'import' | 'export' | null>(null);
   const [text, setText] = useState<string | null>(null);
@@ -119,8 +119,8 @@ export function ChatTransfer({ contactId, isPrivate, onLearned }: { contactId: s
   };
 
   return (
-    <Card title={bn ? 'সহকারীকে এই মানুষের কথার ধরন শেখান (চ্যাট ফাইল দিয়ে)' : 'Import and export chat'}>
-      <Text style={{ opacity: 0.8, lineHeight: 21, marginBottom: 8 }}>{bn ? 'আগের চ্যাট দিন (WhatsApp, তারপর চ্যাট, ⋮, Export chat)। সহকারী পড়ে বুঝে নেবে এই ব্যক্তি কে, আপনাকে কী বলে ডাকেন, কীভাবে কথা বলতে হবে। পরের বার সেভাবেই উত্তর দেবে। শুধু ছোট একটা পরিচিতি রাখা হয়, চ্যাটের লেখা রাখা হয় না।' : 'Give it an earlier chat (WhatsApp → chat → ⋮ → Export chat) and the assistant learns who this person is, what they call you and how to talk to them, then answers in that style. Only a short profile is kept, never the chat text.'}</Text>
+    <Card icon="file-swap-outline" title={bn ? 'পুরোনো চ্যাট আনা ও পাঠানো' : 'Bring in or send out old chats'}>
+      <Text style={{ fontSize: 14, lineHeight: 21, color: colors.textSecondary, marginBottom: 8 }}>{bn ? 'কী করবেন: হোয়াটসঅ্যাপ থেকে আগের চ্যাটের ফাইলটি এনে দিন। সহকারী পড়ে বুঝবে এই ব্যক্তি কে এবং কীভাবে কথা বলতে হবে। শুধু ছোট একটি পরিচিতি রাখা হয়, চ্যাটের লেখা রাখা হয় না।' : 'Bring in an earlier chat file from WhatsApp. The assistant learns who this person is and how to talk to them. Only a short profile is kept, never the chat text.'}</Text>
       {speakers.length > 0 && text ? (
         <View style={{ marginBottom: 8 }}>
           <Text style={{ fontWeight: '700', marginBottom: 6 }}>{bn ? 'এই চ্যাটে কোনটি আপনার নাম?' : 'Which name in this chat is you?'}</Text>
@@ -128,13 +128,13 @@ export function ChatTransfer({ contactId, isPrivate, onLearned }: { contactId: s
         </View>
       ) : null}
       <View style={{ gap: 8 }}>
-        <AppButton icon="file-import-outline" label={bn ? 'চ্যাট ইমপোর্ট করুন (ফাইল বাছুন)' : 'Import a chat file'} loading={busy === 'import'} disabled={busy !== null} onPress={() => void pick()} />
-        <AppButton variant="secondary" icon="file-export-outline" label={bn ? 'এই ব্যক্তির চ্যাট এক্সপোর্ট করুন' : 'Export this person’s chat'} loading={busy === 'export'} disabled={busy !== null} onPress={() => void exportIt()} />
+        <AppButton icon="file-import-outline" label={bn ? 'পুরোনো চ্যাটের ফাইল বাছুন' : 'Pick an old chat file'} loading={busy === 'import'} disabled={busy !== null} onPress={() => void pick()} />
+        <AppButton variant="secondary" icon="file-export-outline" label={bn ? 'এই ব্যক্তির চ্যাট পাঠান' : 'Send out this chat'} loading={busy === 'export'} disabled={busy !== null} onPress={() => void exportIt()} />
       </View>
-      {slow ? <Text style={{ opacity: 0.75, fontSize: 13, lineHeight: 20, marginTop: 8 }}>{bn ? 'AI পড়ছে, ১ মিনিট পর্যন্ত লাগতে পারে। অ্যাপ বন্ধ করবেন না।' : 'The AI is reading; this can take up to a minute. Please do not close the app.'}</Text> : null}
-      {isPrivate ? <Text style={{ opacity: 0.65, fontSize: 12, marginTop: 8 }}>{bn ? 'এটি ব্যক্তিগত বা পরিবারের চ্যাট। AI-কে পড়তে দেওয়ার আগে প্রতিবার আপনার অনুমতি চাওয়া হবে।' : 'This is a private/family chat: you will be asked each time before the AI may read it.'}</Text> : null}
-      <AppConfirmDialog visible={ask} icon="shield-account-outline" title={bn ? 'AI-কে এই চ্যাট পড়তে দেবেন?' : 'Let the AI read this chat?'}
-        description={bn ? 'এটি ব্যক্তিগত বা পরিবারের চ্যাট। ফোন নম্বর ও ইমেইল মুছে শুধু শেখার জন্য AI-কে পাঠানো হবে, চ্যাট রাখা হবে না। আপনি কি রাজি?' : 'This is a private or family chat. Numbers and e-mails are removed and the text goes to the AI only to learn from; it is not saved. Do you agree?'}
+      {slow ? <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary, marginTop: 8 }}>{bn ? 'সহকারী পড়ছে। এক মিনিট পর্যন্ত লাগতে পারে, অ্যাপটি বন্ধ করবেন না।' : 'The assistant is reading. This can take up to a minute; please do not close the app.'}</Text> : null}
+      {isPrivate ? <Text style={{ fontSize: 13, lineHeight: 19, color: colors.textMuted, marginTop: 8 }}>{bn ? 'এটি ব্যক্তিগত বা পরিবারের চ্যাট। পড়তে দেওয়ার আগে প্রতিবার আপনার অনুমতি চাওয়া হবে।' : 'This is a private or family chat. You will be asked each time before it is read.'}</Text> : null}
+      <AppConfirmDialog visible={ask} icon="shield-account-outline" title={bn ? 'সহকারীকে এই চ্যাট পড়তে দেবেন?' : 'Let the assistant read this chat?'}
+        description={bn ? 'এটি ব্যক্তিগত বা পরিবারের চ্যাট। ফোন নম্বর ও ইমেইল মুছে শুধু শেখার জন্য পাঠানো হবে, চ্যাট রাখা হবে না। আপনি কি রাজি?' : 'This is a private or family chat. Numbers and e-mails are removed and the text is used only for learning; it is not saved. Do you agree?'}
         cancelLabel={bn ? 'না, থাক' : 'No'} confirmLabel={bn ? 'হ্যাঁ, পড়ুক' : 'Yes, read it'}
         onCancel={() => { setAsk(false); setText(null); }} onConfirm={() => { setAsk(false); setConsent(true); if (text) void learn(text, undefined, true); }} />
       <AppConfirmDialog visible={tooLong !== null} icon="file-alert-outline" title={bn ? 'চ্যাটটি অনেক লম্বা' : 'This chat is too long'}

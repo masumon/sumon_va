@@ -6,6 +6,7 @@ import { AppButton } from '../src/ui/AppSurface';
 import { Card, ToggleRow, useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { Page } from '../src/va/Page';
+import { Hero } from '../src/va/Hero';
 import { num } from '../src/va/bd';
 import { getStatus, isFcmWakeAvailable, openAppSettings, openBatterySettings, setFcmWake } from '../modules/va-bridge';
 import { PREF_FCM_WAKE, PREF_VIVO_DONE, readBoolPref, readPref, writeBoolPref, writePref } from '../src/va/localPrefs';
@@ -46,17 +47,17 @@ export default function VivoSetupScreen() {
 
   const toggleFcm = async (on: boolean) => {
     if (on && !firebaseHere) {
-      showSnackbar(bn ? 'Firebase এখনো বসানো হয়নি — এই সুইচ এখন কিছু করবে না' : 'Firebase is not set up yet — this switch does nothing for now', 'info');
+      showSnackbar(bn ? 'এটা এখনো বসানো হয়নি — এই সুইচ এখন কিছু করবে না' : 'This is not set up yet — the switch does nothing for now', 'info');
       return;
     }
     const applied = setFcmWake(on);
     if (on && !applied) {
-      showSnackbar(bn ? 'চালু করা যায়নি — Firebase এখনো বসানো হয়নি' : 'Could not enable — Firebase is not set up yet', 'danger');
+      showSnackbar(bn ? 'চালু করা যায়নি — এটা এখনো বসানো হয়নি' : 'Could not turn it on — it is not set up yet', 'danger');
       return;
     }
     setFcmOn(on);
     await writeBoolPref(db, PREF_FCM_WAKE, on);
-    showSnackbar(on ? (bn ? 'FCM জাগানো চালু হয়েছে' : 'FCM wake enabled') : (bn ? 'FCM জাগানো বন্ধ হয়েছে' : 'FCM wake disabled'), 'success');
+    showSnackbar(on ? (bn ? 'সার্ভার থেকে জাগানো চালু হয়েছে' : 'Wake from server enabled') : (bn ? 'সার্ভার থেকে জাগানো বন্ধ হয়েছে' : 'Wake from server disabled'), 'success');
   };
 
   const doneCount = VIVO_STEPS.filter((s) => {
@@ -65,13 +66,14 @@ export default function VivoSetupScreen() {
   }).length;
 
   return (
-    <Page title={bn ? 'ফোন ২–৩ দিন চলবে যেভাবে' : 'Keep the phone running 2–3 days'} subtitle={bn ? 'Vivo সেটিংস — একবার করে নিলেই হয়' : 'Vivo settings — once is enough'}>
+    <Page title={bn ? 'ফোনের সেটআপ (Vivo)' : 'Phone setup (Vivo)'} subtitle={bn ? 'অ্যাপ যাতে বন্ধ না হয়' : 'So the app keeps running'}>
+      <Hero icon="cellphone-cog" eyebrow={bn ? 'ফোনের সেটআপ' : 'Phone setup'} title={bn ? 'একবার করে নিলেই হবে' : 'Do it once'} subtitle={bn ? 'কী করবেন: নিচের ধাপগুলো একটা একটা করে শেষ করুন, তাহলে অ্যাপ না খুললেও সহকারী চলতে থাকবে।' : 'Finish the steps below one by one, and the assistant keeps working even if you do not open the app.'} />
       <Card title={bn ? `হয়েছে ${num(doneCount, bn)}টি / মোট ${num(VIVO_STEPS.length, bn)}টি` : `${doneCount} of ${VIVO_STEPS.length} done`}>
         <Text style={{ lineHeight: 22, color: colors.textPrimary }}>
-          {bn ? 'Vivo ফোন ব্যাটারি বাঁচাতে সহকারীকে পেছনে মেরে ফেলে। নিচের ধাপগুলো করে নিলে ২–৩ দিন অ্যাপ না খুললেও WhatsApp (সার্ভার-পথে) আর SMS চলবে।' : 'Vivo phones kill background apps to save battery. Do these steps once and WhatsApp (server path) and SMS keep working for 2–3 days without opening the app.'}
+          {bn ? 'Vivo ফোন ব্যাটারি বাঁচাতে পেছনে চলা অ্যাপ বন্ধ করে দেয়। নিচের ধাপগুলো করে নিলে ২–৩ দিন অ্যাপ না খুললেও WhatsApp আর SMS চলবে।' : 'Vivo phones kill background apps to save battery. Do these steps once and WhatsApp (server path) and SMS keep working for 2–3 days without opening the app.'}
         </Text>
         <Text style={{ marginTop: 6, fontSize: 12.5, color: colors.textMuted }}>
-          {bn ? `সিঙ্ক সার্ভিস: ${bridge.serviceAlive ? 'চলছে ✓' : 'এখন বন্ধ — অ্যাপ খুলে সিঙ্ক চালু করুন'}` : `Sync service: ${bridge.serviceAlive ? 'running ✓' : 'stopped — open the app to restart sync'}`}
+          {bn ? `পেছনে চলা সংযোগ: ${bridge.serviceAlive ? 'চলছে ✓' : 'এখন বন্ধ আছে'}` : `Sync service: ${bridge.serviceAlive ? 'running ✓' : 'stopped — open the app to restart sync'}`}
         </Text>
       </Card>
       {VIVO_STEPS.map((s) => {
@@ -99,16 +101,16 @@ export default function VivoSetupScreen() {
           </Card>
         );
       })}
-      <Card title={bn ? 'সার্ভার থেকে ফোন জাগানো (FCM)' : 'Wake the phone from the server (FCM)'}>
+      <Card icon="bell-ring-outline" title={bn ? 'সার্ভার থেকে ফোন জাগানো' : 'Wake the phone from the server'}>
         <ToggleRow
-          label={bn ? 'FCM দিয়ে জাগানো' : 'Wake via FCM'}
+          label={bn ? 'সার্ভার থেকে জাগানো চালু' : 'Wake from the server'}
           hint={fcmNoteBn({ switchOn: fcmOn, firebaseConfigured: firebaseHere })}
           value={fcmOn}
           onChange={(v) => void toggleFcm(v)}
         />
         {!firebaseHere ? (
           <Text style={{ fontSize: 12.5, color: colors.textMuted, marginTop: 6 }}>
-            {bn ? 'বসাতে লাগবে: Firebase প্রজেক্ট + google-services.json + সার্ভারে FCM চাবি। এটা ফোনে বসানোর কাজ নয় — কম্পিউটারে করতে হবে।' : 'Needs: a Firebase project + google-services.json + the FCM key on the server. That is computer work, not phone work.'}
+            {bn ? 'এটা এখনো বসানো হয়নি। বসানোর কাজটা কম্পিউটারে করতে হবে, ফোনে নয়।' : 'This is not set up yet. Setting it up is computer work, not phone work.'}
           </Text>
         ) : null}
       </Card>

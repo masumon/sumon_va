@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -7,10 +7,10 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText as Text } from '../ui/AppText';
 import { AppIcon } from '../ui/AppIcon';
-import { AppButton } from '../ui/AppSurface';
 import { AppConfirmDialog, useAppFeedback } from '../ui/AppFeedback';
 import { useAppPreferences } from '../app/AppPreferences';
-import { border, radius, spacing, type ThemeColors } from '../theme';
+import { spacing, type ThemeColors } from '../theme';
+import { formatBangladeshNumber } from '../i18n/date-time';
 import type { DesignTokens } from '../theme/designs';
 import { getStatus, isInstalled, unpair, unsentWarning } from '../../modules/va-bridge';
 import { MODULES } from './modules';
@@ -22,17 +22,18 @@ import { MENU } from './menu';
 import { useShell } from './shell';
 import { PoweredBy } from './BrandMark';
 
-const LOGO = require('../../assets/icon.png');
-
 /** The side menu: who is signed in, every part of the app, language and theme, and sign out. */
 export function Drawer() {
   const db = useSQLiteContext();
-  const { colors, language, reduceMotion, design } = useAppPreferences();
+  const { colors, language, reduceMotion, design, accents } = useAppPreferences();
   const bn = language === 'bn';
   const { drawer, open, close } = useShell();
   const pathname = usePathname();
   // Like the AI keys page: only the apps you really connected are listed; every other app is connected from "All apps".
   const chans = useLoad(() => va.channels(), 'channels', 60000);
+  const ov = useLoad(() => va.overview(), 'overview', 30000);
+  const badgeFor = (href: string): number => href === '/inbox' ? (ov.data?.waiting ?? 0) : href === '/tasks' ? (ov.data?.tasks_open ?? 0) : href === '/alerts' ? (ov.data?.urgent ?? 0) : 0;
+  const tones = [accents.green, accents.blue, accents.orange, accents.purple, accents.red, accents.yellow];
   const hidden = useMemo(() => {
     const out = new Set<string>();
     for (const m of MODULES) {
@@ -45,7 +46,7 @@ export function Drawer() {
   const { width } = useWindowDimensions();
   const { showSnackbar } = useAppFeedback();
   const styles = useMemo(() => makeStyles(colors, design), [colors, design]);
-  const panel = Math.min(320, width * 0.86);
+  const panel = Math.min(330, width * 0.86);
   const x = useSharedValue(-panel);
   const [confirm, setConfirm] = useState(false);
   // The menu is drawn ONLY while it is open or sliding shut. When the state says "closed" it is removed after the slide, so a
@@ -102,7 +103,6 @@ export function Drawer() {
     showSnackbar(bn ? 'সাইন আউট হয়েছে' : 'Signed out', 'info');
     router.replace('/login' as never);
   };
-  // P1-13: one neutral tile colour for every entry; only the active item gets colour.
   if (!drawer && gone) {
     return (
       <GestureDetector gesture={edgeSwipe}>
@@ -115,38 +115,52 @@ export function Drawer() {
       <Animated.View style={[StyleSheet.absoluteFill, styles.veil, veil]}>
         <Pressable style={StyleSheet.absoluteFill} accessibilityLabel={bn ? 'মেনু বন্ধ করুন' : 'Close menu'} onPress={close} />
       </Animated.View>
-      <Animated.View style={[styles.panel, { width: panel, paddingTop: insets.top + spacing.sm, paddingBottom: insets.bottom + spacing.sm }, slide]}>
+      <Animated.View style={[styles.panel, { width: panel, paddingTop: insets.top + spacing.sm, paddingBottom: insets.bottom + spacing.sm, paddingLeft: 14 + insets.left }, slide]}>
         <LinearGradient colors={design.drawerGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.account}>
-          <View style={styles.avatar}><Image source={LOGO} style={styles.logo} accessibilityLabel={bn ? 'সুমনের ভার্চুয়াল সহকারী' : "Sumon's Virtual Assistant"} /></View>
-          <View style={{ flex: 1 }}>
-            <Text numberOfLines={1} style={styles.name}>{bridge.accountName || (bn ? 'মালিক' : 'Owner')}</Text>
-            <Text numberOfLines={1} style={styles.email}>{bridge.accountEmail || (bridge.accountName ? `${bn ? 'Telegram/ফোন লগইন' : 'Telegram/phone login'}` : (bn ? 'এই ফোন জোড়া আছে' : 'This phone is paired'))}</Text>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.kicker}>{bn ? 'সুমন সহকারী' : 'Sumon Assistant'}</Text>
+            <Text numberOfLines={1} style={styles.name}>{bn ? 'আসসালামু আলাইকুম' : 'Assalamu alaikum'}</Text>
+            <Text numberOfLines={2} style={styles.email}>
+              {(ov.data ? (ov.data.enabled ? (bn ? 'সচল' : 'On') : (bn ? 'বন্ধ আছে' : 'Off')) : (bn ? 'এই ফোন জোড়া আছে' : 'This phone is paired'))}
+              {ov.data?.urgent ? (bn ? ` · জরুরি ${formatBangladeshNumber(ov.data.urgent, language)}টি` : ` · ${ov.data.urgent} urgent`) : ''}
+              {bridge.accountName ? `\n${bridge.accountName}` : ''}
+            </Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={close} style={({ pressed }) => [styles.x, pressed && { opacity: 0.55 }]}><AppIcon name="close" size={22} color="#FFFFFF" /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ করুন' : 'Close'} onPress={close} style={({ pressed }) => [styles.x, pressed && { opacity: 0.55 }]}><AppIcon name="close" size={22} color="#FFFFFF" /></Pressable>
         </LinearGradient>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: spacing.md }}>
           {MENU.map((section) => (
             <View key={section.key} style={{ marginTop: spacing.md }}>
               <Text style={styles.section}>{bn ? section.bn : section.en}</Text>
-              {section.items.filter((item) => !(item.href.startsWith('/m/') && hidden.has(item.href.slice(3)))).map((item) => {
+              {section.items.filter((item) => !(item.href.startsWith('/m/') && hidden.has(item.href.slice(3)))).map((item, i) => {
                 const active = item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`);
+                const tone = tones[i % tones.length]!;
+                const badge = badgeFor(item.href);
                 return (
-                  <Pressable key={item.href} accessibilityRole="button" onPress={() => go(item.href)} style={({ pressed }) => [styles.item, active && styles.itemActive, pressed && { opacity: 0.9 }]}>
-                    <View style={[styles.tile, { backgroundColor: active ? colors.primary : colors.surfaceMuted }]}><AppIcon name={item.icon} size={20} color={active ? colors.onPrimary : colors.textMuted} /></View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.itemLabel, active && { color: colors.primary }]}>{bn ? item.bn : item.en}</Text>
-                      <Text numberOfLines={1} style={styles.itemHint}>{bn ? item.hintBn : item.hintEn}</Text>
+                  <Pressable key={item.href} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => go(item.href)} style={({ pressed }) => [styles.item, active && styles.itemActive, pressed && { opacity: 0.85 }]}>
+                    <View style={[styles.tile, { backgroundColor: tone.soft }]}><AppIcon name={item.icon} size={21} color={tone.on} /></View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text numberOfLines={1} style={styles.itemLabel}>{bn ? item.bn : item.en}</Text>
+                      <Text numberOfLines={2} style={styles.itemHint}>{bn ? item.hintBn : item.hintEn}</Text>
                     </View>
+                    {badge > 0 ? <View style={styles.count}><Text style={styles.countText}>{badge > 99 ? (bn ? '৯৯+' : '99+') : formatBangladeshNumber(badge, language)}</Text></View> : null}
                   </Pressable>
                 );
               })}
             </View>
           ))}
+          <View style={{ marginTop: spacing.md }}>
+            <Text style={styles.section}>{bn ? 'অ্যাকাউন্ট' : 'Account'}</Text>
+            <Pressable accessibilityRole="button" onPress={() => setConfirm(true)} style={({ pressed }) => [styles.item, pressed && { opacity: 0.85 }]}>
+              <View style={[styles.tile, { backgroundColor: accents.red.soft }]}><AppIcon name="logout" size={21} color={accents.red.on} /></View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.itemLabel}>{bn ? 'সাইন আউট' : 'Sign out'}</Text>
+                <Text numberOfLines={1} style={styles.itemHint}>{bn ? 'সহকারী বন্ধ হয়ে যাবে' : 'The assistant will stop'}</Text>
+              </View>
+            </Pressable>
+          </View>
         </ScrollView>
-        <View style={{ gap: spacing.sm }}>
-          <AppButton variant="secondary" icon="logout" label={bn ? 'সাইন আউট' : 'Sign out'} onPress={() => setConfirm(true)} />
-          <PoweredBy />
-        </View>
+        <PoweredBy />
       </Animated.View>
       <AppConfirmDialog visible={confirm} danger icon="logout" title={bn ? 'সাইন আউট করবেন?' : 'Sign out?'}
         description={(bn ? 'এই ফোন থেকে আর বার্তা সার্ভারে যাবে না, জরুরি অ্যালার্মও বাজবে না। আবার ঢুকতে নতুন কোড বা অনুমোদন লাগবে।' : 'This phone will stop syncing and will not ring for urgent alerts. You will need a new code or approval to sign in again.') + unsentWarning(bn)}
@@ -156,27 +170,21 @@ export function Drawer() {
 }
 
 const makeStyles = (colors: ThemeColors, design: DesignTokens) => StyleSheet.create({
-  // On Android a view with elevation (the bottom bar) is drawn above later siblings; the menu needs a higher elevation to cover it.
   layer: { zIndex: 1000, elevation: 1000 },
-  // R1: the left-edge swipe zone (≤24px). Rendered only while the menu is shut; a plain view with no press handler, so
-  // taps that do not become a rightward swipe fall through to the screen below.
   edgeZone: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 24, zIndex: 1000, elevation: 1000 },
   veil: { backgroundColor: colors.overlay },
-  panel: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.surface, paddingHorizontal: spacing.md, borderRightWidth: border.thin, borderRightColor: colors.border, borderTopRightRadius: 28, borderBottomRightRadius: 28, justifyContent: 'space-between', elevation: 1001 },
-  account: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, padding: spacing.md, borderRadius: design.radiusCard, overflow: 'hidden', ...(design.heroShadow ?? {}) },
-  avatar: { width: 60, height: 60, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.92)', borderWidth: 2, borderColor: 'rgba(255,255,255,0.9)', alignItems: 'center', justifyContent: 'center', shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 6 },
-  logo: { width: 52, height: 52, borderRadius: 14 },
-  name: { color: '#FFFFFF', fontWeight: '800', fontSize: 16 },
-  email: { color: 'rgba(255,255,255,0.88)', fontSize: 12 },
-  tile: { width: 34, height: 34, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
-  x: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
-  section: { color: colors.textMuted, fontSize: 12, fontWeight: '700', letterSpacing: 0.6, marginBottom: 4, marginLeft: 4 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, minHeight: 52, paddingHorizontal: spacing.smd, borderRadius: design.radiusButton },
+  panel: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.background, paddingHorizontal: 14, borderTopRightRadius: 32, borderBottomRightRadius: 32, elevation: 1001 },
+  account: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.smd, padding: 18, borderRadius: 32, overflow: 'hidden', ...(design.heroShadow ?? {}) },
+  kicker: { color: design.lime, fontSize: 12.5, fontWeight: '800' },
+  name: { color: '#FFFFFF', fontWeight: '800', fontSize: 20, marginTop: 4 },
+  email: { color: '#D7ECDD', fontSize: 13.5, lineHeight: 20, marginTop: 3 },
+  tile: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  x: { width: 48, height: 48, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
+  section: { color: colors.textMuted, fontSize: 12.5, fontWeight: '800', marginBottom: 8, marginLeft: 6 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, minHeight: 64, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 22 },
   itemActive: { backgroundColor: colors.primaryTint },
-  itemLabel: { color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
-  itemHint: { color: colors.textMuted, fontSize: 12 },
-  row: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
-  pill: { paddingHorizontal: 14, minHeight: 48, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', borderWidth: border.thin, borderColor: colors.border, backgroundColor: colors.surfaceMuted },
-  pillOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  pillText: { color: colors.textPrimary, fontSize: 13, fontWeight: '600' },
+  itemLabel: { color: colors.textPrimary, fontSize: 15.5, fontWeight: '700' },
+  itemHint: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
+  count: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: design.lime, alignItems: 'center', justifyContent: 'center' },
+  countText: { color: design.limeInk, fontSize: 11.5, fontWeight: '800' },
 });

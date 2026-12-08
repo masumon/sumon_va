@@ -30,16 +30,16 @@ export default function SimulateScreen() {
   };
 
   return (
-    <Page title={bn ? 'সহকারীকে পরখ করুন' : 'Try the assistant'} subtitle={bn ? 'সহকারী কী করত তা দেখুন। কাউকে কিছু পাঠানো হয় না' : 'What the assistant would do — nothing is sent'} back={bn ? 'নিয়ম' : 'Rules'}>
-      <Hero icon="flask-outline" title={bn ? 'পাঠিয়ে না দেখেই পরীক্ষা করুন' : 'Try it safely'} subtitle={bn ? 'কেউ লিখলে সহকারী কী উত্তর দিত, দেখে নিন' : 'See how the assistant would answer a message'} />
-      <Card>
-        <Field label={bn ? 'যিনি লিখছেন (ঐচ্ছিক নাম)' : 'Who is writing (optional name)'} value={name} onChangeText={setName} />
-        <Field label={bn ? 'বার্তা' : 'Message'} value={text} onChangeText={setText} multiline placeholder={bn ? 'যেমন: ভাই, একটা ওয়েবসাইট বানাতে কত খরচ পড়বে?' : 'e.g. How much for a website?'} />
-        <ToggleRow icon="brain" label={bn ? 'AI দিয়ে বুঝে নেওয়া' : 'Understand with AI'} value={ai} onChange={setAi} />
-        <View style={{ marginTop: 8 }}><AppButton label={bn ? 'দেখি কী হয়' : 'Show me'} icon="play" loading={busy} disabled={!text.trim()} onPress={() => void run()} /></View>
+    <Page title={bn ? 'উত্তর পরীক্ষা' : 'Test a reply'} subtitle={bn ? 'পাঠানোর আগে দেখে নিন' : 'See it before anything is sent'} back={bn ? 'সেটিং ও হিসাব' : 'Settings & records'}>
+      <Hero icon="flask-outline" eyebrow={bn ? 'উত্তর পরীক্ষা' : 'Test a reply'} title={bn ? 'কেউ এমন বার্তা পাঠালে…' : 'If someone sent this…'} subtitle={bn ? 'কী করবেন: নিচে একটা বার্তা লিখুন, সহকারী কী করত দেখে নিন। এটা শুধু পরীক্ষা — কারো কাছে কিছু পাঠানো হয় না।' : 'Write a message below and see what the assistant would do. Nothing is sent to anyone.'} />
+      <Card icon="message-text-outline" title={bn ? 'বার্তাটি লিখুন' : 'Write the message'}>
+        <Field label={bn ? 'কে পাঠিয়েছেন (নাম, না লিখলেও চলবে)' : 'Who sent it (name, optional)'} value={name} onChangeText={setName} />
+        <Field label={bn ? 'বার্তা' : 'Message'} hint={bn ? 'যেমন কেউ দাম জানতে চাইলে যেভাবে লিখতেন।' : 'As someone would write it.'} value={text} onChangeText={setText} multiline placeholder={bn ? 'যেমন: ভাই, একটা ওয়েবসাইট বানাতে কত খরচ পড়বে?' : 'e.g. How much for a website?'} />
+        <ToggleRow icon="brain" label={bn ? 'AI দিয়ে বুঝে নেওয়া' : 'Understand with AI'} hint={bn ? 'বন্ধ থাকলে শুধু নিয়ম দিয়ে সিদ্ধান্ত নেবে।' : 'Off means rules only.'} value={ai} onChange={setAi} />
+        <View style={{ marginTop: 8 }}><AppButton label={bn ? 'সহকারীর উত্তর দেখুন' : 'Show the assistant’s reply'} icon="play" loading={busy} disabled={!text.trim()} onPress={() => void run()} /></View>
       </Card>
       {r && pr ? (
-        <Card title={bn ? 'সহকারীর সিদ্ধান্ত' : "The assistant's decision"}>
+        <Card icon="robot-happy-outline" title={bn ? 'সহকারী এমন উত্তর দেবে' : 'The assistant would reply like this'}>
           <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
             <AppBadge tone={pr.tone} label={bn ? pr.bn : pr.en} />
             <AppBadge tone={r.action === 'send' ? 'success' : r.action === 'draft' ? 'warning' : 'neutral'} label={r.action === 'send' ? (bn ? 'নিজে পাঠাত' : 'Would send') : r.action === 'draft' ? (bn ? 'খসড়া করত' : 'Would draft') : (bn ? 'কিছু বলত না' : 'Would stay silent')} />
@@ -47,7 +47,7 @@ export default function SimulateScreen() {
             {r.ai_used ? <AppBadge tone="primary" label="AI" /> : null}
           </View>
           {r.reply ? <Text style={{ lineHeight: 23, fontWeight: '600' }}>{r.reply}</Text> : <Text style={{ opacity: 0.7 }}>{bn ? 'কোনো উত্তর লিখত না।' : 'It would write no reply.'}</Text>}
-          {r.summary ? <Text style={{ marginTop: 8, opacity: 0.8 }}>{bn ? 'সারাংশ: ' : 'Summary: '}{r.summary}</Text> : null}
+          {r.summary ? <Text style={{ marginTop: 8, opacity: 0.85, lineHeight: 22 }}>{bn ? 'সারাংশ: ' : 'Summary: '}{r.summary}</Text> : null}
           {r.note ? <Text style={{ marginTop: 4, opacity: 0.7, fontSize: 12 }}>{r.note}</Text> : null}
         </Card>
       ) : null}

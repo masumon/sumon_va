@@ -24,18 +24,18 @@ export function PlatformSettings({ platform, canAuto, phone = false }: { platfor
   const all = (cfg.data?.config as unknown as { platforms?: Record<string, Partial<Plat>> } | undefined)?.platforms;
   const p: Plat = { ...DEFAULT, ...(all?.[platform] ?? {}) };
   const save = async (patch: Partial<Plat>) => {
-    try { await va.saveAssistantConfig({ platforms: { [platform]: patch } }); await cfg.reload(); showSnackbar(bn ? 'সেভ হয়েছে' : 'Saved', 'success'); }
+    try { await va.saveAssistantConfig({ platforms: { [platform]: patch } }); await cfg.reload(); showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success'); }
     catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); }
   };
   return (
-    <Card icon="tune-variant" title={bn ? 'এই প্ল্যাটফর্মের সেটিং' : 'Settings for this platform'}>
-      <ToggleRow icon="power" label={bn ? 'চালু' : 'On'} value={p.enabled} onChange={(v) => void save({ enabled: v })} />
+    <Card icon="tune-variant" title={bn ? 'এই মাধ্যমের সেটিংস' : 'Settings for this channel'}>
+      <ToggleRow icon="power" label={bn ? 'এই মাধ্যম চালু' : 'Channel on'} value={p.enabled} onChange={(v) => void save({ enabled: v })} />
       {phone ? (
         <ToggleRow icon="robot-outline" label={bn ? 'ফোনের অ্যাপ দিয়ে নিজে উত্তর দেবে' : 'Reply by itself through the phone app'}
-          hint={bn ? 'চালু করলে সহকারী এই অ্যাপে নিজেই উত্তর পাঠাবে (নোটিফিকেশনের “উত্তর” বক্স দিয়ে, আপনার নিজের অ্যাকাউন্ট থেকে)। পরিবার আর ব্যক্তিগত মানুষকে কখনও নয়। সাথে ওপরের “নিজে নিজে উত্তর” চালু থাকতে হবে।' : 'When on, the assistant sends replies itself in this app (through the notification reply box, from your own account). Never to family or personal contacts. The main “Reply by itself” switch must be on too.'}
+          hint={bn ? 'চালু করলে সহকারী এই অ্যাপে নিজেই উত্তর পাঠাবে। মূল “নিজে উত্তর” সুইচটিও চালু থাকতে হবে।' : 'When on, the assistant sends replies itself in this app. The main self-reply switch must be on too.'}
           value={p.phone_auto} onChange={(v) => void save({ phone_auto: v })} />
       ) : null}
-      <InfoHint text={bn ? 'বন্ধ করলে এখানকার বার্তা জমা থাকবে, কিন্তু খসড়া বা জরুরি অ্যালার্ট আসবে না।' : 'Off: messages are kept, but no drafts and no alerts.'} />
+      <InfoHint text={bn ? 'বন্ধ করলে এখানকার বার্তা জমা থাকবে, কিন্তু খসড়া বা জরুরি সতর্কবার্তা আসবে না।' : 'Off: messages are kept, but no drafts and no urgent alerts.'} />
       {canAuto ? (
         <>
           <ChipGroup label={bn ? 'কাকে নিজে উত্তর দেবে' : 'Who is answered by itself'} options={AUTO_FOR} value={p.auto_for} onChange={(v) => v && void save({ auto_for: v })}
@@ -47,11 +47,11 @@ export function PlatformSettings({ platform, canAuto, phone = false }: { platfor
               <ChipGroup label={bn ? 'শেষ' : 'Until'} options={TO} value={TO.includes(p.hours_to as never) ? (p.hours_to as (typeof TO)[number]) : null} onChange={(v) => v && void save({ hours_to: v })} labelOf={(k) => num(k, bn)} />
             </View>
           ) : null}
-          <InfoHint text={bn ? 'এখানে নিজে উত্তর দেওয়া মানে সহকারী নিজে পাঠাবে। পরিবার ও ব্যক্তিগত মানুষকে কোনো প্ল্যাটফর্মেই নিজে উত্তর দেবে না। সময়ের বাইরে শুধু খসড়া হবে, আপনি পাঠাবেন।' : 'Self-answering means the assistant sends it. Family and personal people are never answered on any platform. Outside the hours you only get drafts.'} />
+          <InfoHint text={bn ? 'নিজে উত্তর দেওয়া মানে সহকারী নিজেই পাঠিয়ে দেবে। ঠিক করা সময়ের বাইরে শুধু খসড়া তৈরি হবে, আপনি দেখে পাঠাবেন।' : 'Self-answering means the assistant sends it itself. Outside the set hours you only get drafts to review.'} />
         </>
       ) : null}
-      <ChipGroup label={bn ? 'কোন বার্তায় অ্যালার্ট' : 'Which messages alert you'} options={ALERTS} value={p.alerts} onChange={(v) => v && void save({ alerts: v })}
-        labelOf={(k) => (k === 'all' ? (bn ? 'সব' : 'All') : k === 'urgent' ? (bn ? 'শুধু জরুরি' : 'Urgent only') : (bn ? 'কোনোটাই না' : 'None'))} hint={bn ? 'পরিবারের বার্তার অ্যালার্ট সবসময় আসবে।' : 'Family alerts always come through.'} />
+      <ChipGroup label={bn ? 'কোন বার্তায় সতর্কবার্তা আসবে' : 'Which messages alert you'} options={ALERTS} value={p.alerts} onChange={(v) => v && void save({ alerts: v })}
+        labelOf={(k) => (k === 'all' ? (bn ? 'সব' : 'All') : k === 'urgent' ? (bn ? 'শুধু জরুরি' : 'Urgent only') : (bn ? 'কোনোটাই না' : 'None'))} hint={bn ? 'পরিবারের বার্তার সতর্কবার্তা সবসময় আসবে।' : 'Family alerts always come through.'} />
     </Card>
   );
 }

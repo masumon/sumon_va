@@ -32,15 +32,15 @@ export default function ReportScreen() {
   const max = Math.max(1, ...(d?.per_day ?? []).map((x) => x.in + x.out));
 
   return (
-    <Page title={bn ? 'হিসাব' : 'Report'} subtitle={bn ? 'সহকারী কেমন কাজ করছে' : 'How the assistant is doing'} back={bn ? 'নিয়ম' : 'Rules'} onRefresh={rep.reload} refreshing={rep.loading && !!d}>
-      <ChipGroup<(typeof DAYS)[number]> options={DAYS} value={days} labelOf={(v) => (bn ? `${n(Number(v))} দিন` : `${v} days`)} onChange={(v) => { if (v) setDays(v); }} />
+    <Page title={bn ? 'রিপোর্ট' : 'Report'} subtitle={bn ? 'সপ্তাহের হিসাব' : 'The week in numbers'} back={bn ? 'সেটিং ও হিসাব' : 'Settings & records'} onRefresh={rep.reload} refreshing={rep.loading && !!d}>
+      <ChipGroup<(typeof DAYS)[number]> label={bn ? 'কত দিনের হিসাব দেখবেন' : 'How many days'} options={DAYS} value={days} labelOf={(v) => (bn ? `${n(Number(v))} দিন` : `${v} days`)} onChange={(v) => { if (v) setDays(v); }} />
       <Status loading={rep.loading && !d} error={d ? null : rep.error} onRetry={rep.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {d ? (
         <>
-          <Hero icon="chart-box-outline" title={bn ? `${n(d.counts.in ?? 0)}টি বার্তা এসেছে` : `${d.counts.in ?? 0} messages came in`} subtitle={d.avg_reply_seconds != null ? (bn ? `গড়ে ${avgText(d.avg_reply_seconds, true)} উত্তর` : `Replied in ${avgText(d.avg_reply_seconds, false)} on average`) : undefined}>
-            <View style={{ flexDirection: 'row', gap: 12 }}>
+          <Hero icon="chart-box-outline" eyebrow={bn ? 'এই সময়ের রিপোর্ট' : 'Report for this period'} title={bn ? `সহকারী ${n(d.counts.in ?? 0)}টি বার্তা সামলেছে` : `The assistant handled ${d.counts.in ?? 0} messages`} subtitle={d.avg_reply_seconds != null ? (bn ? `গড়ে ${avgText(d.avg_reply_seconds, true)} উত্তর` : `Replied in ${avgText(d.avg_reply_seconds, false)} on average`) : undefined}>
+            <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
               <HeroStat value={n(d.counts.sent ?? 0)} label={bn ? 'পাঠানো' : 'Sent'} onPress={() => inbox('all')} />
-              <HeroStat value={n(d.counts.draft ?? 0)} label={bn ? 'পাঠানোর অপেক্ষায়' : 'Ready to send'} onPress={() => inbox('drafts')} />
+              <HeroStat value={n(d.counts.draft ?? 0)} label={bn ? 'অনুমোদনের অপেক্ষায়' : 'Waiting for approval'} onPress={() => inbox('drafts')} />
               <HeroStat value={d.approval_rate != null ? `${n(d.approval_rate)}%` : '—'} label={bn ? 'অনুমোদনের হার' : 'Approved'} onPress={() => inbox('drafts')} />
             </View>
           </Hero>
@@ -50,19 +50,19 @@ export default function ReportScreen() {
             <StatTile icon="delete-outline" label={bn ? 'বাতিল খসড়া' : 'Discarded drafts'} value={n(d.counts.discarded ?? 0)} onPress={() => inbox('drafts')} />
             <StatTile icon="alert-circle-outline" label={bn ? 'পাঠানো যায়নি' : 'Failed'} value={n(d.counts.failed ?? 0)} onPress={() => inbox('failed')} />
           </TileGrid>
-          <Card title={bn ? 'দিন অনুযায়ী' : 'Day by day'}>
-            {d.per_day.length === 0 ? <Text style={{ opacity: 0.7 }}>{bn ? 'এখনও কোনো তথ্য নেই।' : 'No data yet.'}</Text> : d.per_day.map((x) => (
+          <Card icon="calendar-outline" title={bn ? 'দিন অনুযায়ী' : 'Day by day'}>
+            {d.per_day.length === 0 ? <Text style={{ opacity: 0.7 }}>{bn ? 'এখনো কোনো তথ্য নেই। বার্তা এলে এখানে দেখাবে।' : 'No data yet. It will appear here as messages arrive.'}</Text> : d.per_day.map((x) => (
               <View key={x.day} style={{ marginBottom: 8 }}>
                 <Text style={{ fontSize: 12, opacity: 0.7 }}>{formatDayKey(x.day, language)} · {bn ? `${n(x.in)} এসেছে, ${n(x.out)} গেছে` : `${x.in} in, ${x.out} out`}</Text>
-                <View style={{ height: 8, borderRadius: 4, backgroundColor: colors.surfaceMuted, overflow: 'hidden', flexDirection: 'row' }}>
+                <View style={{ height: 10, borderRadius: 999, backgroundColor: colors.surfaceMuted, overflow: 'hidden', flexDirection: 'row' }}>
                   <View style={{ width: `${(x.in / max) * 100}%`, backgroundColor: colors.primary }} />
                   <View style={{ width: `${(x.out / max) * 100}%`, backgroundColor: colors.success }} />
                 </View>
               </View>
             ))}
           </Card>
-          <Card title={bn ? 'কী কারণে উত্তর গেছে' : 'Why replies were made'}>
-            {Object.keys(d.by_reason).length === 0 ? <Text style={{ opacity: 0.7 }}>{bn ? 'এখনও নেই।' : 'None yet.'}</Text> : Object.entries(d.by_reason).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
+          <Card icon="format-list-bulleted" title={bn ? 'কী কারণে উত্তর গেছে' : 'Why replies were made'}>
+            {Object.keys(d.by_reason).length === 0 ? <Text style={{ opacity: 0.7 }}>{bn ? 'এখনো নেই।' : 'None yet.'}</Text> : Object.entries(d.by_reason).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
               <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}><Text>{bn ? (REASON_BN[k] ?? k) : k}</Text><Text style={{ fontWeight: '700' }}>{n(v)}</Text></View>
             ))}
           </Card>

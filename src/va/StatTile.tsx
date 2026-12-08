@@ -14,7 +14,7 @@ export function StatTile({ label, value, icon, tone, onPress }: { label: string;
   const body = (
     <View style={[styles.tile, tone && { backgroundColor: tone.soft, borderColor: tone.border }]}>
       <View style={styles.top}>
-        <SoftIcon name={icon} size={32} color={tone ? tone.on : colors.primary} />
+        <SoftIcon name={icon} size={46} color={tone ? tone.on : colors.primary} />
         <Text style={[styles.value, tone && { color: tone.on }]}>{value}</Text>
       </View>
       <Text numberOfLines={2} style={[styles.label, tone && { color: tone.on }]}>{label}</Text>
@@ -29,8 +29,8 @@ export function TileGrid({ children }: { children: React.ReactNode }) {
 
 const makeStyles = (colors: ThemeColors, design: DesignTokens) => StyleSheet.create({
   cell: { flexBasis: '47%', flexGrow: 1 },
-  tile: { padding: spacing.md, minHeight: 84, borderRadius: design.radiusCard, borderWidth: border.thin, borderColor: design.cardBorder, backgroundColor: design.cardFill, justifyContent: 'space-between', gap: 6, ...(design.shadow ?? {}) },
+  tile: { padding: 15, minHeight: 112, borderRadius: 24, borderWidth: border.thin, borderColor: design.cardBorder, backgroundColor: design.cardFill, justifyContent: 'space-between', gap: 6, ...(design.shadow ?? {}) },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  value: { color: colors.textPrimary, fontSize: 26, fontWeight: '800' },
-  label: { color: colors.textSecondary, fontSize: 13 },
+  value: { color: colors.textPrimary, fontSize: 24, fontWeight: '800' },
+  label: { color: colors.textSecondary, fontSize: 13.5, lineHeight: 19, fontWeight: '700' },
 });

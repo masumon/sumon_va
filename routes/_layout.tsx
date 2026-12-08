@@ -44,9 +44,11 @@ function AppNavigator() {
   const dark = themeMode !== 'light';
   const showNav = primaryRoutes.includes(pathname);
   const signedIn = !openRoutes.includes(pathname);
-  // P0-5: the chat screen has its own WhatsApp-style top bar (routes/contact.tsx hides the Page header), so the global
-  // header is hidden there too — otherwise the chat shows two headers. Derived from the pathname, so the header comes
-  // straight back on every other screen; there is no hidden state that could get stuck.
+  // The chat screen has its own WhatsApp-style top bar, so the shell header is hidden there —
+  // otherwise the chat shows two headers. Every other signed-in screen gets exactly one:
+  // the shell header renders the page's own title on inner screens (see AppHeader/Page).
+  // The bottom bar shows only on the main screens (primaryNavItems, incl. /f0); chat,
+  // sign-in, pairing and focused detail screens never show it.
   const showHeader = signedIn && pathname !== '/contact';
   const expandedNav = windowClass === 'expanded';
 
@@ -71,7 +73,7 @@ function AppNavigator() {
 
   if (!prefsLoaded) return null;
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top', 'left', 'right']}>
       <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />{/* edge-to-edge: Android ignores a background colour (it only logged a warning) */}
       {showHeader ? <AppHeader /> : null}
       {signedIn ? <HealthBanner /> : null}

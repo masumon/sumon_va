@@ -8,6 +8,7 @@ import { Card, useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { formatBangladeshDateTime, formatBangladeshNumber } from '../src/i18n/date-time';
 import { Page } from '../src/va/Page';
+import { Hero } from '../src/va/Hero';
 import { InfoHint } from '../src/va/InfoHint';
 import { useLoad } from '../src/va/hooks';
 import { bd } from '../src/va/bd';
@@ -70,12 +71,13 @@ export default function SetupScreen() {
 
   return (
     <Page title={bn ? 'অনুমতি' : 'Permissions'} subtitle={bn ? `জরুরি ${formatBangladeshNumber(mustOk, language)}/${formatBangladeshNumber(must.length, language)} ✓ · মোট ${formatBangladeshNumber(allOk, language)}/${formatBangladeshNumber(PERMISSIONS.length, language)}` : `Essential ${mustOk}/${must.length} ✓ · all ${allOk}/${PERMISSIONS.length}`} onRefresh={status.reload} bottomPadding={48}>
+      <Hero icon="shield-check-outline" eyebrow={bn ? 'অনুমতি' : 'Permissions'} title={mustOk === must.length ? (bn ? 'সব জরুরি অনুমতি ঠিক আছে' : 'All essential permissions are fine') : (bn ? 'কিছু অনুমতি বাকি আছে' : 'Some permissions are missing')} subtitle={bn ? 'কী করবেন: নিচে লাল চিহ্ন দেওয়াগুলো একটা একটা করে চালু করুন। সহকারী ঠিকমতো কাজ করতে এগুলো লাগবে।' : 'Turn on the red ones below, one by one. The assistant needs them to work well.'} />
       <Card>
         <View style={{ height: 10, borderRadius: 5, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}>
           <View style={{ width: `${Math.round((mustOk / must.length) * 100)}%`, height: 10, backgroundColor: mustOk === must.length ? colors.success : colors.warning }} />
         </View>
         <Text style={{ marginTop: 8 }}>{mustOk === must.length ? (bn ? '✓ সব জরুরি অনুমতি ঠিক আছে।' : '✓ All essential permissions are fine.') : (bn ? 'কিছু জরুরি অনুমতি বাকি আছে। নিচে লাল চিহ্ন দেওয়াগুলো ঠিক করুন।' : 'Some essential permissions are missing — fix the red ones below.')}</Text>
-        <Text style={{ marginTop: 8, opacity: 0.75, fontSize: 13, lineHeight: 19 }}>{bn ? 'এই অ্যাপ শুধু আপনার নিজের ফোনে চলে, তাই সব অনুমতি দিলে ভালো কাজ করবে' : 'This app runs only on your own phone, so it works best when you allow everything'}</Text>
+        <Text style={{ marginTop: 8, opacity: 0.75, fontSize: 13, lineHeight: 19 }}>{bn ? 'এই অ্যাপ শুধু আপনার নিজের ফোনেই চলে, তাই সব অনুমতি দিলে সবচেয়ে ভালো কাজ করবে।' : 'This app runs only on your own phone, so it works best when you allow everything'}</Text>
         <View style={{ marginTop: 10 }}><AppButton label={bn ? 'সব অনুমতি একসাথে দিন' : 'Ask for all at once'} icon="shield-check-outline" accessibilityLabel={bn ? 'সব অনুমতি একসাথে দিন' : 'Ask for all permissions at once'} loading={busy === 'all'} onPress={() => void grantAllRuntime()} /></View>
       </Card>
 
@@ -100,7 +102,7 @@ export default function SetupScreen() {
       {GROUPS.map((g) => (
         <View key={g.key} style={{ gap: 10 }}>
           <View style={{ marginTop: 6 }}>
-            <Text style={{ fontWeight: '800', fontSize: 16 }}>{bn ? g.bn : g.en}</Text>
+            <Text style={{ fontWeight: '800', fontSize: 17, color: colors.textPrimary }}>{bn ? g.bn : g.en}</Text>
             {(bn ? g.hintBn : g.hintEn).length > 90 ? <InfoHint text={bn ? g.hintBn : g.hintEn} /> : <Text style={{ opacity: 0.65, fontSize: 12 }}>{bn ? g.hintBn : g.hintEn}</Text>}
           </View>
           {PERMISSIONS.filter((p) => p.group === g.key).map((def) => {
@@ -109,7 +111,9 @@ export default function SetupScreen() {
             return (
               <Card key={def.key}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <AppIcon name={ok ? 'check-circle' : def.grade === 'optional' ? 'minus-circle-outline' : def.grade === 'good' ? 'alert-circle' : 'close-circle'} size={26} color={ok ? colors.success : def.grade === 'optional' ? colors.textMuted : def.grade === 'good' ? colors.warning : colors.danger} />
+                  <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
+                    <AppIcon name={ok ? 'check-circle' : def.grade === 'optional' ? 'minus-circle-outline' : def.grade === 'good' ? 'alert-circle' : 'close-circle'} size={26} color={ok ? colors.success : def.grade === 'optional' ? colors.textMuted : def.grade === 'good' ? colors.warning : colors.danger} />
+                  </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontWeight: '700' }}>{bn ? def.bn : def.en}</Text>
                     {(bn ? def.whyBn : def.whyEn).length > 90 ? <InfoHint text={bn ? def.whyBn : def.whyEn} /> : <Text style={{ opacity: 0.7, fontSize: 13, lineHeight: 19 }}>{bn ? def.whyBn : def.whyEn}</Text>}
@@ -117,7 +121,7 @@ export default function SetupScreen() {
                   <AppBadge tone={ok ? 'success' : def.grade === 'optional' ? 'neutral' : def.grade === 'good' ? 'warning' : 'danger'} label={ok ? (bn ? 'চালু ✓' : 'On ✓') : def.grade === 'optional' ? (bn ? 'ঐচ্ছিক' : 'Optional') : def.grade === 'good' ? (bn ? 'দিলে ভালো' : 'Recommended') : (bn ? 'বাকি' : 'Missing')} />
                 </View>
                 {reason ? (
-                  <View style={{ marginTop: 8, padding: 10, borderRadius: 10, backgroundColor: colors.surfaceMuted }}>
+                  <View style={{ marginTop: 8, padding: 10, borderRadius: 18, backgroundColor: colors.surfaceMuted }}>
                     <Text style={{ color: colors.danger, fontWeight: '700', fontSize: 12 }}>{bn ? 'কেন হয়নি' : 'Why it failed'}</Text>
                     <Text style={{ fontSize: 13, lineHeight: 19 }}>{reason}</Text>
                   </View>
@@ -140,16 +144,16 @@ export default function SetupScreen() {
       ))}
 
       <Card icon="connection" title={bn ? 'সংযোগের অবস্থা' : 'Connection health'}>
-        <Text>{bn ? 'ব্যাকগ্রাউন্ড সিঙ্ক: ' : 'Background sync: '}{s.serviceAlive ? (bn ? 'চালু ✓' : 'running ✓') : (bn ? 'বন্ধ' : 'stopped')}</Text>
+        <Text>{bn ? 'পেছনে চলা সংযোগ: ' : 'Background sync: '}{s.serviceAlive ? (bn ? 'চালু ✓' : 'running ✓') : (bn ? 'বন্ধ' : 'stopped')}</Text>
         <Text>{bn ? 'শেষবার সংযোগ হয়েছে: ' : 'Last successful sync: '}{s.lastOk ? formatBangladeshDateTime(new Date(s.lastOk), language) : (bn ? 'এখনও হয়নি' : 'not yet')}</Text>
         <Text>{bn ? 'পাঠাতে বাকি (অফলাইন): ' : 'Waiting to upload (offline): '}{formatBangladeshNumber(s.queued, language)}</Text>
         {s.lastError ? <Text style={{ color: colors.danger }}>{s.lastError}</Text> : null}
         <View style={{ gap: 8, marginTop: 10 }}>
-          <AppButton variant="secondary" icon="sync" label={bn ? 'সিঙ্ক আবার চালু করুন' : 'Restart sync'} onPress={() => { startService(); void status.reload(); }} />
+          <AppButton variant="secondary" icon="sync" label={bn ? 'সংযোগ আবার চালু করুন' : 'Restart sync'} onPress={() => { startService(); void status.reload(); }} />
           <AppButton variant="secondary" icon="bell-ring-outline" label={bn ? 'জরুরি অ্যালার্ম পরীক্ষা (ফোন সাইলেন্টে রেখে চাপুন)' : 'Test urgent alarm (press while on silent)'} onPress={() => { testAlert(); showSnackbar(bn ? 'অ্যালার্ম বাজানো হয়েছে' : 'Alarm sent', 'info'); }} />
         </View>
       </Card>
-      <AppButton label={bn ? 'হয়ে গেছে, হোমে যাই' : 'Done — go Home'} icon="home-variant" onPress={() => { startService(); router.replace('/' as never); }} />
+      <AppButton label={bn ? 'হয়ে গেছে, হোমে যান' : 'Done — go Home'} icon="home-variant" onPress={() => { startService(); router.replace('/' as never); }} />
     </Page>
   );
 }

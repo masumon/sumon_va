@@ -1,5 +1,6 @@
-// ── Sumon VA · three design themes (owner-approved 2026-11-05) ─────────────────────────────────
-// A "আভা কাচ" (aurora glass) · B "প্রিমিয়াম" (premium) · C "রঙিন উষ্ণ" (warm and colourful).
+// ── Sumon VA · three design themes ───────────────────────────────────────────────────────────────
+// A "সবুজ সতেজ" (the owner-approved demo look, 2026-12-09 — the default) · B "প্রিমিয়াম" ·
+// C "রঙিন উষ্ণ" (the two older looks, kept for anyone who already chose one).
 // Each design has a light and a dark palette; the existing low-light "dim" mode stays as it was for every design.
 // Everything here is visual: no screen logic reads these values except to paint itself.
 // Text colours follow meaning in every design: ink = normal, danger = red, warning = amber (a pure yellow is unreadable on
@@ -12,8 +13,8 @@ export const DEFAULT_DESIGN: DesignId = 'aurora';
 
 type Mode = 'light' | 'dark' | 'dim';
 
-const lightA: ThemeColors = { background: '#F1F5F9', surface: '#FFFFFF', surfaceMuted: '#E2E8F0', surfaceSunken: '#CBD5E1', primary: '#0F766E', primaryPressed: '#115E59', primaryTint: '#CCFBF1', onPrimary: '#FFFFFF', accent: '#1D4ED8', textPrimary: '#0F172A', textSecondary: '#334155', textMuted: '#475569', border: '#E2E8F0', borderStrong: '#CBD5E1', success: '#15803D', warning: '#B45309', danger: '#DC2626', info: '#1D4ED8', overlay: 'rgba(15, 23, 42, 0.55)' };
-const darkA: ThemeColors = { background: '#0B1120', surface: '#131C31', surfaceMuted: '#1E293B', surfaceSunken: '#090E1A', primary: '#2DD4BF', primaryPressed: '#14B8A6', primaryTint: '#134E4A', onPrimary: '#042F2E', accent: '#60A5FA', textPrimary: '#F8FAFC', textSecondary: '#CBD5E1', textMuted: '#94A3B8', border: '#1E293B', borderStrong: '#334155', success: '#4ADE80', warning: '#FBBF24', danger: '#F87171', info: '#60A5FA', overlay: 'rgba(0, 0, 0, 0.68)' };
+const lightA: ThemeColors = { background: '#EEF3EC', surface: '#FFFFFF', surfaceMuted: '#F6F9F3', surfaceSunken: '#E3EADF', primary: '#073B2E', primaryPressed: '#052E25', primaryTint: '#DDF2DF', onPrimary: '#FFFFFF', accent: '#3E6B0F', textPrimary: '#10231C', textSecondary: '#3D4F45', textMuted: '#5C6B61', border: '#E3EADF', borderStrong: '#C4D3BE', success: '#177245', warning: '#96600A', danger: '#C93B3B', info: '#2563B8', overlay: 'rgba(5, 35, 27, 0.5)' };
+const darkA: ThemeColors = { background: '#0C1A15', surface: '#16261F', surfaceMuted: '#1B2F26', surfaceSunken: '#0A1511', primary: '#C8F169', primaryPressed: '#A9DC55', primaryTint: '#1D3D2C', onPrimary: '#173D08', accent: '#C8F169', textPrimary: '#EEF6EC', textSecondary: '#C9DCCB', textMuted: '#A7B8AB', border: '#284035', borderStrong: '#3D5A49', success: '#6FD598', warning: '#F2C14E', danger: '#FF9A9A', info: '#8FC1F5', overlay: 'rgba(0, 0, 0, 0.66)' };
 
 const lightB: ThemeColors = { background: '#F1F5F9', surface: '#FFFFFF', surfaceMuted: '#E2E8F0', surfaceSunken: '#CBD5E1', primary: '#0F766E', primaryPressed: '#115E59', primaryTint: '#CCFBF1', onPrimary: '#FFFFFF', accent: '#0284C7', textPrimary: '#0F172A', textSecondary: '#334155', textMuted: '#475569', border: '#E2E8F0', borderStrong: '#CBD5E1', success: '#15803D', warning: '#B45309', danger: '#DC2626', info: '#0284C7', overlay: 'rgba(15, 23, 42, 0.55)' };
 const darkB: ThemeColors = { background: '#0B1120', surface: '#131C31', surfaceMuted: '#1E293B', surfaceSunken: '#090E1A', primary: '#2DD4BF', primaryPressed: '#14B8A6', primaryTint: '#134E4A', onPrimary: '#042F2E', accent: '#38BDF8', textPrimary: '#F8FAFC', textSecondary: '#CBD5E1', textMuted: '#94A3B8', border: '#1E293B', borderStrong: '#334155', success: '#4ADE80', warning: '#FBBF24', danger: '#F87171', info: '#38BDF8', overlay: 'rgba(0, 0, 0, 0.7)' };
@@ -45,6 +46,9 @@ export type DesignTokens = {
   cardFill: string; cardBorder: string; shadow: Shadow | null; heroShadow: Shadow | null;
   heroGrad: Grad2; ctaGrad: Grad2; drawerGrad: Grad2;
   barFill: string; barBorder: string;
+  /** Fixed deep-green surface (hero / bottom bar / voice) and the lime that sits on it. These do
+   *  not flip in dark mode — in the demo the bar and hero stay deep green at night too. */
+  deepGreen: string; deepGreen2: string; lime: string; limeInk: string; onDeep: string;
   /** Tinted, coloured icon tiles (drawer, lists) instead of plain outline icons. */
   tiles: boolean;
 };
@@ -64,15 +68,16 @@ export function getDesignTokens(id: DesignId, mode: Mode): DesignTokens {
     return {
       ...base,
       blobs: dim ? [] : dark
-        ? [{ color: '#0F766E', alpha: 0.24, cx: '10%', cy: '4%', r: '55%' }, { color: '#1D4ED8', alpha: 0.20, cx: '94%', cy: '28%', r: '50%' }]
-        : [{ color: '#14B8A6', alpha: 0.14, cx: '12%', cy: '4%', r: '55%' }, { color: '#38BDF8', alpha: 0.14, cx: '94%', cy: '28%', r: '50%' }],
-      radiusCard: 22, radiusChip: 999, radiusButton: 16, radiusHero: 28, radiusBar: 26,
+        ? [{ color: '#C8F169', alpha: 0.07, cx: '12%', cy: '2%', r: '55%' }, { color: '#07503C', alpha: 0.35, cx: '96%', cy: '30%', r: '50%' }]
+        : [{ color: '#C8F169', alpha: 0.12, cx: '12%', cy: '2%', r: '55%' }, { color: '#DDF2DF', alpha: 0.5, cx: '96%', cy: '30%', r: '50%' }],
+      radiusCard: 28, radiusChip: 999, radiusButton: 999, radiusHero: 32, radiusBar: 32,
       cardFill: dim ? colors.surface : colors.surface,
-      cardBorder: dim ? colors.border : dark ? 'rgba(148,163,184,0.16)' : '#E2E8F0',
-      shadow: dim ? null : sh(dark ? '#000000' : '#0F172A', dark ? 0.32 : 0.07, 14, 4, 2),
-      heroShadow: dim ? null : sh('#0F766E', 0.28, 20, 8, 6),
-      heroGrad: dim ? ['#2A2214', '#15130F'] : ['#0F766E', '#1D4ED8'], ctaGrad: dim ? ['#D6A453', '#BF8F44'] : ['#0F766E', '#1D4ED8'], drawerGrad: dim ? ['#2A2214', '#15130F'] : ['#0F172A', '#0F766E'],
-      barFill: dim ? colors.surface : dark ? 'rgba(19,28,49,0.98)' : 'rgba(255,255,255,0.98)', barBorder: dim ? colors.border : dark ? 'rgba(148,163,184,0.18)' : '#E2E8F0',
+      cardBorder: colors.border,
+      shadow: dim ? null : sh('#073B2E', dark ? 0.35 : 0.09, 15, 5, 3),
+      heroShadow: dim ? null : sh('#073B2E', 0.3, 22, 10, 7),
+      heroGrad: ['#07503C', '#052E25'], ctaGrad: dark ? ['#C8F169', '#A9DC55'] : ['#07503C', '#052E25'], drawerGrad: ['#07503C', '#052E25'],
+      barFill: '#073B2E', barBorder: 'rgba(200,241,105,0.16)',
+      deepGreen: '#073B2E', deepGreen2: '#07503C', lime: '#C8F169', limeInk: '#173D08', onDeep: '#C8F169',
     };
   }
   if (id === 'prime') {
@@ -81,12 +86,13 @@ export function getDesignTokens(id: DesignId, mode: Mode): DesignTokens {
       blobs: dim ? [] : dark
         ? [{ color: '#0F766E', alpha: 0.22, cx: '14%', cy: '4%', r: '55%' }, { color: '#0284C7', alpha: 0.18, cx: '96%', cy: '30%', r: '50%' }]
         : [{ color: '#0D9488', alpha: 0.12, cx: '14%', cy: '4%', r: '55%' }, { color: '#0284C7', alpha: 0.12, cx: '96%', cy: '30%', r: '50%' }],
-      radiusCard: 22, radiusChip: 999, radiusButton: 16, radiusHero: 28, radiusBar: 26,
+      radiusCard: 28, radiusChip: 999, radiusButton: 999, radiusHero: 32, radiusBar: 32,
       cardFill: dim ? colors.surface : colors.surface,
       cardBorder: dim ? colors.border : dark ? 'rgba(148,163,184,0.18)' : '#E2E8F0',
       shadow: dim ? null : sh('#0F172A', dark ? 0.35 : 0.07, 14, 4, 2),
       heroShadow: dim ? null : sh('#0F766E', 0.28, 20, 8, 6),
-      heroGrad: dim ? ['#2A2214', '#15130F'] : ['#0F172A', '#0F766E'], ctaGrad: dim ? ['#D6A453', '#BF8F44'] : ['#0F766E', '#0284C7'], drawerGrad: dim ? ['#2A2214', '#15130F'] : ['#0F172A', '#0F766E'],
+      heroGrad: dim ? ['#16261E', '#0A1511'] : ['#0F172A', '#0F766E'], ctaGrad: dim ? ['#B9D97E', '#9CC25F'] : ['#0F766E', '#0284C7'], drawerGrad: dim ? ['#16261E', '#0A1511'] : ['#0F172A', '#0F766E'],
+      deepGreen: '#0F172A', deepGreen2: '#0F766E', lime: '#C8F169', limeInk: '#173D08', onDeep: '#FFFFFF',
       barFill: dim ? colors.surface : dark ? 'rgba(16,22,45,0.98)' : 'rgba(255,255,255,0.98)', barBorder: dim ? colors.border : dark ? 'rgba(148,163,184,0.18)' : '#E2E8F0',
     };
   }
@@ -95,25 +101,26 @@ export function getDesignTokens(id: DesignId, mode: Mode): DesignTokens {
     blobs: dim ? [] : dark
       ? [{ color: '#EA580C', alpha: 0.22, cx: '92%', cy: '4%', r: '52%' }, { color: '#0F766E', alpha: 0.16, cx: '6%', cy: '42%', r: '50%' }]
       : [{ color: '#FDBA74', alpha: 0.26, cx: '92%', cy: '4%', r: '52%' }, { color: '#5EEAD4', alpha: 0.20, cx: '6%', cy: '42%', r: '50%' }],
-    radiusCard: 22, radiusChip: 999, radiusButton: 16, radiusHero: 28, radiusBar: 26,
+    radiusCard: 28, radiusChip: 999, radiusButton: 999, radiusHero: 32, radiusBar: 32,
     cardFill: dim ? colors.surface : colors.surface, cardBorder: dim ? colors.border : colors.border,
     shadow: dim ? null : sh(dark ? '#000000' : '#9A3412', dark ? 0.35 : 0.08, 14, 4, 2),
     heroShadow: dim ? null : sh('#EA580C', 0.35, 18, 8, 6),
-    heroGrad: dim ? ['#2A2214', '#15130F'] : ['#EA580C', '#DB2777'], ctaGrad: dim ? ['#D6A453', '#BF8F44'] : ['#EA580C', '#DB2777'], drawerGrad: dim ? ['#2A2214', '#15130F'] : ['#EA580C', '#DB2777'],
+    heroGrad: dim ? ['#16261E', '#0A1511'] : ['#EA580C', '#DB2777'], ctaGrad: dim ? ['#B9D97E', '#9CC25F'] : ['#EA580C', '#DB2777'], drawerGrad: dim ? ['#16261E', '#0A1511'] : ['#EA580C', '#DB2777'],
+    deepGreen: '#7C2D12', deepGreen2: '#9A3412', lime: '#C8F169', limeInk: '#173D08', onDeep: '#FFFFFF',
     barFill: dim ? colors.surface : colors.surface, barBorder: dim ? colors.border : colors.border,
   };
 }
 
 /** The list the Settings screen shows. `swatch` = three colours that identify the design at a glance. */
 export const DESIGN_INFO: { id: DesignId; bn: string; en: string; hintBn: string; hintEn: string; swatch: [string, string, string] }[] = [
-  { id: 'aurora', bn: 'আভা কাচ', en: 'Aurora glass', hintBn: 'রঙিন আভার ওপর কাচের কার্ড', hintEn: 'Glass cards over a soft colour glow', swatch: ['#4F46E5', '#7C3AED', '#F472B6'] },
+  { id: 'aurora', bn: 'সবুজ সতেজ', en: 'Fresh green', hintBn: 'হালকা সবুজ পটভূমি, গাঢ় সবুজ ও লেবু-সবুজ', hintEn: 'Pale sage, deep green and lime', swatch: ['#07503C', '#052E25', '#C8F169'] },
   { id: 'prime', bn: 'প্রিমিয়াম', en: 'Premium', hintBn: 'গভীর রং, জ্বলজ্বলে গ্রেডিয়েন্ট', hintEn: 'Deep colour with glowing gradients', swatch: ['#4F46E5', '#0891B2', '#F59E0B'] },
   { id: 'warm', bn: 'রঙিন উষ্ণ', en: 'Warm and colourful', hintBn: 'উষ্ণ রং, বড় গোল কার্ড', hintEn: 'Warm colours, big rounded cards', swatch: ['#EA580C', '#DB2777', '#86EFAC'] },
 ];
 
-// ── Section colours (owner, 2026-11-05): "the colour follows the place" ───────────────────────────────────────────
-// Every part of the app has its own colour for its hero card, buttons, selected chips and the active tab; a platform page
-// takes the platform's own brand colour. Nothing here changes behaviour: it only recolours `primary*` and the gradients.
+// ── Section keys ──────────────────────────────────────────────────────────────────────────────────────────────
+// Which part of the app a screen belongs to. Colour no longer follows the section (see applySection);
+// the key remains for callers that group or label screens.
 export type SectionColor = { primary: string; pressed: string; grad: Grad2 };
 const sec = (primary: string, pressed: string, a: string, b: string): SectionColor => ({ primary, pressed, grad: [a, b] });
 
@@ -161,29 +168,11 @@ export function sectionKeyFor(pathname: string): string | null {
   return map[first] ?? null;
 }
 
-const mixWhite = (hex: string, t: number): string => {
-  const n = parseInt(hex.slice(1), 16);
-  const f = (v: number) => Math.round(v + (255 - v) * t).toString(16).padStart(2, '0');
-  return `#${f((n >> 16) & 255)}${f((n >> 8) & 255)}${f(n & 255)}`;
-};
-const mixDark = (hex: string, base: string, t: number): string => {
-  const a = parseInt(hex.slice(1), 16), b = parseInt(base.slice(1), 16);
-  const f = (x: number, y: number) => Math.round(x + (y - x) * t).toString(16).padStart(2, '0');
-  return `#${f((a >> 16) & 255, (b >> 16) & 255)}${f((a >> 8) & 255, (b >> 8) & 255)}${f(a & 255, b & 255)}`;
-};
-
-/** Recolour the design for a screen's section. Low-light mode stays as it is (calm, no coloured glow). */
-export function applySection(key: string | null, mode: Mode, colors: ThemeColors, design: DesignTokens): { colors: ThemeColors; design: DesignTokens } {
-  const s = key ? SECTIONS[key] : undefined;
-  if (!s || mode === 'dim') return { colors, design };
-  const dark = mode === 'dark';
-  const primary = dark ? mixWhite(s.primary, 0.55) : s.primary;
-  const pressed = dark ? mixWhite(s.primary, 0.38) : s.pressed;
-  const tint = dark ? mixDark(s.primary, colors.background, 0.72) : mixWhite(s.primary, 0.9);
-  const onPrimary = dark ? colors.background : '#FFFFFF';
-  const blobs = design.blobs.length > 0 ? [{ ...design.blobs[0]!, color: s.grad[0] }, ...design.blobs.slice(1)] : design.blobs;
-  return {
-    colors: { ...colors, primary, primaryPressed: pressed, primaryTint: tint, onPrimary },
-    design: { ...design, blobs, heroGrad: s.grad, ctaGrad: s.grad, drawerGrad: s.grad },
-  };
+/**
+ * The demo has one identity on every screen — deep green and lime — so a section no longer
+ * recolours the app (the old rainbow-per-section heroes are gone). Kept as a pass-through so
+ * callers and `sectionKeyFor` keep working unchanged.
+ */
+export function applySection(_key: string | null, _mode: Mode, colors: ThemeColors, design: DesignTokens): { colors: ThemeColors; design: DesignTokens } {
+  return { colors, design };
 }

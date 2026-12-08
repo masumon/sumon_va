@@ -7,7 +7,7 @@ export const CHANNEL: Record<Channel, { bn: string; en: string; icon: 'whatsapp'
   sms: { bn: 'SMS ও কল', en: 'SMS & calls', icon: 'message-text-outline' },
   notif: { bn: 'ফোনের অ্যাপ', en: 'Phone apps', icon: 'cellphone-message' },
   email: { bn: 'ইমেইল', en: 'Email', icon: 'email-outline' },
-  webhook: { bn: 'ওয়েবহুক', en: 'Webhook', icon: 'webhook' },
+  webhook: { bn: 'অন্য সংযোগ', en: 'Webhook', icon: 'webhook' },
 };
 
 export const PRIORITY: Record<number, { bn: string; en: string; tone: 'danger' | 'warning' | 'primary' | 'neutral' }> = {
@@ -20,10 +20,10 @@ export const PRIORITY: Record<number, { bn: string; en: string; tone: 'danger' |
 
 export const MODE: Record<Contact['mode'], { bn: string; en: string }> = {
   inherit: { bn: 'সাধারণ নিয়ম', en: 'Default rule' },
-  auto: { bn: 'নিজে উত্তর', en: 'Auto-reply' },
-  draft: { bn: 'শুধু খসড়া', en: 'Drafts only' },
+  auto: { bn: 'নিজে উত্তর দেবে', en: 'Auto-reply' },
+  draft: { bn: 'শুধু খসড়া তৈরি', en: 'Drafts only' },
   notify: { bn: 'শুধু জানাবে', en: 'Notify only' },
-  telegram: { bn: 'Telegram-এ অনুমোদন', en: 'Approve in Telegram' },
+  telegram: { bn: 'Telegram-এ অনুমতি নেবে', en: 'Approve in Telegram' },
 };
 
 export const MESSAGE_STATUS: Record<Message['status'], { bn: string; en: string }> = {
@@ -52,20 +52,20 @@ export const LANGUAGE_OPTIONS = [{ value: 'bn', label: 'বাংলা' }, { va
 /** All 15 unified categories: plain Bangla name, icon, tone, and one-line explanation for a non-technical owner. */
 export const CATEGORY = {
   business: { bn: 'ব্যবসায়িক', en: 'Business', icon: 'briefcase-outline', tone: 'primary', hintBn: 'কাজ, দাম, অর্ডার, বুকিং। সহকারী উত্তর দিতে পারে', hintEn: 'Work, prices, orders — the assistant may reply' },
-  partner: { bn: 'পার্টনার/সাপ্লায়ার', en: 'Partner', icon: 'handshake-outline', tone: 'primary', hintBn: 'পাইকারি, ডিলার, কুরিয়ার বা ব্যবসায়িক সহযোগী', hintEn: 'Suppliers, dealers and business partners' },
+  partner: { bn: 'পার্টনার ও সাপ্লায়ার', en: 'Partner', icon: 'handshake-outline', tone: 'primary', hintBn: 'পাইকারি, ডিলার, কুরিয়ার বা ব্যবসায়িক সহযোগী', hintEn: 'Suppliers, dealers and business partners' },
   office: { bn: 'অফিস', en: 'Office', icon: 'office-building-outline', tone: 'primary', hintBn: 'অফিস, সহকর্মী, মিটিং ও কাজের আপডেট', hintEn: 'Office, colleagues and work updates' },
-  service: { bn: 'সার্ভিস/মিস্ত্রি', en: 'Service', icon: 'wrench-outline', tone: 'neutral', hintBn: 'ড্রাইভার, ইন্টারনেট, ইলেকট্রিশিয়ান, বাড়িওয়ালা', hintEn: 'Utility, repair and service contacts' },
-  family: { bn: 'পরিবার', en: 'Family', icon: 'home-heart', tone: 'success', hintBn: 'পরিবারের মানুষ। “পরিবারের চ্যাটেও AI” চালু থাকলে সহকারী নিজে উত্তর দিতে পারে', hintEn: 'Family — answered by itself only when “AI in family chats too” is on' },
+  service: { bn: 'সার্ভিস ও মিস্ত্রি', en: 'Service', icon: 'wrench-outline', tone: 'neutral', hintBn: 'ড্রাইভার, ইন্টারনেট, ইলেকট্রিশিয়ান, বাড়িওয়ালা', hintEn: 'Utility, repair and service contacts' },
+  family: { bn: 'পরিবার', en: 'Family', icon: 'home-heart', tone: 'success', hintBn: 'পরিবারের মানুষ। পরিবারের জন্যও নিজে উত্তর চালু থাকলে সহকারী উত্তর দিতে পারে', hintEn: 'Family — answered by itself only when “AI in family chats too” is on' },
   relative: { bn: 'আত্মীয়', en: 'Relative', icon: 'account-group-outline', tone: 'success', hintBn: 'মামা, চাচা, খালা ও আত্মীয়স্বজন', hintEn: 'Extended family and relatives' },
   friend: { bn: 'বন্ধু', en: 'Friend', icon: 'account-heart-outline', tone: 'success', hintBn: 'বন্ধু ও পরিচিতজন', hintEn: 'Friends and close acquaintances' },
-  personal: { bn: 'ব্যক্তিগত', en: 'Personal', icon: 'account-outline', tone: 'success', hintBn: 'ব্যক্তিগত পরিচিতি। আপনি নিজে উত্তর দেন', hintEn: 'Personal contacts — you answer yourself' },
+  personal: { bn: 'ব্যক্তিগত', en: 'Personal', icon: 'account-outline', tone: 'success', hintBn: 'ব্যক্তিগত পরিচিতজন। আপনি নিজে উত্তর দেন', hintEn: 'Personal contacts — you answer yourself' },
   social: { bn: 'সামাজিক', en: 'Social', icon: 'party-popper', tone: 'warning', hintBn: 'দাওয়াত, শুভেচ্ছা, দোয়া ও সামাজিক অনুষ্ঠান', hintEn: 'Invitations and greetings' },
-  finance: { bn: 'ব্যাংক/আর্থিক', en: 'Finance', icon: 'bank-outline', tone: 'warning', hintBn: 'ব্যাংক, কিস্তি, পাওনা ও আর্থিক বিষয়', hintEn: 'Banking, installments and payments' },
-  medical: { bn: 'ডাক্তার/মেডিকেল', en: 'Medical', icon: 'hospital-box-outline', tone: 'danger', hintBn: 'ডাক্তার, ফার্মেসি, ল্যাব রিপোর্ট ও চিকিৎসা', hintEn: 'Doctors, pharmacies and medical updates' },
+  finance: { bn: 'ব্যাংক ও টাকা-পয়সা', en: 'Finance', icon: 'bank-outline', tone: 'warning', hintBn: 'ব্যাংক, কিস্তি, পাওনা ও আর্থিক বিষয়', hintEn: 'Banking, installments and payments' },
+  medical: { bn: 'ডাক্তার ও চিকিৎসা', en: 'Medical', icon: 'hospital-box-outline', tone: 'danger', hintBn: 'ডাক্তার, ফার্মেসি, ল্যাব রিপোর্ট ও চিকিৎসা', hintEn: 'Doctors, pharmacies and medical updates' },
   religious: { bn: 'ধর্মীয়', en: 'Religious', icon: 'mosque', tone: 'success', hintBn: 'মসজিদ, মাদ্রাসা, ওয়াজ ও ধর্মীয় বিষয়', hintEn: 'Religious community and events' },
-  official: { bn: 'দাপ্তরিক/আইনি', en: 'Official', icon: 'shield-account-outline', tone: 'danger', hintBn: 'সরকারি নোটিশ, পাসপোর্ট, আইনি বিষয় — শুধু জানাবে', hintEn: 'Official and legal matters — notify only' },
+  official: { bn: 'সরকারি ও আইনি', en: 'Official', icon: 'shield-account-outline', tone: 'danger', hintBn: 'সরকারি নোটিশ, পাসপোর্ট, আইনি বিষয় — শুধু জানাবে', hintEn: 'Official and legal matters — notify only' },
   expat: { bn: 'প্রবাসী', en: 'Expat', icon: 'airplane', tone: 'primary', hintBn: 'বিদেশে থাকা পরিচিত বা প্রবাসী গ্রাহক', hintEn: 'Contacts living abroad' },
-  spam: { bn: 'প্রচার/স্প্যাম', en: 'Spam', icon: 'delete-empty-outline', tone: 'neutral', hintBn: 'বিজ্ঞাপন। চুপচাপ সরিয়ে রাখা হয়', hintEn: 'Ads — quietly set aside' },
+  spam: { bn: 'বিজ্ঞাপন', en: 'Spam', icon: 'delete-empty-outline', tone: 'neutral', hintBn: 'বিজ্ঞাপন ও অফার। চুপচাপ সরিয়ে রাখা হয়', hintEn: 'Ads — quietly set aside' },
 } as const;
 export const CATEGORY_KEYS = [
   'business', 'partner', 'office', 'service',
@@ -83,7 +83,7 @@ export function categoryMeta(cat: string | null | undefined) {
 export const PRESENCE = {
   active: { bn: 'আপনি এখন ফোন ব্যবহার করছেন', en: 'You are using the phone' },
   idle: { bn: 'ফোন কিছুক্ষণ ধরা হয়নি', en: 'The phone has not been touched for a while' },
-  still: { bn: 'ফোন অনেকক্ষণ স্থির, তাই ধরে নিচ্ছি আপনি বিশ্রামে আছেন', en: 'The phone has been still for long, so we assume you are resting' },
-  moving: { bn: 'আপনি পথে আছেন (লোকেশন বদলাচ্ছে)', en: 'You are on the move (location is changing)' },
+  still: { bn: 'ফোন অনেকক্ষণ ধরা হয়নি, মনে হচ্ছে আপনি বিশ্রামে আছেন', en: 'The phone has been still for long, so we assume you are resting' },
+  moving: { bn: 'আপনি পথে আছেন', en: 'You are on the move (location is changing)' },
   unknown: { bn: '', en: '' },
 } as const;

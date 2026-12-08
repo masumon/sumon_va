@@ -17,6 +17,7 @@ const SEV = {
   info: { tone: 'neutral' as const, bn: 'তথ্য', en: 'Info', icon: 'information-outline' as const },
 };
 const isUrgent = (a: AlertHistoryItem) => /জরুরি|urgent/iu.test(`${a.title} ${a.sub} ${a.target}`);
+const isWaiting = (a: AlertHistoryItem) => !isUrgent(a) && /অপেক্ষ|waiting|খসড়া|draft|উত্তর বাকি/iu.test(`${a.title} ${a.text} ${a.sub} ${a.target}`);
 
 /** The notification centre: what is wrong right now, and below it everything the phone has alerted about. */
 export default function AlertsScreen() {
@@ -42,9 +43,38 @@ export default function AlertsScreen() {
     router.push({ pathname: '/inbox', params: { view: a.target === 'p1' ? 'urgent' : 'waiting' } } as never);
   };
 
+  const groups = [
+    { key: 'urgent', bn: 'জরুরি', en: 'Urgent', items: items.filter(isUrgent) },
+    { key: 'waiting', bn: 'অপেক্ষমাণ', en: 'Waiting', items: items.filter(isWaiting) },
+    { key: 'general', bn: 'সাধারণ', en: 'General', items: items.filter((a) => !isUrgent(a) && !isWaiting(a)) },
+  ];
+  const renderAlert = (a: AlertHistoryItem) => {
+    const urgent = isUrgent(a);
+    return (
+      <Pressable key={`${a.id}-${a.at}`} accessibilityRole="button" accessibilityLabel={`${a.title}. ${a.text}`} onPress={() => open(a)}
+        style={({ pressed }) => ({ opacity: pressed ? 0.88 : 1, padding: 16, minHeight: 72, borderRadius: 26, borderWidth: urgent ? 2 : 1, borderColor: urgent ? colors.danger : colors.border, backgroundColor: colors.surface, gap: 4 })}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <AppIcon name={urgent ? 'alert-octagon-outline' : 'bell-outline'} size={22} color={urgent ? colors.danger : colors.textMuted} />
+          <Text numberOfLines={2} style={{ flex: 1, fontWeight: '700', fontSize: 15, color: urgent ? colors.danger : colors.textPrimary }}>{a.title}</Text>
+          {urgent ? <AppBadge tone="danger" label={bn ? 'জরুরি' : 'Urgent'} /> : null}
+        </View>
+        {a.text ? <Text numberOfLines={3} style={{ color: colors.textSecondary, lineHeight: 21 }}>{a.text}</Text> : null}
+        <Text style={{ color: colors.textMuted, fontSize: 12.5 }}>{[a.sub, formatBangladeshDateTime(new Date(a.at), language)].filter(Boolean).join(' · ')}</Text>
+      </Pressable>
+    );
+  };
+
   return (
-    <Page title={bn ? 'বিজ্ঞপ্তি' : 'Notifications'} subtitle={bn ? 'এখনকার সমস্যা ও আগের অ্যালার্টগুলো' : 'Current problems and past alerts'} onRefresh={() => { reload(); load(); }}>
-      <Text style={{ fontWeight: '800', fontSize: 15, color: colors.textPrimary }}>{bn ? 'এখনকার সমস্যা' : 'Problems right now'}</Text>
+    <Page title={bn ? 'বিজ্ঞপ্তি' : 'Notifications'} subtitle={bn ? 'জরুরি খবর আগে, তারপর অপেক্ষমাণ ও সাধারণ' : 'Urgent first, then waiting and general'} onRefresh={() => { reload(); load(); }}>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {groups.map((g) => (
+          <View key={g.key} style={{ flex: 1, minHeight: 68, justifyContent: 'center', alignItems: 'center', padding: 10, borderRadius: 20, backgroundColor: g.key === 'urgent' && g.items.length ? colors.surfaceMuted : colors.surface, borderWidth: 1, borderColor: g.key === 'urgent' && g.items.length ? colors.danger : colors.border }}>
+            <Text style={{ fontSize: 22, fontWeight: '800', color: g.key === 'urgent' && g.items.length ? colors.danger : colors.textPrimary }}>{g.items.length}</Text>
+            <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textSecondary }}>{bn ? g.bn : g.en}</Text>
+          </View>
+        ))}
+      </View>
+      <Text style={{ fontWeight: '800', fontSize: 17, color: colors.textPrimary }}>{bn ? 'এখনকার সমস্যা' : 'Problems right now'}</Text>
       {issues.length === 0 ? <EmptyNote icon="check-circle-outline" text={bn ? 'এখন কোনো সমস্যা নেই ✓' : 'No problems right now ✓'} /> : null}
       {issues.map((i) => {
         const s = SEV[i.severity];
@@ -64,27 +94,18 @@ export default function AlertsScreen() {
       })}
 
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
-        <Text style={{ fontWeight: '800', fontSize: 15, color: colors.textPrimary }}>{bn ? 'আগের অ্যালার্ট' : 'Past alerts'}</Text>
-        {items.length > 0 ? <AppButton variant="secondary" icon="trash-can-outline" label={bn ? 'মুছুন' : 'Clear'} onPress={() => setConfirm(true)} /> : null}
+        <Text style={{ fontWeight: '800', fontSize: 17, color: colors.textPrimary }}>{bn ? 'আগের খবর' : 'Past news'}</Text>
+        {items.length > 0 ? <AppButton variant="secondary" icon="trash-can-outline" label={bn ? 'সব মুছুন' : 'Clear all'} onPress={() => setConfirm(true)} /> : null}
       </View>
-      {items.length === 0 ? <EmptyNote icon="bell-outline" text={bn ? 'এখনও কোনো অ্যালার্ট আসেনি' : 'No alerts yet'} /> : null}
-      {items.map((a) => {
-        const urgent = isUrgent(a);
-        return (
-          <Pressable key={`${a.id}-${a.at}`} accessibilityRole="button" accessibilityLabel={`${a.title}. ${a.text}`} onPress={() => open(a)}
-            style={({ pressed }) => ({ opacity: pressed ? 0.88 : 1, padding: 12, borderRadius: 16, borderWidth: urgent ? 2 : 1, borderColor: urgent ? colors.danger : colors.border, backgroundColor: colors.surface, gap: 2 })}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <AppIcon name={urgent ? 'alert-octagon-outline' : 'bell-outline'} size={20} color={urgent ? colors.danger : colors.textMuted} />
-              <Text numberOfLines={1} style={{ flex: 1, fontWeight: '700', color: urgent ? colors.danger : colors.textPrimary }}>{a.title}</Text>
-              {urgent ? <AppBadge tone="danger" label={bn ? 'জরুরি' : 'Urgent'} /> : null}
-            </View>
-            {a.text ? <Text numberOfLines={3} style={{ color: colors.textSecondary }}>{a.text}</Text> : null}
-            <Text style={{ color: colors.textMuted, fontSize: 12 }}>{[a.sub, formatBangladeshDateTime(new Date(a.at), language)].filter(Boolean).join(' · ')}</Text>
-          </Pressable>
-        );
-      })}
+      {items.length === 0 ? <EmptyNote icon="bell-outline" text={bn ? 'এখনও কোনো খবর আসেনি' : 'No news yet'} /> : null}
+      {groups.filter((g) => g.items.length > 0).map((g) => (
+        <View key={g.key} style={{ gap: 10 }}>
+          <Text style={{ fontWeight: '800', fontSize: 16, color: g.key === 'urgent' ? colors.danger : colors.textPrimary }}>{bn ? `${g.bn} (${g.items.length})` : `${g.en} (${g.items.length})`}</Text>
+          {g.items.map(renderAlert)}
+        </View>
+      ))}
 
-      <AppConfirmDialog visible={confirm} danger icon="trash-can-outline" title={bn ? 'সব অ্যালার্টের তালিকা মুছবেন?' : 'Clear the alert list?'} description={bn ? 'শুধু এই তালিকা মুছবে। বার্তাগুলো যেমন আছে তেমনই থাকবে।' : 'Only this list is cleared. Your messages stay as they are.'}
+      <AppConfirmDialog visible={confirm} danger icon="trash-can-outline" title={bn ? 'সব খবরের তালিকা মুছবেন?' : 'Clear the news list?'} description={bn ? 'শুধু এই তালিকা মুছবে। বার্তাগুলো যেমন আছে তেমনই থাকবে।' : 'Only this list is cleared. Your messages stay as they are.'}
         cancelLabel={bn ? 'না' : 'No'} confirmLabel={bn ? 'মুছুন' : 'Clear'} onCancel={() => setConfirm(false)}
         onConfirm={() => { setConfirm(false); const ok = clearAlertHistory(); load(); showSnackbar(ok ? (bn ? 'মোছা হয়েছে' : 'Cleared') : (bn ? 'মোছা যায়নি' : 'Could not clear'), ok ? 'success' : 'info'); }} />
     </Page>

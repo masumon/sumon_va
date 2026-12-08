@@ -73,11 +73,33 @@ export default function RulesScreen() {
         <>
           <Hero
             icon="robot-outline"
-            title={c.assistant_name}
-            subtitle={c.enabled ? (c.mode === 'auto' ? (bn ? 'চালু, নিজে উত্তর দেয়' : 'On — replies by itself') : (bn ? 'চালু, শুধু খসড়া' : 'On — drafts only')) : (bn ? 'বন্ধ' : 'Off')}
-          />
+            eyebrow={bn ? 'আমার অবস্থা ও নিয়ম' : 'My status & rules'}
+            title={c.enabled ? (bn ? 'সহকারী সচল আছে' : 'Assistant is on') : (bn ? 'সহকারী বন্ধ আছে' : 'Assistant is off')}
+            subtitle={c.enabled ? (c.mode === 'auto' ? (bn ? 'এখনকার মোড: নিজে উত্তর দেবে' : 'Mode: replies by itself') : (bn ? 'এখনকার মোড: শুধু খসড়া বানাবে' : 'Mode: drafts only')) : (bn ? 'বার্তা শুধু ইনবক্সে জমা হবে' : 'Messages only collect in the inbox')}
+          >
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Pressable
+                accessibilityRole="switch"
+                accessibilityState={{ checked: c.enabled }}
+                accessibilityLabel={bn ? 'সহকারী চালু বা বন্ধ করুন' : 'Turn assistant on or off'}
+                onPress={() => void save({ enabled: !c.enabled })}
+                style={({ pressed }) => [{ flex: 1, minHeight: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, backgroundColor: c.enabled ? '#C8F169' : '#FFFFFF' }, pressed && { opacity: 0.85 }]}
+              >
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#073B2E' }}>{c.enabled ? (bn ? 'সচল আছে' : 'On') : (bn ? 'চালু করুন' : 'Turn on')}</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="switch"
+                accessibilityState={{ checked: c.mode === 'auto' }}
+                accessibilityLabel={bn ? 'নিজে উত্তর দেবে, নাকি শুধু খসড়া বানাবে' : 'Reply by itself or drafts only'}
+                onPress={() => void save({ ...(c.mode !== 'auto' && !c.enabled ? { enabled: true } : {}), mode: c.mode === 'auto' ? 'shadow' : 'auto' })}
+                style={({ pressed }) => [{ flex: 1, minHeight: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, backgroundColor: '#FFFFFF' }, pressed && { opacity: 0.85 }]}
+              >
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#073B2E' }}>{c.mode === 'auto' ? (bn ? 'নিজে উত্তর দেবে' : 'Replies itself') : (bn ? 'শুধু খসড়া' : 'Drafts only')}</Text>
+              </Pressable>
+            </View>
+          </Hero>
           {masterState ? (
-            <View style={{ paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary }}>
+            <View style={{ paddingHorizontal: 16, paddingVertical: 14, borderRadius: 24, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary }}>
               <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.textPrimary }}>{masterState}</Text>
             </View>
           ) : null}
@@ -87,16 +109,16 @@ export default function RulesScreen() {
             value={tab}
             onChange={setTab}
             items={[
-              { key: 'main', label: bn ? '⚡ মূল ও কল' : '⚡ Main' },
-              { key: 'categories', label: bn ? '🗂 শেখানো' : '🗂 Teach' },
-              { key: 'speed', label: bn ? '🎙 কণ্ঠ ও সময়' : '🎙 Voice' },
-              { key: 'spam', label: bn ? '🛡 স্প্যাম' : '🛡 Spam' },
+              { key: 'main', label: bn ? 'মূল ও কল' : 'Main' },
+              { key: 'categories', label: bn ? 'শেখানো ও ভাষা' : 'Teach & language' },
+              { key: 'speed', label: bn ? 'কণ্ঠ ও সময়' : 'Voice & time' },
+              { key: 'spam', label: bn ? 'স্প্যাম' : 'Spam' },
             ]}
           />
 
           {tab === 'main' ? (
             <>
-              <Card icon="toggle-switch-outline" title={bn ? 'মূল সুইচ, কল ও সেন্সর' : 'Main switches, calls & sensors'}>
+              <Card icon="toggle-switch-outline" title={bn ? 'কীভাবে উত্তর যাবে' : 'How it replies'}>
                 {!c.enabled ? (
                   <InfoHint text={bn ? 'সহকারী এখন বন্ধ — তাই অটো-উত্তর, AI ও ভয়েস কোনোটিই কাজ করবে না। তবে আপনার সব বার্তা ইনবক্সে নিরাপদে জমা হতে থাকবে।' : 'Assistant is off — messages still arrive safely.'} />
                 ) : null}
@@ -133,22 +155,22 @@ export default function RulesScreen() {
                 </View>
               </Card>
 
-              <Card icon="account-tie-outline" title={bn ? 'কাস্টম রোল (সহকারীর ভূমিকা)' : 'Custom Roles'}>
+              <Card icon="account-tie-outline" title={bn ? 'সহকারীর ভূমিকা' : 'Assistant role'}>
                 <InfoHint text={bn ? 'সহকারী এখন কোন ভূমিকায় উত্তর দেবে তা ১ ট্যাপে বাছুন বা নিজের মতো নতুন রোল বানান।' : 'Pick a role or create your own custom assistant role.'} />
                 {(c.custom_roles ?? []).map((r) => {
                   const active = c.active_role === r.id;
                   return (
-                    <View key={r.id} style={{ padding: 10, borderRadius: 12, borderWidth: 1, borderColor: active ? colors.primary : colors.border, backgroundColor: active ? colors.primaryTint : colors.surfaceMuted, gap: 4 }}>
+                    <View key={r.id} style={{ padding: 16, borderRadius: 24, borderWidth: 1, borderColor: active ? colors.primary : colors.border, backgroundColor: active ? colors.primaryTint : colors.surfaceMuted, gap: 4 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                         <Text style={[typography.callout, { color: active ? colors.primary : colors.textPrimary, flex: 1 }]}>{r.name}{active ? (bn ? ' (সক্রিয় ✓)' : ' (Active ✓)') : ''}</Text>
                         <View style={{ flexDirection: 'row', gap: 6 }}>
                           {!active ? (
-                            <Pressable onPress={() => void save({ active_role: r.id })} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.primary }}>
+                            <Pressable accessibilityRole="button" onPress={() => void save({ active_role: r.id })} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.primary }}>
                               <Text style={[typography.label, { color: colors.onPrimary }]}>{bn ? 'চালু করুন' : 'Activate'}</Text>
                             </Pressable>
                           ) : null}
                           {!r.builtin ? (
-                            <Pressable onPress={() => setDropRole(r)} style={{ paddingHorizontal: 8, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: colors.danger }}>
+                            <Pressable accessibilityRole="button" onPress={() => setDropRole(r)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.danger }}>
                               <Text style={[typography.label, { color: colors.danger }]}>{bn ? 'মুছুন' : 'Delete'}</Text>
                             </Pressable>
                           ) : null}
@@ -158,12 +180,12 @@ export default function RulesScreen() {
                     </View>
                   );
                 })}
-                <Field label={bn ? 'নতুন রোলের নাম' : 'New role name'} value={newRoleName} onChangeText={setNewRoleName} placeholder={bn ? 'যেমন: অফিস ম্যানেজার' : 'e.g. Office Manager'} />
-                <Field label={bn ? 'এই রোলে সহকারী কীভাবে কথা বলবে?' : 'Role instructions'} value={newRoleInstr} onChangeText={setNewRoleInstr} placeholder={bn ? 'যেমন: ভদ্রভাবে অর্ডার ও সময় জেনে নেবে' : 'e.g. Politely ask for order & time'} />
+                <Field label={bn ? 'নতুন ভূমিকার নাম' : 'New role name'} value={newRoleName} onChangeText={setNewRoleName} placeholder={bn ? 'যেমন: অফিস ম্যানেজার' : 'e.g. Office Manager'} />
+                <Field label={bn ? 'এই ভূমিকায় সহকারী কীভাবে কথা বলবে?' : 'How should it speak in this role?'} value={newRoleInstr} onChangeText={setNewRoleInstr} placeholder={bn ? 'যেমন: ভদ্রভাবে অর্ডার ও সময় জেনে নেবে' : 'e.g. Politely ask for order & time'} />
                 <AppButton
                   variant="secondary"
                   icon="plus"
-                  label={bn ? 'নতুন কাস্টম রোল যোগ করুন' : 'Add custom role'}
+                  label={bn ? 'নতুন ভূমিকা যোগ করুন' : 'Add a role'}
                   disabled={!newRoleName.trim() || !newRoleInstr.trim()}
                   onPress={() => {
                     const id = `role_${Date.now()}`;
@@ -176,7 +198,7 @@ export default function RulesScreen() {
                 visible={!!dropRole}
                 danger
                 icon="trash-can-outline"
-                title={bn ? 'কাস্টম রোলটি মুছবেন?' : 'Delete custom role?'}
+                title={bn ? 'এই ভূমিকাটি মুছবেন?' : 'Delete this role?'}
                 description={dropRole?.name}
                 confirmLabel={bn ? 'মুছুন' : 'Delete'}
                 cancelLabel={bn ? 'না' : 'No'}
@@ -199,7 +221,7 @@ export default function RulesScreen() {
 
           {tab === 'categories' ? (
             <>
-              <Card icon="shape-outline" title={bn ? 'কোন ধরনের বার্তায় কী করবে (১৫টি বিভাগ)' : 'What to do with each kind of message (15 categories)'}>
+              <Card icon="shape-outline" title={bn ? 'কাদের উত্তর যাবে — ১৫টি ভাগের নিয়ম' : 'Who gets replies — 15 categories'}>
                 <InfoHint text={bn ? 'সহকারী প্রতিটি বার্তা পড়ে ১৫টি বিভাগে আলাদা করে। কোনগুলোতে নিজে উত্তর দেবে তা এখানে ঠিক করুন।' : 'Choose where the assistant may answer by itself.'} />
                 {(showAllCats ? CATEGORY_KEYS.filter((k) => k !== 'spam') : CATEGORY_KEYS.slice(0, 4)).map((k) => (
                   <ToggleRow key={k} icon={CATEGORY[k].icon} label={`${bn ? CATEGORY[k].bn : CATEGORY[k].en}: ${(c.categories?.[k]?.auto ?? k === 'business') ? (bn ? 'নিজে উত্তর দেবে' : 'replies by itself') : (bn ? 'শুধু খসড়া' : 'drafts only')}`}
@@ -211,7 +233,7 @@ export default function RulesScreen() {
                   label={showAllCats ? (bn ? 'কম বিভাগ দেখুন' : 'Show fewer categories') : (bn ? 'আরও ১০টি বিভাগ দেখুন (পরিবার, প্রবাসী, মেডিকেল…)' : 'Show 10 more categories')}
                   onPress={() => setShowAllCats((v) => !v)}
                 />
-                <InfoHint text={c.ai.family_ai ? (bn ? 'পরিবারেও AI অটো-উত্তর চালু আছে — বদলাতে “মূল ও কল” ট্যাবের পরিবারের সুইচ দেখুন। স্প্যাম আলাদা হয়ে যায়।' : 'Family auto-reply is on — change it with the family switch on the Main tab. Spam is still separated.') : (bn ? 'পরিবার সব সময় ব্যক্তিগত, সেখানে সহকারী কখনও নিজে উত্তর দেয় না। স্প্যাম আলাদা হয়ে যায়।' : 'Family never gets unapproved auto-replies.')} />
+                <InfoHint text={c.ai.family_ai ? (bn ? 'পরিবারেও AI অটো-উত্তর চালু আছে — বদলাতে “মূল ও কল” অংশের পরিবারের সুইচ দেখুন। স্প্যাম আলাদা হয়ে যায়।' : 'Family auto-reply is on — change it with the family switch on the Main tab. Spam is still separated.') : (bn ? 'পরিবার সব সময় ব্যক্তিগত, সেখানে সহকারী কখনও নিজে উত্তর দেয় না। স্প্যাম আলাদা হয়ে যায়।' : 'Family never gets unapproved auto-replies.')} />
               </Card>
 
               <Card icon="account-edit-outline" title={bn ? 'নাম ও কথার ধরন' : 'Names and wording'}>

@@ -27,7 +27,7 @@ const secretPreview = (v: unknown, fallback: string): string => {
  * Keeps QR pairing, history sync, and connection keys in one place without duplicating screens.
  */
 export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
-  const { bn, colors, language, design } = useKit();
+  const { bn, colors, language } = useKit();
   const { showSnackbar } = useAppFeedback();
   const status = useLoad(() => va.coexStatus(), 'coex-status', 15000);
   const st = status.data;
@@ -90,13 +90,13 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
   };
 
   return (
-    <Card icon="cloud-sync-outline" title={bn ? '২৪ ঘণ্টা WhatsApp (ফোন বন্ধ থাকলেও সচল)' : '24/7 WhatsApp'}>
+    <Card icon="cloud-sync-outline" title={bn ? 'সারাদিন হোয়াটসঅ্যাপ' : 'WhatsApp all day'}>
       {st ? (
         <View style={styles.body}>
           <View style={styles.badgeRow}>
             <AppBadge
               tone={st.connected ? 'success' : 'warning'}
-              label={st.connected ? (bn ? 'যুক্ত ও সচল ✓' : 'Connected ✓') : (bn ? 'যুক্ত করা বাকি' : 'Not linked yet')}
+              label={st.connected ? (bn ? 'যুক্ত ও সচল' : 'Connected and active') : (bn ? 'যুক্ত করা বাকি' : 'Not linked yet')}
             />
             {st.health ? (
               <AppBadge
@@ -115,8 +115,8 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
           <InfoHint
             text={
               bn
-                ? 'এটি WhatsApp (ফোন বন্ধ বা নেট না থাকলেও ২৪ ঘণ্টা সচল)। ফোনের WhatsApp ও SIM মিসড কল এবং কথার সময়ও এই অ্যাপেই সরাসরি আসবে — MacroDroid ছাড়াই।'
-                : 'This is WhatsApp (runs 24/7 even when phone is off). WhatsApp & SIM missed calls and call durations are captured natively without MacroDroid.'
+                ? 'ফোন বন্ধ থাকলেও হোয়াটসঅ্যাপের বার্তা সহকারীর কাছে আসবে।'
+                : 'WhatsApp messages reach the assistant even when the phone is off.'
             }
           />
 
@@ -127,14 +127,14 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
           <View style={styles.actions}>
             <AppButton
               icon="qrcode-scan"
-              label={bn ? 'QR দিয়ে ফোনের WhatsApp যুক্ত করুন' : 'Link Phone WhatsApp via QR'}
+              label={bn ? 'QR দিয়ে হোয়াটসঅ্যাপ যুক্ত করুন' : 'Link WhatsApp with QR'}
               loading={busy}
               onPress={openQrPair}
             />
             <AppButton
               variant="secondary"
               icon="sync"
-              label={bn ? 'সংযোগ পরীক্ষা ও পুরোনো চ্যাট আনুন' : 'Test & Sync History'}
+              label={bn ? 'সংযোগ পরীক্ষা করুন ও পুরোনো চ্যাট আনুন' : 'Test connection and bring old chats'}
               loading={busy}
               onPress={() => void run(() => va.testCoex(true), bn ? '✓ সংযোগ পরীক্ষা সম্পন্ন হয়েছে' : '✓ Connection tested')}
             />
@@ -151,14 +151,14 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
                   {
                     borderColor: colors.border,
                     backgroundColor: colors.surfaceMuted,
-                    borderRadius: design.radiusCard - 4,
+                    borderRadius: 20,
                     opacity: pressed ? 0.88 : 1,
                   },
                 ]}
               >
                 <AppIcon name="heart-pulse" size={icon.sm} color={colors.success} />
                 <Text style={[typography.callout, { flex: 1, color: colors.textPrimary }]}>
-                  {bn ? `সংযোগের স্বাস্থ্য পরীক্ষা (${n(st.health.ok_count)}/${n(st.health.total)})` : `Health check (${st.health.ok_count}/${st.health.total})`}
+                  {bn ? `সংযোগ ঠিক আছে কি না (${n(st.health.ok_count)}/${n(st.health.total)})` : `Connection check (${st.health.ok_count}/${st.health.total})`}
                 </Text>
                 <AppIcon name={showHealth ? 'chevron-up' : 'chevron-down'} size={icon.sm} color={colors.textSecondary} />
               </Pressable>
@@ -191,14 +191,14 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
               {
                 borderColor: colors.border,
                 backgroundColor: colors.surfaceMuted,
-                borderRadius: design.radiusCard - 4,
+                borderRadius: 20,
                 opacity: pressed ? 0.88 : 1,
               },
             ]}
           >
             <AppIcon name="radar" size={icon.sm} color={colors.primary} />
             <Text style={[typography.callout, { flex: 1, color: colors.textPrimary }]}>
-              {bn ? `সর্বশেষ Webhook সিগন্যাল (${n(st.recent_events?.length ?? 0)})` : `Recent webhook signals (${st.recent_events?.length ?? 0})`}
+              {bn ? `সর্বশেষ খবর (${n(st.recent_events?.length ?? 0)})` : `Latest updates (${st.recent_events?.length ?? 0})`}
             </Text>
             <AppIcon name={showEvents ? 'chevron-up' : 'chevron-down'} size={icon.sm} color={colors.textSecondary} />
           </Pressable>
@@ -218,7 +218,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
                 ))
               ) : (
                 <Text style={[typography.caption, { color: colors.textSecondary }]}>
-                  {bn ? 'এখনও Meta থেকে নতুন সিগন্যাল আসেনি। Meta-তে Webhook URL বসালেই এখানে লাইভ দেখাবে।' : 'No live signals yet. Point Meta Webhook here to see events.'}
+                  {bn ? 'এখনো নতুন খবর আসেনি। সংযোগ শেষ হলে এখানে দেখা যাবে।' : 'No updates yet. They will show here once connected.'}
                 </Text>
               )}
             </View>
@@ -233,14 +233,14 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
               {
                 borderColor: colors.border,
                 backgroundColor: colors.surfaceMuted,
-                borderRadius: design.radiusCard - 4,
+                borderRadius: 20,
                 opacity: pressed ? 0.88 : 1,
               },
             ]}
           >
             <AppIcon name="flask-outline" size={icon.sm} color={colors.primary} />
             <Text style={[typography.callout, { flex: 1, color: colors.textPrimary }]}>
-              {bn ? 'আগে পরীক্ষা করুন (রিপ্লাই সিমুলেটর)' : 'Test reply simulator'}
+              {bn ? 'উত্তর পরীক্ষা করে দেখুন' : 'Try a test reply'}
             </Text>
             <AppIcon name={showSim ? 'chevron-up' : 'chevron-down'} size={icon.sm} color={colors.textSecondary} />
           </Pressable>
@@ -272,12 +272,12 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
               <AppButton
                 variant="secondary"
                 icon="play-outline"
-                label={bn ? 'সহকারী কী উত্তর দিত দেখুন' : 'Simulate reply'}
+                label={bn ? 'সহকারী কী উত্তর দেবে দেখুন' : 'See what the assistant would reply'}
                 loading={simBusy}
                 onPress={() => void runSim()}
               />
               {simRes ? (
-                <View style={[styles.simBox, { borderColor: colors.border, backgroundColor: colors.surfaceMuted, borderRadius: design.radiusCard - 6 }]}>
+                <View style={[styles.simBox, { borderColor: colors.border, backgroundColor: colors.surfaceMuted, borderRadius: 20 }]}>
                   <View style={styles.badgeRow}>
                     <AppBadge
                       tone={simRes.action === 'send' ? 'success' : simRes.action === 'draft' ? 'primary' : 'warning'}
@@ -302,14 +302,14 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
               {
                 borderColor: colors.border,
                 backgroundColor: colors.surfaceMuted,
-                borderRadius: design.radiusCard - 4,
+                borderRadius: 20,
                 opacity: pressed ? 0.88 : 1,
               },
             ]}
           >
             <AppIcon name="key-outline" size={icon.sm} color={colors.primary} />
             <Text style={[typography.callout, { flex: 1, color: colors.textPrimary }]}>
-              {bn ? 'সংযোগ চাবি ও ঠিকানা (প্রয়োজনে)' : 'Connection keys & link (optional)'}
+              {bn ? 'সংযোগের চাবি ও ঠিকানা' : 'Connection keys and address'}
             </Text>
             <AppIcon name={showKeys ? 'chevron-up' : 'chevron-down'} size={icon.sm} color={colors.textSecondary} />
           </Pressable>
@@ -317,9 +317,9 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
           {showKeys ? (
             <View style={[styles.keysBox, { borderColor: colors.border }]}>
               <Stat
-                label={bn ? 'স্বয়ংক্রিয় সংযোগ ঠিকানা' : 'Webhook URL'}
+                label={bn ? 'সংযোগের ঠিকানা' : 'Connection address'}
                 value={bn ? 'কপি করতে নিচে চাপুন' : 'Tap copy below'}
-                hint={st.webhook_url}
+                hint={bn ? 'ঠিকানাটি লুকানো আছে — কপি বোতামে পাবেন' : 'The address stays hidden — use the copy button'}
               />
               <AppButton
                 variant="secondary"
@@ -331,19 +331,19 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
                 <AppButton
                   variant="secondary"
                   icon="shield-key-outline"
-                  label={bn ? 'Verify Token কপি করুন' : 'Copy Verify Token'}
-                  onPress={() => void copyText(st.verify_token, 'Verify Token')}
+                  label={bn ? 'যাচাইয়ের চাবি কপি করুন' : 'Copy the checking key'}
+                  onPress={() => void copyText(st.verify_token, bn ? 'যাচাইয়ের চাবি' : 'checking key')}
                 />
               ) : null}
-              <Field label={bn ? 'অ্যাপ পরিচিতি কোড' : 'App ID'} value={appId} onChangeText={setAppId} placeholder={secretPreview(st.secrets?.app_id, 'Meta App ID')} />
-              <Field label={bn ? 'সংযোগ কনফিগ নম্বর' : 'Embedded Config ID'} value={esConfigId} onChangeText={setEsConfigId} placeholder={secretPreview(st.secrets?.es_config_id, 'Config ID')} />
+              <Field label={bn ? 'অ্যাপের পরিচিতি নম্বর' : 'App ID'} value={appId} onChangeText={setAppId} placeholder={secretPreview(st.secrets?.app_id, 'Meta App ID')} />
+              <Field label={bn ? 'সংযোগের নম্বর' : 'Connection number'} value={esConfigId} onChangeText={setEsConfigId} placeholder={secretPreview(st.secrets?.es_config_id, 'Config ID')} />
               <Field label={bn ? 'গোপন যাচাই চাবি' : 'App Secret'} value={appSecret} onChangeText={setAppSecret} secure placeholder={secretPreview(st.secrets?.app_secret, '••••••••')} />
-              <Field label={bn ? 'ফোন নম্বর কোড (ঐচ্ছিক)' : 'Phone Number ID'} value={phoneId} onChangeText={setPhoneId} placeholder={secretPreview(st.secrets?.phone_number_id, 'Phone Number ID')} />
-              <Field label={bn ? 'বিজনেস অ্যাকাউন্ট কোড (ঐচ্ছিক)' : 'WABA ID'} value={wabaId} onChangeText={setWabaId} placeholder={secretPreview(st.secrets?.waba_id, 'WABA ID')} />
-              <Field label={bn ? 'অ্যাক্সেস চাবি (ঐচ্ছিক)' : 'Access Token'} value={accessToken} onChangeText={setAccessToken} secure placeholder={secretPreview(st.secrets?.token, '••••••••')} />
+              <Field label={bn ? 'ফোন নম্বরের কোড (না দিলেও চলবে)' : 'Phone number code (optional)'} value={phoneId} onChangeText={setPhoneId} placeholder={secretPreview(st.secrets?.phone_number_id, 'Phone Number ID')} />
+              <Field label={bn ? 'ব্যবসার অ্যাকাউন্ট কোড (না দিলেও চলবে)' : 'Business account code (optional)'} value={wabaId} onChangeText={setWabaId} placeholder={secretPreview(st.secrets?.waba_id, 'WABA ID')} />
+              <Field label={bn ? 'প্রবেশের চাবি (না দিলেও চলবে)' : 'Access key (optional)'} value={accessToken} onChangeText={setAccessToken} secure placeholder={secretPreview(st.secrets?.token, '••••••••')} />
               <AppButton
                 icon="content-save-outline"
-                label={bn ? 'সংযোগ চাবি সংরক্ষণ করুন' : 'Save Connection Keys'}
+                label={bn ? 'চাবিগুলো সংরক্ষণ করুন' : 'Save the keys'}
                 loading={busy}
                 onPress={() =>
                   void run(async () => {
@@ -366,7 +366,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
         </View>
       ) : (
         <Text style={[typography.bodySmall, { color: colors.textSecondary }]}>
-          {status.error ? status.error : (bn ? 'সংযোগের তথ্য লোড হচ্ছে…' : 'Loading connection status…')}
+          {status.error ? (bn ? 'সংযোগের তথ্য আনা যায়নি। আবার চেষ্টা করুন।' : 'Could not load the connection details. Please try again.') : (bn ? 'সংযোগের তথ্য দেখছি…' : 'Checking the connection…')}
         </Text>
       )}
     </Card>
@@ -384,7 +384,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.smd,
     paddingVertical: spacing.smd,
     borderWidth: border.thin,
-    minHeight: 48,
+    minHeight: 56,
+    borderRadius: 20,
   },
   keysBox: {
     paddingTop: spacing.smd,
@@ -404,8 +405,10 @@ const styles = StyleSheet.create({
   chip: {
     borderWidth: border.thin,
     borderRadius: 999,
-    paddingHorizontal: spacing.smd,
-    paddingVertical: spacing.xs,
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
   },
   simBox: {
     borderWidth: border.thin,

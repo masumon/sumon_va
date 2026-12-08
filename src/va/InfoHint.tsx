@@ -4,24 +4,33 @@ import { AppText as Text } from '../ui/AppText';
 import { AppIcon } from '../ui/AppIcon';
 import { useAppPreferences } from '../app/AppPreferences';
 
-/** A small "i" button. Tapping it shows or hides the longer help text. */
+/** A soft pill button. Tapping it shows or hides the longer help text, so dense pages stay clean. */
 export function InfoHint({ text }: { text: string }) {
   const { colors, language } = useAppPreferences();
   const [open, setOpen] = useState(false);
-  const label = language === 'bn' ? 'বিস্তারিত' : 'More info';
+  const label = language === 'bn' ? 'বিস্তারিত জানুন' : 'More info';
   return (
-    <View style={{ gap: 6 }}>
+    <View style={{ gap: 8 }}>
       <Pressable
         onPress={() => setOpen((v) => !v)}
         hitSlop={4}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={label}
-        style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 12, borderRadius: 22, backgroundColor: colors.surfaceMuted }}>
-        <AppIcon name={open ? 'information' : 'information-outline'} size={18} color={colors.info} />
-        <Text style={{ fontSize: 12, color: colors.textSecondary }}>{label}</Text>
+        style={({ pressed }) => ({
+          alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6,
+          minHeight: 48, paddingHorizontal: 16, borderRadius: 999,
+          backgroundColor: colors.primaryTint, opacity: pressed ? 0.85 : 1,
+        })}>
+        <AppIcon name={open ? 'information' : 'information-outline'} size={19} color={colors.primary} />
+        <Text style={{ fontSize: 13.5, fontWeight: '700', color: colors.primary }}>{label}</Text>
+        <AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={17} color={colors.primary} />
       </Pressable>
-      {open ? <Text style={{ fontSize: 13, lineHeight: 20, color: colors.textSecondary }}>{text}</Text> : null}
+      {open ? (
+        <View style={{ borderRadius: 20, padding: 14, backgroundColor: colors.surfaceMuted }}>
+          <Text style={{ fontSize: 14, lineHeight: 22, color: colors.textSecondary }}>{text}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }

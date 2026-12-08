@@ -24,11 +24,11 @@ export function HealthBanner() {
   const seen = useRef<Set<string> | null>(null);
   const [dismissed, setDismissed] = useState('');
   const styles = useMemo(() => StyleSheet.create({
-    card: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 12, marginBottom: 8, minHeight: 48, paddingVertical: 2, borderWidth: StyleSheet.hairlineWidth * 2, overflow: 'hidden' },
-    edge: { width: 4, alignSelf: 'stretch' },
+    card: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginBottom: 10, minHeight: 64, paddingVertical: 6, paddingLeft: 6, borderWidth: 1, overflow: 'hidden' },
+    edge: { width: 0 },
     main: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingLeft: spacing.sm, paddingVertical: 6, minHeight: 48 },
-    badge: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-    action: { width: 36, height: 36, alignItems: 'center', borderRadius: 18, borderWidth: StyleSheet.hairlineWidth * 2, justifyContent: 'center' },
+    badge: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+    action: { width: 40, height: 40, alignItems: 'center', borderRadius: 20, justifyContent: 'center' },
     close: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   }), []);
 
@@ -58,15 +58,15 @@ export function HealthBanner() {
   const tint = (a: string) => (/^#[0-9a-fA-F]{6}$/.test(tone) ? `${tone}${a}` : tone);
   const more = problems.length > 1 ? (bn ? ` (+${bd(problems.length - 1)})` : ` (+${problems.length - 1})`) : '';
   return (
-    <View style={[styles.card, { backgroundColor: design.barFill, borderColor: design.barBorder, borderRadius: design.radiusBar }]}>
+    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 24, ...(design.shadow ?? {}) }]}>
       <View style={[styles.edge, { backgroundColor: tone }]} />
       <Pressable accessibilityRole="button" accessibilityLabel={`${bn ? first.bn : first.en}. ${bn ? first.whyBn : first.whyEn}`} onPress={() => router.push('/health' as never)} style={({ pressed }) => [styles.main, pressed && { opacity: 0.7 }]}>
         <View style={[styles.badge, { backgroundColor: tint('26') }]}><AppIcon name={critical ? 'alert-circle-outline' : 'alert-outline'} size={18} color={tone} /></View>
         {/* P1-2: the problem line gets up to 2 lines of its own and the explanation sits on a
             line below it, so the first line is never eaten mid-sentence by the explanation. */}
         <MarqueeLine>
-          <Text numberOfLines={2} style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 14 }}>{(bn ? first.bn : first.en) + more}</Text>
-          <Text numberOfLines={1} style={{ color: colors.textSecondary, fontSize: 13 }}>{bn ? first.whyBn : first.whyEn}</Text>
+          <Text numberOfLines={2} style={{ color: colors.textPrimary, fontWeight: '800', fontSize: 15 }}>{(bn ? first.bn : first.en) + more}</Text>
+          <Text numberOfLines={2} style={{ color: colors.textMuted, fontSize: 13.5, lineHeight: 19 }}>{bn ? first.whyBn : first.whyEn}</Text>
         </MarqueeLine>
         <View style={[styles.action, { backgroundColor: tint('1F'), borderColor: tint('55') }]}><AppIcon name="eye-outline" size={20} color={tone} /></View>
       </Pressable>

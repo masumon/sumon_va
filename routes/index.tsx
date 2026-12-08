@@ -19,6 +19,7 @@ import { MODULES } from '../src/va/modules';
 import { PERMISSIONS } from '../src/va/permissions';
 import { PRESENCE } from '../src/va/labels';
 import { getStatus, testAlert } from '../modules/va-bridge';
+import { VoiceConversationModal } from '../src/va/VoiceConversation';
 
 type Lens = 'personal' | 'business';
 type HomeTab = 'urgent' | 'drafts' | 'tasks';
@@ -51,6 +52,7 @@ export default function DashboardScreen() {
   const [lens, setLens] = useState<Lens>('personal');
   const [homeTab, setHomeTab] = useState<HomeTab>('urgent');
   const [statusOpen, setStatusOpen] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
   // P1-15/R5: one overview poll carries all the counts (30s); each contact list only
   // polls while its own tab is showing (60s), and every list still refreshes instantly
   // on onInboxChanged (see hooks.ts) and on pull-to-refresh — so nothing goes stale.
@@ -140,30 +142,33 @@ export default function DashboardScreen() {
       <Status loading={overview.loading && !o} error={o ? null : overview.error} onRetry={overview.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
 
       {/* 1. All-in-One Executive Hero Cockpit */}
-      <LinearGradient colors={heroGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[{ borderRadius: design.radiusHero, padding: 14, gap: 10 }, design.heroShadow ?? undefined]}>
+      <LinearGradient colors={heroGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[{ borderRadius: 30, padding: 18, gap: 14 }, design.heroShadow ?? undefined]}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: heroSoft, fontSize: 11.5, fontWeight: '700', letterSpacing: 0.3 }}>
               {c?.custom_roles?.find((r) => r.id === c.active_role)?.name || (bn ? 'ব্যক্তিগত সহকারী' : 'Personal Assistant')}
             </Text>
-            <Text style={{ color: heroInk, fontSize: 19, fontWeight: '800', marginTop: 2 }}>{welcome}</Text>
-            <Text style={{ color: heroSoft, fontSize: 12.5, marginTop: 2 }}>{summary}</Text>
+            <Text style={{ color: heroInk, fontSize: 24, fontWeight: '800', marginTop: 2, lineHeight: 32 }}>{welcome}</Text>
+            <Text style={{ color: heroInk, fontSize: 16, fontWeight: '800', marginTop: 6 }}>{bn ? 'এখন কী করবেন?' : 'What to do now?'}</Text>
+            <Text style={{ color: heroSoft, fontSize: 14, lineHeight: 21, marginTop: 2 }}>{summary}</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
               {/* P2-5: both hero pills share one style (solid white) — no more white-vs-dark mismatch. */}
               <Pressable
                 accessibilityRole="button"
-                onPress={() => go('/f0')}
-                style={({ pressed }) => [{ flex: 1, paddingVertical: 9, paddingHorizontal: 10, borderRadius: 14, backgroundColor: '#FFFFFF', alignItems: 'center' }, pressed && { opacity: 0.75 }]}
+                accessibilityLabel={bn ? 'কথা বলুন — সহকারীর সঙ্গে ভয়েসে কথা বলুন' : 'Talk — voice conversation with the assistant'}
+                onPress={() => setVoiceOpen(true)}
+                style={({ pressed }) => [{ flex: 1.4, minHeight: 56, paddingVertical: 12, paddingHorizontal: 14, borderRadius: 999, backgroundColor: '#C8F169', alignItems: 'center', justifyContent: 'center', flexDirection: 'row', gap: 8 }, pressed && { opacity: 0.8 }]}
               >
-                <Text style={{ color: '#0F172A', fontSize: 12, fontWeight: '800' }}>{bn ? '🎤 সহকারীকে বলুন' : '🎤 Voice AI'}</Text>
+                <AppIcon name="microphone" size={22} color="#073B2E" />
+                <Text style={{ color: '#073B2E', fontSize: 17, fontWeight: '800' }}>{bn ? 'কথা বলুন' : 'Talk'}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
                 disabled={busy}
                 onPress={() => void run(() => va.sendOwnerReport(), bn ? '✓ রিপোর্ট WhatsApp-এ পাঠানো হয়েছে' : '✓ Report sent')}
-                style={({ pressed }) => [{ flex: 1, paddingVertical: 9, paddingHorizontal: 10, borderRadius: 14, backgroundColor: '#FFFFFF', alignItems: 'center', opacity: busy ? 0.6 : 1 }, pressed && !busy && { opacity: 0.75 }]}
+                style={({ pressed }) => [{ flex: 1, minHeight: 56, paddingVertical: 12, paddingHorizontal: 10, borderRadius: 999, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.6 : 1 }, pressed && !busy && { opacity: 0.75 }]}
               >
-                <Text style={{ color: '#0F172A', fontSize: 12, fontWeight: '800' }}>{bn ? '📊 WhatsApp রিপোর্ট' : '📊 WhatsApp Report'}</Text>
+                <Text style={{ color: '#073B2E', fontSize: 13, fontWeight: '800' }}>{bn ? 'WhatsApp রিপোর্ট' : 'WhatsApp Report'}</Text>
               </Pressable>
             </View>
           </View>
@@ -175,8 +180,8 @@ export default function DashboardScreen() {
             style={({ pressed }) => [{
               paddingHorizontal: 13,
               paddingVertical: 9,
-              minHeight: 40,
-              borderRadius: 12,
+              minHeight: 48,
+              borderRadius: 999,
               backgroundColor: 'rgba(0,0,0,0.28)',
               borderWidth: 1,
               borderColor: 'rgba(255,255,255,0.25)',
@@ -187,7 +192,7 @@ export default function DashboardScreen() {
             }, pressed && { opacity: 0.75 }]}
           >
             <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800' }}>
-              ⏱ {status?.label ?? (bn ? 'ফ্রি আছি' : 'Free')} ▾
+              {status?.label ?? (bn ? 'ফ্রি আছি' : 'Free')} ▾
             </Text>
           </Pressable>
         </View>
@@ -292,7 +297,7 @@ export default function DashboardScreen() {
                   }}
                 >
                   <Text style={{ color: auto ? colors.onPrimary : colors.textPrimary, fontSize: 12.5, fontWeight: '800' }}>
-                    {auto ? (bn ? '⚡ অটো-উত্তর' : '⚡ Auto') : (bn ? '✍ শুধু খসড়া' : '✍ Drafts')}
+                    {auto ? (bn ? 'অটো-উত্তর' : 'Auto') : (bn ? 'শুধু খসড়া' : 'Drafts')}
                   </Text>
                 </Pressable>
               </View>
@@ -307,36 +312,36 @@ export default function DashboardScreen() {
               accessibilityRole="button"
               accessibilityLabel={`${bn ? 'জরুরি' : 'Urgent'}: ${n(urgentTotal)}${held > 0 ? (bn ? `, এর মধ্যে ${n(held)}টি আটকে আছে` : `, ${held} held`) : ''}`}
               onPress={() => go('/inbox', { view: 'urgent' })}
-              style={({ pressed }) => [{ flex: 1, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', alignItems: 'center' }, pressed && { opacity: 0.75 }]}
+              style={({ pressed }) => [{ flex: 1, minHeight: 68, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 6, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', alignItems: 'center' }, pressed && { opacity: 0.75 }]}
             >
-              <Text style={{ color: '#FDA4AF', fontSize: 18, fontWeight: '800' }}>{n(urgentTotal)}</Text>
+              <Text style={{ color: '#FDA4AF', fontSize: 22, fontWeight: '800' }}>{n(urgentTotal)}</Text>
               <Text numberOfLines={2} style={{ color: heroSoft, fontSize: 11.5, fontWeight: '600', textAlign: 'center' }}>{held > 0 ? (bn ? `জরুরি (আটকে ${n(held)})` : `Urgent (${held} held)`) : (bn ? 'জরুরি' : 'Urgent')}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${bn ? 'উত্তর বাকি' : 'Waiting'}: ${n(o.waiting)}`}
               onPress={() => go('/inbox', { view: 'waiting' })}
-              style={({ pressed }) => [{ flex: 1, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', alignItems: 'center' }, pressed && { opacity: 0.75 }]}
+              style={({ pressed }) => [{ flex: 1, minHeight: 68, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 6, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', alignItems: 'center' }, pressed && { opacity: 0.75 }]}
             >
-              <Text style={{ color: heroInk, fontSize: 18, fontWeight: '800' }}>{n(o.waiting)}</Text>
+              <Text style={{ color: heroInk, fontSize: 22, fontWeight: '800' }}>{n(o.waiting)}</Text>
               <Text style={{ color: heroSoft, fontSize: 11.5, fontWeight: '600' }}>{bn ? 'উত্তর বাকি' : 'Waiting'}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${bn ? 'খসড়া রেডি' : 'Drafts'}: ${n(o.drafts)}`}
               onPress={() => setHomeTab('drafts')}
-              style={({ pressed }) => [{ flex: 1, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', alignItems: 'center' }, pressed && { opacity: 0.75 }]}
+              style={({ pressed }) => [{ flex: 1, minHeight: 68, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 6, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', alignItems: 'center' }, pressed && { opacity: 0.75 }]}
             >
-              <Text style={{ color: '#FDE68A', fontSize: 18, fontWeight: '800' }}>{n(o.drafts)}</Text>
+              <Text style={{ color: '#FDE68A', fontSize: 22, fontWeight: '800' }}>{n(o.drafts)}</Text>
               <Text style={{ color: heroSoft, fontSize: 11.5, fontWeight: '600' }}>{bn ? 'খসড়া রেডি' : 'Drafts'}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${bn ? 'বাকি কাজ' : 'Tasks'}: ${n(o.tasks_open)}`}
               onPress={() => setHomeTab('tasks')}
-              style={({ pressed }) => [{ flex: 1, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 14, backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', alignItems: 'center' }, pressed && { opacity: 0.75 }]}
+              style={({ pressed }) => [{ flex: 1, minHeight: 68, justifyContent: 'center', paddingVertical: 10, paddingHorizontal: 6, borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.25)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', alignItems: 'center' }, pressed && { opacity: 0.75 }]}
             >
-              <Text style={{ color: '#A7F3D0', fontSize: 18, fontWeight: '800' }}>{n(o.tasks_open)}</Text>
+              <Text style={{ color: '#A7F3D0', fontSize: 22, fontWeight: '800' }}>{n(o.tasks_open)}</Text>
               <Text style={{ color: heroSoft, fontSize: 11.5, fontWeight: '600' }}>{bn ? 'বাকি কাজ' : 'Tasks'}</Text>
             </Pressable>
           </View>
@@ -351,29 +356,30 @@ export default function DashboardScreen() {
       ) : null}
 
       {/* 2. Home AI Secretary Omnibox */}
-      <View style={{ padding: 10, borderRadius: design.radiusCard, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface, gap: 8 }}>
+      <View style={{ padding: 14, borderRadius: 26, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface, gap: 10 }}>
+        <Text style={{ fontSize: 15, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সহকারীকে বলুন' : 'Tell the assistant'}</Text>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={bn ? 'সহকারীকে বলুন বা প্রশ্ন করুন' : 'Ask the assistant'}
             onPress={() => go('/f0')}
-            style={({ pressed }) => [{ flex: 1, minHeight: 44, paddingHorizontal: 10, borderRadius: 12, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', gap: 8 }, pressed && { opacity: 0.7 }]}
+            style={({ pressed }) => [{ flex: 1, minHeight: 52, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', gap: 8 }, pressed && { opacity: 0.7 }]}
           >
             <AppIcon name="auto-fix" size={18} color={colors.primary} />
-            <Text numberOfLines={1} style={{ flex: 1, fontSize: 12.5, color: colors.textSecondary }}>
-              {bn ? 'সহকারীকে বলুন বা ভয়েস/ছবি/ভিডিও দিন…' : 'Ask assistant or share voice/photo/video…'}
+            <Text numberOfLines={2} style={{ flex: 1, fontSize: 13.5, lineHeight: 19, color: colors.textSecondary }}>
+              {bn ? 'লিখুন, অথবা ভয়েস, ছবি বা ভিডিও দিন…' : 'Write, or share voice, photo or video…'}
             </Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভয়েস বিশ্লেষণ' : 'Voice analysis'} onPress={() => go('/f0', { pick: 'audio' })}
-            style={({ pressed }) => [{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
+            style={({ pressed }) => [{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
             <AppIcon name="microphone-outline" size={20} color={colors.primary} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ছবি বা রসিদ বিশ্লেষণ' : 'Photo analysis'} onPress={() => go('/f0', { pick: 'image' })}
-            style={({ pressed }) => [{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
+            style={({ pressed }) => [{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
             <AppIcon name="image-outline" size={20} color={colors.primary} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভিডিও বিশ্লেষণ' : 'Video analysis'} onPress={() => go('/f0', { pick: 'video' })}
-            style={({ pressed }) => [{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
+            style={({ pressed }) => [{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
             <AppIcon name="video-outline" size={20} color={colors.primary} />
           </Pressable>
         </View>
@@ -382,18 +388,18 @@ export default function DashboardScreen() {
         <View style={{ position: 'relative' }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, alignItems: 'center', paddingRight: 28 }}>
             {[
-              { bn: '💬 যোগাযোগ কেন্দ্র', en: '💬 Channels', cmd: '', href: '/communication' },
-              { bn: '📞 মিসড কল', en: '📞 Missed calls', cmd: 'মিসড কল', href: '' },
-              { bn: '⏳ কার উত্তর বাকি', en: '⏳ Who is waiting', cmd: 'কার উত্তর বাকি', href: '' },
-              { bn: '📋 আমার কাজ', en: '📋 My tasks', cmd: 'আমার কাজ', href: '' },
-              { bn: '🏪 দোকান ও পেমেন্ট', en: '🏪 Shop & Pay', cmd: '', href: '/coex' },
-              { bn: '🚨 জরুরি', en: '🚨 Urgent', cmd: 'জরুরি', href: '' },
+              { bn: 'যোগাযোগ কেন্দ্র', en: 'Channels', cmd: '', href: '/communication' },
+              { bn: 'মিসড কল', en: 'Missed calls', cmd: 'মিসড কল', href: '' },
+              { bn: 'কার উত্তর বাকি', en: 'Who is waiting', cmd: 'কার উত্তর বাকি', href: '' },
+              { bn: 'আমার কাজ', en: 'My tasks', cmd: 'আমার কাজ', href: '' },
+              { bn: 'দোকান ও পেমেন্ট', en: 'Shop & Pay', cmd: '', href: '/coex' },
+              { bn: 'জরুরি', en: 'Urgent', cmd: 'জরুরি', href: '' },
             ].map((q) => (
               <Pressable
                 key={q.bn}
                 accessibilityRole="button"
                 onPress={() => (q.href ? go(q.href) : go('/f0', { cmd: q.cmd }))}
-                style={({ pressed }) => [{ paddingHorizontal: 12, paddingVertical: 8, minHeight: 38, justifyContent: 'center', borderRadius: 10, backgroundColor: colors.surfaceMuted }, pressed && { opacity: 0.7 }]}
+                style={({ pressed }) => [{ paddingHorizontal: 14, paddingVertical: 10, minHeight: 48, justifyContent: 'center', borderRadius: 999, backgroundColor: colors.surfaceMuted }, pressed && { opacity: 0.7 }]}
               >
                 <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{bn ? q.bn : q.en}</Text>
               </Pressable>
@@ -414,9 +420,9 @@ export default function DashboardScreen() {
       {/* 3. Segmented 3-Tab Home Action Feed */}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {[
-          { k: 'urgent' as HomeTab, bn: `🚨 জরুরি (${n(o ? urgentTotal : urgentCombined.length)})`, en: `🚨 Urgent (${o ? urgentTotal : urgentCombined.length})` },
-          { k: 'drafts' as HomeTab, bn: `✍ খসড়া (${n(o?.drafts ?? draftItems.length)})`, en: `✍ Drafts (${o?.drafts ?? draftItems.length})` },
-          { k: 'tasks' as HomeTab, bn: `✅ কাজ (${n(o?.tasks_open ?? openTasks.length)})`, en: `✅ Tasks (${o?.tasks_open ?? openTasks.length})` },
+          { k: 'urgent' as HomeTab, bn: `জরুরি (${n(o ? urgentTotal : urgentCombined.length)})`, en: `Urgent (${o ? urgentTotal : urgentCombined.length})` },
+          { k: 'drafts' as HomeTab, bn: `খসড়া (${n(o?.drafts ?? draftItems.length)})`, en: `Drafts (${o?.drafts ?? draftItems.length})` },
+          { k: 'tasks' as HomeTab, bn: `কাজ (${n(o?.tasks_open ?? openTasks.length)})`, en: `Tasks (${o?.tasks_open ?? openTasks.length})` },
         ].map((t) => {
           const active = homeTab === t.k;
           return (
@@ -427,8 +433,8 @@ export default function DashboardScreen() {
               onPress={() => setHomeTab(t.k)}
               style={({ pressed }) => [{
                 flex: 1,
-                minHeight: 40,
-                borderRadius: 12,
+                minHeight: 48,
+                borderRadius: 999,
                 alignItems: 'center',
                 justifyContent: 'center',
                 backgroundColor: active ? colors.primary : colors.surface,
@@ -436,7 +442,7 @@ export default function DashboardScreen() {
                 borderColor: active ? colors.primary : colors.border,
               }, pressed && { opacity: 0.75 }]}
             >
-              <Text style={{ fontSize: 12, fontWeight: '800', color: active ? colors.onPrimary : colors.textPrimary }}>
+              <Text style={{ fontSize: 13.5, fontWeight: '800', color: active ? colors.onPrimary : colors.textPrimary }}>
                 {bn ? t.bn : t.en}
               </Text>
             </Pressable>
@@ -499,7 +505,7 @@ export default function DashboardScreen() {
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textPrimary }}>
-              {bn ? 'সহকারীর তৈরি খসড়া (১ ট্যাপে পাঠান)' : 'Ready drafts (send in 1 tap)'}
+              {bn ? 'সাম্প্রতিক গুরুত্বপূর্ণ — খসড়া' : 'Recent important — drafts'}
             </Text>
             <Pressable accessibilityRole="button" onPress={() => go('/inbox', { view: 'drafts' })}>
               <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>{bn ? 'ইনবক্সে খুলুন ›' : 'Open in Inbox ›'}</Text>
@@ -520,7 +526,7 @@ export default function DashboardScreen() {
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textPrimary }}>
-              {bn ? 'আজকের ও প্রস্তাবিত কাজ' : 'Open & proposed tasks'}
+              {bn ? 'আজ আগে যা করবেন' : 'Do first today'}
             </Text>
             <Pressable accessibilityRole="button" onPress={() => go('/tasks')}>
               <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>{bn ? 'সব কাজ ›' : 'All tasks ›'}</Text>
@@ -536,9 +542,10 @@ export default function DashboardScreen() {
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 10,
-                  paddingHorizontal: 12,
-                  paddingVertical: 10,
-                  borderRadius: 14,
+                  paddingHorizontal: 16,
+                  paddingVertical: 14,
+                  minHeight: 64,
+                  borderRadius: 24,
                   borderWidth: 1,
                   borderColor: colors.border,
                   backgroundColor: colors.surface,
@@ -562,7 +569,7 @@ export default function DashboardScreen() {
                     accessibilityRole="button"
                     disabled={busy}
                     onPress={() => void run(() => va.confirmTask(t.id), bn ? '✓ কাজটি নিশ্চিত করা হয়েছে' : '✓ Task confirmed')}
-                    style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.primary }}
+                    style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.primary }}
                   >
                     <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.onPrimary }}>{bn ? '✓ নিশ্চিত' : '✓ Confirm'}</Text>
                   </Pressable>
@@ -571,7 +578,7 @@ export default function DashboardScreen() {
                     accessibilityRole="button"
                     disabled={busy}
                     onPress={() => void run(() => va.toggleTask(t.id), bn ? '✓ কাজটি সম্পন্ন হয়েছে' : '✓ Task done')}
-                    style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.surfaceMuted }}
+                    style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.surfaceMuted }}
                   >
                     <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.textPrimary }}>{bn ? '✓ শেষ' : '✓ Done'}</Text>
                   </Pressable>
@@ -588,26 +595,28 @@ export default function DashboardScreen() {
         accessibilityRole="button"
         onPress={() => go('/rules')}
         style={({ pressed }) => [{
-          paddingHorizontal: 12,
-          paddingVertical: 10,
-          borderRadius: 14,
-          backgroundColor: colors.surfaceMuted,
+          paddingHorizontal: 16,
+          paddingVertical: 14,
+          minHeight: 64,
+          borderRadius: 24,
+          backgroundColor: colors.surface,
           borderWidth: 1,
           borderColor: colors.border,
           gap: 2,
         }, pressed && { opacity: 0.75 }]}
       >
-        <Text numberOfLines={2} style={{ fontSize: 12, color: colors.textSecondary }}>
-          📱 {bn ? `সেন্সর খসড়া: ${(c?.presence_draft_when_active ?? true) ? 'চালু ✓' : 'বন্ধ'} · কল উত্তর: ${(c?.call_tactical_reply ?? true) ? 'চালু ✓' : 'বন্ধ'}` : 'Sensor & call tactical active'}
+        <Text style={{ fontSize: 15, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'আমার অবস্থা ও নিয়ম ›' : 'My status & rules ›'}</Text>
+        <Text numberOfLines={2} style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary }}>
+          {bn ? `ফোন হাতে থাকলে খসড়া: ${(c?.presence_draft_when_active ?? true) ? 'চালু ✓' : 'বন্ধ'} · কল উত্তর: ${(c?.call_tactical_reply ?? true) ? 'চালু ✓' : 'বন্ধ'}` : 'Sensor & call tactical active'}
           {o?.presence && o.presence.state !== 'unknown' ? ` · ${bn ? PRESENCE[o.presence.state].bn : PRESENCE[o.presence.state].en}` : ''}
         </Text>
         <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '800', color: colors.primary }}>
-          {c?.owner_whatsapp ? `📊 WhatsApp রিপোর্ট: ${maskPhone(c.owner_whatsapp)}` : (bn ? '📊 WhatsApp রিপোর্ট সেট করুন ›' : 'Set WhatsApp report ›')}
+          {c?.owner_whatsapp ? `WhatsApp রিপোর্ট: ${maskPhone(c.owner_whatsapp)}` : (bn ? 'WhatsApp রিপোর্ট সেট করুন ›' : 'Set WhatsApp report ›')}
         </Text>
       </Pressable>
 
       {/* Quick Shortcuts & Apps */}
-      <AppSectionHeader title={bn ? 'দ্রুত কাজ ও সংযুক্ত অ্যাপ' : 'Quick actions & apps'} actionLabel={bn ? 'সব অ্যাপ' : 'All apps'} onAction={() => go('/channels')} />
+      <AppSectionHeader title={bn ? 'দ্রুত কাজ' : 'Quick actions'} actionLabel={bn ? 'সব অ্যাপ' : 'All apps'} onAction={() => go('/channels')} />
       <TileGrid>
         {/* P1-5: the meaning is the big text now, the verb is the small label under it. */}
         <StatTile icon="plus-circle-outline" label={bn ? 'যোগ করুন' : 'Add'} value={bn ? 'নতুন কাজ' : 'New task'} onPress={() => go('/tasks')} />
@@ -616,6 +625,7 @@ export default function DashboardScreen() {
         <StatTile icon="robot-outline" label={bn ? 'দেখুন' : 'View'} value={bn ? 'নিয়ম' : 'Rules'} onPress={() => go('/rules')} />
         {MODULES.slice(0, 4).map((m) => <StatTile key={m.key} icon={m.icon} label={bn ? m.bn : m.en} value="›" onPress={() => go('/m/[key]', { key: m.key })} />)}
       </TileGrid>
+      <VoiceConversationModal visible={voiceOpen} onClose={() => setVoiceOpen(false)} />
     </Page>
   );
 }

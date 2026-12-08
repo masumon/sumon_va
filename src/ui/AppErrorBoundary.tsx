@@ -35,10 +35,10 @@ function deviceIsBangla(): boolean {
 const COPY = {
   bn: {
     title: 'একটি সমস্যা হয়েছে',
-    body: 'স্ক্রিনটিতে একটি ত্রুটি হয়েছে। আপনার বার্তা সার্ভারে নিরাপদে আছে, কিছু হারায়নি। ব্যাকগ্রাউন্ড সিঙ্কও চলছে।',
+    body: 'এই পাতাটি খুলতে সমস্যা হয়েছে। আপনার বার্তা নিরাপদে আছে, কিছু হারায়নি।',
     retry: 'আবার চেষ্টা করুন',
-    copy: 'ত্রুটির বিবরণ কপি করুন',
-    save: 'ফাইলে রিপোর্ট সেভ করুন',
+    copy: 'সমস্যার বিবরণ কপি করুন',
+    save: 'সমস্যার বিবরণ ফাইলে রাখুন',
   },
   en: {
     title: 'Something went wrong',
@@ -102,7 +102,6 @@ export class AppErrorBoundary extends Component<Props, State> {
           <View style={styles.badge}><Text style={styles.badgeText}>!</Text></View>
           <Text style={styles.title}>{t.title}</Text>
           <Text style={styles.body}>{t.body}</Text>
-          <Text style={styles.mono} numberOfLines={4}>{String(error.message || error)}</Text>
           <Pressable accessibilityRole="button" onPress={this.reset} style={({ pressed }) => [styles.primary, pressed && styles.pressed]}>
             <Text style={styles.primaryText}>{t.retry}</Text>
           </Pressable>
@@ -119,16 +118,15 @@ export class AppErrorBoundary extends Component<Props, State> {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#0E1013' },
-  content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 },
-  badge: { width: 56, height: 56, borderRadius: 28, backgroundColor: '#2A1416', borderWidth: 1, borderColor: '#5A2A2E', alignItems: 'center', justifyContent: 'center' },
-  badgeText: { color: '#F0736A', fontSize: 26, fontWeight: '800' },
-  title: { color: '#EDEEF2', fontSize: 20, fontWeight: '800', textAlign: 'center' },
-  body: { color: '#A7ADB8', fontSize: 14, lineHeight: 21, textAlign: 'center', maxWidth: 420 },
-  mono: { color: '#7E8695', fontSize: 12, lineHeight: 17, fontFamily: 'monospace', textAlign: 'center', maxWidth: 420, marginVertical: 6 },
-  primary: { minHeight: 48, alignSelf: 'stretch', maxWidth: 320, borderRadius: 14, backgroundColor: '#2F6FD6', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, marginTop: 8 },
+  root: { flex: 1, backgroundColor: '#EEF3EC' },
+  content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 56, gap: 14 },
+  badge: { width: 64, height: 64, borderRadius: 22, backgroundColor: '#FFE0E8', alignItems: 'center', justifyContent: 'center' },
+  badgeText: { color: '#C93B3B', fontSize: 28, fontWeight: '800' },
+  title: { color: '#10231C', fontSize: 22, fontWeight: '800', textAlign: 'center' },
+  body: { color: '#5C6B61', fontSize: 15, lineHeight: 23, textAlign: 'center', maxWidth: 420 },
+  primary: { minHeight: 54, alignSelf: 'stretch', maxWidth: 320, borderRadius: 999, backgroundColor: '#073B2E', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, marginTop: 8 },
   primaryText: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  secondary: { minHeight: 48, alignSelf: 'stretch', maxWidth: 320, borderRadius: 14, borderWidth: 1, borderColor: '#2C313B', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
-  secondaryText: { color: '#C4CAD4', fontSize: 14, fontWeight: '700' },
+  secondary: { minHeight: 54, alignSelf: 'stretch', maxWidth: 320, borderRadius: 999, borderWidth: 1, borderColor: '#E3EADF', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  secondaryText: { color: '#073B2E', fontSize: 15, fontWeight: '700' },
   pressed: { opacity: 0.8 },
 });

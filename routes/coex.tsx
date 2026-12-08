@@ -36,7 +36,7 @@ function paymentBadge(state: string, bn: boolean): { label: string; tone: 'prima
  * (WhatsApp Cloud setup lives inside /m/whatsapp; Voice, Teach & Sylheti live inside /rules.)
  */
 export default function ShopAndPaymentsScreen() {
-  const { bn, colors, language, design } = useKit();
+  const { bn, colors, language } = useKit();
   const { showSnackbar } = useAppFeedback();
   const [tab, setTab] = useState<BizTab>('shop');
   const [busy, setBusy] = useState(false);
@@ -100,8 +100,8 @@ export default function ShopAndPaymentsScreen() {
         <>
           <Hero
             icon="storefront-outline"
-            title={bn ? 'দোকান ও পেমেন্ট হিসাব' : 'Shop Catalog & Payments'}
-            subtitle={bn ? 'দোকানের সংরক্ষিত তালিকা থেকে দ্রুত দাম ও গ্রাহকের পেমেন্ট যাচাই—ব্যক্তিগত চ্যাটে কখনোই যাবে না' : 'Local shop prices and payment verification — strictly separated from family chats'}
+            title={bn ? 'দোকান ও পেমেন্ট' : 'Shop & payments'}
+            subtitle={bn ? 'দাম খুঁজুন, পেমেন্ট যাচাই করুন। দোকানের তথ্য ব্যক্তিগত চ্যাটে যাবে না।' : 'Find prices, verify payments. Shop facts never enter personal chats.'}
           >
             <View style={styles.heroStats}>
               <HeroStat value={n(counts.products ?? 0)} label={bn ? 'পণ্য' : 'Products'} onPress={() => setTab('shop')} />
@@ -114,14 +114,14 @@ export default function ShopAndPaymentsScreen() {
             value={tab}
             onChange={setTab}
             items={[
-              { key: 'shop', label: bn ? '🏪 দোকানের তালিকা' : '🏪 Shop Catalog' },
-              { key: 'pay', label: bn ? '💳 পেমেন্ট যাচাই' : '💳 Payments' },
+              { key: 'shop', label: bn ? 'দোকানের তালিকা' : 'Shop list' },
+              { key: 'pay', label: bn ? 'পেমেন্ট যাচাই' : 'Payments' },
             ]}
           />
 
           {tab === 'shop' ? (
             <>
-              <Card icon="store-check-outline" title={bn ? 'ABO দোকানের সংরক্ষিত তালিকা' : 'ABO Enterprise Local Catalog'}>
+              <Card icon="store-check-outline" title={bn ? 'পণ্য চালু/বন্ধ ও তালিকা' : 'Products on/off & list'}>
                 <View style={styles.statGrid}>
                   <Stat label={bn ? 'পণ্য' : 'Products'} value={n(counts.products ?? 0)} />
                   <Stat label={bn ? 'সেবা' : 'Services'} value={n(counts.services ?? 0)} />
@@ -137,7 +137,7 @@ export default function ShopAndPaymentsScreen() {
 
                 <AppButton
                   icon="sync"
-                  label={bn ? 'এখনই দোকানের তালিকা হালনাগাদ করুন' : 'Refresh Shop List Now'}
+                  label={bn ? 'তালিকা এখনই হালনাগাদ করুন' : 'Update list now'}
                   loading={busy}
                   onPress={() => void act(() => va.syncAboCache(), bn ? '✓ দোকানের তালিকা হালনাগাদ হয়েছে' : '✓ Catalog updated')}
                 />
@@ -166,9 +166,9 @@ export default function ShopAndPaymentsScreen() {
                 </View>
               </Card>
 
-              <Card icon="magnify" title={bn ? 'দ্রুত পণ্যের দাম খুঁজুন ও কপি করুন' : 'Quick Price Search & Copy'}>
+              <Card icon="magnify" title={bn ? 'দাম খুঁজুন' : 'Find a price'}>
                 <Field
-                  label={bn ? 'পণ্য বা সেবার নাম লিখুন' : 'Search product or service'}
+                  label={bn ? 'কী করবেন? পণ্য বা সেবার নাম লিখুন, দামে চাপ দিলে কপি হবে' : 'Type a product or service name'}
                   value={shopQuery}
                   onChangeText={(q) => void searchCatalog(q)}
                   placeholder={bn ? 'যেমন: চার্জার, ব্যানার, রাউটার…' : 'Search catalog…'}
@@ -195,8 +195,8 @@ export default function ShopAndPaymentsScreen() {
                           styles.rowCard,
                           {
                             borderColor: colors.border,
-                            backgroundColor: colors.surfaceMuted,
-                            borderRadius: design.radiusCard - 4,
+                            backgroundColor: colors.surface,
+                            borderRadius: 24,
                             opacity: pressed ? 0.85 : 1,
                           },
                         ]}
@@ -214,7 +214,7 @@ export default function ShopAndPaymentsScreen() {
             </>
           ) : (
             <>
-              <Card icon="cash-check" title={bn ? 'বিকাশ / নগদ / ব্যাংক পেমেন্ট যাচাই' : 'Verify Customer Payment'}>
+              <Card icon="cash-check" title={bn ? 'নতুন পেমেন্ট যাচাই' : 'New payment check'}>
                 <InfoHint
                   text={
                     bn
@@ -244,7 +244,7 @@ export default function ShopAndPaymentsScreen() {
                 </View>
               </Card>
 
-              <Card icon="format-list-checks" title={bn ? 'পেমেন্ট যাচাই তালিকা' : 'Payment Verification Ledger'}>
+              <Card icon="format-list-checks" title={bn ? 'পেমেন্ট যাচাইয়ের খাতা' : 'Payment check book'}>
                 {(payments.data?.items ?? []).length === 0 ? (
                   <EmptyNote icon="cash-multiple" text={bn ? 'এখনো কোনো পেমেন্ট যাচাই যোগ করা হয়নি।' : 'No payment checks yet.'} />
                 ) : (
@@ -258,8 +258,8 @@ export default function ShopAndPaymentsScreen() {
                             styles.payCard,
                             {
                               borderColor: colors.border,
-                              backgroundColor: colors.surfaceMuted,
-                              borderRadius: design.radiusCard - 4,
+                              backgroundColor: colors.surface,
+                              borderRadius: 24,
                             },
                           ]}
                         >
@@ -306,17 +306,18 @@ const styles = StyleSheet.create({
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
   toggleGroup: { marginTop: spacing.smd, gap: spacing.xs },
   stack: { gap: spacing.smd, marginTop: spacing.sm },
-  list: { gap: spacing.sm, marginTop: spacing.smd },
+  list: { gap: 10, marginTop: spacing.smd },
   grow: { flex: 1, gap: 2 },
   rowCard: {
-    padding: spacing.smd,
+    padding: 16,
+    minHeight: 64,
     borderWidth: border.thin,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
   },
-  payCard: { padding: spacing.smd, borderWidth: border.thin, gap: spacing.xs + 2 },
+  payCard: { padding: 16, borderWidth: border.thin, gap: spacing.xs + 2 },
   payTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
   payActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },
 });

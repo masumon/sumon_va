@@ -308,7 +308,7 @@ export function Card({ title, icon, children, style }: { title?: string; icon?: 
     <View style={[s.card, style]}>
       {title && icon ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <SoftIcon name={icon} size={32} />
+          <SoftIcon name={icon} size={40} />
           <Text numberOfLines={2} style={[s.cardTitle, { flex: 1 }]}>{title}</Text>
         </View>
       ) : title ? <Text numberOfLines={2} style={s.cardTitle}>{title}</Text> : null}
@@ -509,7 +509,7 @@ export function ToggleRow({
   onChange: (next: boolean) => void;
   icon?: IconName;
 }) {
-  const { s, colors } = useKit();
+  const { s, colors, design } = useKit();
   return (
     <Pressable
       accessibilityRole="switch"
@@ -528,7 +528,7 @@ export function ToggleRow({
         {hint ? <Text style={s.listMeta}>{hint}</Text> : null}
       </View>
       <View style={[s.track, { backgroundColor: value ? colors.primary : colors.borderStrong }]}>
-        <View style={[s.knob, { backgroundColor: colors.surface }, value && s.knobOn]} />
+        <View style={[s.knob, { backgroundColor: value ? design.lime : colors.surface }, value && s.knobOn]} />
       </View>
     </Pressable>
   );
@@ -539,17 +539,17 @@ function makeKitStyles(colors: ThemeColors, design: DesignTokens) {
     container: { flex: 1, backgroundColor: colors.background },
     content: { width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xxl + spacing.xl },
     center: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
-    headerWrap: { marginBottom: spacing.md },
+    headerWrap: { marginBottom: spacing.smd },
     headerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, marginTop: spacing.xs },
-    back: { minHeight: layout.minTouchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start' },
-    backText: { flexShrink: 0, color: colors.primary, ...typography.body, fontWeight: '800' },
-    title: { color: colors.textPrimary, ...typography.titleLarge, fontWeight: '700' },
-    sub: { color: colors.textSecondary, ...typography.caption, marginTop: 2 },
+    back: { minHeight: layout.minTouchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start', paddingHorizontal: spacing.smd, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: border.thin, borderColor: colors.border, marginBottom: spacing.sm, ...(design.shadow ?? {}) },
+    backText: { flexShrink: 0, color: colors.primary, ...typography.callout, fontWeight: '800' },
+    title: { color: colors.textPrimary, fontSize: 23, lineHeight: 31, fontFamily: typography.title.fontFamily, fontWeight: '700' },
+    sub: { color: colors.textMuted, fontSize: 13.5, lineHeight: 20, fontFamily: typography.caption.fontFamily, marginTop: 2 },
     grow: { flex: 1, minWidth: 0 },
 
-    card: { borderWidth: border.thin, borderColor: design.cardBorder, borderRadius: design.radiusCard, backgroundColor: design.cardFill, padding: spacing.md + 2, marginBottom: spacing.md, ...(design.shadow ?? {}) },
-    cardTitle: { color: colors.textPrimary, ...typography.section, fontWeight: '800', letterSpacing: 0.2, marginBottom: spacing.sm },
-    sectionTitle: { color: colors.textSecondary, ...typography.section, fontWeight: '800', letterSpacing: 0.2, marginBottom: spacing.sm, marginTop: spacing.sm },
+    card: { borderWidth: border.thin, borderColor: design.cardBorder, borderRadius: design.radiusCard, backgroundColor: design.cardFill, padding: 18, marginBottom: spacing.smd, ...(design.shadow ?? {}) },
+    cardTitle: { color: colors.textPrimary, ...typography.cardTitle, fontWeight: '800', marginBottom: spacing.sm },
+    sectionTitle: { color: colors.textPrimary, fontSize: 17, lineHeight: 24, fontFamily: typography.cardTitle.fontFamily, fontWeight: '800', marginBottom: spacing.sm, marginTop: spacing.md },
 
     statRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs },
     statLabel: { color: colors.textSecondary, ...typography.bodySmall },
@@ -564,10 +564,10 @@ function makeKitStyles(colors: ThemeColors, design: DesignTokens) {
 
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
     chipHit: { minHeight: layout.minTouchTarget, justifyContent: 'center', flexShrink: 0 },
-    chip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, justifyContent: 'center', borderRadius: design.radiusChip, borderWidth: border.thin, borderColor: colors.border, backgroundColor: colors.surfaceMuted },
+    chip: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.mdPlus, justifyContent: 'center', borderRadius: design.radiusChip, borderWidth: border.thin, borderColor: colors.border, backgroundColor: colors.surface, ...(design.shadow ?? {}) },
     chipOn: { backgroundColor: colors.primary, borderColor: colors.primary, ...(design.shadow ?? {}) },
-    chipText: { flexShrink: 1, color: colors.textSecondary, ...typography.bodySmall, fontWeight: '700' },
-    chipTextOn: { color: colors.onPrimary },
+    chipText: { flexShrink: 1, color: colors.textPrimary, fontSize: 14.5, lineHeight: 20, fontFamily: typography.callout.fontFamily, fontWeight: '700' },
+    chipTextOn: { color: colors.onPrimary === '#FFFFFF' ? design.onDeep : colors.onPrimary },
 
     // The custom-entry affordance: a labelled row, not a chip pretending to be an option.
     addRow: { minHeight: layout.minTouchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs },
@@ -575,15 +575,15 @@ function makeKitStyles(colors: ThemeColors, design: DesignTokens) {
     iconBtn: { width: control.inputHeight, height: control.inputHeight, borderRadius: design.radiusButton, alignItems: 'center', justifyContent: 'center' },
 
     fieldHint: { color: colors.textMuted, ...typography.caption, marginTop: spacing.xs },
-    textarea: { minHeight: 96, borderWidth: border.thin, borderColor: colors.border, borderRadius: design.radiusButton, backgroundColor: colors.surface, color: colors.textPrimary, padding: spacing.md, ...typography.body, textAlignVertical: 'top' },
-    formBar: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderTopWidth: border.thin, borderTopColor: colors.border, backgroundColor: colors.surface },
+    textarea: { minHeight: 96, borderWidth: 1.5, borderColor: colors.border, borderRadius: 18, backgroundColor: colors.surfaceMuted, color: colors.textPrimary, padding: spacing.md, ...typography.body, textAlignVertical: 'top' },
+    formBar: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.smd, borderTopWidth: border.thin, borderTopColor: colors.border, backgroundColor: colors.surface },
     secondary: { minHeight: control.buttonHeight, paddingHorizontal: spacing.lg, borderRadius: design.radiusButton, borderWidth: border.thin, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
     secondaryText: { flexShrink: 1, color: colors.textSecondary, ...typography.callout, fontWeight: '800' },
     dangerBtn: { minHeight: control.buttonHeight, borderRadius: design.radiusButton, borderWidth: border.thin, borderColor: colors.danger, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
     dangerText: { flexShrink: 1, color: colors.danger, ...typography.callout, fontWeight: '800' },
 
-    input: { minHeight: control.inputHeight, borderWidth: border.thin, borderColor: colors.border, borderRadius: design.radiusButton, backgroundColor: colors.surfaceMuted, color: colors.textPrimary, paddingHorizontal: spacing.md, ...typography.input },
-    label: { color: colors.textSecondary, ...typography.caption, fontWeight: '700', marginBottom: spacing.xxs, marginTop: spacing.sm },
+    input: { minHeight: 54, borderWidth: 1.5, borderColor: colors.border, borderRadius: 18, backgroundColor: colors.surfaceMuted, color: colors.textPrimary, paddingHorizontal: spacing.md, ...typography.input },
+    label: { color: colors.textSecondary, fontSize: 14, lineHeight: 20, fontFamily: typography.callout.fontFamily, fontWeight: '700', marginBottom: spacing.xs, marginTop: spacing.smd },
     row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 
     primary: { minHeight: control.buttonHeight, borderRadius: design.radiusButton, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
@@ -591,24 +591,24 @@ function makeKitStyles(colors: ThemeColors, design: DesignTokens) {
     ghost: { minHeight: control.buttonHeight, borderRadius: design.radiusButton, borderWidth: border.thin, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
     ghostText: { flexShrink: 1, color: colors.primary, ...typography.callout, fontWeight: '800' },
 
-    listRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderWidth: border.thin, borderColor: design.cardBorder, borderRadius: design.radiusCard, backgroundColor: design.cardFill, padding: spacing.md, marginBottom: spacing.xs, ...(design.shadow ?? {}) },
-    listTitle: { flexShrink: 1, color: colors.textPrimary, ...typography.bodySmall, fontWeight: '700' },
-    listMeta: { color: colors.textSecondary, ...typography.caption, marginTop: 2 },
+    listRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, borderWidth: border.thin, borderColor: design.cardBorder, borderRadius: 24, backgroundColor: design.cardFill, padding: 15, minHeight: 74, marginBottom: spacing.sm, ...(design.shadow ?? {}) },
+    listTitle: { flexShrink: 1, color: colors.textPrimary, fontSize: 16, lineHeight: 22, fontFamily: typography.callout.fontFamily, fontWeight: '700' },
+    listMeta: { color: colors.textMuted, fontSize: 13.5, lineHeight: 19, fontFamily: typography.caption.fontFamily, marginTop: 2 },
     listAmt: { color: colors.textPrimary, ...typography.bodySmall, fontWeight: '800', fontFamily: typography.numeric.fontFamily },
 
     badge: { borderWidth: border.thin, borderRadius: design.radiusChip, paddingHorizontal: spacing.sm, paddingVertical: 2 },
     badgeText: { ...typography.caption, fontWeight: '800' },
 
-    avatar: { width: 40, height: 40, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+    avatar: { width: 46, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
     toggleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: control.rowMinHeight, paddingVertical: spacing.xs },
-    track: { width: 48, height: 28, borderRadius: radius.pill, padding: 3, justifyContent: 'center' },
-    knob: { width: 22, height: 22, borderRadius: radius.pill },
+    track: { width: 60, height: 34, borderRadius: radius.pill, padding: 4, justifyContent: 'center' },
+    knob: { width: 26, height: 26, borderRadius: radius.pill },
     knobOn: { alignSelf: 'flex-end' },
 
-    emptyBox: { alignItems: 'center', gap: spacing.xs, paddingVertical: spacing.xl, borderWidth: border.thin, borderColor: colors.border, borderRadius: design.radiusCard, backgroundColor: colors.surface },
+    emptyBox: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl, paddingHorizontal: spacing.md, borderWidth: border.thin, borderColor: colors.border, borderRadius: design.radiusCard, backgroundColor: colors.surface, ...(design.shadow ?? {}) },
     emptyAction: { minHeight: layout.minTouchTarget, marginTop: spacing.sm, paddingHorizontal: spacing.lg, borderRadius: design.radiusButton, borderWidth: border.thin, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
     emptyActionText: { color: colors.primary, ...typography.callout, fontWeight: '800', flexShrink: 1 },
-    emptyHint: { color: colors.textSecondary, ...typography.caption, textAlign: 'center', paddingHorizontal: spacing.lg },
+    emptyHint: { color: colors.textMuted, fontSize: 14.5, lineHeight: 22, fontFamily: typography.caption.fontFamily, textAlign: 'center', paddingHorizontal: spacing.md },
 
     disabled: { opacity: 0.5 },
     pressed: { opacity: 0.78 },

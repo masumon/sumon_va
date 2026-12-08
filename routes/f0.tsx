@@ -13,6 +13,7 @@ import { Page } from '../src/va/Page';
 import { useAppActive, useLoad } from '../src/va/hooks';
 import { CHANNEL, MESSAGE_STATUS } from '../src/va/labels';
 import { readMediaUri, readSharedMedia, startVoiceInput, type SharedMediaResult } from '../modules/va-bridge';
+import { VoiceConversationModal } from '../src/va/VoiceConversation';
 
 function outcome(r: unknown, bn: boolean): { text: string; ok: boolean } | null {
   const m = r && typeof r === 'object' ? (r as { status?: string; error?: string | null }) : {};
@@ -41,7 +42,7 @@ const QUICK: readonly { bn: string; en: string; cmd: string; icon: IconName }[] 
 export default function F0Screen() {
   const { bn, colors, design } = useKit();
   const router = useRouter();
-  const params = useLocalSearchParams<{ cmd?: string; pick?: string }>();
+  const params = useLocalSearchParams<{ cmd?: string; pick?: string; voice?: string }>();
   const { showSnackbar } = useAppFeedback();
   const [text, setText] = useState(params.cmd ?? '');
   useEffect(() => {
@@ -62,13 +63,23 @@ export default function F0Screen() {
       await va.saveAssistantConfig({ f0: { auto_send: v } });
       await cfg.reload();
       showSnackbar(
-        v ? (bn ? '⚡ অটো মোড: বললেই বার্তা চলে যাবে' : '⚡ Auto: messages go at once')
-          : (bn ? '🟢 নিরাপদ মোড: পাঠানোর আগে দেখাবে' : '🟢 Safe: previews first'),
+        v ? (bn ? 'বললেই বার্তা নিজে চলে যাবে' : 'Messages will send themselves')
+          : (bn ? 'পাঠানোর আগে আপনাকে দেখাবে' : 'Shows you before sending'),
         'success'
       );
     } catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); }
   };
   const [past, setPast] = useState<{ q: string; a: string }[]>([]);
+  const [voiceOpen, setVoiceOpen] = useState(false);
+  // Centre bottom-nav button arrives as /f0?voice=1 — open the voice conversation at once.
+  const voiceSeenRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (params.voice === '1' && voiceSeenRef.current !== params.voice) {
+      voiceSeenRef.current = params.voice;
+      setVoiceOpen(true);
+    }
+    if (params.voice !== '1') voiceSeenRef.current = undefined;
+  }, [params.voice]);
   const appActive = useAppActive();
 
   const handleMedia = useCallback(async (m: SharedMediaResult, label: string) => {
@@ -81,7 +92,7 @@ export default function F0Screen() {
     try {
       const r = await va.analyzeMedia(m.mime, m.dataB64, m.name ?? '');
       const fullAns = r.suggested_reply
-        ? `${r.summary}\n\n✍ প্রস্তাবিত কৌশলী উত্তর${r.pattern ? ` (${r.pattern})` : ''}:\n${r.suggested_reply}`
+        ? `${r.summary}\n\nপ্রস্তাবিত কৌশলী উত্তর${r.pattern ? ` (${r.pattern})` : ''}:\n${r.suggested_reply}`
         : r.summary;
       setRes({ intent: 'system', answer: fullAns, items: [], choices: [], draft: null });
     } catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); }
@@ -155,13 +166,26 @@ export default function F0Screen() {
 
   return (
     <Page title={bn ? 'সহকারীকে বলুন' : 'Tell the assistant'} hideHeader>
+      <View style={{ gap: 4, paddingHorizontal: 4 }}>
+        <Text style={{ fontSize: 26, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সহকারীকে বলুন' : 'Tell the assistant'}</Text>
+        <Text style={{ fontSize: 14, lineHeight: 21, color: colors.textSecondary }}>{bn ? 'কথা বলুন, লিখুন, অথবা ভয়েস, ছবি বা ভিডিও দিন।' : 'Talk, write, or share voice, photo or video.'}</Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={bn ? 'কথা বলুন — সহকারীর সঙ্গে ভয়েসে কথা বলুন' : 'Talk — voice conversation'}
+        onPress={() => setVoiceOpen(true)}
+        style={({ pressed }) => [{ minHeight: 72, borderRadius: 999, backgroundColor: '#C8F169', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingHorizontal: 20 }, pressed && { opacity: 0.85 }]}
+      >
+        <AppIcon name="microphone" size={28} color="#073B2E" />
+        <Text style={{ fontSize: 20, fontWeight: '800', color: '#073B2E' }}>{bn ? 'কথা বলুন' : 'Talk'}</Text>
+      </Pressable>
       {/* Top Card: AI Secretary Mode & Quick Prompt Chips */}
-      <View style={{ padding: 12, borderRadius: design.radiusCard, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface, gap: 10 }}>
+      <View style={{ padding: 16, borderRadius: 26, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface, gap: 12 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
             <AppIcon name="robot-happy-outline" size={20} color={colors.primary} />
             <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '800', color: colors.textPrimary, flexShrink: 1 }}>
-              {bn ? 'স্মার্ট সহকারী' : 'Smart Assistant'}
+              {bn ? 'দ্রুত জিজ্ঞেস করুন' : 'Ask quickly'}
             </Text>
           </View>
           <Pressable
@@ -172,8 +196,8 @@ export default function F0Screen() {
               flexDirection: 'row',
               alignItems: 'center',
               gap: 4,
-              minHeight: 38,
-              paddingHorizontal: 10,
+              minHeight: 48,
+              paddingHorizontal: 12,
               paddingVertical: 7,
               borderRadius: radius.pill,
               backgroundColor: colors.primaryTint,
@@ -187,8 +211,8 @@ export default function F0Screen() {
             accessibilityState={{ checked: auto }}
             onPress={() => void setAuto(!auto)}
             style={{
-              minHeight: 38,
-              paddingHorizontal: 11,
+              minHeight: 48,
+              paddingHorizontal: 12,
               paddingVertical: 7,
               borderRadius: radius.pill,
               justifyContent: 'center',
@@ -196,7 +220,7 @@ export default function F0Screen() {
             }}
           >
             <Text style={{ fontSize: 11, fontWeight: '800', color: auto ? colors.warning : colors.success }}>
-              {auto ? (bn ? '⚡ অটো মোড' : '⚡ Auto') : (bn ? '🟢 নিরাপদ প্রিভিউ' : '🟢 Safe Preview')}
+              {auto ? (bn ? 'নিজে পাঠাবে' : 'Sends itself') : (bn ? 'আগে দেখাবে' : 'Shows first')}
             </Text>
           </Pressable>
         </View>
@@ -209,13 +233,13 @@ export default function F0Screen() {
               disabled={busy}
               onPress={() => { setText(q.cmd); setAsked(q.cmd); void send(q.cmd); }}
               style={({ pressed }) => ({
-                minHeight: 40,
-                paddingHorizontal: 12,
-                paddingVertical: 7,
+                minHeight: 48,
+                paddingHorizontal: 14,
+                paddingVertical: 10,
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 5,
-                borderRadius: 12,
+                borderRadius: 999,
                 backgroundColor: colors.surfaceMuted,
                 opacity: pressed ? 0.75 : 1,
               })}
@@ -228,16 +252,16 @@ export default function F0Screen() {
       </View>
 
       {/* Multi-Modal Media Analysis Card (Voice / Photo / Video) */}
-      <View style={{ padding: 12, borderRadius: design.radiusCard, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface, gap: 8 }}>
+      <View style={{ padding: 16, borderRadius: 26, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface, gap: 10 }}>
         <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textSecondary }}>
-          {bn ? 'ভয়েস, ছবি/রসিদ বা ভিডিও বিশ্লেষণ করুন (অ্যাপের AI চাবি দিয়ে):' : 'Analyze voice, photo/receipt or video with AI:'}
+          {bn ? 'ভয়েস, ছবি বা ভিডিও দিন — সহকারী বুঝে বলবে:' : 'Share voice, photo or video:'}
         </Text>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Pressable
             accessibilityRole="button"
             disabled={busy}
             onPress={() => void pickMedia('audio')}
-            style={{ flex: 1, minHeight: 44, borderRadius: 12, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            style={{ flex: 1, minHeight: 56, borderRadius: 20, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
           >
             <AppIcon name="microphone-outline" size={17} color={colors.primary} />
             <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'ভয়েস নোট' : 'Voice'}</Text>
@@ -246,7 +270,7 @@ export default function F0Screen() {
             accessibilityRole="button"
             disabled={busy}
             onPress={() => void pickMedia('image')}
-            style={{ flex: 1, minHeight: 44, borderRadius: 12, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            style={{ flex: 1, minHeight: 56, borderRadius: 20, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
           >
             <AppIcon name="image-outline" size={17} color={colors.primary} />
             <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'রসিদ/ছবি' : 'Photo'}</Text>
@@ -255,7 +279,7 @@ export default function F0Screen() {
             accessibilityRole="button"
             disabled={busy}
             onPress={() => void pickMedia('video')}
-            style={{ flex: 1, minHeight: 44, borderRadius: 12, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            style={{ flex: 1, minHeight: 56, borderRadius: 20, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
           >
             <AppIcon name="video-outline" size={17} color={colors.primary} />
             <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'ভিডিও ক্লিপ' : 'Video'}</Text>
@@ -266,21 +290,21 @@ export default function F0Screen() {
       {/* Conversational Q&A Stream */}
       {past.map((p, i) => (
         <View key={i} style={{ gap: 6 }}>
-          <View style={{ alignSelf: 'flex-end', maxWidth: '86%', paddingHorizontal: 13, paddingVertical: 9, borderRadius: 16, backgroundColor: colors.primary }}>
+          <View style={{ alignSelf: 'flex-end', maxWidth: '86%', paddingHorizontal: 13, paddingVertical: 9, borderRadius: 22, backgroundColor: colors.primary }}>
             <Text style={{ fontSize: 13.5, fontWeight: '600', color: colors.onPrimary }}>{p.q}</Text>
           </View>
-          <View style={{ alignSelf: 'flex-start', maxWidth: '94%', paddingHorizontal: 13, paddingVertical: 10, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+          <View style={{ alignSelf: 'flex-start', maxWidth: '94%', paddingHorizontal: 16, paddingVertical: 12, borderRadius: 22, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
             <Text style={{ fontSize: 14, lineHeight: 21, color: colors.textPrimary }}>{p.a}</Text>
           </View>
         </View>
       ))}
       {res && asked ? (
-        <View style={{ alignSelf: 'flex-end', maxWidth: '86%', paddingHorizontal: 13, paddingVertical: 9, borderRadius: 16, backgroundColor: colors.primary }}>
+        <View style={{ alignSelf: 'flex-end', maxWidth: '86%', paddingHorizontal: 13, paddingVertical: 9, borderRadius: 22, backgroundColor: colors.primary }}>
           <Text style={{ fontSize: 13.5, fontWeight: '700', color: colors.onPrimary }}>{asked}</Text>
         </View>
       ) : null}
       {res ? (
-        <Card icon="robot-happy-outline" title={bn ? '🤖 সহকারীর বিশ্লেষণ ও উত্তর' : '🤖 Assistant analysis & reply'}>
+        <Card icon="robot-happy-outline" title={bn ? 'সহকারীর উত্তর' : 'Assistant reply'}>
           {res.answer ? <Text style={{ fontSize: 14, lineHeight: 21 }}>{res.answer}</Text> : null}
           {res.items.map((it, i) => (
             <Pressable
@@ -310,7 +334,7 @@ export default function F0Screen() {
       ) : null}
 
       {d ? (
-        <Card title={bn ? '✉ এই বার্তাটা যাবে (দেখে নিন)' : '✉ This message will be sent (check it)'}>
+        <Card title={bn ? 'পাঠানোর আগে দেখে নিন' : 'Check before sending'}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, alignItems: 'center', marginBottom: spacing.sm }}>
             <Text style={{ ...typography.callout, color: colors.textPrimary }}>{bn ? 'কাকে: ' : 'To: '}{d.to}</Text>
             <AppBadge label={(bn ? CHANNEL[d.channel as keyof typeof CHANNEL]?.bn : CHANNEL[d.channel as keyof typeof CHANNEL]?.en) ?? d.channel} tone="neutral" />
@@ -340,21 +364,21 @@ export default function F0Screen() {
       ) : null}
 
       {/* Unified Multi-Modal Composer Card */}
-      <View style={{ padding: 12, borderRadius: design.radiusCard, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface, gap: 8 }}>
+      <View style={{ padding: 14, borderRadius: 26, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface, gap: 8 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <TextInput
             value={text}
             onChangeText={setText}
             multiline
-            placeholder={bn ? 'যেমন: রহিমকে বলো কাল আসব / আজ কে ফোন করেছিল / আমার দ্বিতীয় হোয়াটসঅ্যাপ 017…' : 'e.g. tell Rahim I am coming / who called today…'}
+            placeholder={bn ? 'লিখুন — যেমন: রহিমকে বলো কাল আসব' : 'Write — e.g. tell Rahim I am coming'}
             placeholderTextColor={colors.textMuted}
             style={{
               flex: 1,
-              minHeight: 46,
-              maxHeight: 110,
-              paddingHorizontal: 12,
-              paddingVertical: 10,
-              borderRadius: 12,
+              minHeight: 52,
+              maxHeight: 120,
+              paddingHorizontal: 16,
+              paddingVertical: 12,
+              borderRadius: 24,
               backgroundColor: colors.surfaceMuted,
               color: colors.textPrimary,
               fontSize: 13.5,
@@ -375,7 +399,7 @@ export default function F0Screen() {
                 }
               });
             }}
-            style={{ width: 44, height: 46, borderRadius: 12, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}
+            style={{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}
           >
             <AppIcon name="microphone" size={20} color={colors.primary} />
           </Pressable>
@@ -384,7 +408,7 @@ export default function F0Screen() {
             accessibilityLabel={bn ? 'ভয়েস, ছবি বা ভিডিও বাছুন' : 'Pick voice, photo or video'}
             disabled={busy}
             onPress={() => void pickMedia()}
-            style={{ width: 44, height: 46, borderRadius: 12, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}
+            style={{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}
           >
             <AppIcon name="paperclip" size={20} color={colors.primary} />
           </Pressable>
@@ -394,9 +418,9 @@ export default function F0Screen() {
             disabled={!text.trim() || busy}
             onPress={() => { const t = text.trim(); setAsked(t); void send(t); }}
             style={{
-              height: 46,
-              paddingHorizontal: 16,
-              borderRadius: 12,
+              height: 52,
+              paddingHorizontal: 20,
+              borderRadius: 999,
               backgroundColor: colors.primary,
               opacity: !text.trim() || busy ? 0.5 : 1,
               alignItems: 'center',
@@ -407,6 +431,7 @@ export default function F0Screen() {
           </Pressable>
         </View>
       </View>
+      <VoiceConversationModal visible={voiceOpen} onClose={() => setVoiceOpen(false)} />
     </Page>
   );
 }

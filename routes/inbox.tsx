@@ -20,7 +20,7 @@ const VIEWS: { key: InboxView; bn: string; en: string }[] = [
   { key: 'waiting', bn: 'উত্তর বাকি', en: 'Waiting' },
   { key: 'urgent', bn: 'জরুরি', en: 'Urgent' },
   { key: 'drafts', bn: 'খসড়া রেডি', en: 'Drafts ready' },
-  { key: 'vip', bn: 'VIP', en: 'VIP' },
+  { key: 'vip', bn: 'গুরুত্বপূর্ণ', en: 'Important' },
   { key: 'family', bn: 'পরিবার', en: 'Family' },
   { key: 'business', bn: 'ব্যবসায়িক', en: 'Business' },
   { key: 'personal', bn: 'ব্যক্তিগত', en: 'Personal' },
@@ -87,7 +87,7 @@ export default function InboxScreen() {
     try {
       const r = await va.bulkInbox(action, selectedIds);
       const msg = action === 'auto_organize'
-        ? (bn ? `✨ সাজানো হয়েছে: ${num(r.drafted ?? 0, true)}টি খসড়া, ${num(r.spam_cleared ?? 0, true)}টি স্প্যাম আলাদা` : `Organized: ${r.drafted ?? 0} drafts`)
+        ? (bn ? `সাজানো হয়েছে: ${num(r.drafted ?? 0, true)}টি খসড়া, ${num(r.spam_cleared ?? 0, true)}টি স্প্যাম আলাদা` : `Organized: ${r.drafted ?? 0} drafts`)
         : action === 'approve_all_drafts'
           ? (bn ? `✓ ${num(r.sent ?? 0, true)}টি খসড়া পাঠানো হয়েছে` : `Sent ${r.sent ?? 0} drafts`)
           : action === 'mark_done'
@@ -111,6 +111,10 @@ export default function InboxScreen() {
       hideHeader
       scroll={false}
     >
+      <View style={{ gap: 4, paddingHorizontal: 4 }}>
+        <Text style={{ fontSize: 26, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'ইনবক্স' : 'Inbox'}</Text>
+        <Text style={{ fontSize: 14, lineHeight: 21, color: colors.textSecondary }}>{bn ? 'সব মাধ্যমের বার্তা এক জায়গায়। আগে জরুরি ও উত্তর বাকিগুলো দেখুন।' : 'Every message in one place. Urgent and waiting first.'}</Text>
+      </View>
       {/* Modern Pill Search Bar with Total Count Badge */}
       <View
         style={{
@@ -118,7 +122,7 @@ export default function InboxScreen() {
           alignItems: 'center',
           gap: 8,
           paddingHorizontal: 14,
-          minHeight: 48,
+          minHeight: 56,
           borderRadius: 999,
           borderWidth: 1,
           borderColor: design.cardBorder,
@@ -131,7 +135,7 @@ export default function InboxScreen() {
           onChangeText={setQ}
           placeholder={bn ? 'নাম, নম্বর বা কথার বিষয় খুঁজুন…' : 'Search name, number or topic…'}
           placeholderTextColor={colors.textMuted}
-          style={{ flex: 1, fontSize: 13.5, color: colors.textPrimary, paddingVertical: 6 }}
+          style={{ flex: 1, fontSize: 15, color: colors.textPrimary, paddingVertical: 8 }}
         />
         {q ? (
           <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'মুছুন' : 'Clear'} onPress={() => setQ('')} hitSlop={12}>
@@ -139,7 +143,7 @@ export default function InboxScreen() {
           </Pressable>
         ) : null}
         <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: colors.surfaceMuted }}>
-          <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.textSecondary }}>
+          <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.textSecondary }}>
             {bn ? `${num(total, true)} জন` : `${total}`}
           </Text>
         </View>
@@ -160,7 +164,7 @@ export default function InboxScreen() {
               gap: 4,
               paddingHorizontal: 12,
               paddingVertical: 8,
-              minHeight: 42,
+              minHeight: 48,
               borderRadius: 999,
               backgroundColor: colors.primaryTint,
               borderWidth: 1,
@@ -202,7 +206,9 @@ export default function InboxScreen() {
       </View>
 
       {VIEW_HINT[view] ? (
-        <Text style={{ fontSize: 12, color: colors.textSecondary }}>{bn ? VIEW_HINT[view]!.bn : VIEW_HINT[view]!.en}</Text>
+        <View style={{ paddingHorizontal: 16, paddingVertical: 12, borderRadius: 20, backgroundColor: colors.primaryTint }}>
+          <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textPrimary }}>{bn ? `কী করবেন? ${VIEW_HINT[view]!.bn}` : VIEW_HINT[view]!.en}</Text>
+        </View>
       ) : null}
 
       {/* Smart Bulk AI & Multi-Select Bar */}
@@ -211,24 +217,24 @@ export default function InboxScreen() {
           accessibilityRole="button"
           disabled={bulkBusy}
           onPress={() => void runBulk('auto_organize')}
-          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
         >
           <AppIcon name="auto-fix" size={15} color={colors.primary} />
-          <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.primary }}>{bn ? 'AI দিয়ে সাজান' : 'AI Organize'}</Text>
+          <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.primary }}>{bn ? 'AI দিয়ে সাজান' : 'AI Organize'}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
           disabled={bulkBusy}
           onPress={() => void runBulk('approve_all_drafts')}
-          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
         >
           <AppIcon name="send-check-outline" size={15} color={colors.success} />
-          <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সব খসড়া পাঠান' : 'Send all drafts'}</Text>
+          <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সব খসড়া পাঠান' : 'Send all drafts'}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
           onPress={() => { setSelectMode((v) => !v); setSelectedIds([]); }}
-          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: selectMode ? colors.primary : colors.surface, borderWidth: 1, borderColor: selectMode ? colors.primary : colors.border }, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: selectMode ? colors.primary : colors.surface, borderWidth: 1, borderColor: selectMode ? colors.primary : colors.border }, pressed && { opacity: 0.7 }]}
         >
           <AppIcon name="checkbox-multiple-marked-outline" size={15} color={selectMode ? colors.onPrimary : colors.textPrimary} />
           <Text style={{ fontSize: 11.5, fontWeight: '800', color: selectMode ? colors.onPrimary : colors.textPrimary }}>{selectMode ? (bn ? 'বাছাই শেষ' : 'Cancel select') : (bn ? 'একাধিক বাছুন' : 'Select')}</Text>
@@ -236,7 +242,7 @@ export default function InboxScreen() {
       </View>
 
       {selectMode && selectedIds.length > 0 ? (
-        <View style={{ flexDirection: 'row', gap: 8, padding: 10, borderRadius: 14, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.primary }}>
+        <View style={{ flexDirection: 'row', gap: 8, padding: 14, borderRadius: 24, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.primary }}>
           <View style={{ flex: 1 }}>
             <AppButton label={bn ? `✓ কাজ শেষ (${num(selectedIds.length, true)})` : `Done (${selectedIds.length})`} loading={bulkBusy} onPress={() => void runBulk('mark_done')} />
           </View>
@@ -251,7 +257,7 @@ export default function InboxScreen() {
         danger
         icon="delete-outline"
         title={bn ? 'বাছাই করা চ্যাট মুছবেন?' : 'Delete selected chats?'}
-        description={bn ? `${num(selectedIds.length, true)}টি চ্যাট স্থায়ীভাবে মুছে যাবে। পরিবার ও VIP কখনো মোছা হয় না।` : `${selectedIds.length} chats will be permanently deleted. Family & VIP are protected.`}
+        description={bn ? `${num(selectedIds.length, true)}টি চ্যাট স্থায়ীভাবে মুছে যাবে। পরিবার ও গুরুত্বপূর্ণ মানুষ কখনো মোছা হয় না।` : `${selectedIds.length} chats will be permanently deleted. Family & VIP are protected.`}
         confirmLabel={bn ? 'হ্যাঁ, মুছুন' : 'Delete'}
         cancelLabel={bn ? 'না' : 'No'}
         onCancel={() => setAskBulkDelete(false)}
@@ -261,8 +267,8 @@ export default function InboxScreen() {
       <AppBottomSheet
         visible={filterSheet}
         onClose={() => setFilterSheet(false)}
-        title={bn ? 'ইনবক্স ফিল্টার ও দ্রুত কাজ' : 'Inbox Filters'}
-        subtitle={bn ? 'এক ট্যাপে যেকোনো তালিকা দেখুন' : 'Choose a view in 1 tap'}
+        title={bn ? 'কোন বার্তা দেখবেন?' : 'Which messages?'}
+        subtitle={bn ? 'একটি তালিকা বেছে নিন' : 'Choose one list'}
       >
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           {VIEWS.map((v) => {
@@ -275,8 +281,9 @@ export default function InboxScreen() {
                 style={{
                   width: '48%',
                   paddingHorizontal: 12,
-                  paddingVertical: 11,
-                  borderRadius: 12,
+                  paddingVertical: 14,
+                  minHeight: 52,
+                  borderRadius: 18,
                   borderWidth: 1,
                   borderColor: active ? colors.primary : colors.border,
                   backgroundColor: active ? colors.primary : colors.surfaceMuted,
@@ -306,7 +313,7 @@ export default function InboxScreen() {
           <AppConfirmDialog
             visible={askClear}
             title={bn ? 'সব স্প্যাম মুছবেন?' : 'Delete all spam?'}
-            description={bn ? 'স্প্যাম ফোল্ডারের সব বার্তা মুছে যাবে। পরিবার ও VIP কখনো মোছা হয় না।' : 'Every message in the spam folder is deleted.'}
+            description={bn ? 'স্প্যাম ফোল্ডারের সব বার্তা মুছে যাবে। পরিবার ও গুরুত্বপূর্ণ মানুষ কখনো মোছা হয় না।' : 'Every message in the spam folder is deleted.'}
             confirmLabel={bn ? 'মুছুন' : 'Delete'}
             cancelLabel={bn ? 'না' : 'No'}
             danger

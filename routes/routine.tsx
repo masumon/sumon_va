@@ -108,25 +108,25 @@ export default function RoutineScreen() {
   };
 
   const row = (icon: 'tag-outline' | 'calendar-clock' | 'map-marker-outline', title: string, sub: string, actions: ReactNode, key: string) => (
-    <View key={key} style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-      <SoftIcon name={icon} tone="primary" size={34} />
-      <View style={{ flex: 1 }}>
-        <Text numberOfLines={2} style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary }}>{title}</Text>
-        <Text numberOfLines={3} style={{ fontSize: 12, color: colors.textSecondary }}>{sub}</Text>
+    <View key={key} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 4 }}>
+      <SoftIcon name={icon} tone="primary" size={44} />
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={2} style={{ fontSize: 15.5, lineHeight: 22, fontWeight: '800', color: colors.textPrimary }}>{title}</Text>
+        <Text numberOfLines={3} style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary }}>{sub}</Text>
       </View>
       {actions}
     </View>
   );
 
   return (
-    <Page title={bn ? 'সময়সূচি, অবস্থা ও জায়গা' : 'Routine, status and places'} subtitle={bn ? 'সহকারী আপনার সম্পর্কে কী বলতে পারবে' : 'What the assistant may say about you'} onRefresh={cfg.reload} refreshing={cfg.loading && !!c}>
+    <Page title={bn ? 'সময়সূচি ও জায়গা' : 'Routine & places'} subtitle={bn ? 'কখন কোন মোড চলবে' : 'Which mode runs when'} onRefresh={cfg.reload} refreshing={cfg.loading && !!c}>
       <Status loading={cfg.loading && !c} error={c ? null : cfg.error} onRetry={cfg.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {c ? (
         <>
-          <Hero icon="clock-outline" eyebrow={bn ? 'এখনকার অবস্থা' : 'Right now'} title={labelOf(nowKey)} subtitle={srcText || undefined} />
+          <Hero icon="clock-outline" eyebrow={bn ? 'এখনকার অবস্থা' : 'Right now'} title={labelOf(nowKey)} subtitle={srcText ? `${srcText}। ${bn ? 'কী করবেন: নিচে অবস্থা, সময় আর জায়গা সাজিয়ে দিন — সহকারী সেই অনুযায়ী বলবে।' : 'Arrange statuses, times and places below.'}` : (bn ? 'কী করবেন: নিচে অবস্থা, সময় আর জায়গা সাজিয়ে দিন — সহকারী সেই অনুযায়ী বলবে।' : 'Arrange statuses, times and places below.')} />
 
-          <Card icon="tag-outline" title={bn ? 'আমার অবস্থা' : 'My statuses'}>
-            <InfoHint text={bn ? 'নিজের অবস্থা যোগ করুন, যেমন “দোকানে”। বাক্যে {owner} লিখলে সেখানে আপনার নাম বসবে। ফ্রি, ঘুম, মিটিং, নামাজ ও গাড়ি চালানো মুছা যায় না।' : 'Add your own status, like "At the shop". Write {owner} in the sentence and your name goes there. The built-in ones cannot be deleted.'} />
+          <Card icon="tag-outline" title={bn ? 'আমার অবস্থাগুলো' : 'My statuses'}>
+            <InfoHint text={bn ? 'নিজের অবস্থা যোগ করুন, যেমন “দোকানে”। বাক্যে «আপনার নাম» লিখলে সহকারী নিজে আসল নাম বসাবে। ফ্রি, ঘুম, মিটিং, নামাজ ও গাড়ি চালানো মুছা যায় না।' : 'Add your own status, like "At the shop". Write {owner} in the sentence and your name goes there. The built-in ones cannot be deleted.'} />
             {statuses.map((x) => row('tag-outline', x.label, say(x), (
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 <AppIconButton icon="pencil-outline" label={bn ? 'বদলান' : 'Edit'} onPress={() => setSt({ id: x.key, label: x.label, say: x.say })} />
@@ -136,16 +136,16 @@ export default function RoutineScreen() {
             {st ? (
               <View style={{ gap: 10 }}>
                 <Field label={bn ? 'নাম' : 'Name'} value={st.label} onChangeText={(v) => setSt({ ...st, label: v })} placeholder={bn ? 'যেমন: দোকানে' : 'e.g. At the shop'} />
-                <Field label={bn ? 'সহকারী যা বলবে' : 'What it says'} value={st.say} onChangeText={(v) => setSt({ ...st, say: v })} placeholder={bn ? '{owner} এখন দোকানে আছেন।' : '{owner} is at the shop now.'} multiline />
+                <Field label={bn ? 'সহকারী যা বলবে' : 'What it says'} value={st.say} onChangeText={(v) => setSt({ ...st, say: v })} placeholder={bn ? 'যেমন: {owner} এখন দোকানে আছেন।' : 'e.g. {owner} is at the shop now.'} multiline />
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <AppButton variant="secondary" label={bn ? 'বাতিল' : 'Cancel'} onPress={() => setSt(null)} style={{ flex: 1 }} />
                   <AppButton icon="check" label={bn ? 'সংরক্ষণ' : 'Save'} disabled={!st.label.trim() || !st.say.trim()} onPress={() => void saveStatus()} style={{ flex: 1 }} />
                 </View>
               </View>
-            ) : <AppButton variant="secondary" icon="plus" label={bn ? 'নতুন অবস্থা' : 'New status'} onPress={() => setSt({ id: null, label: '', say: '' })} />}
+            ) : <AppButton variant="secondary" icon="plus" label={bn ? 'নতুন অবস্থা যোগ করুন' : 'Add a status'} onPress={() => setSt({ id: null, label: '', say: '' })} />}
           </Card>
 
-          <Card icon="calendar-clock" title={bn ? 'সাপ্তাহিক সময়সূচি' : 'Weekly schedule'}>
+          <Card icon="calendar-clock" title={bn ? 'সময় অনুযায়ী মোড' : 'Mode by time'}>
             <InfoHint text={bn ? 'নির্দিষ্ট দিন ও সময়ে অবস্থা নিজে থেকে বদলাবে। যেমন প্রতিদিন রাত ১০টা থেকে ভোর ৬টা ঘুম।' : 'On chosen days and times the status changes by itself, for example sleeping every night 22:00 to 06:00.'} />
             {schedule.map((b, i) => row('calendar-clock', b.days.map((d) => (bn ? DAYS_BN : DAYS_EN)[d] ?? '').join(' '), `${num(b.from, bn)} - ${num(b.to, bn)}, ${labelOf(b.status)}`,
               <AppIconButton icon="delete-outline" variant="danger" label={bn ? 'মুছুন' : 'Delete'} onPress={() => setDrop({ name: b.days.map((d) => (bn ? DAYS_BN : DAYS_EN)[d] ?? '').join(' ') + ` ${b.from}-${b.to}`, run: () => void save({ schedule: schedule.filter((_, j) => j !== i) }) })} />, `${i}-${b.from}`))}
@@ -165,18 +165,18 @@ export default function RoutineScreen() {
                   <AppButton icon="check" label={bn ? 'সংরক্ষণ' : 'Save'} disabled={!blk.days.length} onPress={() => void saveBlock()} style={{ flex: 1 }} />
                 </View>
               </View>
-            ) : <AppButton variant="secondary" icon="plus" label={bn ? 'নতুন সময়' : 'New time block'} onPress={() => setBlk({ days: [], from: '22:00', to: '06:00', status: statuses.find((x) => x.key === 'sleeping')?.key ?? statuses[0]?.key ?? 'free' })} />}
+            ) : <AppButton variant="secondary" icon="plus" label={bn ? 'নতুন সময় যোগ করুন' : 'Add a time'} onPress={() => setBlk({ days: [], from: '22:00', to: '06:00', status: statuses.find((x) => x.key === 'sleeping')?.key ?? statuses[0]?.key ?? 'free' })} />}
           </Card>
 
-          <Card icon="map-marker-outline" title={bn ? 'সংরক্ষিত জায়গা' : 'Saved places'}>
+          <Card icon="map-marker-outline" title={bn ? 'জায়গা অনুযায়ী মোড' : 'Mode by place'}>
             <InfoHint text={bn ? 'আপনি কোনো সংরক্ষিত জায়গার কাছে থাকলে তবেই সহকারী বলবে আপনি কোথায়। অন্য সময় কখনও জায়গা বলা হয় না।' : 'The assistant only says where you are when you are at a saved place. Otherwise your location is never shared.'} />
             {places.map((x) => row('map-marker-outline', x.label, `${say(x)} (${num(x.radius_m >= 1000 ? `${x.radius_m / 1000} km` : `${x.radius_m} m`, bn)})`,
               <AppIconButton icon="delete-outline" variant="danger" label={bn ? 'মুছুন' : 'Delete'} onPress={() => setDrop({ name: x.label, run: () => void save({ places: places.filter((y) => y.key !== x.key) }) })} />, x.key))}
             <Field label={bn ? 'জায়গার নাম' : 'Place name'} value={pl.label} onChangeText={(v) => setPl({ ...pl, label: v })} placeholder={bn ? 'যেমন: দোকান' : 'e.g. Shop'} />
             <Field label={bn ? 'সহকারী যা বলবে' : 'What it says'} value={pl.say} onChangeText={(v) => setPl({ ...pl, say: v })} placeholder={bn ? '{owner} এখন দোকানে আছেন।' : '{owner} is at the shop.'} multiline />
             <ChipGroup<(typeof RADII)[number]> label={bn ? 'কতটা কাছে থাকলে' : 'How close'} options={RADII} value={pl.radius as (typeof RADII)[number]} labelOf={(r) => bn ? (r === '1000' ? '১ কিমি' : `${num(r, true)} মিটার`) : (r === '1000' ? '1 km' : `${r} m`)} onChange={(r) => { if (r) setPl({ ...pl, radius: r }); }} />
-            <AppButton variant="secondary" icon="crosshairs-gps" loading={locBusy} label={bn ? 'এখনকার জায়গা সংরক্ষণ করুন' : 'Save my current place'} onPress={() => void captureHere()} />
-            {pl.lat != null && pl.lng != null ? <Text style={{ fontSize: 13, color: colors.success }}>{addr ? (bn ? `আপনি এখন: ${addr}` : `You are at: ${addr}`) : (bn ? 'জায়গা নেওয়া হয়েছে (নাম পাওয়া যায়নি, নিচে নিজে নাম দিন)' : 'Place captured (no name found, type one below)')}</Text> : null}
+            <AppButton variant="secondary" icon="crosshairs-gps" loading={locBusy} label={bn ? 'আমি এখন যেখানে আছি, সেই জায়গা নিন' : 'Use where I am now'} onPress={() => void captureHere()} />
+            {pl.lat != null && pl.lng != null ? <Text style={{ fontSize: 13, color: colors.success }}>{addr ? (bn ? `আপনি এখন: ${addr}` : `You are at: ${addr}`) : (bn ? 'জায়গা নেওয়া হয়েছে। নাম পাওয়া যায়নি — ওপরে নিজে নাম লিখুন।' : 'Place captured (no name found, type one below)')}</Text> : null}
             <AppButton icon="check" label={bn ? 'জায়গা যোগ করুন' : 'Add place'} disabled={!pl.label.trim() || !pl.say.trim() || pl.lat == null} onPress={() => void savePlace()} />
           </Card>
         </>

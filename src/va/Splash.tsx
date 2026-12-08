@@ -38,20 +38,20 @@ export function Splash({ onFinish }: { onFinish: () => void }) {
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <LinearGradient colors={['#0F172A', '#1E3A8A', '#0D9488']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fill}>
+      <LinearGradient colors={['#07503C', '#073B2E', '#04271E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fill}>
         <View style={styles.center}>
           <Animated.View style={[styles.mark, markStyle]}>
             <View style={styles.logoCard}>
               <Svg width={68} height={68} viewBox="0 0 64 64" fill="none">
                 <Defs>
                   <SvgGrad id="lg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
-                    <Stop offset="0" stopColor="#38BDF8" />
-                    <Stop offset="1" stopColor="#2DD4BF" />
+                    <Stop offset="0" stopColor="#C8F169" />
+                    <Stop offset="1" stopColor="#8FD14F" />
                   </SvgGrad>
                 </Defs>
                 <Rect x="6" y="8" width="52" height="44" rx="16" fill="url(#lg)" fillOpacity={0.22} stroke="url(#lg)" strokeWidth={2.5} />
                 <Path d="M22 28C22 23.5 25.5 20 30 20H34C38.5 20 42 23.5 42 28C42 32.5 38.5 36 34 36H26L19 42V32" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
-                <Path d="M47 13L48.6 16.4L52 18L48.6 19.6L47 23L45.4 19.6L42 18L45.4 16.4L47 13Z" fill="#FDE047" />
+                <Path d="M47 13L48.6 16.4L52 18L48.6 19.6L47 23L45.4 19.6L42 18L45.4 16.4L47 13Z" fill="#C8F169" />
               </Svg>
             </View>
             <Text style={styles.name}>সুমনের ভার্চুয়াল সহকারী</Text>
@@ -77,17 +77,17 @@ const styles = StyleSheet.create({
   logoCard: {
     width: 104,
     height: 104,
-    borderRadius: 28,
+    borderRadius: 32,
     backgroundColor: 'rgba(255,255,255,0.12)',
     borderWidth: 1.5,
     borderColor: 'rgba(255,255,255,0.28)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  name: { color: '#FFFFFF', fontSize: 22, fontWeight: '700', textAlign: 'center', marginTop: 8, fontFamily: 'NotoSansBengali_700Bold' },
-  tag: { color: 'rgba(255,255,255,0.82)', fontSize: 13.5, textAlign: 'center', fontFamily: 'NotoSansBengali_400Regular' },
+  name: { color: '#FFFFFF', fontSize: 24, fontWeight: '700', textAlign: 'center', marginTop: 8, fontFamily: 'NotoSansBengali_700Bold' },
+  tag: { color: '#D7ECDD', fontSize: 14.5, textAlign: 'center', fontFamily: 'NotoSansBengali_400Regular' },
   barTrack: { width: 190, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.2)', overflow: 'hidden', marginTop: 8 },
-  barFill: { height: '100%', backgroundColor: '#5EEAD4', borderRadius: 3 },
+  barFill: { height: '100%', backgroundColor: '#C8F169', borderRadius: 3 },
   timer: { color: 'rgba(255,255,255,0.72)', fontSize: 11.5, fontFamily: 'NotoSansBengali_400Regular' },
   foot: { paddingBottom: 44, alignItems: 'center' },
   powered: { color: 'rgba(255,255,255,0.72)', fontSize: 12, letterSpacing: 0.4 },

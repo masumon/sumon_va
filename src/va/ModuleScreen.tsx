@@ -16,6 +16,7 @@ import { Page, Status } from './Page';
 import { ContactRow } from './ContactRow';
 import type { ModuleDef } from './modules';
 import { PlatformSettings } from './PlatformSettings';
+import { useShell } from './shell';
 import { ConnectGuide } from './ConnectGuide';
 import { EmailFilterCard } from './EmailFilterCard';
 import { WhatsAppCoexCard } from './WhatsAppCoexCard';
@@ -29,9 +30,16 @@ const VIEWS: { key: InboxView; bn: string; en: string }[] = [
   { key: 'drafts', bn: 'খসড়া', en: 'Drafts' }, { key: 'family', bn: 'পরিবার', en: 'Family' },
 ];
 
+function chatSearchEmpty(q: string, bn: boolean): string {
+  if (q.trim()) return bn ? 'এই নামে বা নম্বরে কাউকে পাওয়া যায়নি। অন্য নাম লিখে দেখুন।' : 'Nobody matches that name or number. Try another search.';
+  return bn ? 'এখানে এখনো কেউ লেখেননি। নতুন বার্তা এলে নাম ও নম্বরসহ এখানে দেখা যাবে।' : 'Nobody has written here yet. New messages will show with name and number.';
+}
+
 /** One module (WhatsApp, Messenger, Telegram, SMS…): its own summary, its own auto-reply switch, and only its own people with their numbers. */
 export function ModuleScreen({ mod }: { mod: ModuleDef }) {
-  const { bn, language } = useKit();
+  const { bn, language, colors } = useKit();
+  const customApps = useShell((st) => st.customApps);
+  const setCustomApps = useShell((st) => st.setCustomApps);
   const { showSnackbar } = useAppFeedback();
   const [view, setView] = useState<InboxView>('all');
   const [q, setQ] = useState('');
@@ -59,7 +67,7 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
   const n = (v: number) => formatBangladeshNumber(v, language);
 
   const save = async (patch: Record<string, unknown>) => {
-    try { await va.saveConfig(patch); await info.reload(); showSnackbar(bn ? 'সেভ হয়েছে' : 'Saved', 'success'); }
+    try { await va.saveConfig(patch); await info.reload(); showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success'); }
     catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); }
   };
   const toggleApp = (pkg: string, on: boolean) => {
@@ -74,10 +82,10 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
   const connected = !checking && verdictNow === 'ok';
 
   return (
-    <Page title={bn ? mod.bn : mod.en} subtitle={bn ? mod.hintBn : mod.hintEn} back={bn ? 'অ্যাপগুলো' : 'Apps'} onRefresh={() => { setPage(1); void list.reload(); void waiting.reload(); void urgent.reload(); }} refreshing={list.loading && items.length > 0}>
-      <Hero right={<BrandLogo brand={mod.brand} size={48} />} title={bn ? mod.bn : mod.en} subtitle={checking ? (bn ? 'দেখছি…' : 'Checking…') : connected ? (bn ? '✓ সংযুক্ত, বার্তা আসছে' : '✓ Connected — messages arriving') : verdictNow === 'partial' ? (bn ? 'প্রায় হয়ে গেছে, নিচে পরীক্ষা করুন' : 'Almost there — run the test below') : (bn ? 'এখনও সংযুক্ত নয়, নিচে দেখুন' : 'Not connected yet — see below')}>
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <HeroStat value={n(waiting.data?.total ?? 0)} label={bn ? 'উত্তর বাকি' : 'Waiting'} />
+    <Page title={bn ? mod.bn : mod.en} subtitle={bn ? mod.hintBn : mod.hintEn} back={bn ? 'মাধ্যম ও অ্যাপ' : 'Channels and apps'} onRefresh={() => { setPage(1); void list.reload(); void waiting.reload(); void urgent.reload(); }} refreshing={list.loading && items.length > 0}>
+      <Hero right={<BrandLogo brand={mod.brand} size={48} />} title={bn ? `${mod.bn} · ${checking ? 'দেখছি…' : connected ? 'সচল' : verdictNow === 'partial' ? 'প্রায় হয়ে গেছে' : 'যুক্ত নয়'}` : `${mod.en} · ${checking ? 'Checking…' : connected ? 'Active' : verdictNow === 'partial' ? 'Almost there' : 'Not connected'}`} subtitle={checking ? (bn ? 'সংযোগের অবস্থা দেখছি…' : 'Checking the connection…') : connected ? (bn ? 'এই মাধ্যমের বার্তা সহকারী দেখছে ও নিয়ম অনুযায়ী উত্তর দিচ্ছে।' : 'The assistant is watching this channel and replying by your rules.') : verdictNow === 'partial' ? (bn ? 'প্রায় হয়ে গেছে। নিচে সংযোগ পরীক্ষা করে শেষ করুন।' : 'Almost there. Run the connection test below to finish.') : (bn ? 'এই মাধ্যম এখনো যুক্ত হয়নি। যুক্ত করলে এখানকার বার্তাও সহকারী সামলাবে।' : 'This channel is not connected yet. Connect it and the assistant will handle these messages too.')}>
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <HeroStat value={n(waiting.data?.total ?? 0)} label={bn ? 'অপেক্ষমাণ' : 'Waiting'} />
           <HeroStat value={n(urgent.data?.total ?? 0)} label={bn ? 'জরুরি' : 'Urgent'} />
           <HeroStat value={n(total)} label={bn ? 'এই তালিকায়' : 'In this list'} />
         </View>
@@ -86,9 +94,9 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
       <ConnectGuide mod={mod} channels={d ?? null} received={receivedAll ?? 0} pending={checking} onTested={() => { void list.reload(); void waiting.reload(); }} />
 
       {mod.key === 'email' && d ? (
-        <Card icon="email-outline" title={bn ? 'ইমেইল চালু করা' : 'Turn on e-mail'}>
+        <Card icon="email-outline" title={bn ? 'ইমেইল চালু বা বন্ধ' : 'E-mail on or off'}>
           <ToggleRow icon="power" label={bn ? 'ইমেইল চালু' : 'E-mail on'} value={!!d.settings.email?.enabled} onChange={(v) => void save({ channels: { email: { enabled: v } } })} />
-          <Text style={{ opacity: 0.8 }}>{d.email?.inbound_configured ? (bn ? 'ইমেইল গ্রহণের গোপন চাবি বসানো আছে ✓' : 'The e-mail intake secret is set ✓') : (bn ? 'ইমেইল আসার গোপন চাবি এখনো বসানো হয়নি। সার্ভারে বসাতে হবে (সেটআপের নির্দেশ ডকে আছে)।' : 'The intake secret is not set yet. Add EMAIL_INBOUND_SECRET in Render.')}</Text>
+          <Text style={{ fontSize: 14, lineHeight: 20, color: colors.textSecondary }}>{d.email?.inbound_configured ? (bn ? 'ইমেইল আসার ব্যবস্থা ঠিক আছে।' : 'E-mail receiving is set up.') : (bn ? 'ইমেইল আসার ব্যবস্থা এখনো শেষ হয়নি। সেটআপ শেষ হলে এখানে জানানো হবে।' : 'E-mail receiving is not finished yet.')}</Text>
         </Card>
       ) : null}
       {mod.key === 'email' ? <EmailFilterCard /> : null}
@@ -97,35 +105,58 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
       <PlatformSettings platform={mod.key} canAuto={mod.auto !== 'none' || mod.key === 'whatsapp'} phone={!!mod.apps} />
 
       {mod.auto === 'telegram' && d ? (
-        <Card icon="send-outline" title={bn ? 'Telegram বট' : 'Telegram bot'}>
-          <Text style={{ marginBottom: 6, opacity: 0.8 }}>{!d.telegram.configured ? (bn ? 'বট এখনও যুক্ত নয় — সেটিংস বা আপনার টেলিগ্রাম বট থেকে সংযুক্ত করুন।' : 'Bot is not connected yet — connect it from Settings or your Telegram bot.') : (bn ? `বট সংযুক্ত: @${d.telegram.bot ?? ''}` : `Bot connected: @${d.telegram.bot ?? ''}`)}</Text>
-          <ToggleRow icon="send" label={bn ? 'Telegram চালু' : 'Telegram on'} value={d.settings.telegram.enabled} onChange={(v) => void save({ channels: { telegram: { enabled: v } } })} />
-          <ToggleRow icon="robot-outline" label={bn ? 'বট নিজে উত্তর দেবে' : 'Bot replies by itself'} hint={bn ? 'বন্ধ থাকলে শুধু খসড়া হবে। পরিবারের কাউকে কখনও নিজে উত্তর দেবে না।' : 'Off = drafts only. Never family.'} value={d.settings.telegram.auto} onChange={(v) => void save({ channels: { telegram: { auto: v } } })} />
+        <Card icon="send-outline" title={bn ? 'টেলিগ্রাম বট' : 'Telegram bot'}>
+          <Text style={{ marginBottom: 6, fontSize: 14, lineHeight: 20, color: colors.textSecondary }}>{!d.telegram.configured ? (bn ? 'বট এখনো যুক্ত হয়নি। নিচের ধাপগুলো অনুসরণ করে যুক্ত করুন।' : 'The bot is not connected yet. Follow the steps below.') : (bn ? `বট যুক্ত আছে: @${d.telegram.bot ?? ''}` : `Bot connected: @${d.telegram.bot ?? ''}`)}</Text>
+          <ToggleRow icon="send" label={bn ? 'টেলিগ্রাম চালু' : 'Telegram on'} value={d.settings.telegram.enabled} onChange={(v) => void save({ channels: { telegram: { enabled: v } } })} />
+          <ToggleRow icon="robot-outline" label={bn ? 'বট নিজে উত্তর দেবে' : 'Bot replies by itself'} hint={bn ? 'বন্ধ থাকলে শুধু খসড়া তৈরি হবে, আপনি দেখে পাঠাবেন।' : 'Off means drafts only; you review and send.'} value={d.settings.telegram.auto} onChange={(v) => void save({ channels: { telegram: { auto: v } } })} />
         </Card>
       ) : null}
       {mod.auto === 'sms' && d ? (
         <Card icon="message-text-outline" title={bn ? 'SMS ও কল' : 'SMS and calls'}>
-          <ToggleRow icon="message-text-outline" label={bn ? 'SMS-এ নিজে উত্তর দেবে' : 'Reply to SMS by itself'} hint={bn ? 'যেমন মিসড কলে “পরে কল করছি”। পরিবারের কাউকে কখনও নিজে উত্তর দেবে না।' : 'E.g. “I’ll call back”. Never family.'} value={d.settings.device.auto_sms} onChange={(v) => void save({ channels: { device: { auto_sms: v } } })} />
+          <ToggleRow icon="message-text-outline" label={bn ? 'SMS-এ নিজে উত্তর দেবে' : 'Reply to SMS by itself'} hint={bn ? 'যেমন মিসড কলের উত্তরে “পরে কল করছি”।' : 'For example, “I will call back” after a missed call.'} value={d.settings.device.auto_sms} onChange={(v) => void save({ channels: { device: { auto_sms: v } } })} />
           {!getStatus().smsReceive ? <AppButton variant="secondary" label={bn ? 'SMS-এর অনুমতি দিন' : 'Allow SMS'} onPress={() => router.push('/setup' as never)} /> : null}
         </Card>
       ) : null}
       {/* Phone-app platforms: the "reply by itself" switch is in the platform settings card above (off by default). */}
       {mod.apps ? (
         <Card icon="apps" title={bn ? 'যে অ্যাপের বার্তা পড়া হবে' : 'Apps that are read'}>
-          <Text style={{ opacity: 0.72, fontSize: 12, marginBottom: 4 }}>{bn ? 'বন্ধ করলে ওই অ্যাপের নতুন বার্তা আর এখানে আসবে না (আগের বার্তাগুলো থাকবে)।' : 'Turning an app off stops new messages from arriving here (earlier ones stay).'}</Text>
+          <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textMuted, marginBottom: 4 }}>{bn ? 'বন্ধ করলে ওই অ্যাপের নতুন বার্তা আর এখানে আসবে না। আগের বার্তাগুলো থেকে যাবে।' : 'Turning an app off stops new messages from arriving here. Earlier ones stay.'}</Text>
           {mod.apps.map((a) => <ToggleRow key={a.pkg} label={bn ? a.bn : a.en} value={watched.has(a.pkg)} onChange={(v) => toggleApp(a.pkg, v)} />)}
           {!getStatus().notificationAccess ? <AppButton variant="secondary" label={bn ? 'বার্তা পড়ার অনুমতি দিন' : 'Allow reading messages'} onPress={() => router.push('/setup' as never)} /> : null}
         </Card>
       ) : null}
 
+      {mod.custom ? (
+        <Card icon="cellphone-message" title={bn ? 'নিজের যোগ করা অ্যাপ' : 'App you added'}>
+          <Text style={{ fontSize: 14, lineHeight: 20, color: colors.textSecondary }}>{bn ? 'এই অ্যাপটি আপনি নিজে যোগ করেছেন। সরিয়ে দিলে এর নতুন বার্তা আর এখানে আসবে না।' : 'You added this app yourself. Removing it stops new messages from arriving here.'}</Text>
+          <AppButton variant="secondary" icon="delete-outline" label={bn ? 'এই অ্যাপটি সরিয়ে দিন' : 'Remove this app'} onPress={() => {
+            void (async () => {
+              try {
+                const next = customApps.filter((x) => x.key !== mod.key);
+                await va.saveAssistantConfig({ custom_platforms: next });
+                setCustomApps(next);
+                const watched = new Set(getStatus().packages);
+                (mod.apps ?? []).forEach((a) => watched.delete(a.pkg));
+                setPackages([...watched]);
+                showSnackbar(bn ? 'অ্যাপটি সরিয়ে দেওয়া হয়েছে' : 'App removed', 'success');
+                router.replace('/channels' as never);
+              } catch (e) {
+                showSnackbar(e instanceof Error ? e.message : (bn ? 'সরানো যায়নি। আবার চেষ্টা করুন।' : 'Could not remove it. Please try again.'), errTone(e));
+              }
+            })();
+          }} />
+        </Card>
+      ) : null}
+
+      <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginTop: 6 }}>{bn ? 'সাম্প্রতিক কথোপকথন' : 'Recent conversations'}</Text>
       <ChipGroup<InboxView> value={view} options={VIEWS.map((v) => v.key)} labelOf={(k) => { const v = VIEWS.find((x) => x.key === k); return v ? (bn ? v.bn : v.en) : k; }} onChange={(v) => { if (v) { setView(v); setPage(1); } }} />
-      <Field label={bn ? 'নাম বা নম্বর খুঁজুন' : 'Search name or number'} value={q} onChangeText={setQ} placeholder={bn ? 'নাম বা নম্বর' : 'Name or number'} />
-      <Status loading={list.loading && items.length === 0} error={items.length ? null : list.error} onRetry={list.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Retry'} />
-      {!list.loading && !list.error && items.length === 0 ? <EmptyNote icon="inbox-outline" text={bn ? 'এখানে এখনও কেউ লেখেননি। নতুন বার্তা এলে নাম ও নম্বরসহ এখানে দেখা যাবে।' : 'Nobody has written here yet. New messages will show with name and number.'} /> : null}
+      <Field label={bn ? 'খুঁজুন' : 'Search'} value={q} onChangeText={setQ} placeholder={bn ? 'নাম বা নম্বর' : 'Name or number'} />
+      <Status loading={list.loading && items.length === 0} error={items.length ? null : list.error} onRetry={list.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
+      {!list.loading && !list.error && items.length === 0 ? <EmptyNote icon="inbox-outline" text={chatSearchEmpty(q, bn)} /> : null}
       <View style={{ gap: 12 }}>
         {items.map((c) => <ContactRow key={c.id} contact={c} onPress={() => router.push({ pathname: '/contact', params: { id: c.id } } as never)} />)}
       </View>
-      {items.length < total ? <AppButton variant="secondary" label={bn ? 'আরও দেখুন' : 'Load more'} onPress={() => setPage((p) => p + 1)} /> : null}
+      {items.length < total ? <AppButton variant="secondary" label={bn ? 'আরও দেখুন' : 'Show more'} onPress={() => setPage((p) => p + 1)} /> : null}
     </Page>
   );
 }

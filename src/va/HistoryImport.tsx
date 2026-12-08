@@ -19,7 +19,7 @@ const MAX_CHARS = 1_900_000;
  * alert from it. This is the owner's own exported file, so it is only what the file holds, never the "whole history".
  */
 export function HistoryImport({ contactId, isPrivate }: { contactId: string; isPrivate: boolean }) {
-  const { bn } = useKit();
+  const { bn, colors } = useKit();
   const { showSnackbar } = useAppFeedback();
   const [days, setDays] = useState<Days>('7');
   const [text, setText] = useState<string | null>(null);
@@ -71,8 +71,8 @@ export function HistoryImport({ contactId, isPrivate }: { contactId: string; isP
   };
 
   return (
-    <Card title={bn ? 'পুরোনো চ্যাট এখানে রাখুন (শুধু দেখার জন্য, কাউকে কিছু যায় না)' : 'Keep an earlier chat as history'}>
-      <Text style={{ opacity: 0.8, lineHeight: 21, marginBottom: 8 }}>{bn ? 'নিজের এক্সপোর্ট করা চ্যাট ফাইল দিন। সহকারী এটা শুধু প্রসঙ্গ হিসেবে মনে রাখবে। এই পুরোনো বার্তার কোনো উত্তর দেবে না, কোনো অ্যালার্টও দেবে না। দুবার দিলেও বার্তা দ্বিগুণ হয় না।' : 'Give your own exported chat file. It is kept only as context: no replies and no alerts from old messages, and running it twice adds nothing.'}</Text>
+    <Card icon="history" title={bn ? 'পুরোনো চ্যাট এখানে রাখুন' : 'Keep an earlier chat here'}>
+      <Text style={{ fontSize: 14, lineHeight: 21, color: colors.textSecondary, marginBottom: 8 }}>{bn ? 'কী করবেন: নিজের সংরক্ষণ করা চ্যাটের ফাইলটি দিন। সহকারী এটি শুধু আগের কথা হিসেবে মনে রাখবে। পুরোনো বার্তার কোনো উত্তর যাবে না, সতর্কবার্তাও আসবে না।' : 'Bring in your saved chat file. It is kept only as earlier context: no replies and no alerts from old messages.'}</Text>
       <ChipGroup<Days> label={bn ? 'কত দিনের বার্তা' : 'How many days'} options={DAYS} value={days} labelOf={(d) => (d === '0' ? (bn ? 'সব' : 'All') : num(d, bn))} onChange={(d) => { if (d) setDays(d); }} />
       {speakers.length > 0 && text ? (
         <View style={{ marginVertical: 8 }}>
@@ -80,18 +80,18 @@ export function HistoryImport({ contactId, isPrivate }: { contactId: string; isP
           <ChipGroup<string> options={speakers} value={null} labelOf={(s) => s} onChange={(s) => { if (s) void run(text, s); }} />
         </View>
       ) : null}
-      <AppButton icon="history" label={bn ? 'ফাইল বেছে ইতিহাস রাখুন' : 'Pick a file and keep it'} loading={busy} disabled={busy} onPress={() => void pick()} />
+      <AppButton icon="history" label={bn ? 'ফাইল বেছে পুরোনো চ্যাট রাখুন' : 'Pick a file and keep the old chat'} loading={busy} disabled={busy} onPress={() => void pick()} />
       {report ? (
         <View style={{ marginTop: 10, gap: 2 }}>
-          <Text style={{ fontWeight: '600' }}>{bn ? 'ফল' : 'Result'}</Text>
+          <Text style={{ fontSize: 15, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'ফলাফল' : 'Result'}</Text>
           <Text>{bn ? `ফাইলে পাওয়া: ${num(report.found, true)}, নতুন রাখা: ${num(report.imported, true)}, আগেই ছিল: ${num(report.duplicates, true)}` : `Found ${report.found}, kept ${report.imported}, already there ${report.duplicates}`}</Text>
-          {report.skipped_old || report.skipped_period ? <Text style={{ opacity: 0.75 }}>{bn ? `বাদ: ${num((report.skipped_old ?? 0) + (report.skipped_period ?? 0), true)}টি (সময়ের বাইরে)` : `Skipped ${(report.skipped_old ?? 0) + (report.skipped_period ?? 0)} (outside the period)`}</Text> : null}
-          {report.truncated ? <Text style={{ opacity: 0.75 }}>{bn ? 'একবারে সীমার বেশি ছিল, আবার চালালে বাকিটা আসবে।' : 'Over the per-run limit; run again for the rest.'}</Text> : null}
-          {report.note ? <Text style={{ opacity: 0.65, fontSize: 12 }}>{report.note}</Text> : null}
+          {report.skipped_old || report.skipped_period ? <Text style={{ fontSize: 13.5, lineHeight: 19, color: colors.textSecondary }}>{bn ? `বাদ: ${num((report.skipped_old ?? 0) + (report.skipped_period ?? 0), true)}টি (সময়ের বাইরে)` : `Skipped ${(report.skipped_old ?? 0) + (report.skipped_period ?? 0)} (outside the period)`}</Text> : null}
+          {report.truncated ? <Text style={{ fontSize: 13.5, lineHeight: 19, color: colors.textSecondary }}>{bn ? 'একবারে সবটা রাখা যায়নি। আবার চালালে বাকিটা আসবে।' : 'Not all of it fit in one go. Run it again for the rest.'}</Text> : null}
+          {report.note ? <Text style={{ fontSize: 13, lineHeight: 18, color: colors.textMuted }}>{report.note}</Text> : null}
         </View>
       ) : null}
       <AppConfirmDialog visible={ask} icon="shield-account-outline" title={bn ? 'ব্যক্তিগত চ্যাটের ইতিহাস রাখবেন?' : 'Keep a private chat as history?'}
-        description={isPrivate ? (bn ? 'এটি ব্যক্তিগত বা পরিবারের চ্যাট। বার্তাগুলো এনক্রিপ্ট করে রাখা হবে, AI-তে যাবে না। আপনি কি রাজি?' : 'This is a private/family chat. The messages are stored encrypted and never go to the AI. Do you agree?') : ''}
+        description={isPrivate ? (bn ? 'এটি ব্যক্তিগত বা পরিবারের চ্যাট। বার্তাগুলো সুরক্ষিতভাবে রাখা হবে। আপনি কি রাজি?' : 'This is a private or family chat. The messages are stored safely. Do you agree?') : ''}
         cancelLabel={bn ? 'না, থাক' : 'No'} confirmLabel={bn ? 'হ্যাঁ, রাখুন' : 'Yes, keep it'}
         onCancel={() => { setAsk(false); setText(null); }} onConfirm={() => { setAsk(false); if (text) void run(text, undefined, true); }} />
     </Card>

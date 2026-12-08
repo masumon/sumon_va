@@ -1,9 +1,11 @@
-// ── Sumon VA · design system · "Intercom structure on Sapphire & Gold" (approved 2026-11-05, see DESIGN.md) ───────────────────────────────
-// Direction: premium, calm, Bengali-first. A deep royal-sapphire brand with an antique
-// gold secondary accent, set on cool paper in light and deep navy-black in dark.
-// Hairline structure; one soft shadow for floating surfaces; glass only on floating
-// chrome. `success` is its own green (done ≠ brand). Type: Noto Sans Bengali + Inter.
-// This file is the single source of truth — there is no second palette anywhere.
+// ── Sumon VA · design system · owner-approved demo look (2026-12-09) ────────────────────────────────
+// Pale sage ground, white cards, deep-green hero/nav (#073B2E), lime accent (#C8F169) and pastel
+// mint/blue/peach/lavender/pink tiles. Dark = deep green-charcoal with the same lime. This file is
+// the single source of truth — there is no second palette anywhere.
+
+/** The demo's fixed brand colours. They do not flip with light/dark: the hero, bottom bar and voice
+ *  screen stay deep green with lime in both, exactly as in the approved demo. */
+export const brand={deepGreen:'#073B2E',green2:'#07503C',deepest:'#052E25',lime:'#C8F169',limeInk:'#173D08',mint:'#DDF2DF',blue:'#DCEBFF',peach:'#FFE7D3',lavender:'#E9E2FF',pink:'#FFE0E8',yellow:'#FFF0BF'} as const;
 
 // Font family names as registered in app/_layout.tsx (weight-named — do not rely on fontWeight
 // with custom families on Android; pick the family that carries the weight you want).
@@ -26,10 +28,10 @@ export const fonts={regular:'NotoSansBengali_400Regular',medium:'NotoSansBengali
 // textMuted, accent, success and warning were each darkened just enough to clear the
 // WCAG AA 4.5:1 text-contrast floor against `background` (verified by computing real
 // relative-luminance contrast ratios, not eyeballed) — hue kept, lightness trimmed.
-export const lightColors={background:'#F5F1EC',surface:'#FFFFFF',surfaceMuted:'#EBE7E1',surfaceSunken:'#E2DDD5',primary:'#1E2B6B',primaryPressed:'#182357',primaryTint:'#E7EAF6',onPrimary:'#FFFFFF',accent:'#7A5614',textPrimary:'#131720',textSecondary:'#464E60',textMuted:'#5A5F6C',border:'#D3CEC6',borderStrong:'#BDB6AA',success:'#1C7E45',warning:'#92660F',danger:'#C13B2E',info:'#2A79BE',overlay:'rgba(16, 20, 30, 0.46)'} as const;
-export const darkColors={background:'#0B1030',surface:'#151C42',surfaceMuted:'#1E2755',surfaceSunken:'#0D1233',primary:'#8EA0E6',primaryPressed:'#7A8CD0',primaryTint:'#1F2A63',onPrimary:'#07122A',accent:'#D9B663',textPrimary:'#F2F4FF',textSecondary:'#C3CAEA',textMuted:'#9AA4CF',border:'#2A3470',borderStrong:'#3C4A8C',success:'#46CE86',warning:'#E1A94E',danger:'#F0736A',info:'#5FB2E6',overlay:'rgba(0, 0, 0, 0.66)'} as const;
-// Low-light ("dim") mode: near-black warm ground (saves OLED battery), soft warm text, almost no blue light — easy on tired eyes at night.
-export const dimColors={background:'#0B0A09',surface:'#15130F',surfaceMuted:'#1E1B16',surfaceSunken:'#0F0D0B',primary:'#D6A453',primaryPressed:'#BF8F44',primaryTint:'#2A2214',onPrimary:'#1A1204',accent:'#D6A453',textPrimary:'#DCD2C0',textSecondary:'#B3A898',textMuted:'#8A8172',border:'#2B2620',borderStrong:'#3A332A',success:'#86BC8E',warning:'#D9A64A',danger:'#E0796B',info:'#86A9C6',overlay:'rgba(0, 0, 0, 0.78)'} as const;
+export const lightColors={background:'#EEF3EC',surface:'#FFFFFF',surfaceMuted:'#F6F9F3',surfaceSunken:'#E3EADF',primary:'#073B2E',primaryPressed:'#052E25',primaryTint:'#DDF2DF',onPrimary:'#FFFFFF',accent:'#3E6B0F',textPrimary:'#10231C',textSecondary:'#3D4F45',textMuted:'#5C6B61',border:'#E3EADF',borderStrong:'#C4D3BE',success:'#177245',warning:'#96600A',danger:'#C93B3B',info:'#2563B8',overlay:'rgba(5, 35, 27, 0.5)'} as const;
+export const darkColors={background:'#0C1A15',surface:'#16261F',surfaceMuted:'#1B2F26',surfaceSunken:'#0A1511',primary:'#C8F169',primaryPressed:'#A9DC55',primaryTint:'#1D3D2C',onPrimary:'#173D08',accent:'#C8F169',textPrimary:'#EEF6EC',textSecondary:'#C9DCCB',textMuted:'#A7B8AB',border:'#284035',borderStrong:'#3D5A49',success:'#6FD598',warning:'#F2C14E',danger:'#FF9A9A',info:'#8FC1F5',overlay:'rgba(0, 0, 0, 0.66)'} as const;
+// Low-light ("dim") mode: darker green-charcoal ground (saves OLED battery), soft text — easy on tired eyes at night.
+export const dimColors={background:'#07110D',surface:'#101E17',surfaceMuted:'#16261E',surfaceSunken:'#050D09',primary:'#B9D97E',primaryPressed:'#9CC25F',primaryTint:'#1A2E22',onPrimary:'#14290A',accent:'#B9D97E',textPrimary:'#E4EDDF',textSecondary:'#B9C8B4',textMuted:'#8FA08C',border:'#22352A',borderStrong:'#33493A',success:'#7FBF92',warning:'#D9A64A',danger:'#E08A7B',info:'#86A9C6',overlay:'rgba(0, 0, 0, 0.78)'} as const;
 export type ThemeColors={[K in keyof typeof lightColors]:string};
 export type AppThemeMode='light'|'dark'|'dim';
 export function getThemeColors(mode:AppThemeMode):ThemeColors{return mode==='dark'?darkColors:mode==='dim'?dimColors:lightColors;}
@@ -50,25 +52,25 @@ export function getWindowSizeClass(width:number):WindowSizeClass{return width<br
 export const typography={
   // Line-heights carry a little extra headroom: Noto Sans Bengali sits taller than the
   // old face, and Bengali needs room above (ref/reph) and below (hasanta, ya-phala).
-  label:{fontSize:12,lineHeight:17,letterSpacing:0.3,fontFamily:fonts.semibold},
-  caption:{fontSize:12,lineHeight:18,fontFamily:fonts.medium},
-  section:{fontSize:11,lineHeight:16,letterSpacing:0.4,fontFamily:fonts.semibold},
-  meta:{fontSize:13,lineHeight:19,fontFamily:fonts.medium},
-  input:{fontSize:15,lineHeight:23,fontFamily:fonts.regular},
-  bodySmall:{fontSize:14,lineHeight:22,fontFamily:fonts.regular},
-  body:{fontSize:15,lineHeight:24,fontFamily:fonts.regular},
-  callout:{fontSize:14,lineHeight:21,fontFamily:fonts.medium},
-  cardTitle:{fontSize:17,lineHeight:25,fontFamily:fonts.semibold},
-  heading:{fontSize:20,lineHeight:28,fontFamily:fonts.semibold},
+  label:{fontSize:13,lineHeight:19,letterSpacing:0.3,fontFamily:fonts.semibold},
+  caption:{fontSize:13,lineHeight:19,fontFamily:fonts.medium},
+  section:{fontSize:13,lineHeight:19,letterSpacing:0.4,fontFamily:fonts.semibold},
+  meta:{fontSize:13.5,lineHeight:20,fontFamily:fonts.medium},
+  input:{fontSize:16,lineHeight:24,fontFamily:fonts.regular},
+  bodySmall:{fontSize:14.5,lineHeight:22,fontFamily:fonts.regular},
+  body:{fontSize:15.5,lineHeight:25,fontFamily:fonts.regular},
+  callout:{fontSize:15,lineHeight:22,fontFamily:fonts.medium},
+  cardTitle:{fontSize:18,lineHeight:26,fontFamily:fonts.semibold},
+  heading:{fontSize:21,lineHeight:29,fontFamily:fonts.semibold},
   dialogTitle:{fontSize:19,lineHeight:27,fontFamily:fonts.semibold},
-  title:{fontSize:24,lineHeight:32,letterSpacing:-0.2,fontFamily:fonts.bold},
+  title:{fontSize:25,lineHeight:33,letterSpacing:-0.2,fontFamily:fonts.bold},
   titleLarge:{fontSize:27,lineHeight:36,letterSpacing:-0.3,fontFamily:fonts.bold},
   display:{fontSize:30,lineHeight:40,letterSpacing:-0.4,fontFamily:fonts.bold},
   numeric:{fontSize:15,lineHeight:20,fontFamily:fonts.numSemibold},
 } as const;
 
-export const radius={xs:6,sm:10,md:14,lg:18,xl:24,xxl:30,pill:999,chip:8,button:10,card:12,dialog:18,sheet:20} as const;
-export const control={inputHeight:52,buttonHeight:48,rowMinHeight:64,iconSize:22,iconButtonSize:48,smallIconContainer:40,listIconContainer:44,searchHeight:54,textareaMinHeight:200,titleIconSize:48,previewCloseSize:48,chipHeight:36,heroBadge:96} as const;
+export const radius={xs:8,sm:12,md:16,lg:20,xl:24,xxl:30,pill:999,chip:999,button:999,card:28,dialog:28,sheet:30} as const;
+export const control={inputHeight:52,buttonHeight:54,rowMinHeight:64,iconSize:22,iconButtonSize:48,smallIconContainer:40,listIconContainer:44,searchHeight:56,textareaMinHeight:200,titleIconSize:48,previewCloseSize:48,chipHeight:48,heroBadge:96} as const;
 export const icon={xs:16,sm:18,md:22,lg:28,xl:36} as const;
 export const opacity={disabled:0.45,pressed:0.92,muted:0.64,overlay:0.36} as const;
 export const border={thin:1,medium:2} as const;
@@ -77,10 +79,10 @@ export const motion={fast:120,standard:200,slow:300} as const;
 // Elevation — hairline borders do the structural work; shadows stay subtle and are only
 // meaningful on genuinely floating surfaces (dialog, snackbar, quick-capture, primary CTA).
 export const elevation={
-  soft:{shadowColor:'#131A2E',shadowOpacity:0.06,shadowRadius:10,shadowOffset:{width:0,height:2},elevation:1},
-  card:{shadowColor:'#131A2E',shadowOpacity:0.09,shadowRadius:14,shadowOffset:{width:0,height:4},elevation:2},
-  raised:{shadowColor:'#131A2E',shadowOpacity:0.12,shadowRadius:20,shadowOffset:{width:0,height:8},elevation:4},
-  floating:{shadowColor:'#0B1220',shadowOpacity:0.13,shadowRadius:26,shadowOffset:{width:0,height:14},elevation:10},
+  soft:{shadowColor:'#073B2E',shadowOpacity:0.07,shadowRadius:12,shadowOffset:{width:0,height:2},elevation:1},
+  card:{shadowColor:'#073B2E',shadowOpacity:0.09,shadowRadius:15,shadowOffset:{width:0,height:4},elevation:2},
+  raised:{shadowColor:'#073B2E',shadowOpacity:0.13,shadowRadius:20,shadowOffset:{width:0,height:8},elevation:4},
+  floating:{shadowColor:'#052E25',shadowOpacity:0.2,shadowRadius:24,shadowOffset:{width:0,height:14},elevation:10},
 } as const;
 
 // ── Accent families ────────────────────────────────────────────────────────────────────
@@ -88,20 +90,20 @@ export const elevation={
 // `ThemeAccents` can be indexed safely. base → emphasis · soft → container tint ·
 // on → readable text/icon on `soft` · border → gentle container border.
 export const lightAccents={
-  green:{base:'#1E874A',soft:'#DFF1E7',on:'#0F5E31',border:'#C4E4D1'},
-  blue:{base:'#2A79BE',soft:'#E1EEF9',on:'#1C5992',border:'#C9E0F1'},
-  orange:{base:'#B5691E',soft:'#F5E9DC',on:'#824A12',border:'#E8D7C1'},
-  yellow:{base:'#B4832E',soft:'#F3ECDA',on:'#7C5A1E',border:'#E6DBBC'},
-  red:{base:'#C13B2E',soft:'#F8E6E3',on:'#8E2A20',border:'#EDCFCB'},
-  purple:{base:'#6455A6',soft:'#EBE9F5',on:'#463B79',border:'#D7D1EA'},
+  green:{base:'#1E8A4C',soft:'#DDF2DF',on:'#177245',border:'#C2E4C6'},
+  blue:{base:'#2E6FC2',soft:'#DCEBFF',on:'#2563B8',border:'#C3D9F7'},
+  orange:{base:'#C96A1B',soft:'#FFE7D3',on:'#A8540F',border:'#F5D3B3'},
+  yellow:{base:'#A87B00',soft:'#FFF0BF',on:'#7A5A00',border:'#F0DFA0'},
+  red:{base:'#C93B3B',soft:'#FFE0E8',on:'#B03050',border:'#F5C3D1'},
+  purple:{base:'#6C4FD0',soft:'#E9E2FF',on:'#5B3FC0',border:'#D5C9F7'},
 } as const;
 export const darkAccents={
-  green:{base:'#46CE86',soft:'#102A1E',on:'#BFEAD2',border:'#264C39'},
-  blue:{base:'#5FB2E6',soft:'#0F2436',on:'#C6E2F6',border:'#264860'},
-  orange:{base:'#E2A94E',soft:'#2C2416',on:'#F1D7A9',border:'#4C3F24'},
-  yellow:{base:'#D9B663',soft:'#292317',on:'#EEE1B7',border:'#463F26'},
-  red:{base:'#F0736A',soft:'#301C1A',on:'#F6C9C3',border:'#523330'},
-  purple:{base:'#AB9AE2',soft:'#1E1B33',on:'#DCD3F3',border:'#3A2F5E'},
+  green:{base:'#6FD598',soft:'#1D3D2C',on:'#A9E8BE',border:'#2C5540'},
+  blue:{base:'#8FC1F5',soft:'#1D3350',on:'#B5D4F8',border:'#2E4E73'},
+  orange:{base:'#F2B27A',soft:'#45301E',on:'#F7CD9F',border:'#66482C'},
+  yellow:{base:'#F2D98C',soft:'#4A3D16',on:'#F5E3AC',border:'#6E5C26'},
+  red:{base:'#F5A9BE',soft:'#472633',on:'#F8C4D3',border:'#6B3A4C'},
+  purple:{base:'#C9BFF5',soft:'#322A52',on:'#DCD3FA',border:'#4B4076'},
 } as const;
 export type AccentName=keyof typeof lightAccents;
 export type AccentRole={base:string;soft:string;on:string;border:string};
@@ -124,17 +126,13 @@ export type GlassTokens={ tint:'light'|'dark'; intensity:number; scrim:string; n
 // bumped BlurView intensity keeping labels legible over scrolling content.
 // The bottom nav is intentionally the most translucent surface — a low scrim with a
 // stronger blur so it reads as real glass while its solid-colour labels stay legible.
-export const lightGlass:GlassTokens={ tint:'light', intensity:24, scrim:'rgba(255,255,255,0.56)', navScrim:'rgba(255,255,255,0.62)', navSolid:'rgba(255,255,255,0.96)', dialog:'rgba(255,255,255,0.80)', border:'rgba(19,23,32,0.08)', highlight:'rgba(255,255,255,0.5)' };
-export const darkGlass:GlassTokens={ tint:'dark', intensity:28, scrim:'rgba(18,22,33,0.46)', navScrim:'rgba(21,28,66,0.62)', navSolid:'rgba(15,19,29,0.95)', dialog:'rgba(21,28,66,0.80)', border:'rgba(255,255,255,0.08)', highlight:'rgba(255,255,255,0.1)' };
+export const lightGlass:GlassTokens={ tint:'light', intensity:24, scrim:'rgba(255,255,255,0.72)', navScrim:'rgba(7,59,46,0.94)', navSolid:'#073B2E', dialog:'rgba(255,255,255,0.92)', border:'rgba(7,59,46,0.1)', highlight:'rgba(255,255,255,0.6)' };
+export const darkGlass:GlassTokens={ tint:'dark', intensity:28, scrim:'rgba(22,38,31,0.72)', navScrim:'rgba(5,46,37,0.96)', navSolid:'#052E25', dialog:'rgba(22,38,31,0.92)', border:'rgba(255,255,255,0.1)', highlight:'rgba(255,255,255,0.12)' };
 export function getGlassTokens(mode:AppThemeMode):GlassTokens{return mode==='light'?lightGlass:darkGlass;}
 
 // Gradient stop pairs (from→to) — plain colour arrays; stop [0] is a safe solid fallback.
-// Both brand gradients now *start* on the logo's own navy, so the hero card and the logo
-// above it are the same colour at the point where they meet. `heroBrand` still drifts
-// (navy → royal → indigo → deep navy) rather than sitting flat: four near-identical blues
-// read as a rendering glitch, and the drift is what makes the card look lit. White text
-// stays AA-legible on every stop — the lightest, #3A4C9E, is ~5.6:1.
-export const gradients={brand:['#1E2B6B','#35479B'],heroBrand:['#131C45','#1E2B6B','#35479B','#182357'],hero:['#F5F1EC','#EBE7E1'],sky:['#E1EEF9','#EBE9F5'],warmth:['#F3ECDA','#F5E9DC'],surfaceLight:['#FFFFFF','#F5F1EC'],surfaceDark:['#141A29','#0C1019']} as const;
+// The brand gradient is the demo hero: deep green lit from the top-left, white text throughout.
+export const gradients={brand:['#07503C','#052E25'],heroBrand:['#07503C','#073B2E','#052E25'],hero:['#EEF3EC','#E3EADF'],sky:['#DCEBFF','#E9E2FF'],warmth:['#FFF0BF','#FFE7D3'],surfaceLight:['#FFFFFF','#F6F9F3'],surfaceDark:['#16261F','#0C1A15']} as const;
 export type GradientName=keyof typeof gradients;
 
 // Domain → colour mappings, centralized so screens stop re-implementing them.

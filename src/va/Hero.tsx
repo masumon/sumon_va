@@ -5,21 +5,21 @@ import { AppText as Text } from '../ui/AppText';
 import { AppIcon } from '../ui/AppIcon';
 import type { IconName } from '../ui/AppKit';
 import { useAppPreferences } from '../app/AppPreferences';
-import { radius, spacing } from '../theme';
+import { spacing } from '../theme';
 
 /** The big card at the top of a screen: an icon, a headline, a line of context, and room for chips or numbers. One look for every screen. */
 export function Hero({ icon, eyebrow, title, subtitle, right, children, grad: gradOverride }: { icon?: IconName; eyebrow?: string; title: string; subtitle?: string; right?: ReactNode; children?: ReactNode; grad?: [string, string] }) {
-  const { themeMode, colors, design } = useAppPreferences();
+  const { themeMode, design } = useAppPreferences();
   // Each design theme has its own gradient; low light uses a warm near-black so nothing glares in a dark room.
   const grad: [string, string] = gradOverride && themeMode !== 'dim' ? gradOverride : design.heroGrad;
-  const ink = themeMode === 'dim' ? colors.textPrimary : '#FFFFFF';
-  const soft = themeMode === 'dim' ? colors.textSecondary : 'rgba(255,255,255,0.94)';
+  const ink = '#FFFFFF';
+  const soft = '#D7ECDD';
   return (
     <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.card, { borderRadius: design.radiusHero }, design.heroShadow ?? undefined]}>
       <View style={styles.top}>
-        {icon ? <View style={styles.icon}><AppIcon name={icon} size={26} color={ink} /></View> : null}
+        {icon ? <View style={[styles.icon, { backgroundColor: design.lime }]}><AppIcon name={icon} size={26} color={design.limeInk} /></View> : null}
         <View style={{ flex: 1 }}>
-          {eyebrow ? <Text style={[styles.eyebrow, { color: soft }]}>{eyebrow}</Text> : null}
+          {eyebrow ? <Text style={[styles.eyebrow, { color: design.lime }]}>{eyebrow}</Text> : null}
           <Text style={[styles.title, { color: ink }]}>{title}</Text>
           {subtitle ? <Text style={[styles.sub, { color: soft }]}>{subtitle}</Text> : null}
         </View>
@@ -32,12 +32,11 @@ export function Hero({ icon, eyebrow, title, subtitle, right, children, grad: gr
 
 /** A number inside a Hero ("12 waiting"). */
 export function HeroStat({ value, label, onPress }: { value: string; label: string; onPress?: () => void }) {
-  const { themeMode, colors } = useAppPreferences();
-  const ink = themeMode === 'dim' ? colors.textPrimary : '#FFFFFF';
+  const ink = '#FFFFFF';
   const body = (
     <>
       <Text style={[styles.statValue, { color: ink }]}>{value}</Text>
-      <Text style={[styles.statLabel, { color: themeMode === 'dim' ? colors.textSecondary : 'rgba(255,255,255,0.92)' }]}>{label}</Text>
+      <Text style={[styles.statLabel, { color: '#CFE5D8' }]}>{label}</Text>
     </>
   );
   return onPress
@@ -46,13 +45,13 @@ export function HeroStat({ value, label, onPress }: { value: string; label: stri
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.xl, padding: spacing.md + 2 },
+  card: { borderRadius: 32, padding: 22, overflow: 'hidden' },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd },
-  icon: { width: 48, height: 48, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center' },
-  eyebrow: { fontSize: 12, marginBottom: 2, letterSpacing: 0.3 },
-  title: { fontSize: 20, fontWeight: '800' },
-  sub: { fontSize: 13, marginTop: 2 },
-  stat: { flex: 1, minWidth: 72 },
-  statValue: { fontSize: 24, fontWeight: '800' },
-  statLabel: { fontSize: 12 },
+  icon: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  eyebrow: { fontSize: 12.5, fontWeight: '800', marginBottom: 4 },
+  title: { fontSize: 24, lineHeight: 32, fontWeight: '800' },
+  sub: { fontSize: 14.5, lineHeight: 23, marginTop: 5 },
+  stat: { flex: 1, minWidth: 72, backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', borderRadius: 20, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center' },
+  statValue: { fontSize: 24, fontWeight: '800', textAlign: 'center' },
+  statLabel: { fontSize: 12.5, textAlign: 'center' },
 });

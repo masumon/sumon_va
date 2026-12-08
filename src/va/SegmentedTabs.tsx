@@ -18,7 +18,7 @@ export function SegmentedTabs<T extends string>({
 }) {
   const { colors, design } = useKit();
   return (
-    <View style={[styles.row, { backgroundColor: colors.surfaceSunken, borderRadius: design.radiusCard, borderColor: colors.border }]}>
+    <View style={[styles.row, { backgroundColor: colors.surfaceMuted, borderRadius: 999, borderColor: colors.border }]}>
       {items.map((item) => {
         const active = value === item.key;
         return (
@@ -36,7 +36,7 @@ export function SegmentedTabs<T extends string>({
             style={({ pressed }) => [
               styles.tab,
               {
-                borderRadius: Math.max(8, design.radiusCard - 4),
+                borderRadius: 999,
                 backgroundColor: active ? colors.primary : 'transparent',
                 opacity: pressed ? 0.88 : 1,
               },
@@ -46,7 +46,7 @@ export function SegmentedTabs<T extends string>({
               numberOfLines={1}
               style={[
                 typography.label,
-                { color: active ? colors.onPrimary : colors.textSecondary, textAlign: 'center' },
+                { color: active ? (colors.onPrimary === '#FFFFFF' ? design.onDeep : colors.onPrimary) : colors.textSecondary, textAlign: 'center', fontSize: 14 },
               ]}
             >
               {item.label}
@@ -67,7 +67,7 @@ const styles = StyleSheet.create({
   },
   tab: {
     flex: 1,
-    minHeight: layout.minTouchTarget - 4,
+    minHeight: layout.minTouchTarget,
     paddingHorizontal: spacing.xs,
     alignItems: 'center',
     justifyContent: 'center',

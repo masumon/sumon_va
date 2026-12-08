@@ -38,13 +38,13 @@ export default function HealthScreen() {
   };
 
   return (
-    <Page title={bn ? 'কিছু ঠিক নেই?' : 'Something wrong?'} subtitle={bn ? 'এখন কী কী ঠিক নেই, নিজে থেকেই নতুন হয়' : 'What is not right — updates by itself'} onRefresh={onPull} refreshing={pull}>
+    <Page title={bn ? 'কিছু ঠিক নেই?' : 'Something wrong?'} subtitle={bn ? 'সমস্যা খুঁজে ঠিক করা' : 'Find and fix problems'} onRefresh={onPull} refreshing={pull}>
       <Hero grad={serious ? HERO_BAD : warn ? HERO_WARN : HERO_OK} right={loading ? <ActivityIndicator color="#FFFFFF" accessibilityLabel={bn ? 'দেখা হচ্ছে' : 'Checking'} /> : undefined} icon={serious ? 'alert-circle-outline' : warn ? 'alert-outline' : 'check-decagram-outline'} title={serious ? (bn ? 'গুরুতর সমস্যা আছে' : 'Serious problems') : warn ? (bn ? 'কিছু সতর্কতা' : 'Some warnings') : loading && issues.length === 0 ? (bn ? 'দেখছি…' : 'Checking…') : (bn ? 'সব ঠিক আছে ✓' : 'All good ✓')}
-        subtitle={bn ? 'অ্যাপ প্রতি ১৫ সেকেন্ডে নিজেই দেখে নেয়, নতুন সমস্যা হলে নোটিফিকেশন দেয়।' : 'The app checks itself every 15 seconds and notifies you of new problems.'}>
-        <View style={{ flexDirection: 'row', gap: 12 }}>
+        subtitle={bn ? 'কী করবেন: সমস্যা থাকলে নিচের বোতাম চাপলেই ঠিক করার জায়গায় নিয়ে যাবে। অ্যাপ নিজে থেকেই বারবার দেখে নেয়।' : 'If something is wrong, the button below takes you to the fix. The app keeps checking by itself.'}>
+        <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
           <HeroStat value={formatBangladeshNumber(serious, language)} label={bn ? 'গুরুতর' : 'Serious'} />
           <HeroStat value={formatBangladeshNumber(warn, language)} label={bn ? 'সতর্কতা' : 'Warnings'} />
-          <HeroStat value={bridge.serviceAlive ? (bn ? 'চালু' : 'On') : (bn ? 'বন্ধ' : 'Off')} label={bn ? 'সিঙ্ক' : 'Sync'} />
+          <HeroStat value={bridge.serviceAlive ? (bn ? 'চালু' : 'On') : (bn ? 'বন্ধ' : 'Off')} label={bn ? 'সংযোগ' : 'Sync'} />
         </View>
       </Hero>
 
@@ -55,8 +55,10 @@ export default function HealthScreen() {
           <Pressable key={i.key} disabled={!i.fix} accessibilityRole={i.fix ? 'button' : undefined} accessibilityLabel={i.fix ? `${bn ? i.bn : i.en}. ${bn ? i.fix.bn : i.fix.en}` : undefined} onPress={() => fix(i)} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
           <Card>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <AppIcon name={s.icon} size={26} color={i.severity === 'critical' ? colors.danger : i.severity === 'warn' ? colors.warning : colors.textMuted} />
-              <Text style={{ flex: 1, fontWeight: '700' }}>{bn ? i.bn : i.en}</Text>
+              <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
+                <AppIcon name={s.icon} size={26} color={i.severity === 'critical' ? colors.danger : i.severity === 'warn' ? colors.warning : colors.textMuted} />
+              </View>
+              <Text style={{ flex: 1, fontWeight: '800', fontSize: 15.5, lineHeight: 22, color: colors.textPrimary }}>{bn ? i.bn : i.en}</Text>
               <AppBadge tone={s.tone} label={bn ? s.bn : s.en} />
             </View>
             <Text style={{ marginTop: 8, opacity: 0.85, lineHeight: 21 }}>{bn ? i.whyBn : i.whyEn}</Text>
@@ -66,13 +68,13 @@ export default function HealthScreen() {
         );
       })}
 
-      <Card title={bn ? 'সংযোগের বিবরণ' : 'Connection details'}>
-        <Text>{bn ? 'ব্যাকগ্রাউন্ড সিঙ্ক: ' : 'Background sync: '}{bridge.serviceAlive ? (bn ? 'চালু ✓' : 'running ✓') : (bn ? 'বন্ধ' : 'stopped')}</Text>
+      <Card icon="connection" title={bn ? 'সংযোগের বিবরণ' : 'Connection details'}>
+        <Text>{bn ? 'পেছনে চলা সংযোগ: ' : 'Background sync: '}{bridge.serviceAlive ? (bn ? 'চালু ✓' : 'running ✓') : (bn ? 'বন্ধ' : 'stopped')}</Text>
         <Text>{bn ? 'শেষবার সংযোগ হয়েছে: ' : 'Last successful sync: '}{bridge.lastOk ? formatBangladeshDateTime(new Date(bridge.lastOk), language) : (bn ? 'এখনও হয়নি' : 'not yet')}</Text>
         <Text>{bn ? 'পাঠাতে বাকি: ' : 'Waiting to upload: '}{formatBangladeshNumber(bridge.queued, language)}</Text>
         <Text>{bn ? 'অ্যাকাউন্ট: ' : 'Account: '}{bridge.accountEmail || (bridge.accountName ? `${bridge.accountName} · ${bn ? 'Telegram/ফোন লগইন' : 'Telegram/phone login'}` : (bn ? 'এই ফোন জোড়া আছে' : 'This phone is paired'))}</Text>
         {bridge.lastError ? <Text style={{ color: colors.danger }}>{bridge.lastError}</Text> : null}
-        <View style={{ marginTop: 10 }}><AppButton variant="secondary" icon="refresh" label={bn ? 'এখনই দেখুন' : 'Check now'} onPress={reload} /></View>
+        <View style={{ marginTop: 10 }}><AppButton variant="secondary" icon="refresh" label={bn ? 'আবার পরীক্ষা করুন' : 'Check again'} onPress={reload} /></View>
       </Card>
     </Page>
   );

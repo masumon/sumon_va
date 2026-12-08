@@ -55,7 +55,7 @@ export default function ScriptsScreen() {
   };
 
   return (
-    <Page title={bn ? 'সহকারীর বাঁধা উত্তর' : 'Ready answers'} subtitle={bn ? 'সহকারী যে কথাগুলো বলে' : 'The sentences the assistant says'} back={bn ? 'নিয়ম' : 'Rules'} onRefresh={cfg.reload} refreshing={cfg.loading && !!scripts}
+    <Page title={bn ? 'তৈরি উত্তর' : 'Ready answers'} subtitle={bn ? 'বারবার লাগে এমন উত্তর' : 'Answers used again and again'} back={bn ? 'সেটিং ও হিসাব' : 'Settings & records'} onRefresh={cfg.reload} refreshing={cfg.loading && !!scripts}
       footer={scripts ? (<View style={{ gap: 8 }}>
             <AppButton label={bn ? `সংরক্ষণ করুন${dirty ? ` (${num(dirty, true)}টি বদল)` : ''}` : `Save${dirty ? ` (${dirty} changes)` : ''}`} icon="content-save-outline" disabled={!dirty} onPress={() => void save()} />
             {dirty ? <AppButton variant="ghost" label={bn ? 'বদল বাতিল' : 'Discard changes'} onPress={() => setEdits({})} /> : null}
@@ -63,13 +63,13 @@ export default function ScriptsScreen() {
       <Status loading={cfg.loading && !scripts} error={scripts ? null : cfg.error} onRetry={cfg.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {scripts ? (
         <>
-          <Hero icon="text-box-edit-outline" title={bn ? 'নিজের মতো করে লিখুন' : 'Make it sound like you'} subtitle={bn ? '«তার নাম», «আপনার নাম» ধরনের লেখা যেমন আছে রাখুন: সহকারী নিজে আসল নাম বসায়।' : 'Keep words like «their name» as they are: the assistant fills in the real name.'} />
-          <ChipGroup<Lang> options={['bn', 'en']} value={lang} labelOf={(l) => (l === 'bn' ? 'বাংলা' : 'English')} onChange={(l) => { if (l) { setLang(l); setEdits({}); } }} />
+          <Hero icon="text-box-edit-outline" eyebrow={bn ? 'তৈরি উত্তর' : 'Ready answers'} title={bn ? 'নিজের মতো করে লিখুন' : 'Make it sound like you'} subtitle={bn ? 'কী করবেন: যেকোনো উত্তর বদলে নিচে “সংরক্ষণ করুন” চাপুন। «তার নাম», «আপনার নাম» ধরনের লেখা যেমন আছে রাখুন — সহকারী নিজে আসল নাম বসাবে।' : 'Change any answer, then press Save below. Keep words like «their name» as they are.'} />
+          <ChipGroup<Lang> label={bn ? 'কোন ভাষার উত্তর বদলাবেন' : 'Which language'} options={['bn', 'en']} value={lang} labelOf={(l) => (l === 'bn' ? 'বাংলা' : 'English')} onChange={(l) => { if (l) { setLang(l); setEdits({}); } }} />
           {SCRIPTS.map(([key, title, hint]) => (
-            <Card key={key} title={title}>
-              <Text style={{ opacity: 0.65, fontSize: 12, marginBottom: 6 }}>{hint}</Text>
+            <Card key={key} icon="text-box-outline" title={title}>
+              <Text style={{ color: colors.textSecondary, fontSize: 13.5, lineHeight: 20, marginBottom: 8 }}>{hint}</Text>
               <AppTextInput multiline value={edits[key] ?? toPlain(scripts[lang]?.[key] ?? '', bn)} onChangeText={(v) => setEdits((e) => ({ ...e, [key]: v }))}
-                editable={key !== 'identity_reply' || true} style={{ minHeight: 70, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 10, textAlignVertical: 'top' }} />
+                editable={key !== 'identity_reply' || true} accessibilityLabel={title} style={{ minHeight: 84, borderWidth: 1, borderColor: colors.border, borderRadius: 18, padding: 14, textAlignVertical: 'top', backgroundColor: colors.surfaceMuted, color: colors.textPrimary, fontSize: 15, lineHeight: 23 }} />
             </Card>
           ))}
         </>

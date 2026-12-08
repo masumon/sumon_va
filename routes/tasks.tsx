@@ -62,7 +62,7 @@ export default function TasksScreen() {
       <Hero
         icon="checkbox-marked-circle-outline"
         title={bn ? 'কাজের তালিকা' : 'Your tasks'}
-        subtitle={late ? (bn ? `${num(late, true)}টির সময় পার হয়ে গেছে` : `${late} overdue`) : (bn ? 'সময়মতো চলছে ✓' : 'On track ✓')}
+        subtitle={late ? (bn ? `${num(late, true)}টি কাজের সময় পার হয়ে গেছে` : `${late} overdue`) : (bn ? 'আজ আগে যা করবেন, এখানে সাজানো আছে' : 'What to do first today')}
       >
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <HeroStat value={formatBangladeshNumber(confirmedOpen.length, language)} label={bn ? 'নিশ্চিত বাকি' : 'Open'} />
@@ -70,6 +70,7 @@ export default function TasksScreen() {
           <HeroStat value={formatBangladeshNumber(late, language)} label={bn ? 'দেরি' : 'Overdue'} />
         </View>
       </Hero>
+      <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary, paddingHorizontal: 4 }}>{bn ? 'কী করবেন? শেষ হলে গোল চিহ্নে চাপুন। নতুন কাজ নিচে লিখে যোগ করুন।' : 'Tap the circle when done. Add a new task below.'}</Text>
 
       {/* Compact Quick-Add Task Row */}
       <View
@@ -77,8 +78,8 @@ export default function TasksScreen() {
           flexDirection: 'row',
           alignItems: 'center',
           gap: 8,
-          padding: 8,
-          borderRadius: design.radiusCard,
+          padding: 10,
+          borderRadius: 26,
           borderWidth: 1,
           borderColor: design.cardBorder,
           backgroundColor: colors.surface,
@@ -91,9 +92,9 @@ export default function TasksScreen() {
           placeholderTextColor={colors.textMuted}
           style={{
             flex: 1,
-            minHeight: 42,
-            paddingHorizontal: 12,
-            borderRadius: 10,
+            minHeight: 52,
+            paddingHorizontal: 16,
+            borderRadius: 999,
             backgroundColor: colors.surfaceMuted,
             color: colors.textPrimary,
             fontSize: 13.5,
@@ -108,9 +109,9 @@ export default function TasksScreen() {
             void act(async () => { await va.addTask(title.trim()); setTitle(''); showSnackbar(bn ? '✓ নতুন কাজ যোগ হয়েছে' : '✓ Task added', 'success'); });
           }}
           style={{
-            height: 42,
-            paddingHorizontal: 14,
-            borderRadius: 10,
+            height: 52,
+            paddingHorizontal: 18,
+            borderRadius: 999,
             backgroundColor: colors.primary,
             opacity: busy ? 0.5 : 1,
             alignItems: 'center',
@@ -125,7 +126,7 @@ export default function TasksScreen() {
       <AppButton
         variant="secondary"
         icon="auto-fix"
-        label={bn ? '✨ AI দিয়ে কাজ সাজান ও প্রস্তাব নিশ্চিত করুন' : '✨ Smart organize tasks'}
+        label={bn ? 'AI দিয়ে কাজ সাজান' : 'Organize tasks with AI'}
         disabled={busy}
         onPress={() => void act(async () => {
           const r = await va.smartOrganizeTasks();
@@ -135,7 +136,7 @@ export default function TasksScreen() {
       <AppButton
         variant="secondary"
         icon="broom"
-        label={bn ? '🧹 ৭ দিনের পুরোনো কাজ পরিষ্কার' : '🧹 Close tasks overdue 7+ days'}
+        label={bn ? '৭ দিনের পুরোনো কাজ বন্ধ করুন' : 'Close tasks overdue 7+ days'}
         disabled={busy}
         onPress={() => void act(async () => {
           const r = await va.cleanOldTasks(7);
@@ -157,8 +158,8 @@ export default function TasksScreen() {
               onPress={() => { setTab(t.k); setVisibleCount(20); }}
               style={{
                 flex: 1,
-                minHeight: 42,
-                borderRadius: 12,
+                minHeight: 48,
+                borderRadius: 999,
                 alignItems: 'center',
                 justifyContent: 'center',
                 backgroundColor: active ? colors.primary : colors.surface,
@@ -189,7 +190,7 @@ export default function TasksScreen() {
       ) : null}
 
       {shown.slice(0, visibleCount).map((t) => (
-        <View key={t.id} style={{ gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+        <View key={t.id} style={{ gap: 8, padding: 16, borderRadius: 26, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Pressable
               accessibilityRole="checkbox"
@@ -198,7 +199,7 @@ export default function TasksScreen() {
               disabled={busy}
               onPress={() => void act(() => va.toggleTask(t.id))}
               hitSlop={8}
-              style={{ minWidth: 42, minHeight: 42, alignItems: 'center', justifyContent: 'center' }}
+              style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
             >
               <AppIcon name={t.is_done ? 'check-circle' : 'circle-outline'} size={26} color={t.is_done ? colors.success : colors.primary} />
             </Pressable>
@@ -213,7 +214,7 @@ export default function TasksScreen() {
                   <AppBadge label={bn ? 'প্রস্তাবিত (AI/দাপ্তরিক)' : 'Proposed'} tone="warning" />
                 </View>
               ) : null}
-              <Text style={{ fontWeight: '600', fontSize: 14, textDecorationLine: t.is_done ? 'line-through' : 'none', opacity: t.is_done ? 0.6 : 1 }}>
+              <Text style={{ fontWeight: '600', fontSize: 15.5, lineHeight: 23, textDecorationLine: t.is_done ? 'line-through' : 'none', opacity: t.is_done ? 0.6 : 1 }}>
                 {t.title}
               </Text>
               <Text style={{ opacity: 0.65, fontSize: 11.5, marginTop: 2 }}>
@@ -231,7 +232,7 @@ export default function TasksScreen() {
                 accessibilityLabel={bn ? 'অগ্রগতি লিখুন' : 'Add progress'}
                 onPress={() => { setEditId(editId === t.id ? null : t.id); setState(null); setProgress(''); setBlocker(''); }}
                 hitSlop={8}
-                style={{ minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}
+                style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
               >
                 <AppIcon name="progress-pencil" size={20} color={colors.textMuted} />
               </Pressable>
@@ -241,7 +242,7 @@ export default function TasksScreen() {
               accessibilityLabel={bn ? 'মুছুন' : 'Delete'}
               onPress={() => setAskDelete({ id: t.id, title: t.title })}
               hitSlop={8}
-              style={{ minWidth: 40, minHeight: 40, alignItems: 'center', justifyContent: 'center' }}
+              style={{ minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}
             >
               <AppIcon name="trash-can-outline" size={20} color={colors.textMuted} />
             </Pressable>
