@@ -7,6 +7,7 @@ import { Card, ToggleRow, useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { Page } from '../src/va/Page';
 import { Hero } from '../src/va/Hero';
+import { useAppActive } from '../src/va/hooks';
 import { num } from '../src/va/bd';
 import { getStatus, isFcmWakeAvailable, openAppSettings, openBatterySettings, setFcmWake } from '../modules/va-bridge';
 import { PREF_FCM_WAKE, PREF_VIVO_DONE, readBoolPref, readPref, writeBoolPref, writePref } from '../src/va/localPrefs';
@@ -23,7 +24,8 @@ export default function VivoSetupScreen() {
   const { showSnackbar } = useAppFeedback();
   const [doneManual, setDoneManual] = useState<VivoStepKey[]>([]);
   const [fcmOn, setFcmOn] = useState(false);
-  const bridge = getStatus();
+  const appActive = useAppActive();
+  const bridge = appActive ? getStatus() : getStatus();
   const firebaseHere = isFcmWakeAvailable();
 
   useEffect(() => {
@@ -66,7 +68,7 @@ export default function VivoSetupScreen() {
   }).length;
 
   return (
-    <Page title={bn ? 'ফোনের সেটআপ (Vivo)' : 'Phone setup (Vivo)'} subtitle={bn ? 'অ্যাপ যাতে বন্ধ না হয়' : 'So the app keeps running'}>
+    <Page title={bn ? 'ফোনের সেটআপ (Vivo)' : 'Phone setup (Vivo)'} subtitle={bn ? 'অ্যাপ যাতে বন্ধ না হয়' : 'So the app keeps running'} back={bn ? 'আরও সেটিং' : 'More settings'}>
       <Hero icon="cellphone-cog" eyebrow={bn ? 'ফোনের সেটআপ' : 'Phone setup'} title={bn ? 'একবার করে নিলেই হবে' : 'Do it once'} subtitle={bn ? 'কী করবেন: নিচের ধাপগুলো একটা একটা করে শেষ করুন, তাহলে অ্যাপ না খুললেও সহকারী চলতে থাকবে।' : 'Finish the steps below one by one, and the assistant keeps working even if you do not open the app.'} />
       <Card title={bn ? `হয়েছে ${num(doneCount, bn)}টি / মোট ${num(VIVO_STEPS.length, bn)}টি` : `${doneCount} of ${VIVO_STEPS.length} done`}>
         <Text style={{ lineHeight: 22, color: colors.textPrimary }}>

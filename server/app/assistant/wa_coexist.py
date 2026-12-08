@@ -180,7 +180,10 @@ async def history(db: AsyncSession, cfg: dict[str, Any], val: dict[str, Any], te
             if not getattr(contact, "category", None):
                 contact.category = cat_in
             contact.need = _describe_intent_fallback(latest_in_body, k_in, cat_in)[:200]
-            contact.summary = latest_in_body[:200]
+            if privacy.is_private(contact, cat_in):
+                contact.summary = "ব্যক্তিগত বার্তা (লেখা সুরক্ষিত)"
+            else:
+                contact.summary = privacy.mask_secrets(latest_in_body)[0][:200]
 
     for h in val.get("history") or []:
         if h.get("errors"):
@@ -443,6 +446,9 @@ async def merge_webhook_audio(db: AsyncSession, phone: str, msg: WaMessage, ts: 
         msg.meta = {**(msg.meta or {}), "voice_duration_sec": int(secs), "voice_merged": True}
         row.status = "discarded"
         row.meta = {**meta, "merged_into": msg.wa_id or str(msg.id), "voice_merged": True}
+        twin_contact = await db.get(WaContact, row.contact_id)
+        if twin_contact and twin_contact.id != msg.contact_id and (twin_contact.unread or 0) > 0:
+            twin_contact.unread = max(0, int(twin_contact.unread) - 1)
         return {"duration_sec": int(secs), "listener_row_id": str(row.id)}
     return None
 

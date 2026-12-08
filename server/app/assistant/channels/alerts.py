@@ -153,11 +153,14 @@ async def send_fcm_wake(db: AsyncSession, *, title: str, body: str, data: dict[s
         from google.oauth2 import service_account
     except ImportError:
         return {"ok": False, "reason": "fcm_auth_unavailable"}
-    try:
+    def _refresh_token() -> str:
         creds = service_account.Credentials.from_service_account_file(
             creds_path, scopes=["https://www.googleapis.com/auth/firebase.messaging"])
         creds.refresh(_GARequest())
-        access = creds.token
+        return str(creds.token or "")
+
+    try:
+        access = await asyncio.to_thread(_refresh_token)
     except Exception as exc:  # noqa: BLE001
         return {"ok": False, "reason": "fcm_auth_failed", "detail": str(exc)[:120]}
     payload = {"message": {
@@ -169,7 +172,7 @@ async def send_fcm_wake(db: AsyncSession, *, title: str, body: str, data: dict[s
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0)) as client:
             r = await client.post(
-                f"https://fcm.googleapis.com/v1/projects/{project_id}/messages",
+                f"https://fcm.googleapis.com/v1/projects/{project_id}/messages:send",
                 json=payload, headers={"Authorization": f"Bearer {access}"},
             )
     except httpx.HTTPError as exc:
@@ -197,9 +200,15 @@ async def _held_rows(db: AsyncSession, hours: int = 24) -> list[tuple[Any, dict[
     cut = flow.utcnow() - timedelta(hours=hours)
     out: list[tuple[Any, dict[str, Any]]] = []
     try:
-        rows = (await db.execute(
-            select(Notification).where(Notification.type == HELD_TYPE, Notification.is_deleted == False,  # noqa: E712
-                                       Notification.created_at >= cut).order_by(Notification.created_at))).scalars().all()
+        if hasattr(db, "begin_nested"):
+            async with db.begin_nested():
+                rows = (await db.execute(
+                    select(Notification).where(Notification.type == HELD_TYPE, Notification.is_deleted == False,  # noqa: E712
+                                               Notification.created_at >= cut).order_by(Notification.created_at))).scalars().all()
+        else:
+            rows = (await db.execute(
+                select(Notification).where(Notification.type == HELD_TYPE, Notification.is_deleted == False,  # noqa: E712
+                                           Notification.created_at >= cut).order_by(Notification.created_at))).scalars().all()
         out = [(r.id, {"who": r.title or "", "cid": (r.meta or {}).get("cid", ""), "p": (r.meta or {}).get("p", 3),
                        "why": r.body or "", "ts": r.created_at.isoformat(timespec="seconds")}) for r in rows]
     except Exception:  # noqa: BLE001 — a caller with a partial schema (or a stub) still gets the legacy blob

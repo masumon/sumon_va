@@ -182,7 +182,7 @@ async def suggest_reply(db: AsyncSession, contact_id: uuid.UUID, instruction: st
         + _clone_dna_block(cfg, c)
         + brain.ai_context(cfg)
     )
-    user = (f"PROFILE: সম্বোধন={address or c.name or ''}; সুর={p.get('tone', '')}; সম্পর্ক={c.relation or ''}; বৈশিষ্ট্য={p.get('style', '')}\n"
+    user = (f"PROFILE: সম্বোধন={address or c.name or ''}; সুর={p.get('tone', '')}; সম্পর্ক={c.relation or ''}; বৈশিষ্ট্য={p.get('reply_length') or p.get('style', '')}\n"
             f"শেষ বার্তার ধরন: {pat.label} — {pat.hint}\n"
             f"লেখার ধরন: {dw.TONE_HINT[tone] or 'স্বাভাবিক'}\n"
             f"আমার অবস্থা: {st['label']} ({st['say']}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"
@@ -190,8 +190,13 @@ async def suggest_reply(db: AsyncSession, contact_id: uuid.UUID, instruction: st
             f"NOTES: {'; '.join(notes) or '—'}\nসুমনের নির্দেশ: {instruction[:300] or '—'}\n"
             + (("আগের খসড়াগুলো সুমনের পছন্দ হয়নি — এগুলোর মতো লিখবে না, অন্য ভাষায় ও অন্যভাবে লেখো:\n" + "\n".join(f"- {a}" for a in avoid) + "\n") if avoid else "")
             + f"\nকথোপকথন:\n{thread}")
+    _priv = privacy.is_private(c)
     try:
-        text = _clean_draft(await ai_hub.run(db, "writing", system, user[:3800], max_tokens=300))
+        text = _clean_draft(await ai_hub.run(db, "writing", system, user[:3800], max_tokens=300,
+                                             is_family=bool(getattr(c, "is_family", False)), family_ai=True,
+                                             category=getattr(c, "category", None),
+                                             sensitive=_priv, allow_cache=not _priv,
+                                             cache_person=str(getattr(c, "id", "") or "") or None))
     except ai_hub.HubError:
         text = ""
     if not text or (avoid and _norm(text) in {_norm(a) for a in avoid}):
@@ -277,8 +282,14 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
             safe_user, pii_map = security_guard.pii_tokenize(safe_user)
     except Exception:  # noqa: BLE001 — the guard must never break a reply
         pii_map = {}
+    _priv_auto = privacy.is_private(contact)
     try:
-        text = _clean_draft(await ai_hub.run(db, "writing", system, safe_user, max_tokens=220))
+        text = _clean_draft(await ai_hub.run(db, "writing", system, safe_user, max_tokens=220,
+                                             is_family=bool(getattr(contact, "is_family", False)),
+                                             family_ai=bool((cfg.get("ai") or {}).get("family_ai")),
+                                             category=getattr(contact, "category", None),
+                                             sensitive=_priv_auto, allow_cache=not _priv_auto,
+                                             cache_person=str(getattr(contact, "id", "") or "") or None))
     except ai_hub.HubError:
         return None
     if not text:

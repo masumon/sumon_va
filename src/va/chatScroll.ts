@@ -24,17 +24,22 @@ export function shouldAutoScrollToBottom(args: { offsetY: number; contentHeight:
 }
 
 /** ⋮ ড্রপডাউনের অবস্থান — safe-area-র নিচে, ডানদিকে, কমপ্যাক্ট চওড়া। */
-export function menuAnchor(args: { insetsTop: number; screenWidth: number }): {
+export function menuAnchor(args: { insetsTop: number; screenWidth: number; screenHeight?: number }): {
   top: number;
   right: number;
   width: number;
   maxHeight: number;
 } {
   const width = Math.min(300, Math.floor(args.screenWidth * 0.86));
+  const top = args.insetsTop + 56;
+  const rawMax = Math.floor(args.screenWidth * 1.15);
+  const maxHeight = args.screenHeight && args.screenHeight > top + 160
+    ? Math.min(rawMax, Math.floor(args.screenHeight - top - 16))
+    : rawMax;
   return {
-    top: args.insetsTop + 56,
+    top,
     right: 8,
     width,
-    maxHeight: Math.floor(args.screenWidth * 1.1),
+    maxHeight,
   };
 }

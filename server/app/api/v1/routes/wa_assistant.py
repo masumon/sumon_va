@@ -314,7 +314,7 @@ async def clear_spam(db: AsyncSession = Depends(get_db), admin_id: str = Depends
 
 
 @router.get("/admin/wa/contacts", response_model=ApiResponse)
-async def contacts(view: str = Query("all", max_length=10), q: str = Query("", max_length=60), page: int = Query(1, ge=1, le=500),
+async def contacts(view: str = Query("all", max_length=20), q: str = Query("", max_length=60), page: int = Query(1, ge=1, le=500),
                    src: str = Query("", max_length=300),
                    db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
     preview = select(func.coalesce(WaMessage.transcript, WaMessage.body)).where(WaMessage.contact_id == WaContact.id) \
@@ -340,10 +340,10 @@ async def contacts(view: str = Query("all", max_length=10), q: str = Query("", m
         stmt = stmt.where(WaContact.id.in_(select(WaMessage.contact_id).where(WaMessage.status == "failed", WaMessage.created_at >= _now() - timedelta(days=1))))
     elif view == "blocked":
         stmt = stmt.where(WaContact.is_blocked == True)  # noqa: E712
-    elif view in ("business", "personal", "social", "spam"):
-        stmt = stmt.where(WaContact.category == view)
     elif view == "family":
-        stmt = stmt.where(WaContact.is_family == True)  # noqa: E712
+        stmt = stmt.where(or_(WaContact.is_family == True, WaContact.category == "family"))  # noqa: E712
+    elif view in ("business", "partner", "office", "service", "relative", "friend", "personal", "social", "finance", "medical", "religious", "official", "expat", "spam"):
+        stmt = stmt.where(WaContact.category == view)
     elif view == "vip":
         stmt = stmt.where(WaContact.is_vip == True)  # noqa: E712
     elif view == "work":  # business: people asking about new work
@@ -404,7 +404,7 @@ class ContactPatch(BaseModel):
     is_family: bool | None = None
     is_blocked: bool | None = None
     state: str | None = Field(default=None, pattern="^(assistant|owner|done)$")
-    category: str | None = Field(default=None, pattern="^(business|personal|social|spam)?$")
+    category: str | None = Field(default=None, pattern="^(business|partner|office|service|family|relative|friend|personal|social|finance|medical|religious|official|expat|spam)?$")
 
 
 @router.patch("/admin/wa/contacts/{cid}", response_model=ApiResponse)
@@ -465,8 +465,12 @@ def _profile_view(c: WaContact) -> dict[str, Any]:
 
 
 def _profile_has_politics(text: str) -> bool:
+    import re as _re
+
     t = (text or "").lower()
-    return any(w.lower() in t for w in _PROFILE_POLITICS_WORDS)
+    if any(w in t for w in ("রাজনীতি", "politics", "political", "ভোট", "নির্বাচন")):
+        return True
+    return bool(_re.search(r"(?:^|[^\w\u0980-\u09FF])দল(?:$|[^\w\u0980-\u09FF])", t))
 
 
 @router.patch("/admin/wa/contacts/{cid}/profile", response_model=ApiResponse)
@@ -575,6 +579,8 @@ async def approve(mid: uuid.UUID, body: TextIn | None = None, db: AsyncSession =
         raise HTTPException(status_code=404, detail="এই বার্তা আর পাঠানোর অপেক্ষায় নেই")
     c = await db.get(WaContact, m.contact_id)
     is_priv = bool(c and privacy.is_private(c))
+    old_draft = privacy.unseal(m.body) or ""
+    edited = bool(body and body.text.strip() and body.text.strip() != old_draft.strip())
     m.error = None
     if body and body.text.strip():
         m.meta = {**(m.meta or {}), "edited": True}
@@ -582,6 +588,22 @@ async def approve(mid: uuid.UUID, body: TextIn | None = None, db: AsyncSession =
         m.body = privacy.seal(raw_text) if is_priv else raw_text
     elif is_priv and m.body:
         m.body = privacy.seal(privacy.unseal(m.body))
+    final_plain = privacy.unseal(m.body) or ""
+    if c and final_plain:
+        try:
+            _cfg = await wcfg.load_config(db)
+            _inb = (await db.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.direction == "in")
+                                     .order_by(WaMessage.created_at.desc()).limit(1))).scalar_one_or_none()
+            _inb_txt = privacy.unseal(_inb.transcript or _inb.body) if _inb else ""
+            if _inb_txt:
+                async with db.begin_nested():
+                    await flow.record_owner_correction(
+                        db, c, _inb_txt, old_draft, final_plain,
+                        "owner_corrected" if edited else "owner_approved",
+                        category=c.category or "", family_ai=bool((_cfg.get("ai") or {}).get("family_ai")),
+                    )
+        except Exception:  # noqa: BLE001 — learning must never block approval
+            pass
     m.status, m.send_after = "queued", _now()
     await _promise_task(db, c, privacy.unseal(m.body))
     if c:
@@ -598,6 +620,22 @@ async def discard(mid: uuid.UUID, db: AsyncSession = Depends(get_db), _a: str = 
     m = await db.get(WaMessage, mid)
     if not m or m.status not in ("draft", "queued"):
         raise HTTPException(status_code=404, detail="এই বার্তা আর অপেক্ষায় নেই")
+    try:
+        c = await db.get(WaContact, m.contact_id)
+        _draft_txt = privacy.unseal(m.body) or ""
+        if c and _draft_txt:
+            _cfg = await wcfg.load_config(db)
+            _inb = (await db.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.direction == "in")
+                                     .order_by(WaMessage.created_at.desc()).limit(1))).scalar_one_or_none()
+            _inb_txt = privacy.unseal(_inb.transcript or _inb.body) if _inb else ""
+            if _inb_txt:
+                async with db.begin_nested():
+                    await flow.record_owner_correction(
+                        db, c, _inb_txt, _draft_txt, _draft_txt, "telegram_reject",
+                        category=c.category or "", family_ai=bool((_cfg.get("ai") or {}).get("family_ai")),
+                    )
+    except Exception:  # noqa: BLE001
+        pass
     m.status = "discarded"
     await db.commit()
     return ApiResponse(data=_message(m), message="বাদ দেওয়া হয়েছে")
@@ -1313,9 +1351,9 @@ async def ai_audit(days: int = Query(7, ge=1, le=90), db: AsyncSession = Depends
         items.append({
             "at": str(e.get("at") or ""),
             "provider": str(e.get("provider") or ""),
-            "model": None,  # the stored log never recorded a model name
-            "kind": "chat",  # the stored log records the event, not the hub task; every entry today is a chat call
-            "chars": 0,  # the stored log never recorded a char count
+            "model": e.get("model") if e.get("model") else None,
+            "kind": str(e.get("kind") or "chat"),
+            "chars": int(e.get("chars") or 0),
             "pseudonymized": bool(e.get("pseudonymized")),
             "tier": _AUDIT_TIER_LABEL.get(tier if isinstance(tier, int) else 2, "tier2-pass"),
         })

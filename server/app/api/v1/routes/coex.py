@@ -748,6 +748,7 @@ async def coex_send_voice(
     db.add(msg)
     c.unread = 0
     c.state = "owner"
+    c.hold_until = now + timedelta(hours=int((await wcfg.load_config(db)).get("hold_hours", 12)))
     c.last_outbound_at = c.last_message_at = now
     await alerts_mod.clear_held_for_contact(db, c)
     await db.commit()

@@ -825,7 +825,7 @@ async def _group_gate(msg_id: uuid.UUID) -> bool:
     async with AsyncSessionLocal() as db:
         msg = await db.get(WaMessage, msg_id)
         contact = await db.get(WaContact, msg.contact_id) if msg else None
-        if not msg or not contact or msg.direction != "in" or (msg.meta or {}).get("group") or call_ctx.is_call({"meta": msg.meta, "body": msg.body}):
+        if not msg or not contact or msg.direction != "in" or msg.status in ("imported", "discarded") or (msg.meta or {}).get("merged_into") or (msg.meta or {}).get("group") or call_ctx.is_call({"meta": msg.meta, "body": msg.body}):
             return True
         wcfg.use_scope(wcfg.scope_for_channel(contact.channel))
         cfg = await wcfg.load_config(db)
@@ -873,8 +873,8 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     contact = await db.get(WaContact, msg.contact_id) if msg else None
     if not msg or not contact:
         return
-    if msg.status == "imported":
-        return  # history is context only: no draft, no alert, no auto-send
+    if msg.status in ("imported", "discarded") or (msg.meta or {}).get("merged_into"):
+        return  # history or merged listener twin: no draft, no alert, no auto-send
     try:
         await identity.auto_link(db, contact)  # same phone number on another channel = same human (high confidence only; logged, reversible)
     except Exception:  # noqa: BLE001 - linking must never stop a message from being processed
@@ -991,8 +991,9 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                     _cached = _hub.semantic_cache_lookup(_hub._semantic_cache, _safe_in,
                                                          person=str(contact.id), topic=d.kind)
                     _cache_source = "semantic"
-            if _cached:
-                _checked = brain.guard_text(_cached, " ".join(notes) + " " + (d.reply or ""), limit=450)
+            _guard_pool = " ".join([*notes, text_in, brain.current_status(cfg).get("say", ""), str(cfg.get("reply_by") or ""), d.reply or ""])
+            if _cached and not any(tok in _cached for tok in ("[PERSON_", "[PHONE_", "[EMAIL_", "<PII_")):
+                _checked = brain.guard_text(_cached, _guard_pool, limit=450)
                 if _checked and _gate_for_proposal["action"] != "hold":
                     d.reply, d.source = _checked, "cache:" + _cache_source
             else:
@@ -1005,7 +1006,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 if better:
                     # Brain approval: the proposal must pass guard_text AND
                     # the confidence gate must not be holding this reply.
-                    _checked = brain.guard_text(better, " ".join(notes) + " " + (d.reply or ""), limit=450)
+                    _checked = brain.guard_text(better, _guard_pool, limit=450)
                     if _checked and _gate_for_proposal["action"] != "hold":
                         d.reply = _checked
                     else:
@@ -1254,6 +1255,11 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     try:
         _median = median_delay_from_recent(recent)
         delay = timing_delay_for(d.reason, d.priority, _median, delay)
+        _pref_timing = str((contact.profile or {}).get("reply_timing") or "").strip()
+        if _pref_timing == "now":
+            delay = min(delay, 5)
+        elif _pref_timing == "later" and d.priority > 1:
+            delay = max(delay, 60)
     except Exception:  # noqa: BLE001 — timing must never break sending
         pass
     out = WaMessage(contact_id=contact.id, direction="out", kind="text", body=stored_reply, reason=d.reason,
@@ -1273,10 +1279,13 @@ async def _telegram_card(db: AsyncSession, contact: WaContact, msg: WaMessage, t
     try:
         cfg = await wcfg.load_config(db, scope="app")
         who = contact.name or contact.phone.split(":")[-1]
-        summary = f"📩 {who}: {(text or '(লেখা নেই)')[:180]}"
-        draft_plain = privacy.unseal(draft.body) if draft and draft.body else ""
-        if draft_plain:
-            summary += f"\n✍ খসড়া উত্তর: {draft_plain[:220]}"
+        if privacy.is_private(contact):
+            summary = f"📩 {who}: (ভেতরের কথা এখানে নেই, অ্যাপে দেখুন)"
+        else:
+            summary = f"📩 {who}: {(text or '(লেখা নেই)')[:180]}"
+            draft_plain = privacy.unseal(draft.body) if draft and draft.body else ""
+            if draft_plain:
+                summary += f"\n✍ খসড়া উত্তর: {draft_plain[:220]}"
         await alerts.relay_to_owner_whatsapp(db, cfg, summary)
     except Exception:  # noqa: BLE001
         pass

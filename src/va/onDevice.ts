@@ -157,6 +157,14 @@ export function mediaRouteBn(route: MediaRoute, kind: 'voice' | 'photo'): string
   return `${what} যাবে: ইন্টারনেটে (ক্লাউড AI-এর কাছে) — ফোনের ছোট মডেল এখনো তৈরি নয়`;
 }
 
+export function mediaRouteText(route: MediaRoute, kind: 'voice' | 'photo', bn: boolean): string {
+  if (bn) return mediaRouteBn(route, kind);
+  const what = kind === 'voice' ? 'Voice' : 'Photo';
+  if (route === 'on-phone') return `${what}: understood on this phone only ✓`;
+  if (route === 'cloud-private-blocked') return `${what}: private chat — stays on this phone`;
+  return `${what}: sent to cloud AI (on-phone model not ready yet)`;
+}
+
 /** ডাউনলোডের অগ্রগতি — বাংলা MB হিসাব, কখনো ভুল সংখ্যা নয়। */
 export function downloadProgressBn(written: number, total: number): string {
   const mb = (b: number) => `${(b / (1024 * 1024)).toFixed(0)} MB`;

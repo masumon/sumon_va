@@ -24,9 +24,12 @@ CREATE TABLE IF NOT EXISTS va_memory_vectors (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
--- ৩) দ্রুত খোঁজার ইনডেক্স
+-- ৩) টেবিলের নিরাপত্তা (RLS চালু — যাতে Supabase-এর পাবলিক API দিয়ে বাইরে থেকে কেউ পড়তে না পারে)
+ALTER TABLE public.va_memory_vectors ENABLE ROW LEVEL SECURITY;
+
+-- ৪) দ্রুত খোঁজার ইনডেক্স (HNSW — খালি টেবিলেও শুরু থেকে নির্ভুল কাজ করে)
 CREATE INDEX IF NOT EXISTS va_memory_vectors_embedding_idx
-  ON va_memory_vectors USING ivfflat (embedding vector_cosine_ops) WITH (lists = 100);
+  ON va_memory_vectors USING hnsw (embedding vector_cosine_ops);
 
 -- ============================================================================
 -- মন্তব্য: embedding-এর মাত্রা ৩৮৪ ধরা হয়েছে (all-MiniLM-L6-v2 ধরনের মডেল)।

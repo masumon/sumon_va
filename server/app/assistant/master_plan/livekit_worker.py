@@ -128,6 +128,22 @@ def worker_status() -> dict[str, Any]:
     return {"running": _WORKER_PROC is not None, "pid": _WORKER_PROC.pid if _WORKER_PROC else None}
 
 
+def _stop_running_worker() -> None:
+    global _WORKER_PROC
+    if _WORKER_PROC is None:
+        return
+    try:
+        if _WORKER_PROC.poll() is None:
+            _WORKER_PROC.terminate()
+            try:
+                _WORKER_PROC.wait(timeout=3)
+            except subprocess.TimeoutExpired:
+                _WORKER_PROC.kill()
+    except Exception:  # noqa: BLE001
+        pass
+    _WORKER_PROC = None
+
+
 def ensure_worker(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | None = None) -> dict[str, Any]:
     """Phase 8 caller: start the LiveKit secretary worker — but ONLY when the owner has
     entered the SIP/LiveKit details and flipped the `live_call` switch on. Every other
@@ -135,7 +151,12 @@ def ensure_worker(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | N
     At most one supervised worker per server process; a dead worker is reaped so the
     scheduler can start it again on the next tick."""
     global _WORKER_PROC
+    mp = (cfg or {}).get("master_plan") or {}
+    if bool(mp.get("emergency_stop")) or not bool((cfg or {}).get("enabled", True)):
+        _stop_running_worker()
+        return {"ok": False, "reason": "switch_off", "note": "সহকারী বা ইমার্জেন্সি স্টপ বন্ধ — ওয়ার্কার থামানো হয়েছে"}
     if not switches.is_on("live_call", cfg):
+        _stop_running_worker()
         return {"ok": False, "reason": "switch_off", "note": "live_call সুইচ বন্ধ — মালিক চালু না করলে ওয়ার্কার চলবে না"}
     state = live_call.call_line_status(cfg, secrets)
     if state["missing"]:

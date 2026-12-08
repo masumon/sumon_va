@@ -9,6 +9,8 @@
  * এন্ডপয়েন্ট না থাকলে (404) স্ক্রিন সৎভাবে বলে "এখনো তৈরি হয়নি", ভুল তথ্য দেখায় না।
  */
 
+import { bd } from './bd';
+
 export const AI_AUDIT_ENDPOINT = '/admin/wa/privacy/ai-audit';
 
 export type AiAuditKind = 'chat' | 'translate' | 'vision' | 'writing' | 'json' | 'voice' | 'photo';
@@ -77,6 +79,7 @@ export function summarizeAudit(items: AiAuditEntry[]): {
 
 /** একটা সারির বাংলা বিবরণ — কখন, কোন সেবা, কী কাজ, কতটুকু, লুকানো হয়েছে কি না। */
 export function auditRowBn(e: AiAuditEntry): string {
-  const size = e.chars >= 1000 ? `${(e.chars / 1000).toFixed(1)} হাজার অক্ষর` : `${e.chars} অক্ষর`;
-  return `${e.provider}${e.model ? ` (${e.model})` : ''} · ${AI_AUDIT_KIND_BN[e.kind]} · ${size} · ${e.pseudonymized ? 'নাম-নম্বর লুকানো ✓' : tierBn(e.tier)}`;
+  const size = e.chars >= 1000 ? `${bd((e.chars / 1000).toFixed(1))} হাজার অক্ষর` : `${bd(e.chars)} অক্ষর`;
+  const kindLabel = AI_AUDIT_KIND_BN[e.kind] ?? String(e.kind || 'কাজ');
+  return `${e.provider}${e.model ? ` (${e.model})` : ''} · ${kindLabel} · ${size} · ${e.pseudonymized ? 'নাম-নম্বর লুকানো ✓' : tierBn(e.tier)}`;
 }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { AppState, BackHandler, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -56,6 +56,14 @@ export function Drawer() {
 
   // The menu always starts shut and shuts whenever the screen changes (owner bug, 2026-11-05).
   useEffect(() => { close(); }, [pathname, close]);
+  useEffect(() => {
+    if (!drawer) return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      close();
+      return true;
+    });
+    return () => sub.remove();
+  }, [drawer, close]);
   // R3: foregrounding used to shut the menu every time, so opening the menu and then coming back from another app (or
   // tapping just as navigation settled) made it vanish and the tap felt ignored. Now it only shuts after a long absence
   // (>60 s in the background). The 2026-11-05 guards stay: the menu still starts shut, still shuts on a screen change,

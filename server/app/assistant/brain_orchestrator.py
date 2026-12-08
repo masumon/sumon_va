@@ -255,7 +255,7 @@ async def brain_status(db: AsyncSession) -> dict[str, Any]:
     return {
         "orchestrator": "SUMON VA Central Brain v1",
         "enabled": bool(cfg.get("enabled", True)),
-        "mode": cfg.get("mode", "draft"),
+        "mode": cfg.get("mode", "shadow"),
         "emergency_stop": emergency_stopped,
         "agents_count": len(SPECIALIST_AGENTS),
         "agents": list(SPECIALIST_AGENTS),
@@ -276,7 +276,7 @@ async def set_emergency_stop(db: AsyncSession, stop: bool) -> dict[str, Any]:
     """Owner's 1-tap Emergency Stop / Pause Automation switch."""
     patch = {
         "enabled": not stop,
-        "mode": "draft" if stop else "draft",
+        "mode": "shadow",
         "master_plan": {"emergency_stop": bool(stop)},
     }
     for scope in ("app", "web"):

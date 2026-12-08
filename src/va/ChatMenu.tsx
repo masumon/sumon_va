@@ -20,7 +20,7 @@ type Item = { key: string; icon: IconName; bn: string; en: string; hintBn?: stri
 /** The ⋮ button for one chat. Everything you can do with this person lives here, exactly like WhatsApp's chat menu.
  * মালিকের নির্দেশ (2026-12-08): নিচ থেকে ওঠা শিট নয় — ডান-উপরে ছোট ড্রপডাউন (menuAnchor),
  * ⋮ বোতামের ঠিক নিচে বসে। */
-export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownChange }: { contact: Contact; onChanged?: () => void; size?: number; shown?: boolean; onShownChange?: (v: boolean) => void }) {
+export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownChange, onOpenInfo, onOpenSearch, onOpenInApp }: { contact: Contact; onChanged?: () => void; size?: number; shown?: boolean; onShownChange?: (v: boolean) => void; onOpenInfo?: () => void; onOpenSearch?: () => void; onOpenInApp?: () => void }) {
   const refreshAll = useShell((st) => st.refresh);
   const { colors, language } = useAppPreferences();
   const bn = language === 'bn';
@@ -34,8 +34,8 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const anchor = menuAnchor({ insetsTop: insets.top, screenWidth: width });
+  const { width, height } = useWindowDimensions();
+  const anchor = menuAnchor({ insetsTop: insets.top, screenWidth: width, screenHeight: height });
   const { showSnackbar } = useAppFeedback();
   const c = contact;
 
@@ -47,10 +47,17 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
     finally { setBusy(false); }
   };
   const patch = (p: Parameters<typeof va.patchContact>[1], ok?: string) => act(() => va.patchContact(c.id, p), ok);
-  const go = (path: string) => { setOpen(false); router.push({ pathname: path, params: { id: c.id } } as never); };
+  const go = (path: string, extra?: Record<string, string>) => { setOpen(false); router.push({ pathname: path, params: { id: c.id, ...(extra ?? {}) } } as never); };
+  const openInfo = () => {
+    setOpen(false);
+    if (inThisChat && onOpenInfo) onOpenInfo();
+    else router.push({ pathname: '/contact', params: { id: c.id, info: '1' } } as never);
+  };
 
   const items: Item[] = [
     ...(inThisChat ? [] : [{ key: 'open', icon: 'message-text-outline', bn: 'চ্যাট খুলুন', en: 'Open chat', run: () => go('/contact') } as Item]),
+    ...(inThisChat && onOpenSearch ? [{ key: 'search', icon: 'magnify', bn: 'এই চ্যাটে খুঁজুন', en: 'Search in chat', run: () => { setOpen(false); onOpenSearch(); } } as Item] : []),
+    ...(inThisChat && onOpenInApp ? [{ key: 'open_app', icon: 'open-in-new', bn: 'অ্যাপে খুলুন', en: 'Open in app', run: () => { setOpen(false); onOpenInApp(); } } as Item] : []),
     { key: 'profile', icon: 'account-outline', bn: 'প্রোফাইল', en: 'Profile', run: () => go('/profile') },
     c.unread > 0 || c.state !== 'done'
       ? { key: 'done', icon: 'check-circle-outline', bn: 'শেষ হিসেবে রাখুন', en: 'Done — handled', run: () => patch({ state: 'done' }, bn ? 'শেষ হিসেবে রাখা হয়েছে' : 'Marked done') }
@@ -62,9 +69,9 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
     { key: 'category', icon: 'shape-outline', bn: 'ধরন/বিভাগ বদলান', en: 'Change category', hintBn: categoryMeta(c.category)?.bn ?? 'সহকারী নিজে ঠিক করবে', hintEn: categoryMeta(c.category)?.en ?? 'decided by itself', run: () => setSub('category') },
     { key: 'family', icon: 'account-heart-outline', bn: 'পরিবার', en: 'Family', hintBn: 'পরিবারের মানুষ হিসেবে চিহ্নিত থাকবে', hintEn: 'answered by itself only when Family Auto is on in settings', on: c.is_family, run: () => patch({ is_family: !c.is_family }, bn ? (!c.is_family ? 'পরিবার হিসেবে চিহ্নিত হয়েছে' : 'পরিবার থেকে সরানো হয়েছে') : (!c.is_family ? 'Marked as family' : 'Removed from family')) },
     { key: 'vip', icon: 'star-outline', bn: 'গুরুত্বপূর্ণ', en: 'Important', on: c.is_vip, run: () => patch({ is_vip: !c.is_vip }, bn ? (!c.is_vip ? 'গুরুত্বপূর্ণ করা হয়েছে' : 'গুরুত্বপূর্ণ সরানো হয়েছে') : (!c.is_vip ? 'VIP added' : 'VIP removed')) },
-    { key: 'tags', icon: 'tag-outline', bn: 'ট্যাগ ও নোট', en: 'Tags and notes (client, case, NID…)', hintBn: `${num(c.tags?.length ?? 0, true)}টি ট্যাগ আছে`, hintEn: `${c.tags?.length ?? 0}`, run: () => go('/contact') },
+    { key: 'tags', icon: 'tag-outline', bn: 'ট্যাগ ও নোট', en: 'Tags and notes (client, case, NID…)', hintBn: `${num(c.tags?.length ?? 0, true)}টি ট্যাগ আছে`, hintEn: `${c.tags?.length ?? 0}`, run: openInfo },
     { key: 'task', icon: 'checkbox-marked-circle-plus-outline', bn: 'এই ব্যক্তির কাজ যোগ করুন', en: 'Add a task for this person', run: () => act(() => va.addTask(`${displayName(c)}: ${bn ? 'উত্তর দিন' : 'reply'}`, undefined, c.id), bn ? 'কাজ যোগ হয়েছে' : 'Task added') },
-    { key: 'xfer', icon: 'file-swap-outline', bn: 'পুরোনো চ্যাট আনা ও পাঠানো', en: 'Import / export chat', run: () => go('/contact') },
+    { key: 'xfer', icon: 'file-swap-outline', bn: 'পুরোনো চ্যাট আনা ও পাঠানো', en: 'Import / export chat', run: openInfo },
     { key: 'block', icon: 'block-helper', bn: 'ব্লক', en: 'Block', hintBn: 'উত্তর বা সতর্কবার্তা কিছুই আসবে না', hintEn: 'no reply, no alert', on: c.is_blocked, run: () => patch({ is_blocked: !c.is_blocked }, bn ? (!c.is_blocked ? 'ব্লক করা হয়েছে' : 'ব্লক খোলা হয়েছে') : (!c.is_blocked ? 'Blocked' : 'Unblocked')) },
     { key: 'clear', icon: 'delete-sweep-outline', bn: 'কথোপকথন মুছুন', en: 'Clear chat', hintBn: 'বার্তা মুছবে, ব্যক্তি থেকে যাবেন', hintEn: 'removes messages, keeps the person', danger: true, run: () => { setOpen(false); setConfirm(true); } },
   ];
@@ -104,7 +111,7 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
               <Text numberOfLines={1} style={{ fontWeight: '800', fontSize: 16, color: colors.textPrimary }}>{displayName(c)}</Text>
               <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 12 }}>{brandName(brandFor(c.channel, c.phone))} · {c.phone.split(':').slice(-1)[0]}</Text>
             </View>
-            {sub ? <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'পেছনে' : 'Back'} onPress={() => setSub(null)} hitSlop={8}><AppIcon name="arrow-left" size={22} color={colors.textPrimary} /></Pressable> : <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={close} hitSlop={8}><AppIcon name="close" size={22} color={colors.textPrimary} /></Pressable>}
+            {sub ? <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'পেছনে' : 'Back'} onPress={() => setSub(null)} hitSlop={8} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><AppIcon name="arrow-left" size={22} color={colors.textPrimary} /></Pressable> : <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={close} hitSlop={8} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><AppIcon name="close" size={22} color={colors.textPrimary} /></Pressable>}
           </View>
           <ScrollView style={{ maxHeight: anchor.maxHeight - 60 }}>
             {sub === 'mode' ? (['inherit', 'auto', 'telegram', 'draft', 'notify'] as const).map((m) => choice(bn ? MODE[m].bn : MODE[m].en, c.mode === m, () => { void patch({ mode: m }, bn ? '✓ উত্তরের ধরন বদলানো হয়েছে' : '✓ Reply style updated'); close(); }))

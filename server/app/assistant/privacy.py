@@ -330,14 +330,22 @@ AI_AUDIT_MAX = 200
 
 
 def audit_entry(*, provider: str, tier: int, pseudonymized: bool, message_id: str | None = None,
-                event: str = "ai_call", now: str | None = None) -> dict[str, Any]:
+                event: str = "ai_call", now: str | None = None, model: str | None = None,
+                kind: str = "chat", chars: int = 0) -> dict[str, Any]:
     """One metadata-only audit entry. Content is NEVER included."""
     from datetime import datetime as _dt
     from datetime import timezone as _tz
 
-    return {"at": now or _dt.now(_tz.utc).isoformat(timespec="seconds"), "event": event,
-            "provider": (provider or "")[:40], "tier": int(tier),
-            "pseudonymized": bool(pseudonymized), "message_id": (message_id or "")[:40]}
+    out: dict[str, Any] = {"at": now or _dt.now(_tz.utc).isoformat(timespec="seconds"), "event": event,
+                           "provider": (provider or "")[:40], "tier": int(tier),
+                           "pseudonymized": bool(pseudonymized), "message_id": (message_id or "")[:40]}
+    if model is not None:
+        out["model"] = str(model)[:80]
+    if kind and kind != "chat":
+        out["kind"] = str(kind)[:24]
+    if chars:
+        out["chars"] = max(0, int(chars))
+    return out
 
 
 def audit_append(entries: list[dict[str, Any]], entry: dict[str, Any], cap: int = AI_AUDIT_MAX) -> list[dict[str, Any]]:
@@ -381,17 +389,35 @@ async def record_ai_audit(db: Any, entry: dict[str, Any]) -> None:
 
 
 async def save_ai_audit(db: Any, entries: list[dict[str, Any]]) -> None:
-    """Persist the whole in-memory audit list at once (the hub flushes its
-    capped list here; callers keep metadata-only entries)."""
-    if db is None:
+    """Persist new in-memory audit entries by appending onto the stored DB log
+    (capped to AI_AUDIT_MAX) so restarts and stayed_silent:* entries are never clobbered."""
+    if db is None or not entries:
         return
     try:
         import json as _json
 
         from app.models.models import Setting
 
-        payload = _json.dumps(list(entries)[-AI_AUDIT_MAX:], ensure_ascii=False)
         row = (await db.execute(select(Setting).where(Setting.key == AI_AUDIT_KEY, Setting.is_deleted == False))).scalar_one_or_none()  # noqa: E712
+        existing: list[dict[str, Any]] = []
+        if row and row.value:
+            try:
+                existing = _json.loads(row.value) or []
+            except ValueError:
+                existing = []
+        if not isinstance(existing, list):
+            existing = []
+        seen = {(str(e.get("at", "")), str(e.get("provider", "")), str(e.get("message_id", "")), str(e.get("event", "")))
+                for e in existing if isinstance(e, dict)}
+        merged = list(existing)
+        for e in entries:
+            if not isinstance(e, dict):
+                continue
+            sig = (str(e.get("at", "")), str(e.get("provider", "")), str(e.get("message_id", "")), str(e.get("event", "")))
+            if sig not in seen:
+                merged.append(e)
+                seen.add(sig)
+        payload = _json.dumps(merged[-AI_AUDIT_MAX:], ensure_ascii=False)
         if row:
             row.value = payload
         else:

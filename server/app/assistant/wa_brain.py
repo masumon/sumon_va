@@ -403,7 +403,7 @@ def rule_match_for(reason: str, has_reply: bool) -> float:
     if reason in _RULE_MATCH_HIGH:
         return 1.0
     if reason == "answer":
-        return 0.6
+        return 0.85 if has_reply else 0.6
     if reason == "unknown":
         return 0.3
     return 0.6 if has_reply else 0.4
@@ -443,11 +443,19 @@ def role_for(contact: Any, category: str, cfg: dict[str, Any]) -> dict[str, Any]
 
 def saved_language(contact: Any) -> str:
     """Explicit per-person language, if the owner saved one (person profile
-    first, then the legacy profile['language']). '' when none is saved."""
+    first, then top-level profile['lang'] from Profile Card, then legacy profile['language']). '' when none is saved."""
     prof = getattr(contact, "profile", None) or {}
     pp = prof.get("person_profile") if isinstance(prof.get("person_profile"), dict) else {}
-    lang = str(pp.get("language") or prof.get("language") or "").strip().lower()
-    return lang if lang in ("sylheti", "bangla", "english", "banglish") else ""
+    raw = str(pp.get("language") or prof.get("lang") or prof.get("language") or "").strip().lower()
+    mapping = {
+        "bn": "bangla",
+        "bangla": "bangla",
+        "en": "english",
+        "english": "english",
+        "sylheti": "sylheti",
+        "banglish": "banglish",
+    }
+    return mapping.get(raw, "")
 
 
 def language_profile(contact: Any, cfg: dict[str, Any] | None = None) -> dict[str, str]:
@@ -490,9 +498,11 @@ def confidence_gate(d: "Decision", text: str, cfg: dict[str, Any]) -> dict[str, 
     scripted replies (salam, thanks, questions, safety scripts, the owner's
     own note) are certain by construction and are never held by the
     confidence band. Returns {action, reason}."""
+    hard = needs_owner_approval(text, d, cfg)
+    if hard in ("money", "otp") and d.reason != "note":
+        return {"action": "hold", "reason": hard, "confidence": d.confidence}
     if d.reason in _RULE_MATCH_HIGH or d.reason in ("note",):
         return {"action": "auto_send", "reason": "", "confidence": d.confidence}
-    hard = needs_owner_approval(text, d, cfg)
     if hard:
         return {"action": "hold", "reason": hard, "confidence": d.confidence}
     if d.priority == 1:
@@ -551,6 +561,7 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
         match = float(hits[0].get("similarity") or 0.0) if hits else 0.0
     except Exception:  # noqa: BLE001
         match = 0.0
+    has_examples = False
     clf_p: float | None = None
     try:
         from app.assistant import classifier as _clf
@@ -558,12 +569,17 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
 
         examples = _memory.examples_of(getattr(contact, "profile", None))
         if examples:
+            has_examples = True
             model = _clf.fit_centroid(examples)
             _label, clf_p = _clf.predict(model, body)
     except Exception:  # noqa: BLE001
         clf_p = None
     rule = rule_match_for(d.reason, bool(d.reply))
-    d.confidence = compute_confidence(match, rule, clf_p if clf_p is not None else 0.5)
+    if has_examples:
+        d.confidence = compute_confidence(match, rule, clf_p if clf_p is not None else 0.5)
+    else:
+        # Cold-start contact (0 learned examples yet): don't zero-penalize the 50% example weight.
+        d.confidence = round(0.8 * rule + 0.2 * 0.5, 3)
     d.confidence_parts = {"match": round(match, 3), "rule": rule,
                           "classifier": round(clf_p, 3) if clf_p is not None else None}
     return d
@@ -573,9 +589,9 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
                        recent: list[dict[str, Any]], notes: list[str], now: datetime | None = None) -> Decision:
     now = (now or now_dhaka()).astimezone(DHAKA)
     body = (transcript or text or "").strip()
-    # Phase 3: a saved per-person language wins over auto-detection.
+    # Phase 3: a saved per-person language wins over auto-detection (normalized to 2-char 'bn'/'en' for WaContact.lang VARCHAR(5)).
     _saved = saved_language(contact)
-    lang = (_saved if _saved in ("bangla", "english") else "bn") if _saved else detect_lang(body, getattr(contact, "lang", None))
+    lang = ("en" if _saved == "english" else "bn") if _saved else detect_lang(body, getattr(contact, "lang", None))
     scripts = {**cfg["scripts"].get("bn", {}), **(cfg["scripts"].get(lang) or {})} if lang != "bn" else dict(cfg["scripts"].get("bn", {}))
     st = current_status(cfg, now)
     name = (getattr(contact, "name", None) or "").strip()
@@ -939,9 +955,10 @@ async def polish(db: Any, cfg: dict[str, Any], reply: str, profile: dict[str, An
         return reply
     system = ("Rewrite the message in natural, warm, polite Bangladeshi Bengali (or the same language as the draft) so it suits this person. "
               "Keep EVERY fact, number, time and name exactly; do not add promises, prices or new information; do not claim to be a human; keep it equally short. Output only the message.\n" + ai_context(cfg))
-    user = f"PERSON PROFILE: tone={profile.get('tone', '')}; address={profile.get('address', '')}; style={profile.get('style', '')}\nMESSAGE:\n{reply}"
+    style = profile.get("reply_length") or profile.get("style", "")
+    user = f"PERSON PROFILE: tone={profile.get('tone', '')}; address={profile.get('address', '')}; style={style}\nMESSAGE:\n{reply}"
     try:
-        out = (await ai_hub.run(db, "writing", system, user, max_tokens=260)).strip()
+        out = (await ai_hub.run(db, "writing", system, user, max_tokens=260, allow_cache=False, sensitive=True)).strip()
     except Exception:  # noqa: BLE001
         return reply
     pool = reply + " " + str(profile.get("address", ""))

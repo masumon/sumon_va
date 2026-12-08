@@ -88,7 +88,7 @@ export default function AiScreen() {
   };
 
   return (
-    <Page title={bn ? 'AI সংযোগ (চাবি)' : 'AI connection (keys)'} subtitle={bn ? 'সহকারীর বুদ্ধির সংযোগ — চাবি লুকানো থাকে' : 'The assistant’s brain — keys stay hidden'} onRefresh={hub.reload} refreshing={hub.loading && !!h}>
+    <Page title={bn ? 'AI সংযোগ (চাবি)' : 'AI connection (keys)'} subtitle={bn ? 'সহকারীর বুদ্ধির সংযোগ — চাবি লুকানো থাকে' : 'The assistant’s brain — keys stay hidden'} back={bn ? 'আরও সেটিং' : 'More settings'} onRefresh={hub.reload} refreshing={hub.loading && !!h}>
       <Status loading={hub.loading && !h} error={h ? null : hub.error} onRetry={hub.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {busy && slow ? <Text style={{ opacity: 0.8, textAlign: 'center' }}>{bn ? 'সময় লাগছে, একটু অপেক্ষা করুন…' : 'Taking a while, please wait…'}</Text> : null}
       {h ? (
@@ -228,12 +228,21 @@ export default function AiScreen() {
  * llama.rn নেটিভ মডিউল এই বিল্ডে নেই (isLlamaAvailable() false) — ডাউনলোড বোতাম
  * তাই বন্ধ থাকে; মডিউল বসলে (PC বিল্ডে npm i llama.rn + prebuild) তখনই চালু হবে।
  */
+function isModelReadyOnDisk(): boolean {
+  try {
+    const f = new File(Paths.document, ON_DEVICE_MODEL.fileName);
+    return f.exists && (f.size ?? 0) >= ON_DEVICE_MODEL.bytes * 0.9;
+  } catch {
+    return false;
+  }
+}
+
 function OnDeviceCard() {
   const { bn, colors } = useKit();
   const db = useSQLiteContext();
   const { showSnackbar } = useAppFeedback();
   const [enabled, setEnabled] = useState(false);
-  const [fileExists, setFileExists] = useState(() => { try { return new File(Paths.document, ON_DEVICE_MODEL.fileName).exists; } catch { return false; } });
+  const [fileExists, setFileExists] = useState(isModelReadyOnDisk);
   const [downloading, setDownloading] = useState(false);
   const [progress, setProgress] = useState('');
   const [thermal] = useState(() => thermalStatus());
@@ -262,14 +271,19 @@ function OnDeviceCard() {
     setDownloading(true);
     setFailed(false);
     setProgress('');
+    const part = new File(Paths.document, `${ON_DEVICE_MODEL.fileName}.part`);
+    const dest = new File(Paths.document, ON_DEVICE_MODEL.fileName);
     try {
-      await File.downloadFileAsync(ON_DEVICE_MODEL.url, new File(Paths.document, ON_DEVICE_MODEL.fileName), {
+      await File.downloadFileAsync(ON_DEVICE_MODEL.url, part, {
         idempotent: true,
         onProgress: ({ bytesWritten, totalBytes }) => setProgress(downloadProgressBn(bytesWritten, totalBytes > 0 ? totalBytes : ON_DEVICE_MODEL.bytes)),
       });
-      setFileExists(true);
+      if (dest.exists) dest.delete();
+      part.move(dest);
+      setFileExists(isModelReadyOnDisk());
       showSnackbar(bn ? 'ফোনের ছোট মডেল নামানো হয়েছে' : 'On-phone model downloaded', 'success');
     } catch (e) {
+      try { if (part.exists) part.delete(); } catch { /* ignore */ }
       setFailed(true);
       showSnackbar(e instanceof Error ? e.message : (bn ? 'মডেল নামানো যায়নি — ইন্টারনেট দেখে আবার চেষ্টা করুন' : 'Download failed — check internet and retry'), 'danger');
     } finally {

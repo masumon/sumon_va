@@ -80,7 +80,7 @@ function ProfileBody({ contact: c, onSaved }: { contact: Contact; onSaved: () =>
         {relLine ? <Text style={{ fontSize: 14, lineHeight: 20, color: colors.textMuted, textAlign: 'center' }}>{relLine}</Text> : null}
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 12, width: '100%', maxWidth: 320 }}>
           <View style={{ flex: 1.2 }}>
-            <AppButton icon="message-text-outline" label={bn ? 'বার্তা' : 'Message'} onPress={() => router.push({ pathname: '/contact', params: { id: c.id } } as never)} />
+            <AppButton icon="message-text-outline" label={bn ? 'বার্তা' : 'Message'} onPress={() => { if (router.canGoBack()) router.back(); else router.replace({ pathname: '/contact', params: { id: c.id } } as never); }} />
           </View>
           <View style={{ flex: 1 }}>
             <AppButton variant="secondary" icon="phone-outline" label={bn ? 'কল' : 'Call'} onPress={() => {

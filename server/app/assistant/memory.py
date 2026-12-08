@@ -318,8 +318,15 @@ async def pgvector_available(db: Any) -> bool:
     try:
         from sqlalchemy import text as _text
 
-        ext = (await db.execute(_text("SELECT 1 FROM pg_extension WHERE extname = 'vector'"))).first()
-        tbl = (await db.execute(_text("SELECT 1 FROM information_schema.tables WHERE table_name = 'va_memory_vectors'"))).first()
+        q_ext = _text("SELECT 1 FROM pg_extension WHERE extname = 'vector'")
+        q_tbl = _text("SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'va_memory_vectors'")
+        if hasattr(db, "begin_nested"):
+            async with db.begin_nested():
+                ext = (await db.execute(q_ext)).first()
+                tbl = (await db.execute(q_tbl)).first()
+        else:
+            ext = (await db.execute(q_ext)).first()
+            tbl = (await db.execute(q_tbl)).first()
         return bool(ext and tbl)
     except Exception:  # noqa: BLE001 — any DB that is not Postgres (e.g. tests) simply has no pgvector
         return False

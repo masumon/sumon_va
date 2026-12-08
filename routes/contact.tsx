@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FlatList, Image, Linking, Modal, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { FlatList, Image, KeyboardAvoidingView, Linking, Modal, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -615,12 +615,16 @@ function Bubble({
 }
 
 export default function ContactScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, info } = useLocalSearchParams<{ id: string; info?: string }>();
+  const cid = typeof id === 'string' && id.trim() ? id.trim() : '';
+  return <ContactScreenInner key={`${cid}|${info ?? ''}`} id={id} cid={cid} initialInfo={info === '1'} />;
+}
+
+function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string; initialInfo: boolean }) {
   const db = useSQLiteContext();
   const { bn, colors, accents } = useKit();
   const { showSnackbar } = useAppFeedback();
   const appActive = useAppActive();
-  const cid = typeof id === 'string' && id.trim() ? id.trim() : '';
   const detail = useLoad(() => (cid ? va.contact(cid) : Promise.reject(new Error(bn ? 'সঠিক কন্ট্যাক্ট পাওয়া যায়নি' : 'Missing contact id'))), `contact:${cid}`, 10000);
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);
 
@@ -652,11 +656,18 @@ export default function ContactScreen() {
   const nearBottomRef = useRef(true);
   const firstScrollRef = useRef(true);
   // তথ্য-ড্রপডাউন (আগের বড় কার্ডের জায়গায়) + শেখাও ফর্ম।
-  const [infoOpen, setInfoOpen] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(initialInfo);
   const [teachFormOpen, setTeachFormOpen] = useState(false);
   const [teachText, setTeachText] = useState('');
   // ফোনের ছোট মডেল তৈরি কি না (ফাইল + নেটিভ অংশ) — ভয়েস/ছবি কোথায় যাচ্ছে, সেই নোটের জন্য।
-  const [onDeviceReady] = useState(() => { try { return isLlamaAvailable() && new File(Paths.document, ON_DEVICE_MODEL.fileName).exists; } catch { return false; } });
+  const [onDeviceReady] = useState(() => {
+    try {
+      const f = new File(Paths.document, ON_DEVICE_MODEL.fileName);
+      return isLlamaAvailable() && f.exists && (f.size ?? 0) >= ON_DEVICE_MODEL.bytes * 0.9;
+    } catch {
+      return false;
+    }
+  });
   const a11yOn = useMemo(() => (appActive ? isAccessibilityEnabled() : isAccessibilityEnabled()), [appActive]);
   const aliases = useLoad(() => (cid ? va.aliases(cid) : Promise.resolve({ contact_id: '', aliases: [] })), `aliases:${cid}`, 60000);
 
@@ -747,8 +758,8 @@ export default function ContactScreen() {
   // নতুন বার্তা এলে (বা চ্যাট খুললে) নিজে নিচে যাওয়া — শুধু আগে থেকেই নিচে থাকলে,
   // নইলে পুরনো বার্তা পড়ার সময় স্ক্রিন লাফিয়ে যাবে।
   useEffect(() => {
-    if (!nearBottomRef.current) return;
-    listRef.current?.scrollToEnd({ animated: !firstScrollRef.current });
+    if (!nearBottomRef.current || displayMessages.length === 0 || !listRef.current) return;
+    listRef.current.scrollToEnd({ animated: !firstScrollRef.current });
     firstScrollRef.current = false;
   }, [displayMessages.length]);
 
@@ -1403,9 +1414,31 @@ export default function ContactScreen() {
           >
             <AppIcon name="information-outline" size={23} color={colors.textPrimary} />
           </Pressable>
-          <ChatMenuButton contact={c} onChanged={() => void detail.reload()} size={24} />
+          <ChatMenuButton
+            contact={c}
+            onChanged={() => void detail.reload()}
+            size={24}
+            onOpenInfo={() => setInfoOpen(true)}
+            onOpenSearch={() => { setSearchOpen((v) => !v); if (searchOpen) setChatSearch(''); }}
+            onOpenInApp={chatPkg ? () => {
+              const res = openChat(chatPkg, chatName, '');
+              if (res.how === 'none') showSnackbar(bn ? 'এই অ্যাপটি ফোনে খোলা যায়নি' : 'Could not open this app', 'danger');
+            } : undefined}
+          />
         </View>
-      ) : null}
+      ) : (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6, paddingVertical: 8, borderRadius: 24, backgroundColor: colors.surface }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={bn ? 'পেছনে যান' : 'Back'}
+            onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/' as never); }}
+            style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <AppIcon name="arrow-left" size={24} color={colors.textPrimary} />
+          </Pressable>
+          <Text style={{ fontSize: 16, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'চ্যাট' : 'Chat'}</Text>
+        </View>
+      )}
       <Status loading={detail.loading && !detail.data} error={detail.data ? null : detail.error} onRetry={detail.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
       {c && pr ? (
         <View style={{ flex: 1 }}>
@@ -1421,6 +1454,12 @@ export default function ContactScreen() {
               const args = { offsetY: contentOffset.y, contentHeight: contentSize.height, layoutHeight: layoutMeasurement.height };
               nearBottomRef.current = shouldAutoScrollToBottom(args);
               setShowScrollDown(shouldShowScrollDown(args));
+            }}
+            onContentSizeChange={() => {
+              if (nearBottomRef.current && displayMessages.length > 0) {
+                listRef.current?.scrollToEnd({ animated: !firstScrollRef.current });
+                firstScrollRef.current = false;
+              }
             }}
             scrollEventThrottle={16}
             renderItem={({ item: m, index }) => {
@@ -1637,12 +1676,13 @@ function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children 
 }) {
   const { bn, colors } = useKit();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const anchor = menuAnchor({ insetsTop: insets.top, screenWidth: width });
+  const { width, height } = useWindowDimensions();
+  const anchor = menuAnchor({ insetsTop: insets.top, screenWidth: width, screenHeight: height });
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.overlay }} onPress={onClose} accessibilityLabel={bn ? 'বন্ধ' : 'Close'} />
-      <View style={{ position: 'absolute', top: anchor.top, right: anchor.right, width: anchor.width, maxHeight: anchor.maxHeight, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+        <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.overlay }} onPress={onClose} accessibilityLabel={bn ? 'বন্ধ' : 'Close'} />
+        <View style={{ position: 'absolute', top: anchor.top, right: anchor.right, width: anchor.width, maxHeight: anchor.maxHeight, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border }}>
           <BrandLogo brand={brandFor(c.channel, c.phone)} size={32} />
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -1687,6 +1727,7 @@ function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children 
           </View>
         </ScrollView>
       </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

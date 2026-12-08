@@ -26,11 +26,11 @@ export default function DigestScreen() {
   const d = rep.data && sent.data ? buildDigest({
     report: rep.data,
     sent30: sent.data,
-    digestTime: cfg.data?.config.notify.digest_time ?? '08:00',
+    digestTime: cfg.data?.config?.notify?.digest_time ?? '08:00',
   }) : null;
 
   return (
-    <Page title={bn ? 'সকালের হিসাব' : 'Morning digest'} subtitle={bn ? 'গতকাল কী হলো, আজ কী বাকি' : 'Yesterday and today'} onRefresh={() => { void rep.reload(); void sent.reload(); void latest.reload(); }} refreshing={loading}>
+    <Page title={bn ? 'সকালের হিসাব' : 'Morning digest'} subtitle={bn ? 'গতকাল কী হলো, আজ কী বাকি' : 'Yesterday and today'} back={bn ? 'হোম' : 'Home'} onRefresh={() => { void rep.reload(); void sent.reload(); void latest.reload(); }} refreshing={(rep.loading || sent.loading || latest.loading) && !!d}>
       <Hero icon="weather-sunny" title={bn ? 'সকালের সারাংশ' : 'Morning summary'} subtitle={bn ? 'কী করবেন? আগে আজকের বাকি কাজ দেখুন, তারপর খরচের হিসাব।' : 'See what is left today, then the cost.'}>
         {d ? (
           <View style={{ flexDirection: 'row', gap: 12 }}>

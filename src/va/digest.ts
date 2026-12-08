@@ -41,15 +41,15 @@ export function buildDigest(input: DigestInput): {
   costTaka30: number;
   overFree: boolean;
 } {
-  const c = input.report.counts;
-  const sent30 = input.sent30.total;
+  const c = input.report?.counts ?? {};
+  const sent30 = input.sent30?.total ?? 0;
   const freeRemaining = Math.max(0, WHATSAPP_FREE_REPLIES_PER_MONTH - sent30);
-  const costTaka30 = input.sent30.items.reduce((s, it) => s + (Number.isFinite(it.cost_taka) ? it.cost_taka : 0), 0);
+  const costTaka30 = (input.sent30?.items ?? []).reduce((s, it) => s + (Number.isFinite(it.cost_taka) ? it.cost_taka : 0), 0);
   const lines: string[] = [
     `গত ৭ দিনে ${bd(c.in ?? 0)}টি বার্তা এসেছে, ${bd(c.sent ?? 0)}টির উত্তর গেছে।`,
     `${bd(c.draft ?? 0)}টি খসড়া আপনার অপেক্ষায়, ${bd(c.failed ?? 0)}টি পাঠানো যায়নি।`,
-    avgReplyBn(input.report.avg_reply_seconds, true) + '।',
-    `সকালের সারাংশ আসে ${input.digestTime || '০৮:০০'}-এ।`,
+    avgReplyBn(input.report?.avg_reply_seconds ?? null, true) + '।',
+    `সকালের সারাংশ আসে ${bd(input.digestTime || '08:00')}-এ।`,
   ];
   return { lines, sent30, freeRemaining, costTaka30, overFree: sent30 > WHATSAPP_FREE_REPLIES_PER_MONTH };
 }

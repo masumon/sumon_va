@@ -91,6 +91,7 @@ _semantic_cache: list[dict[str, Any]] = []
 _media_cache: dict[str, dict[str, Any]] = {}
 # Phase 0 audit log, in-memory (metadata only; flushed with the stats flush).
 _audit_mem: list[dict[str, Any]] = []
+_flush_lock: asyncio.Lock | None = None
 
 
 # ── Phase 2 — quota state: reset-aware retry ──────────────────────────────────
@@ -164,8 +165,9 @@ def quota_status() -> list[dict[str, Any]]:
 
 # ── Phase 2 — exact cache (SHA256, TTL hours–days) ────────────────────────────
 
-def exact_cache_key(task: str, user: str) -> str:
-    return hashlib.sha256(f"{task}\n{user}".encode("utf-8")).hexdigest()
+def exact_cache_key(task: str, user: str, system: str = "") -> str:
+    seed = f"{task}\n{system}\n{user}" if system else f"{task}\n{user}"
+    return hashlib.sha256(seed.encode("utf-8")).hexdigest()
 
 
 def _entry_valid(entry: dict[str, Any], now_ts: float) -> bool:
@@ -248,7 +250,7 @@ def media_cache_get(store: dict[str, Any], media_id: str, now_ts: float | None =
     try:
         at = datetime.fromisoformat(str(entry.get("at") or "")).timestamp()
     except ValueError:
-        return False
+        return None
     return str(entry.get("text") or "") if now_ts - at < ttl_days * 86400 else None
 
 
@@ -263,11 +265,11 @@ def media_cache_put(store: dict[str, Any], media_id: str, text: str,
 
 
 def _audit(provider: str, tier: int, pseudonymized: bool, message_id: str | None = None,
-           event: str = "ai_call") -> None:
+           event: str = "ai_call", *, model: str | None = None, kind: str = "chat", chars: int = 0) -> None:
     """Append one metadata-only audit entry to the in-memory log (flushed
     with the stats flush). Content is never recorded."""
     _audit_mem.append(privacy.audit_entry(provider=provider, tier=tier, pseudonymized=pseudonymized,
-                                          message_id=message_id, event=event))
+                                          message_id=message_id, event=event, model=model, kind=kind, chars=chars))
     while len(_audit_mem) > privacy.AI_AUDIT_MAX:
         _audit_mem.pop(0)
 
@@ -404,21 +406,26 @@ async def _flush_stats(force: bool = False) -> None:
     semantic_snapshot = json.dumps(_semantic_cache, ensure_ascii=False)
     media_snapshot = json.dumps(_media_cache, ensure_ascii=False)
     audit_snapshot = list(_audit_mem)
+    _audit_mem.clear()
 
     async def _persist() -> None:
-        try:
-            from app.core.database import AsyncSessionLocal
+        global _flush_lock
+        if _flush_lock is None:
+            _flush_lock = asyncio.Lock()
+        async with _flush_lock:
+            try:
+                from app.core.database import AsyncSessionLocal
 
-            async with AsyncSessionLocal() as s:
-                await _put(s, STATS_SETTING, snapshot, False)
-                await _put(s, QUOTA_SETTING, quota_snapshot, False)
-                await _put(s, EXACT_CACHE_SETTING, exact_snapshot, False)
-                await _put(s, SEMANTIC_CACHE_SETTING, semantic_snapshot, False)
-                await _put(s, MEDIA_CACHE_SETTING, media_snapshot, False)
-                await s.commit()
-                await privacy.save_ai_audit(s, audit_snapshot)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("AI hub: stats save failed: %s", exc)
+                async with AsyncSessionLocal() as s:
+                    await _put(s, STATS_SETTING, snapshot, False)
+                    await _put(s, QUOTA_SETTING, quota_snapshot, False)
+                    await _put(s, EXACT_CACHE_SETTING, exact_snapshot, False)
+                    await _put(s, SEMANTIC_CACHE_SETTING, semantic_snapshot, False)
+                    await _put(s, MEDIA_CACHE_SETTING, media_snapshot, False)
+                    await s.commit()
+                    await privacy.save_ai_audit(s, audit_snapshot)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("AI hub: stats save failed: %s", exc)
 
     if force:
         await _persist()
@@ -630,17 +637,17 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
         system = system + "\n" + privacy.PLACEHOLDER_NOTE
     # ── Phase 2/6 caches (exact → semantic), never for sensitive content ──
     cacheable = bool(allow_cache and not sensitive and not need_vision and task in ("chat", "translate", "writing", "json"))
-    cache_key = exact_cache_key(task, user) if cacheable else ""
+    cache_key = exact_cache_key(task, user, system) if cacheable else ""
     if cacheable:
         hit = exact_cache_get(_exact_cache, cache_key)
         if hit:
-            _audit("cache", gate["tier"], True, message_id, event="cache_hit_exact")
+            _audit("cache", gate["tier"], True, message_id, event="cache_hit_exact", kind=task, chars=len(user))
             if meta is not None:
                 meta.update(cache_hit="exact", model="cache")
             return privacy.restore(hit, _mapping)
         sem = semantic_cache_lookup(_semantic_cache, user, person=cache_person, topic=cache_topic)
         if sem:
-            _audit("cache", gate["tier"], True, message_id, event="cache_hit_semantic")
+            _audit("cache", gate["tier"], True, message_id, event="cache_hit_semantic", kind=task, chars=len(user))
             if meta is not None:
                 meta.update(cache_hit="semantic", model="cache")
             return privacy.restore(sem, _mapping)
@@ -672,8 +679,9 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
                 raise ValueError("empty reply")
             _record(conn["id"], model["id"], task, True, (time.monotonic() - t0) * 1000, conn.get("tier") == "paid")
             _clear_quota(conn["id"])  # healthy again: no rest (a "limit" result keeps its rest)
-            _audit(str(conn.get("provider") or ""), gate["tier"], bool(_mapping), message_id)
-            if cacheable:
+            _audit(str(conn.get("provider") or ""), gate["tier"], bool(_mapping), message_id,
+                   model=str(model.get("id") or ""), kind=task, chars=len(user))
+            if cacheable and not (_mapping and not cache_person):
                 exact_cache_put(_exact_cache, cache_key, text)
                 semantic_cache_put(_semantic_cache, user, text, person=cache_person, topic=cache_topic)
             if meta is not None:

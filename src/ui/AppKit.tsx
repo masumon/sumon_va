@@ -193,7 +193,7 @@ export function Field({
     : autofill === 'otp' ? { autoComplete: 'one-time-code' as const, textContentType: 'oneTimeCode' as const, importantForAutofill: 'yes' as const } : {};
   return (
     <View>
-      <Text style={s.label}>{label}</Text>
+      {label ? <Text style={s.label}>{label}</Text> : null}
       <TextInput
         value={value}
         onChangeText={onChangeText}

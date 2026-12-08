@@ -9,7 +9,7 @@ import { useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
 import { Hero } from '../src/va/Hero';
 import { num } from '../src/va/bd';
-import { AI_AUDIT_KIND_BN, auditRowBn, summarizeAudit, tierBn } from '../src/va/aiAudit';
+import { auditRowBn, summarizeAudit } from '../src/va/aiAudit';
 
 /**
  * Phase 0 — "AI কী দেখল": AI-এর কাছে কী গেছে, তার হিসাব — শুধু মেটাডেটা (কোন সেবা,
@@ -21,12 +21,13 @@ export default function AiAuditScreen() {
   const [days, setDays] = useState(7);
   const audit = useLoad(() => va.aiAudit(days), `ai-audit-${days}`, 60000);
   const d = audit.data;
-  const s = d ? summarizeAudit(d.items) : null;
+  const items = d?.items ?? [];
+  const s = d ? summarizeAudit(items) : null;
   // 404 = সার্ভার এন্ডপয়েন্ট এখনো নেই (errors.ts-এর বাংলা বার্তা: "জিনিসটা আর নেই…")।
   const missing = !!audit.error?.includes('জিনিসটা আর নেই');
 
   return (
-    <Page title={bn ? 'AI কী দেখেছে' : 'What AI saw'} subtitle={bn ? 'শুধু হিসাব, আসল লেখা নয়' : 'Counts only, never the words'} onRefresh={audit.reload} refreshing={audit.loading && !!d}>
+    <Page title={bn ? 'AI কী দেখেছে' : 'What AI saw'} subtitle={bn ? 'শুধু হিসাব, আসল লেখা নয়' : 'Counts only, never the words'} back={bn ? 'আরও সেটিং' : 'More settings'} onRefresh={audit.reload} refreshing={audit.loading && !!d}>
       <Status loading={audit.loading && !d} error={d ? null : (missing ? null : audit.error)} onRetry={audit.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       <Hero icon="shield-lock-outline" eyebrow={bn ? 'গোপনীয়তা' : 'Privacy'} title={bn ? 'আপনার লেখা এখানে আসে না' : 'Your words never appear here'} subtitle={bn ? 'কী করবেন: শুধু দেখে নিন কোন AI কতবার কাজ করেছে, আর নাম-নম্বর লুকানো ছিল কি না।' : 'Just check which AI worked, how often, and whether names and numbers were hidden.'} />
       {missing ? (
@@ -62,14 +63,14 @@ export default function AiAuditScreen() {
               <Text style={{ color: colors.textSecondary }}>{bn ? `${num(p.count, bn)} বার · ${num(p.chars, bn)} অক্ষর` : `${p.count} times · ${p.chars} chars`}</Text>
             </Card>
           ))}
-          {d.items.length === 0 ? (
+          {items.length === 0 ? (
             <EmptyNote icon="shield-check-outline" text={bn ? 'এই সময়ে AI-এর কাছে কিছু যায়নি।' : 'Nothing went to AI in this period.'} />
           ) : (
             <Card icon="format-list-bulleted" title={bn ? 'সবশেষ হিসাব' : 'Latest entries'}>
-              {d.items.slice(0, 20).map((e, i) => (
+              {items.slice(0, 20).map((e, i) => (
                 <View key={`${e.at}-${i}`} style={{ paddingVertical: 6, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: colors.border }}>
                   <Text style={{ fontSize: 13, lineHeight: 19, color: colors.textPrimary }}>{auditRowBn(e)}</Text>
-                  <Text style={{ fontSize: 11.5, color: colors.textMuted }}>{formatBangladeshDateTime(e.at, language)} · {AI_AUDIT_KIND_BN[e.kind]} · {tierBn(e.tier)}</Text>
+                  <Text style={{ fontSize: 11.5, color: colors.textMuted }}>{formatBangladeshDateTime(e.at, language)}</Text>
                 </View>
               ))}
             </Card>

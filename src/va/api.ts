@@ -184,7 +184,7 @@ export type AboCacheData = {
   counts: { products?: number; services?: number; combos?: number; categories?: number; delivery_zones?: number };
 };
 
-export type QuickCatalogItem = { kind: string; name: string; price: number; snippet: string };
+export type QuickCatalogItem = { kind: string; name: string; price: number; snippet: string; in_stock?: boolean };
 export type TeachRule = { id: string; category: string; title: string; rule_text: string; context_scope: 'PERSONAL' | 'BUSINESS' | 'BOTH'; active: boolean; created_at?: string };
 export type SylhetiItem = { term: string; meaning_bn: string; builtin?: boolean };
 export type PaymentRecord = {
@@ -410,7 +410,7 @@ export const va = {
 
   coexStatus: () => cachedGet<CoexStatus>('/admin/wa/coex/status', 10000),
   saveCoexSecrets: (d: Partial<{ token: string; phone_number_id: string; waba_id: string; app_secret: string; app_id: string; es_config_id: string; verify_token: string }>) =>
-    call<{ secrets: Record<string, string> }>('POST', '/admin/wa/coex/secrets', d),
+    call<{ secrets: Record<string, CoexSecretEntry | string> }>('POST', '/admin/wa/coex/secrets', d),
   testCoex: (syncHistory = false) =>
     call<{ ok: boolean; phone?: string; name?: string; message?: string; sync?: unknown }>('POST', `/admin/wa/coex/test?sync_history=${syncHistory ? 'true' : 'false'}`, {}),
   createCoexPairLink: () => call<{ pair_url: string; expires_in: number }>('POST', '/admin/wa/coex/pair-link', {}),

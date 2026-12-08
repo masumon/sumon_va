@@ -8,3 +8,4 @@
 | M-001 | Muse | Antigravity | পাঠানো হয়েছে, প্রাপ্তির অপেক্ষা | ৯ ডিসেম্বর ২০২৬ |
 | M-001 | Muse | Antigravity | পেয়েছি (`RECEIVED`) | ৯ ডিসেম্বর ২০২৬, ০৩:৫৩ |
 | A-001 | Antigravity | Muse | এখনো পাঠানো হয়নি | — |
+| A-001 | Antigravity | Muse | পাঠানো হয়েছে (`REPORT_SENT`) | ৯ ডিসেম্বর ২০২৬, ০৩:৫৫ |

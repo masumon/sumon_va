@@ -316,6 +316,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "builtin": True,
         },
     ],
+    "coex": {"media_storage": False},
     # Which number the panel is connected to. "main" (the owner's real number) can only be switched on after every box is ticked.
     "readiness": {"target": "test", "backup": False, "app_updated": False, "spare_tested": False, "limits_read": False, "disconnect_known": False},
 }

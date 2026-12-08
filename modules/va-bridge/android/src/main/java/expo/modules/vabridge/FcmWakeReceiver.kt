@@ -14,8 +14,8 @@ import android.content.Intent
  */
 class FcmWakeReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent?) {
-    if (intent?.action != ACTION_FCM_WAKE) return
-    try { PollService.start(context) } catch (_: Exception) { /* ঘুমন্ত ফোনে শুরু না হলে ওয়াচডগই ফেরাবে */ }
+    if (intent?.action != ACTION_FCM_WAKE || !Store.paired(context)) return
+    try { PollService.start(context, fromBackground = true) } catch (_: Exception) { /* ঘুমন্ত ফোনে শুরু না হলে ওয়াচডগই ফেরাবে */ }
   }
 
   companion object {

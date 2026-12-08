@@ -91,6 +91,7 @@ export function titleFor(pathname: string, bn: boolean): string {
   const hit = allMenuItems().find((i) => (i.href === '/' ? pathname === '/' : pathname === i.href || pathname.startsWith(`${i.href}/`)));
   if (hit) return bn ? hit.bn : hit.en;
   if (pathname.startsWith('/contact')) return bn ? 'ব্যক্তি' : 'Contact';
+  if (pathname.startsWith('/profile')) return bn ? 'ব্যক্তির প্রোফাইল' : 'Person profile';
   if (pathname.startsWith('/more')) return bn ? 'আরও' : 'More';
   return bn ? 'সুমনের ভার্চুয়াল সহকারী' : "Sumon's Virtual Assistant";
 }

@@ -42,11 +42,12 @@ export const SENSITIVE_TOPIC_OPTIONS: { key: string; bn: string }[] = [
   { key: 'personal', bn: 'ব্যক্তিগত কথা' },
 ];
 
-const POLITICS_WORDS = ['রাজনীতি', 'politics', 'political', 'দল', 'ভোট', 'নির্বাচন'];
+const POLITICS_SIMPLE = ['রাজনীতি', 'politics', 'political', 'ভোট', 'নির্বাচন'];
+const DAL_STANDALONE = /(?:^|[^\p{L}\p{M}])দল(?:$|[^\p{L}\p{M}])/iu;
 
 export function containsPolitics(text: string): boolean {
   const t = text.toLowerCase();
-  return POLITICS_WORDS.some((w) => t.includes(w.toLowerCase()));
+  return POLITICS_SIMPLE.some((w) => t.includes(w.toLowerCase())) || DAL_STANDALONE.test(t);
 }
 
 export const PROFILE_LABELS: Record<keyof PersonProfile, string> = {
