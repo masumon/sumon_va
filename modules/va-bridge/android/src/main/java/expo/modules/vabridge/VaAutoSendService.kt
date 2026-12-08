@@ -69,7 +69,14 @@ class VaAutoSendService : AccessibilityService() {
       return
     }
     if (expected.length >= 2) {
-      val headerIds = listOf("$pkg:id/conversation_contact_name", "com.whatsapp:id/conversation_contact_name", "com.whatsapp.w4b:id/conversation_contact_name")
+      val headerIds = listOf(
+        "$pkg:id/conversation_contact_name",
+        "com.whatsapp:id/conversation_contact_name",
+        "com.whatsapp.w4b:id/conversation_contact_name",
+        "com.facebook.orca:id/thread_title",
+        "org.telegram.messenger:id/action_bar_title",
+        "com.imo.android.imoim:id/tv_name",
+      )
       val hdr = headerIds.firstNotNullOfOrNull { id ->
         root.findAccessibilityNodeInfosByViewId(id)?.firstOrNull()?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
       }
@@ -102,7 +109,14 @@ class VaAutoSendService : AccessibilityService() {
   }
 
   private fun findSendButton(root: AccessibilityNodeInfo, pkg: String): AccessibilityNodeInfo? {
-    val ids = listOf("$pkg:id/send", "com.whatsapp:id/send", "com.whatsapp.w4b:id/send")
+    val ids = listOf(
+      "$pkg:id/send",
+      "com.whatsapp:id/send",
+      "com.whatsapp.w4b:id/send",
+      "com.facebook.orca:id/composer_send_button",
+      "org.telegram.messenger:id/chat_send_button",
+      "com.imo.android.imoim:id/btn_send",
+    )
     for (id in ids) {
       val hits = root.findAccessibilityNodeInfosByViewId(id)
       val clickable = hits?.firstOrNull { it.isClickable && it.isEnabled }
@@ -114,7 +128,7 @@ class VaAutoSendService : AccessibilityService() {
   private fun findByDesc(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
     if (node == null) return null
     val desc = node.contentDescription?.toString()?.trim()?.lowercase()
-    if (node.isClickable && node.isEnabled && (desc == "send" || desc == "পাঠান")) return node
+    if (node.isClickable && node.isEnabled && (desc == "send" || desc == "send message" || desc == "পাঠান")) return node
     for (i in 0 until node.childCount) {
       val hit = findByDesc(node.getChild(i))
       if (hit != null) return hit

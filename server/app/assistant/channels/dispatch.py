@@ -124,6 +124,22 @@ async def deliver_other(db: AsyncSession, msg: WaMessage, contact: WaContact) ->
         elif channel == "notif":  # a reply the owner approved himself: the phone sends it through the app's own reply box
             await queue_for_device(db, kind="reply", target=contact.phone, body=privacy.unseal(msg.body) or "", msg_id=msg.id)
             msg.delivery = "device"
+        elif channel == "email":
+            import html as _html
+            from app.core.email import send_email
+
+            to_addr = (contact.phone or "").removeprefix("email:").strip()
+            if "@" not in to_addr or "." not in to_addr.split("@", 1)[-1]:
+                raise SendError("বৈধ ইমেইল ঠিকানা পাওয়া যায়নি — খসড়াটি কপি করে ইমেইল অ্যাপে পাঠান")
+            plain = (privacy.unseal(msg.body) or "").strip()
+            if not plain:
+                raise SendError("ইমেইলের লেখা খালি — পাঠানো হয়নি")
+            subject = f"Re: {(contact.name or 'বার্তা').strip()[:80]}"
+            body_html = f"<div style='font-family:sans-serif;line-height:1.6;white-space:pre-wrap'>{_html.escape(plain)}</div>"
+            ok = await send_email(to_addr, subject, body_html, retries=1)
+            if not ok:
+                raise SendError("ইমেইল সার্ভার এখনো যুক্ত নয় বা পাঠানো যায়নি — খসড়াটি কপি করে ইমেইল অ্যাপে পাঠান")
+            msg.wa_id = f"email:out:{msg.id}"[:120]
         else:
             raise SendError("এই মাধ্যমে এখান থেকে সরাসরি পাঠানো যায় না — খসড়াটি কপি করে সেই অ্যাপে পাঠান")
         if msg.delivery == "device":  # handed to the phone: it is NOT sent yet — the phone confirms (or reports failure) through /device/ack

@@ -32,7 +32,7 @@ export default function ReportScreen() {
   const max = Math.max(1, ...(d?.per_day ?? []).map((x) => x.in + x.out));
 
   return (
-    <Page title={bn ? 'রিপোর্ট' : 'Report'} subtitle={bn ? 'সপ্তাহের হিসাব' : 'The week in numbers'} back={bn ? 'সেটিং ও হিসাব' : 'Settings & records'} onRefresh={rep.reload} refreshing={rep.loading && !!d}>
+    <Page title={bn ? 'রিপোর্ট' : 'Report'} subtitle={bn ? 'সপ্তাহের হিসাব' : 'The week in numbers'} back={bn ? 'আরও' : 'More'} onRefresh={rep.reload} refreshing={rep.loading && !!d}>
       <ChipGroup<(typeof DAYS)[number]> label={bn ? 'কত দিনের হিসাব দেখবেন' : 'How many days'} options={DAYS} value={days} labelOf={(v) => (bn ? `${n(Number(v))} দিন` : `${v} days`)} onChange={(v) => { if (v) setDays(v); }} />
       <Status loading={rep.loading && !d} error={d ? null : rep.error} onRetry={rep.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {d ? (

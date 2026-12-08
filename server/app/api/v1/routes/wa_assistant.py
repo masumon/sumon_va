@@ -1159,7 +1159,10 @@ async def analyze_media(body: AnalyzeMediaIn, db: AsyncSession = Depends(get_db)
     # Master Plan §2/§5-ধাপ১: voice notes go to Groq Whisper first (free,
     # fast) when a Groq connection exists; the hub's Gemini-audio vision
     # path below stays as the backup and is used unchanged on any failure.
+    # For video: if ffmpeg is available, safely extract audio (for STT) + 1 key frame (JPEG)
+    # so we can understand speech & visuals even without native video AI; never invent details.
     stt_text, stt_engine = (None, "")
+    video_frame: bytes | None = None
     if is_audio:
         try:
             from app.assistant.master_plan import stt as mp_stt
@@ -1167,8 +1170,46 @@ async def analyze_media(body: AnalyzeMediaIn, db: AsyncSession = Depends(get_db)
             stt_text, stt_engine = await mp_stt.transcribe(db, raw, mime)
         except Exception:  # noqa: BLE001 — STT is an upgrade, never a blocker
             stt_text, stt_engine = (None, "")
+    elif is_video:
+        import asyncio
+        import shutil
+        import tempfile
+        from pathlib import Path
+
+        if shutil.which("ffmpeg"):
+            try:
+                with tempfile.TemporaryDirectory() as td:
+                    in_v = Path(td) / "clip.mp4"
+                    out_a = Path(td) / "audio.mp3"
+                    out_f = Path(td) / "frame.jpg"
+                    in_v.write_bytes(raw)
+                    p1 = await asyncio.create_subprocess_exec(
+                        "ffmpeg", "-y", "-i", str(in_v), "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k", str(out_a),
+                        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+                    )
+                    await asyncio.wait_for(p1.wait(), timeout=15.0)
+                    p2 = await asyncio.create_subprocess_exec(
+                        "ffmpeg", "-y", "-i", str(in_v), "-vf", "select=eq(n\\,0)", "-vframes", "1", "-q:v", "4", str(out_f),
+                        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
+                    )
+                    await asyncio.wait_for(p2.wait(), timeout=10.0)
+                    if out_a.exists() and out_a.stat().st_size > 256:
+                        from app.assistant.master_plan import stt as mp_stt
+
+                        stt_text, stt_engine = await mp_stt.transcribe(db, out_a.read_bytes(), "audio/mpeg")
+                    if out_f.exists() and out_f.stat().st_size > 256:
+                        video_frame = out_f.read_bytes()
+            except Exception:  # noqa: BLE001
+                stt_text, video_frame = (None, None)
     try:
-        if stt_text:
+        if is_video and (stt_text or video_frame):
+            extra = f"\nভিডিওর কথা ({stt_engine}): {stt_text}" if stt_text else ""
+            imgs = [("image/jpeg", video_frame)] if video_frame else None
+            if imgs:
+                summary = (await ai_hub.run(db, "vision", system, f"{prompt}{extra}", images=imgs, max_tokens=700) or "").strip()
+            else:
+                summary = (await ai_hub.run(db, "chat", system, f"{prompt}{extra}", max_tokens=700) or "").strip()
+        elif stt_text:
             summary = (await ai_hub.run(
                 db, "chat",
                 "You are Sumon's personal assistant. Below is the exact transcript of a voice message. "
@@ -1178,6 +1219,15 @@ async def analyze_media(body: AnalyzeMediaIn, db: AsyncSession = Depends(get_db)
         else:
             summary = (await ai_hub.run(db, "vision", system, prompt, images=[(mime, raw)], max_tokens=700) or "").strip()
     except ai_hub.HubError as e:
+        if is_video:
+            return ApiResponse(data={
+                "ok": False,
+                "kind": kind,
+                "summary": "ভিডিওটি এখন পুরোপুরি বিশ্লেষণ করা যায়নি — সরাসরি ভিডিও বুঝতে Gemini ভিশন চাবি বা সার্ভারে ffmpeg+STT চালু থাকতে হবে। বানিয়ে কিছু বলা হয়নি।",
+                "pattern": "ভিডিও",
+                "suggested_reply": "",
+                "stt_engine": "",
+            })
         raise HTTPException(e.status, e.message_bn)
     pat = dw.read_pattern(f"{body.caption} {summary}")
     suggested = dw.rule_draft(pat, "bn", "আপনি", False, 0)

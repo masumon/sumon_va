@@ -52,7 +52,7 @@ export const MENU: MenuSection[] = [
     items: [
       { href: '/settings', icon: 'cog-outline', bn: 'সেটিংস', en: 'Settings', hintBn: 'পছন্দ ও সুরক্ষা', hintEn: 'Preferences and safety' },
       { href: '/ai', icon: 'brain', bn: 'AI সংযোগ (চাবি)', en: 'AI connection (keys)', hintBn: 'বুদ্ধির সংযোগ', hintEn: 'The assistant’s brain' },
-      { href: '/ai-audit', icon: 'shield-lock-outline', bn: 'AI কী দেখেছে', en: 'What AI saw', hintBn: 'শুধু হিসাব, লেখা নয়', hintEn: 'Counts only, never the words' },
+      { href: '/ai-audit', icon: 'shield-lock-outline', bn: 'সহকারী কী করেছে', en: 'What the assistant did', hintBn: 'সিদ্ধান্ত ও গোপনীয়তার হিসাব', hintEn: 'Decisions and privacy counts' },
       { href: '/master-plan', icon: 'clipboard-check-outline', bn: 'সব ব্যবস্থা (মাস্টার প্ল্যান)', en: 'Everything (master plan)', hintBn: 'বার্তা, কল, কাজ — সব এক নজরে', hintEn: 'Messages, calls and work at a glance' },
       { href: '/health', icon: 'heart-pulse', bn: 'কিছু ঠিক নেই?', en: 'Something wrong?', hintBn: 'সমস্যা ঠিক করা', hintEn: 'Find and fix problems' },
       { href: '/setup', icon: 'shield-check-outline', bn: 'অনুমতি', en: 'Permissions', hintBn: 'ফোনের অনুমতি', hintEn: 'Phone permissions' },

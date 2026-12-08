@@ -26,10 +26,34 @@ export default function AiAuditScreen() {
   // 404 = সার্ভার এন্ডপয়েন্ট এখনো নেই (errors.ts-এর বাংলা বার্তা: "জিনিসটা আর নেই…")।
   const missing = !!audit.error?.includes('জিনিসটা আর নেই');
 
+  const sent = useLoad(() => va.sentAudit(days), `sent-audit-summary-${days}`, 60000);
+  const sentTotal = sent.data?.total ?? 0;
+  const sentItems = sent.data?.items ?? [];
+  const draftCount = sentItems.filter((x) => x.status === 'draft').length;
+  const failedCount = sentItems.filter((x) => x.status === 'failed').length;
+
   return (
-    <Page title={bn ? 'AI কী দেখেছে' : 'What AI saw'} subtitle={bn ? 'শুধু হিসাব, আসল লেখা নয়' : 'Counts only, never the words'} back={bn ? 'আরও সেটিং' : 'More settings'} onRefresh={audit.reload} refreshing={audit.loading && !!d}>
+    <Page title={bn ? 'সহকারী কী করেছে' : 'What the assistant did'} subtitle={bn ? 'সিদ্ধান্ত ও গোপনীয়তার হিসাব — আসল লেখা নয়' : 'Decisions and privacy counts — never the words'} back={bn ? 'আরও' : 'More'} onRefresh={() => { void audit.reload(); void sent.reload(); }} refreshing={(audit.loading && !!d) || (sent.loading && !!sent.data)}>
       <Status loading={audit.loading && !d} error={d ? null : (missing ? null : audit.error)} onRetry={audit.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
-      <Hero icon="shield-lock-outline" eyebrow={bn ? 'গোপনীয়তা' : 'Privacy'} title={bn ? 'আপনার লেখা এখানে আসে না' : 'Your words never appear here'} subtitle={bn ? 'কী করবেন: শুধু দেখে নিন কোন AI কতবার কাজ করেছে, আর নাম-নম্বর লুকানো ছিল কি না।' : 'Just check which AI worked, how often, and whether names and numbers were hidden.'} />
+      <Hero icon="shield-lock-outline" eyebrow={bn ? 'সহকারীর হিসাব' : 'Assistant log'} title={bn ? 'সহকারী কী করেছে' : 'What the assistant did'} subtitle={bn ? 'কী করবেন: সহকারী কয়টি উত্তর পাঠিয়েছে, কয়টি খসড়া করেছে এবং কোন AI কতবার কাজ করেছে তা এখানে দেখুন। আপনার আসল লেখা এখানে আসে না।' : 'See how many replies were sent, drafted, and which AI worked — never your private words.'} />
+      {sent.data ? (
+        <Card icon="check-decagram-outline" title={bn ? `গত ${num(days, bn)} দিনের সিদ্ধান্তের হিসাব` : `Decisions in last ${days} days`}>
+          <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 20, fontWeight: '800', color: colors.textPrimary }}>{formatBangladeshNumber(sentTotal, language)}</Text>
+              <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'মোট উত্তর গেছে' : 'Replies sent'}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 20, fontWeight: '800', color: colors.primary }}>{formatBangladeshNumber(draftCount, language)}</Text>
+              <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'খসড়া বানিয়েছে' : 'Drafts made'}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 20, fontWeight: '800', color: failedCount > 0 ? colors.danger : colors.success }}>{formatBangladeshNumber(failedCount, language)}</Text>
+              <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'পাঠানো যায়নি' : 'Failed'}</Text>
+            </View>
+          </View>
+        </Card>
+      ) : null}
       {missing ? (
         <Card icon="timer-sand" title={bn ? 'এই হিসাব এখনো তৈরি হয়নি' : 'Not ready yet'}>
           <Text style={{ lineHeight: 22, color: colors.textPrimary }}>

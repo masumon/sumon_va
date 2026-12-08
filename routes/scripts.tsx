@@ -55,7 +55,7 @@ export default function ScriptsScreen() {
   };
 
   return (
-    <Page title={bn ? 'তৈরি উত্তর' : 'Ready answers'} subtitle={bn ? 'বারবার লাগে এমন উত্তর' : 'Answers used again and again'} back={bn ? 'সেটিং ও হিসাব' : 'Settings & records'} onRefresh={cfg.reload} refreshing={cfg.loading && !!scripts}
+    <Page title={bn ? 'তৈরি উত্তর' : 'Ready answers'} subtitle={bn ? 'বারবার লাগে এমন উত্তর' : 'Answers used again and again'} back={bn ? 'আরও' : 'More'} onRefresh={cfg.reload} refreshing={cfg.loading && !!scripts}
       footer={scripts ? (<View style={{ gap: 8 }}>
             <AppButton label={bn ? `সংরক্ষণ করুন${dirty ? ` (${num(dirty, true)}টি বদল)` : ''}` : `Save${dirty ? ` (${dirty} changes)` : ''}`} icon="content-save-outline" disabled={!dirty} onPress={() => void save()} />
             {dirty ? <AppButton variant="ghost" label={bn ? 'বদল বাতিল' : 'Discard changes'} onPress={() => setEdits({})} /> : null}

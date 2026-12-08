@@ -1,9 +1,9 @@
-import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Pressable, type TextInput as RNTextInput, View } from 'react-native';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { AppIcon } from '../src/ui/AppIcon';
-import { Card, ChipGroup, EmptyNote, Field, useKit } from '../src/ui/AppKit';
+import { Card, ChipGroup, EmptyNote, Field, MoreBox, useKit } from '../src/ui/AppKit';
 import { useAppFeedback, AppConfirmDialog } from '../src/ui/AppFeedback';
 import { formatBangladeshDateTime, formatBangladeshNumber } from '../src/i18n/date-time';
 import { va, errTone } from '../src/va/api';
@@ -12,7 +12,7 @@ import { Hero, HeroStat } from '../src/va/Hero';
 import { Page, Status } from '../src/va/Page';
 import { num } from '../src/va/bd';
 
-type TaskTab = 'open' | 'proposed' | 'done';
+type TaskTab = 'today' | 'late' | 'proposed' | 'done';
 const STATES = ['in_progress', 'blocked', 'delayed', 'completed'] as const;
 const STATE_LABEL: Record<(typeof STATES)[number], { bn: string; en: string }> = {
   in_progress: { bn: 'চলছে', en: 'In progress' },
@@ -25,9 +25,11 @@ const STATE_LABEL: Record<(typeof STATES)[number], { bn: string; en: string }> =
 export default function TasksScreen() {
   const { bn, colors, language, design } = useKit();
   const { showSnackbar } = useAppFeedback();
-  const [tab, setTab] = useState<TaskTab>('open');
+  const [tab, setTab] = useState<TaskTab>('today');
   const [visibleCount, setVisibleCount] = useState(20);
   const [title, setTitle] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
+  const addInputRef = useRef<RNTextInput>(null);
   const [busy, setBusy] = useState(false);
   const [askDelete, setAskDelete] = useState<{ id: string; title: string } | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
@@ -39,11 +41,24 @@ export default function TasksScreen() {
   const ov = useLoad(() => va.overview(), 'overview', 30000);
   const late = ov.data?.tasks_late ?? 0;
 
+  const [nowMs] = useState(() => Date.now());
   const openRows = open.data ?? [];
+  const isOverdue = (dueAt?: string | null) => {
+    if (!dueAt) return false;
+    const ms = Date.parse(dueAt);
+    return Number.isFinite(ms) && ms < nowMs;
+  };
   const confirmedOpen = openRows.filter((t) => !t.proposed);
+  const lateRows = confirmedOpen.filter((t) => isOverdue(t.due_at));
   const proposedOpen = openRows.filter((t) => !!t.proposed);
   const doneRows = done.data ?? [];
-  const shown = tab === 'open' ? confirmedOpen : tab === 'proposed' ? proposedOpen : doneRows;
+  const totalCount = confirmedOpen.length + doneRows.length;
+  const donePct = totalCount > 0 ? Math.round((doneRows.length / totalCount) * 100) : 0;
+  const shown =
+    tab === 'today' ? confirmedOpen
+      : tab === 'late' ? lateRows
+        : tab === 'proposed' ? proposedOpen
+          : doneRows;
 
   const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -53,6 +68,7 @@ export default function TasksScreen() {
   };
 
   return (
+    <View style={{ flex: 1 }}>
     <Page
       title={bn ? 'কাজের তালিকা' : 'Tasks'}
       hideHeader
@@ -65,14 +81,24 @@ export default function TasksScreen() {
         subtitle={late ? (bn ? `${num(late, true)}টি কাজের সময় পার হয়ে গেছে` : `${late} overdue`) : (bn ? 'আজ আগে যা করবেন, এখানে সাজানো আছে' : 'What to do first today')}
       >
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <HeroStat value={formatBangladeshNumber(confirmedOpen.length, language)} label={bn ? 'নিশ্চিত বাকি' : 'Open'} />
-          <HeroStat value={formatBangladeshNumber(proposedOpen.length, language)} label={bn ? 'প্রস্তাবিত (AI)' : 'Proposed'} />
-          <HeroStat value={formatBangladeshNumber(late, language)} label={bn ? 'দেরি' : 'Overdue'} />
+          <HeroStat value={formatBangladeshNumber(confirmedOpen.length, language)} label={bn ? 'আজকের বাকি' : 'Today'} />
+          <HeroStat value={formatBangladeshNumber(proposedOpen.length, language)} label={bn ? 'অপেক্ষমাণ' : 'Waiting'} />
+          <HeroStat value={formatBangladeshNumber(late || lateRows.length, language)} label={bn ? 'দেরি' : 'Late'} />
+        </View>
+        <View style={{ marginTop: 10, gap: 5 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+            <Text style={{ fontSize: 12, fontWeight: '700', color: 'rgba(255,255,255,0.88)' }}>{bn ? 'কাজের অগ্রগতি' : 'Task progress'}</Text>
+            <Text style={{ fontSize: 12, fontWeight: '800', color: '#C8F169' }}>{bn ? `${num(donePct, true)}% শেষ` : `${donePct}% done`}</Text>
+          </View>
+          <View style={{ height: 8, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.22)', overflow: 'hidden' }}>
+            <View style={{ width: `${donePct}%`, height: '100%', borderRadius: 999, backgroundColor: '#C8F169' }} />
+          </View>
         </View>
       </Hero>
-      <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary, paddingHorizontal: 4 }}>{bn ? 'কী করবেন? শেষ হলে গোল চিহ্নে চাপুন। নতুন কাজ নিচে লিখে যোগ করুন।' : 'Tap the circle when done. Add a new task below.'}</Text>
+      <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary, paddingHorizontal: 4 }}>{bn ? 'কী করবেন? শেষ হলে গোল চিহ্নে চাপুন। নতুন কাজ যোগ করতে নিচের “+ কাজ” বোতামে চাপুন।' : 'Tap the circle when done. Tap “+ Task” below to add a new one.'}</Text>
 
-      {/* Compact Quick-Add Task Row */}
+      {/* Compact Quick-Add Task Row (always reachable, highlighted when FAB tapped) */}
+      {addOpen || title.length > 0 ? (
       <View
         style={{
           flexDirection: 'row',
@@ -80,12 +106,13 @@ export default function TasksScreen() {
           gap: 8,
           padding: 10,
           borderRadius: 26,
-          borderWidth: 1,
-          borderColor: design.cardBorder,
+          borderWidth: 1.5,
+          borderColor: colors.primary,
           backgroundColor: colors.surface,
         }}
       >
         <TextInput
+          ref={addInputRef}
           value={title}
           onChangeText={setTitle}
           placeholder={bn ? 'নতুন কাজ লিখুন (যেমন: রহিমকে দাম জানানো)…' : 'Add a new task…'}
@@ -106,7 +133,7 @@ export default function TasksScreen() {
           disabled={busy}
           onPress={() => {
             if (!title.trim()) { showSnackbar(bn ? 'প্রথমে কাজটি লিখুন' : 'Write the task first', 'info'); return; }
-            void act(async () => { await va.addTask(title.trim()); setTitle(''); showSnackbar(bn ? '✓ নতুন কাজ যোগ হয়েছে' : '✓ Task added', 'success'); });
+            void act(async () => { await va.addTask(title.trim()); setTitle(''); setAddOpen(false); showSnackbar(bn ? '✓ নতুন কাজ যোগ হয়েছে' : '✓ Task added', 'success'); });
           }}
           style={{
             height: 52,
@@ -121,32 +148,14 @@ export default function TasksScreen() {
           <Text style={{ fontSize: 13, fontWeight: '800', color: colors.onPrimary }}>{bn ? '+ যোগ' : '+ Add'}</Text>
         </Pressable>
       </View>
+      ) : null}
 
-      {/* 3 Smart Task Tabs + AI Organize */}
-      <AppButton
-        variant="secondary"
-        icon="auto-fix"
-        label={bn ? 'AI দিয়ে কাজ সাজান' : 'Organize tasks with AI'}
-        disabled={busy}
-        onPress={() => void act(async () => {
-          const r = await va.smartOrganizeTasks();
-          showSnackbar(bn ? `✓ ${num(r.confirmed, true)}টি কাজ নিশ্চিত ও সাজানো হয়েছে` : `Organized ${r.confirmed} tasks`, 'success');
-        })}
-      />
-      <AppButton
-        variant="secondary"
-        icon="broom"
-        label={bn ? '৭ দিনের পুরোনো কাজ বন্ধ করুন' : 'Close tasks overdue 7+ days'}
-        disabled={busy}
-        onPress={() => void act(async () => {
-          const r = await va.cleanOldTasks(7);
-          showSnackbar(bn ? `✓ ${num(r.closed, true)}টি পুরোনো কাজ বন্ধ হয়েছে` : `Closed ${r.closed} old tasks`, 'success');
-        })}
-      />
+      {/* 4 Demo Filter Pills: আজ · দেরি · অপেক্ষমাণ · শেষ */}
       <View style={{ flexDirection: 'row', gap: 6 }}>
         {[
-          { k: 'open' as TaskTab, bn: `বাকি (${num(confirmedOpen.length, true)})`, en: `Open (${confirmedOpen.length})` },
-          { k: 'proposed' as TaskTab, bn: `প্রস্তাবিত (${num(proposedOpen.length, true)})`, en: `Proposed (${proposedOpen.length})` },
+          { k: 'today' as TaskTab, bn: `আজ (${num(confirmedOpen.length, true)})`, en: `Today (${confirmedOpen.length})` },
+          { k: 'late' as TaskTab, bn: `দেরি (${num(lateRows.length, true)})`, en: `Late (${lateRows.length})` },
+          { k: 'proposed' as TaskTab, bn: `অপেক্ষমাণ (${num(proposedOpen.length, true)})`, en: `Waiting (${proposedOpen.length})` },
           { k: 'done' as TaskTab, bn: `শেষ (${num(doneRows.length, true)})`, en: `Done (${doneRows.length})` },
         ].map((t) => {
           const active = tab === t.k;
@@ -159,6 +168,7 @@ export default function TasksScreen() {
               style={{
                 flex: 1,
                 minHeight: 48,
+                paddingHorizontal: 4,
                 borderRadius: 999,
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -167,7 +177,7 @@ export default function TasksScreen() {
                 borderColor: active ? colors.primary : colors.border,
               }}
             >
-              <Text style={{ fontSize: 12, fontWeight: '800', color: active ? colors.onPrimary : colors.textPrimary }}>
+              <Text numberOfLines={1} style={{ fontSize: 11.5, fontWeight: '800', color: active ? colors.onPrimary : colors.textPrimary }}>
                 {bn ? t.bn : t.en}
               </Text>
             </Pressable>
@@ -175,16 +185,41 @@ export default function TasksScreen() {
         })}
       </View>
 
+      <MoreBox title={bn ? 'আরও কাজ সাজানো (AI ও পুরোনো কাজ)' : 'More task tools (AI organize & cleanup)'}>
+        <AppButton
+          variant="secondary"
+          icon="auto-fix"
+          label={bn ? 'AI দিয়ে কাজ সাজান' : 'Organize tasks with AI'}
+          disabled={busy}
+          onPress={() => void act(async () => {
+            const r = await va.smartOrganizeTasks();
+            showSnackbar(bn ? `✓ ${num(r.confirmed, true)}টি কাজ নিশ্চিত ও সাজানো হয়েছে` : `Organized ${r.confirmed} tasks`, 'success');
+          })}
+        />
+        <AppButton
+          variant="secondary"
+          icon="broom"
+          label={bn ? '৭ দিনের পুরোনো কাজ বন্ধ করুন' : 'Close tasks overdue 7+ days'}
+          disabled={busy}
+          onPress={() => void act(async () => {
+            const r = await va.cleanOldTasks(7);
+            showSnackbar(bn ? `✓ ${num(r.closed, true)}টি পুরোনো কাজ বন্ধ হয়েছে` : `Closed ${r.closed} old tasks`, 'success');
+          })}
+        />
+      </MoreBox>
+
       <Status loading={(tab === 'done' ? done.loading && !done.data : open.loading && !open.data)} error={tab === 'done' ? (done.data ? null : done.error) : (open.data ? null : open.error)} onRetry={() => { void open.reload(); void done.reload(); }} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {shown.length === 0 && !(tab === 'done' ? done.loading : open.loading) ? (
         <EmptyNote
           icon="check-all"
           text={
-            tab === 'open'
-              ? (bn ? 'কোনো নিশ্চিত কাজ বাকি নেই ✓' : 'No open tasks ✓')
-              : tab === 'proposed'
-                ? (bn ? 'কোনো প্রস্তাবিত কাজ অপেক্ষায় নেই ✓' : 'No proposed tasks ✓')
-                : (bn ? 'এখনো কিছু শেষ হয়নি' : 'Nothing done yet')
+            tab === 'today'
+              ? (bn ? 'আজকের কোনো কাজ বাকি নেই ✓' : 'No open tasks today ✓')
+              : tab === 'late'
+                ? (bn ? 'দেরি হওয়া কোনো কাজ নেই ✓' : 'No overdue tasks ✓')
+                : tab === 'proposed'
+                  ? (bn ? 'অপেক্ষমাণ কোনো প্রস্তাবিত কাজ নেই ✓' : 'No waiting tasks ✓')
+                  : (bn ? 'এখনো কিছু শেষ হয়নি' : 'Nothing done yet')
           }
         />
       ) : null}
@@ -293,5 +328,38 @@ export default function TasksScreen() {
         onConfirm={() => { const id = askDelete?.id; setAskDelete(null); if (id) void act(() => va.removeTask(id)); }}
       />
     </Page>
+    {/* Demo-style Floating Lime "+ কাজ" FAB */}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={bn ? 'নতুন কাজ যোগ করুন' : 'Add new task'}
+      onPress={() => {
+        setAddOpen(true);
+        setTimeout(() => addInputRef.current?.focus(), 80);
+      }}
+      style={({ pressed }) => [
+        {
+          position: 'absolute',
+          right: 18,
+          bottom: 98,
+          minHeight: 52,
+          paddingHorizontal: 20,
+          borderRadius: 999,
+          backgroundColor: design.lime,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
+          elevation: 6,
+          shadowColor: '#000000',
+          shadowOpacity: 0.22,
+          shadowRadius: 10,
+          shadowOffset: { width: 0, height: 4 },
+        },
+        pressed && { opacity: 0.82 },
+      ]}
+    >
+      <AppIcon name="plus" size={20} color={design.limeInk} />
+      <Text style={{ fontSize: 15, fontWeight: '800', color: design.limeInk }}>{bn ? 'কাজ' : 'Task'}</Text>
+    </Pressable>
+    </View>
   );
 }

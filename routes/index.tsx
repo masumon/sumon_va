@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppButton, AppSectionHeader } from '../src/ui/AppSurface';
 import { AppIcon } from '../src/ui/AppIcon';
-import { Card, ChipGroup, EmptyNote, useKit } from '../src/ui/AppKit';
+import { Card, ChipGroup, EmptyNote, MoreBox, useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { AppBottomSheet } from '../src/ui/AppBottomSheet';
 import { useAppPreferences } from '../src/app/AppPreferences';
@@ -355,58 +355,56 @@ export default function DashboardScreen() {
         </Card>
       ) : null}
 
-      {/* 2. Home AI Secretary Omnibox */}
-      <View style={{ padding: 14, borderRadius: 26, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface, gap: 10 }}>
-        <Text style={{ fontSize: 15, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সহকারীকে বলুন' : 'Tell the assistant'}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      {/* 2. Demo order: "এখন কী করবেন?" + দ্রুত কাজ + অবস্থা কার্ড + যুক্ত অ্যাপ */}
+      <View style={{ padding: 14, borderRadius: 24, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <AppIcon name="compass-outline" size={22} color={colors.primary} />
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontSize: 14, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'এখন কী করবেন?' : 'What to do now?'}</Text>
+          <Text numberOfLines={2} style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary }}>{summary}</Text>
+        </View>
+      </View>
+
+      <AppSectionHeader title={bn ? 'দ্রুত কাজ' : 'Quick actions'} />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {[
+          { icon: 'microphone' as const, bn: 'কথা বলুন', en: 'Talk', onPress: () => setVoiceOpen(true) },
+          { icon: 'inbox-outline' as const, bn: 'ইনবক্স', en: 'Inbox', onPress: () => go('/inbox') },
+          { icon: 'checkbox-marked-circle-outline' as const, bn: 'কাজ', en: 'Tasks', onPress: () => go('/tasks') },
+          { icon: 'weather-sunny' as const, bn: 'সারাংশ', en: 'Digest', onPress: () => go('/digest') },
+        ].map((item) => (
           <Pressable
+            key={item.bn}
             accessibilityRole="button"
-            accessibilityLabel={bn ? 'সহকারীকে বলুন বা প্রশ্ন করুন' : 'Ask the assistant'}
-            onPress={() => go('/f0')}
-            style={({ pressed }) => [{ flex: 1, minHeight: 52, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', gap: 8 }, pressed && { opacity: 0.7 }]}
+            onPress={item.onPress}
+            style={({ pressed }) => [{ flex: 1, minHeight: 74, borderRadius: 22, backgroundColor: colors.surface, borderWidth: 1, borderColor: design.cardBorder, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 4 }, pressed && { opacity: 0.78 }]}
           >
-            <AppIcon name="auto-fix" size={18} color={colors.primary} />
-            <Text numberOfLines={2} style={{ flex: 1, fontSize: 13.5, lineHeight: 19, color: colors.textSecondary }}>
-              {bn ? 'লিখুন, অথবা ভয়েস, ছবি বা ভিডিও দিন…' : 'Write, or share voice, photo or video…'}
-            </Text>
+            <AppIcon name={item.icon} size={22} color={colors.primary} />
+            <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '800', color: colors.textPrimary }}>{bn ? item.bn : item.en}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভয়েস বিশ্লেষণ' : 'Voice analysis'} onPress={() => go('/f0', { pick: 'audio' })}
-            style={({ pressed }) => [{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
-            <AppIcon name="microphone-outline" size={20} color={colors.primary} />
+        ))}
+      </View>
+
+      <AppSectionHeader title={bn ? 'এখনকার অবস্থা' : 'Current status'} />
+      <TileGrid>
+        <StatTile icon="message-text-outline" label={bn ? 'বার্তা বাকি' : 'Waiting'} value={n(o?.waiting ?? 0)} tone={accents.green} onPress={() => go('/inbox', { view: 'waiting' })} />
+        <StatTile icon="alert-circle-outline" label={bn ? 'জরুরি' : 'Urgent'} value={n(urgentTotal)} tone={urgentTotal > 0 ? accents.orange : accents.green} onPress={() => go('/inbox', { view: 'urgent' })} />
+        <StatTile icon="checkbox-marked-outline" label={bn ? 'বাকি কাজ' : 'Open tasks'} value={n(o?.tasks_open ?? openTasks.length)} tone={accents.blue} onPress={() => go('/tasks')} />
+        <StatTile icon="storefront-outline" label={bn ? 'দোকান ও পেমেন্ট' : 'Shop & Pay'} value={bn ? 'দেখুন' : 'Open'} tone={accents.purple} onPress={() => go('/coex')} />
+      </TileGrid>
+
+      <AppSectionHeader title={bn ? 'যুক্ত অ্যাপ' : 'Connected apps'} actionLabel={bn ? 'সব অ্যাপ' : 'All apps'} onAction={() => go('/channels')} />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {MODULES.slice(0, 4).map((m) => (
+          <Pressable
+            key={m.key}
+            accessibilityRole="button"
+            onPress={() => go('/m/[key]', { key: m.key })}
+            style={({ pressed }) => [{ flex: 1, minHeight: 68, borderRadius: 20, backgroundColor: colors.surface, borderWidth: 1, borderColor: design.cardBorder, alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 4 }, pressed && { opacity: 0.78 }]}
+          >
+            <AppIcon name={m.icon} size={20} color={colors.primary} />
+            <Text numberOfLines={1} style={{ fontSize: 11.5, fontWeight: '700', color: colors.textPrimary }}>{bn ? m.bn : m.en}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ছবি বা রসিদ বিশ্লেষণ' : 'Photo analysis'} onPress={() => go('/f0', { pick: 'image' })}
-            style={({ pressed }) => [{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
-            <AppIcon name="image-outline" size={20} color={colors.primary} />
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভিডিও বিশ্লেষণ' : 'Video analysis'} onPress={() => go('/f0', { pick: 'video' })}
-            style={({ pressed }) => [{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
-            <AppIcon name="video-outline" size={20} color={colors.primary} />
-          </Pressable>
-        </View>
-        {/* P1-3: the row scrolls sideways, so the right edge fades out — the 4th chip is
-            never silently cut off with no hint that more is there. */}
-        <View style={{ position: 'relative' }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, alignItems: 'center', paddingRight: 28 }}>
-            {[
-              { bn: 'যোগাযোগ কেন্দ্র', en: 'Channels', cmd: '', href: '/communication' },
-              { bn: 'মিসড কল', en: 'Missed calls', cmd: 'মিসড কল', href: '' },
-              { bn: 'কার উত্তর বাকি', en: 'Who is waiting', cmd: 'কার উত্তর বাকি', href: '' },
-              { bn: 'আমার কাজ', en: 'My tasks', cmd: 'আমার কাজ', href: '' },
-              { bn: 'দোকান ও পেমেন্ট', en: 'Shop & Pay', cmd: '', href: '/coex' },
-              { bn: 'জরুরি', en: 'Urgent', cmd: 'জরুরি', href: '' },
-            ].map((q) => (
-              <Pressable
-                key={q.bn}
-                accessibilityRole="button"
-                onPress={() => (q.href ? go(q.href) : go('/f0', { cmd: q.cmd }))}
-                style={({ pressed }) => [{ paddingHorizontal: 14, paddingVertical: 10, minHeight: 48, justifyContent: 'center', borderRadius: 999, backgroundColor: colors.surfaceMuted }, pressed && { opacity: 0.7 }]}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{bn ? q.bn : q.en}</Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-          <LinearGradient colors={['transparent', colors.surface]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 28 }} pointerEvents="none" />
-        </View>
+        ))}
       </View>
 
       {o?.alerts_held && o.alerts_held.count > 0 ? (
@@ -589,42 +587,90 @@ export default function DashboardScreen() {
         </View>
       ) : null}
 
-      {/* P1-4: a proper two-line status card instead of one truncated line — sensor/call
-          status on the first line, the WhatsApp report number (masked, P2-2) on the second. */}
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => go('/rules')}
-        style={({ pressed }) => [{
-          paddingHorizontal: 16,
-          paddingVertical: 14,
-          minHeight: 64,
-          borderRadius: 24,
-          backgroundColor: colors.surface,
-          borderWidth: 1,
-          borderColor: colors.border,
-          gap: 2,
-        }, pressed && { opacity: 0.75 }]}
-      >
-        <Text style={{ fontSize: 15, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'আমার অবস্থা ও নিয়ম ›' : 'My status & rules ›'}</Text>
-        <Text numberOfLines={2} style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary }}>
-          {bn ? `ফোন হাতে থাকলে খসড়া: ${(c?.presence_draft_when_active ?? true) ? 'চালু ✓' : 'বন্ধ'} · কল উত্তর: ${(c?.call_tactical_reply ?? true) ? 'চালু ✓' : 'বন্ধ'}` : 'Sensor & call tactical active'}
-          {o?.presence && o.presence.state !== 'unknown' ? ` · ${bn ? PRESENCE[o.presence.state].bn : PRESENCE[o.presence.state].en}` : ''}
-        </Text>
-        <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '800', color: colors.primary }}>
-          {c?.owner_whatsapp ? `WhatsApp রিপোর্ট: ${maskPhone(c.owner_whatsapp)}` : (bn ? 'WhatsApp রিপোর্ট সেট করুন ›' : 'Set WhatsApp report ›')}
-        </Text>
-      </Pressable>
+      <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (সহকারীকে বলুন, অবস্থা ও দ্রুত সেটিং)' : 'Show more details (assistant box, status & shortcuts)'}>
+        {/* Home AI Secretary Omnibox — kept intact inside fold */}
+        <View style={{ padding: 14, borderRadius: 26, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface, gap: 10 }}>
+          <Text style={{ fontSize: 15, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সহকারীকে বলুন' : 'Tell the assistant'}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={bn ? 'সহকারীকে বলুন বা প্রশ্ন করুন' : 'Ask the assistant'}
+              onPress={() => go('/f0')}
+              style={({ pressed }) => [{ flex: 1, minHeight: 52, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', gap: 8 }, pressed && { opacity: 0.7 }]}
+            >
+              <AppIcon name="auto-fix" size={18} color={colors.primary} />
+              <Text numberOfLines={2} style={{ flex: 1, fontSize: 13.5, lineHeight: 19, color: colors.textSecondary }}>
+                {bn ? 'লিখুন, অথবা ভয়েস, ছবি বা ভিডিও দিন…' : 'Write, or share voice, photo or video…'}
+              </Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভয়েস বিশ্লেষণ' : 'Voice analysis'} onPress={() => go('/f0', { pick: 'audio' })}
+              style={({ pressed }) => [{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
+              <AppIcon name="microphone-outline" size={20} color={colors.primary} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ছবি বা রসিদ বিশ্লেষণ' : 'Photo analysis'} onPress={() => go('/f0', { pick: 'image' })}
+              style={({ pressed }) => [{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
+              <AppIcon name="image-outline" size={20} color={colors.primary} />
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভিডিও বিশ্লেষণ' : 'Video analysis'} onPress={() => go('/f0', { pick: 'video' })}
+              style={({ pressed }) => [{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
+              <AppIcon name="video-outline" size={20} color={colors.primary} />
+            </Pressable>
+          </View>
+          <View style={{ position: 'relative' }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, alignItems: 'center', paddingRight: 28 }}>
+              {[
+                { bn: 'যোগাযোগ কেন্দ্র', en: 'Channels', cmd: '', href: '/communication' },
+                { bn: 'মিসড কল', en: 'Missed calls', cmd: 'মিসড কল', href: '' },
+                { bn: 'কার উত্তর বাকি', en: 'Who is waiting', cmd: 'কার উত্তর বাকি', href: '' },
+                { bn: 'আমার কাজ', en: 'My tasks', cmd: 'আমার কাজ', href: '' },
+                { bn: 'দোকান ও পেমেন্ট', en: 'Shop & Pay', cmd: '', href: '/coex' },
+                { bn: 'জরুরি', en: 'Urgent', cmd: 'জরুরি', href: '' },
+              ].map((q) => (
+                <Pressable
+                  key={q.bn}
+                  accessibilityRole="button"
+                  onPress={() => (q.href ? go(q.href) : go('/f0', { cmd: q.cmd }))}
+                  style={({ pressed }) => [{ paddingHorizontal: 14, paddingVertical: 10, minHeight: 48, justifyContent: 'center', borderRadius: 999, backgroundColor: colors.surfaceMuted }, pressed && { opacity: 0.7 }]}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{bn ? q.bn : q.en}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <LinearGradient colors={['transparent', colors.surface]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 28 }} pointerEvents="none" />
+          </View>
+        </View>
 
-      {/* Quick Shortcuts & Apps */}
-      <AppSectionHeader title={bn ? 'দ্রুত কাজ' : 'Quick actions'} actionLabel={bn ? 'সব অ্যাপ' : 'All apps'} onAction={() => go('/channels')} />
-      <TileGrid>
-        {/* P1-5: the meaning is the big text now, the verb is the small label under it. */}
-        <StatTile icon="plus-circle-outline" label={bn ? 'যোগ করুন' : 'Add'} value={bn ? 'নতুন কাজ' : 'New task'} onPress={() => go('/tasks')} />
-        <StatTile icon="brain" label={bn ? 'খুলুন' : 'Open'} value={bn ? 'AI সংযোগ' : 'AI setup'} onPress={() => go('/ai')} />
-        <StatTile icon="bell-ring-outline" label={bn ? 'বাজিয়ে দেখুন' : 'Try it'} value={bn ? 'অ্যালার্ম' : 'Alarm'} onPress={() => { testAlert(); showSnackbar(bn ? 'অ্যালার্ম বাজানো হয়েছে' : 'Alarm sent', 'info'); }} />
-        <StatTile icon="robot-outline" label={bn ? 'দেখুন' : 'View'} value={bn ? 'নিয়ম' : 'Rules'} onPress={() => go('/rules')} />
-        {MODULES.slice(0, 4).map((m) => <StatTile key={m.key} icon={m.icon} label={bn ? m.bn : m.en} value="›" onPress={() => go('/m/[key]', { key: m.key })} />)}
-      </TileGrid>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => go('/rules')}
+          style={({ pressed }) => [{
+            paddingHorizontal: 16,
+            paddingVertical: 14,
+            minHeight: 64,
+            borderRadius: 24,
+            backgroundColor: colors.surface,
+            borderWidth: 1,
+            borderColor: colors.border,
+            gap: 2,
+          }, pressed && { opacity: 0.75 }]}
+        >
+          <Text style={{ fontSize: 15, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'আমার অবস্থা ও নিয়ম ›' : 'My status & rules ›'}</Text>
+          <Text numberOfLines={2} style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary }}>
+            {bn ? `ফোন হাতে থাকলে খসড়া: ${(c?.presence_draft_when_active ?? true) ? 'চালু ✓' : 'বন্ধ'} · কল উত্তর: ${(c?.call_tactical_reply ?? true) ? 'চালু ✓' : 'বন্ধ'}` : 'Sensor & call tactical active'}
+            {o?.presence && o.presence.state !== 'unknown' ? ` · ${bn ? PRESENCE[o.presence.state].bn : PRESENCE[o.presence.state].en}` : ''}
+          </Text>
+          <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '800', color: colors.primary }}>
+            {c?.owner_whatsapp ? `WhatsApp রিপোর্ট: ${maskPhone(c.owner_whatsapp)}` : (bn ? 'WhatsApp রিপোর্ট সেট করুন ›' : 'Set WhatsApp report ›')}
+          </Text>
+        </Pressable>
+
+        <TileGrid>
+          <StatTile icon="plus-circle-outline" label={bn ? 'যোগ করুন' : 'Add'} value={bn ? 'নতুন কাজ' : 'New task'} onPress={() => go('/tasks')} />
+          <StatTile icon="brain" label={bn ? 'খুলুন' : 'Open'} value={bn ? 'AI সংযোগ' : 'AI setup'} onPress={() => go('/ai')} />
+          <StatTile icon="bell-ring-outline" label={bn ? 'বাজিয়ে দেখুন' : 'Try it'} value={bn ? 'অ্যালার্ম' : 'Alarm'} onPress={() => { testAlert(); showSnackbar(bn ? 'অ্যালার্ম বাজানো হয়েছে' : 'Alarm sent', 'info'); }} />
+          <StatTile icon="robot-outline" label={bn ? 'দেখুন' : 'View'} value={bn ? 'নিয়ম' : 'Rules'} onPress={() => go('/rules')} />
+        </TileGrid>
+      </MoreBox>
       <VoiceConversationModal visible={voiceOpen} onClose={() => setVoiceOpen(false)} />
     </Page>
   );

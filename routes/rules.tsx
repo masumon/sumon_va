@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppButton } from '../src/ui/AppSurface';
-import { Card, ChipGroup, Field, ToggleRow, useKit } from '../src/ui/AppKit';
+import { Card, ChipGroup, Field, MoreBox, ToggleRow, useKit } from '../src/ui/AppKit';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { va, errTone, type CustomRole } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
@@ -131,69 +131,77 @@ export default function RulesScreen() {
                 <ToggleRow icon="cellphone-check" label={bn ? 'ফোন হাতে সচল থাকলে অটো-উত্তরের বদলে খসড়া' : 'Draft instead of auto-reply while holding phone'} hint={bn ? 'ফোন হাতে থাকলে অটো-উত্তরের বদলে খসড়া বানাবে।' : 'Prepares a draft instead of auto-sending while phone is active.'} value={c.presence_draft_when_active ?? true} onChange={(v) => void save({ presence_draft_when_active: v })} />
               </Card>
 
-              <Card icon="whatsapp" title={bn ? 'আমার দ্বিতীয় WhatsApp নম্বর (সব আপডেট)' : 'My second WhatsApp number'}>
-                <Field label={bn ? 'আপডেট পাওয়ার WhatsApp নম্বর' : 'Second WhatsApp number'} value={ownerWa ?? (c.owner_whatsapp ?? '')} onChangeText={setOwnerWa} placeholder={bn ? 'যেমন: 017XXXXXXXX' : 'e.g. 017XXXXXXXX'} hint={bn ? 'বট দেখার সময় না পেলেও জরুরি অ্যালার্ট, খসড়া ও সারাংশ আপনার এই আলাদা WhatsApp নম্বরে যাবে।' : 'Urgent alerts & summaries also go to this number.'} />
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                  <View style={{ flex: 1 }}>
-                    <AppButton variant="secondary" label={bn ? 'নম্বর সংরক্ষণ' : 'Save number'} disabled={ownerWa === undefined}
-                      onPress={() => void save({ owner_whatsapp: (ownerWa ?? '').trim() }).then((ok) => { if (ok) setOwnerWa(undefined); })} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <AppButton
-                      icon="send-check-outline"
-                      label={bn ? 'টেস্ট রিপোর্ট পাঠান' : 'Send test report'}
-                      loading={sendingReport}
-                      onPress={() => {
-                        setSendingReport(true);
-                        void va.sendOwnerReport()
-                          .then((r) => showSnackbar(r.whatsapp_queued ? (bn ? '✓ রিপোর্ট WhatsApp-এ পাঠানো হয়েছে' : 'Report queued for WhatsApp') : (bn ? '✓ রিপোর্ট Telegram-এ পাঠানো হয়েছে' : 'Report sent to Telegram'), 'success'))
-                          .catch((e: unknown) => showSnackbar(e instanceof Error ? e.message : '', errTone(e)))
-                          .finally(() => setSendingReport(false));
-                      }}
-                    />
-                  </View>
-                </View>
-              </Card>
-
-              <Card icon="account-tie-outline" title={bn ? 'সহকারীর ভূমিকা' : 'Assistant role'}>
-                <InfoHint text={bn ? 'সহকারী এখন কোন ভূমিকায় উত্তর দেবে তা ১ ট্যাপে বাছুন বা নিজের মতো নতুন রোল বানান।' : 'Pick a role or create your own custom assistant role.'} />
-                {(c.custom_roles ?? []).map((r) => {
-                  const active = c.active_role === r.id;
-                  return (
-                    <View key={r.id} style={{ padding: 16, borderRadius: 24, borderWidth: 1, borderColor: active ? colors.primary : colors.border, backgroundColor: active ? colors.primaryTint : colors.surfaceMuted, gap: 4 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                        <Text style={[typography.callout, { color: active ? colors.primary : colors.textPrimary, flex: 1 }]}>{r.name}{active ? (bn ? ' (সক্রিয় ✓)' : ' (Active ✓)') : ''}</Text>
-                        <View style={{ flexDirection: 'row', gap: 6 }}>
-                          {!active ? (
-                            <Pressable accessibilityRole="button" onPress={() => void save({ active_role: r.id })} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.primary }}>
-                              <Text style={[typography.label, { color: colors.onPrimary }]}>{bn ? 'চালু করুন' : 'Activate'}</Text>
-                            </Pressable>
-                          ) : null}
-                          {!r.builtin ? (
-                            <Pressable accessibilityRole="button" onPress={() => setDropRole(r)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.danger }}>
-                              <Text style={[typography.label, { color: colors.danger }]}>{bn ? 'মুছুন' : 'Delete'}</Text>
-                            </Pressable>
-                          ) : null}
-                        </View>
-                      </View>
-                      <Text style={{ fontSize: 12, color: colors.textSecondary }}>{r.instruction}</Text>
+              <MoreBox
+                title={bn ? 'আরও বিস্তারিত দেখুন (দ্বিতীয় WhatsApp, ভূমিকা ও সময়সূচি)' : 'Show more details (second WhatsApp, roles & routine)'}
+              >
+                <Card icon="whatsapp" title={bn ? 'আমার দ্বিতীয় WhatsApp নম্বর (সব আপডেট)' : 'My second WhatsApp number'}>
+                  <Field label={bn ? 'আপডেট পাওয়ার WhatsApp নম্বর' : 'Second WhatsApp number'} value={ownerWa ?? (c.owner_whatsapp ?? '')} onChangeText={setOwnerWa} placeholder={bn ? 'যেমন: 017XXXXXXXX' : 'e.g. 017XXXXXXXX'} hint={bn ? 'বট দেখার সময় না পেলেও জরুরি অ্যালার্ট, খসড়া ও সারাংশ আপনার এই আলাদা WhatsApp নম্বরে যাবে।' : 'Urgent alerts & summaries also go to this number.'} />
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1 }}>
+                      <AppButton variant="secondary" label={bn ? 'নম্বর সংরক্ষণ' : 'Save number'} disabled={ownerWa === undefined}
+                        onPress={() => void save({ owner_whatsapp: (ownerWa ?? '').trim() }).then((ok) => { if (ok) setOwnerWa(undefined); })} />
                     </View>
-                  );
-                })}
-                <Field label={bn ? 'নতুন ভূমিকার নাম' : 'New role name'} value={newRoleName} onChangeText={setNewRoleName} placeholder={bn ? 'যেমন: অফিস ম্যানেজার' : 'e.g. Office Manager'} />
-                <Field label={bn ? 'এই ভূমিকায় সহকারী কীভাবে কথা বলবে?' : 'How should it speak in this role?'} value={newRoleInstr} onChangeText={setNewRoleInstr} placeholder={bn ? 'যেমন: ভদ্রভাবে অর্ডার ও সময় জেনে নেবে' : 'e.g. Politely ask for order & time'} />
-                <AppButton
-                  variant="secondary"
-                  icon="plus"
-                  label={bn ? 'নতুন ভূমিকা যোগ করুন' : 'Add a role'}
-                  disabled={!newRoleName.trim() || !newRoleInstr.trim()}
-                  onPress={() => {
-                    const id = `role_${Date.now()}`;
-                    const next: CustomRole[] = [...(c.custom_roles ?? []), { id, name: newRoleName.trim(), tone: 'warm', auto_level: 'balanced', instruction: newRoleInstr.trim(), builtin: false }];
-                    void save({ custom_roles: next, active_role: id }).then((ok) => { if (ok) { setNewRoleName(''); setNewRoleInstr(''); } });
-                  }}
-                />
-              </Card>
+                    <View style={{ flex: 1 }}>
+                      <AppButton
+                        icon="send-check-outline"
+                        label={bn ? 'টেস্ট রিপোর্ট পাঠান' : 'Send test report'}
+                        loading={sendingReport}
+                        onPress={() => {
+                          setSendingReport(true);
+                          void va.sendOwnerReport()
+                            .then((r) => showSnackbar(r.whatsapp_queued ? (bn ? '✓ রিপোর্ট WhatsApp-এ পাঠানো হয়েছে' : 'Report queued for WhatsApp') : (bn ? '✓ রিপোর্ট Telegram-এ পাঠানো হয়েছে' : 'Report sent to Telegram'), 'success'))
+                            .catch((e: unknown) => showSnackbar(e instanceof Error ? e.message : '', errTone(e)))
+                            .finally(() => setSendingReport(false));
+                        }}
+                      />
+                    </View>
+                  </View>
+                </Card>
+
+                <Card icon="account-tie-outline" title={bn ? 'সহকারীর ভূমিকা' : 'Assistant role'}>
+                  <InfoHint text={bn ? 'সহকারী এখন কোন ভূমিকায় উত্তর দেবে তা ১ ট্যাপে বাছুন বা নিজের মতো নতুন রোল বানান।' : 'Pick a role or create your own custom assistant role.'} />
+                  {(c.custom_roles ?? []).map((r) => {
+                    const active = c.active_role === r.id;
+                    return (
+                      <View key={r.id} style={{ padding: 16, borderRadius: 24, borderWidth: 1, borderColor: active ? colors.primary : colors.border, backgroundColor: active ? colors.primaryTint : colors.surfaceMuted, gap: 4 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                          <Text style={[typography.callout, { color: active ? colors.primary : colors.textPrimary, flex: 1 }]}>{r.name}{active ? (bn ? ' (সক্রিয় ✓)' : ' (Active ✓)') : ''}</Text>
+                          <View style={{ flexDirection: 'row', gap: 6 }}>
+                            {!active ? (
+                              <Pressable accessibilityRole="button" onPress={() => void save({ active_role: r.id })} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.primary }}>
+                                <Text style={[typography.label, { color: colors.onPrimary }]}>{bn ? 'চালু করুন' : 'Activate'}</Text>
+                              </Pressable>
+                            ) : null}
+                            {!r.builtin ? (
+                              <Pressable accessibilityRole="button" onPress={() => setDropRole(r)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.danger }}>
+                                <Text style={[typography.label, { color: colors.danger }]}>{bn ? 'মুছুন' : 'Delete'}</Text>
+                              </Pressable>
+                            ) : null}
+                          </View>
+                        </View>
+                        <Text style={{ fontSize: 12, color: colors.textSecondary }}>{r.instruction}</Text>
+                      </View>
+                    );
+                  })}
+                  <Field label={bn ? 'নতুন ভূমিকার নাম' : 'New role name'} value={newRoleName} onChangeText={setNewRoleName} placeholder={bn ? 'যেমন: অফিস ম্যানেজার' : 'e.g. Office Manager'} />
+                  <Field label={bn ? 'এই ভূমিকায় সহকারী কীভাবে কথা বলবে?' : 'How should it speak in this role?'} value={newRoleInstr} onChangeText={setNewRoleInstr} placeholder={bn ? 'যেমন: ভদ্রভাবে অর্ডার ও সময় জেনে নেবে' : 'e.g. Politely ask for order & time'} />
+                  <AppButton
+                    variant="secondary"
+                    icon="plus"
+                    label={bn ? 'নতুন ভূমিকা যোগ করুন' : 'Add a role'}
+                    disabled={!newRoleName.trim() || !newRoleInstr.trim()}
+                    onPress={() => {
+                      const id = `role_${Date.now()}`;
+                      const next: CustomRole[] = [...(c.custom_roles ?? []), { id, name: newRoleName.trim(), tone: 'warm', auto_level: 'balanced', instruction: newRoleInstr.trim(), builtin: false }];
+                      void save({ custom_roles: next, active_role: id }).then((ok) => { if (ok) { setNewRoleName(''); setNewRoleInstr(''); } });
+                    }}
+                  />
+                </Card>
+
+                <Card icon="calendar-clock" title={bn ? 'সময়সূচি, অবস্থা ও জায়গা' : 'Routine, status and places'}>
+                  <AppButton variant="secondary" icon="calendar-clock" label={bn ? 'সময়সূচি ও স্থান খুলুন' : 'Open routine & places'} onPress={() => router.push('/routine' as never)} />
+                </Card>
+              </MoreBox>
               <AppConfirmDialog
                 visible={!!dropRole}
                 danger
@@ -212,10 +220,6 @@ export default function RulesScreen() {
                   void save({ custom_roles: next, active_role: nextActive });
                 }}
               />
-
-              <Card icon="calendar-clock" title={bn ? 'সময়সূচি, অবস্থা ও জায়গা' : 'Routine, status and places'}>
-                <AppButton variant="secondary" icon="calendar-clock" label={bn ? 'সময়সূচি ও স্থান খুলুন' : 'Open routine & places'} onPress={() => router.push('/routine' as never)} />
-              </Card>
             </>
           ) : null}
 
@@ -263,17 +267,19 @@ export default function RulesScreen() {
                 <ChipGroup<(typeof HOLD)[number]> label={bn ? 'আমি নিজে উত্তর দিলে সহকারী চুপ থাকবে (ঘণ্টা)' : 'Stay quiet after I answer (hours)'} options={HOLD} value={String(c.hold_hours) as (typeof HOLD)[number]} labelOf={(s) => num(s, bn)} onChange={(s) => { if (s) void save({ hold_hours: Number(s) }); }} />
               </Card>
 
-              <Card icon="brain" title={bn ? 'গ্রুপিং ও রিমাইন্ডার' : 'Grouping & reminders'}>
-                <ChipGroup<(typeof GROUP)[number]> label={bn ? 'একই মানুষের কয়েকটি বার্তা একসঙ্গে ধরে একটি উত্তর (মিনিট)' : 'Group messages (minutes)'} options={GROUP} value={String(c.grouping?.window_min ?? 5) as (typeof GROUP)[number]} labelOf={(s) => (s === '0' ? (bn ? 'বন্ধ' : 'Off') : num(s, bn))}
-                  onChange={(s) => { if (s) void save({ grouping: { window_min: Number(s) } }); }} hint={bn ? 'জরুরি বার্তা অপেক্ষা করে না।' : 'Urgent messages never wait.'} />
-                <ChipGroup<(typeof REMIND)[number]> label={bn ? '“উত্তর বাকি” মনে করানো (মিনিট পর)' : '“Still unanswered” reminder (minutes)'} options={REMIND} value={String(c.reminders?.unanswered_min ?? 0) as (typeof REMIND)[number]} labelOf={(s) => (s === '0' ? (bn ? 'বন্ধ' : 'Off') : num(s, bn))}
-                  onChange={(s) => { if (s) void save({ reminders: { unanswered_min: Number(s) } }); }} hint={bn ? 'শুধু বলে “উত্তর দেওয়ার প্রমাণ পাইনি”।' : 'Only says no answer was found.'} />
-                <ToggleRow icon="star-outline" label={bn ? 'শুধু গুরুত্বপূর্ণ মানুষের জন্য মনে করানো' : 'Remind only for important people'} value={c.reminders?.only_important ?? true} onChange={(v) => void save({ reminders: { only_important: v } })} />
-                <ChipGroup<(typeof LEAD)[number]> label={bn ? 'কাজের সময়ের আগে মনে করানো (মিনিট)' : 'Remind before task due (minutes)'} options={LEAD} value={String(c.reminders?.task_lead_min ?? 0) as (typeof LEAD)[number]} labelOf={(s) => (s === '0' ? (bn ? 'বন্ধ' : 'Off') : num(s, bn))}
-                  onChange={(s) => { if (s) void save({ reminders: { task_lead_min: Number(s) } }); }} />
-                <ChipGroup<(typeof BURST)[number]> label={bn ? 'বারবার মিসড কল: এই সময়ের মধ্যে একটাই অ্যালার্ট (মিনিট)' : 'Repeated missed calls window (minutes)'} options={BURST} value={String(c.calls?.burst_min ?? 10) as (typeof BURST)[number]} labelOf={(s) => num(s, bn)}
-                  onChange={(s) => { if (s) void save({ calls: { burst_min: Number(s) } }); }} />
-              </Card>
+              <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (গ্রুপিং ও রিমাইন্ডার)' : 'Show more details (grouping & reminders)'}>
+                <Card icon="brain" title={bn ? 'গ্রুপিং ও রিমাইন্ডার' : 'Grouping & reminders'}>
+                  <ChipGroup<(typeof GROUP)[number]> label={bn ? 'একই মানুষের কয়েকটি বার্তা একসঙ্গে ধরে একটি উত্তর (মিনিট)' : 'Group messages (minutes)'} options={GROUP} value={String(c.grouping?.window_min ?? 5) as (typeof GROUP)[number]} labelOf={(s) => (s === '0' ? (bn ? 'বন্ধ' : 'Off') : num(s, bn))}
+                    onChange={(s) => { if (s) void save({ grouping: { window_min: Number(s) } }); }} hint={bn ? 'জরুরি বার্তা অপেক্ষা করে না।' : 'Urgent messages never wait.'} />
+                  <ChipGroup<(typeof REMIND)[number]> label={bn ? '“উত্তর বাকি” মনে করানো (মিনিট পর)' : '“Still unanswered” reminder (minutes)'} options={REMIND} value={String(c.reminders?.unanswered_min ?? 0) as (typeof REMIND)[number]} labelOf={(s) => (s === '0' ? (bn ? 'বন্ধ' : 'Off') : num(s, bn))}
+                    onChange={(s) => { if (s) void save({ reminders: { unanswered_min: Number(s) } }); }} hint={bn ? 'শুধু বলে “উত্তর দেওয়ার প্রমাণ পাইনি”।' : 'Only says no answer was found.'} />
+                  <ToggleRow icon="star-outline" label={bn ? 'শুধু গুরুত্বপূর্ণ মানুষের জন্য মনে করানো' : 'Remind only for important people'} value={c.reminders?.only_important ?? true} onChange={(v) => void save({ reminders: { only_important: v } })} />
+                  <ChipGroup<(typeof LEAD)[number]> label={bn ? 'কাজের সময়ের আগে মনে করানো (মিনিট)' : 'Remind before task due (minutes)'} options={LEAD} value={String(c.reminders?.task_lead_min ?? 0) as (typeof LEAD)[number]} labelOf={(s) => (s === '0' ? (bn ? 'বন্ধ' : 'Off') : num(s, bn))}
+                    onChange={(s) => { if (s) void save({ reminders: { task_lead_min: Number(s) } }); }} />
+                  <ChipGroup<(typeof BURST)[number]> label={bn ? 'বারবার মিসড কল: এই সময়ের মধ্যে একটাই অ্যালার্ট (মিনিট)' : 'Repeated missed calls window (minutes)'} options={BURST} value={String(c.calls?.burst_min ?? 10) as (typeof BURST)[number]} labelOf={(s) => num(s, bn)}
+                    onChange={(s) => { if (s) void save({ calls: { burst_min: Number(s) } }); }} />
+                </Card>
+              </MoreBox>
             </>
           ) : null}
 

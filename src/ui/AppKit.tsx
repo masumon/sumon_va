@@ -534,6 +534,57 @@ export function ToggleRow({
   );
 }
 
+/** Demo-style collapsible fold ("আরও বিস্তারিত দেখুন") so primary screens stay calm and short. */
+export function MoreBox({
+  title,
+  hint,
+  defaultOpen = false,
+  children,
+}: {
+  title?: string;
+  hint?: string;
+  defaultOpen?: boolean;
+  children: ReactNode;
+}) {
+  const { bn, colors, design } = useKit();
+  const [open, setOpen] = useState(defaultOpen);
+  const label = title || (bn ? 'আরও বিস্তারিত দেখুন' : 'Show more details');
+  return (
+    <View style={{ marginBottom: spacing.smd }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={label}
+        onPress={() => { tapSelect(); setOpen((v) => !v); }}
+        style={({ pressed }) => [
+          {
+            minHeight: 52,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: spacing.sm,
+            paddingHorizontal: 18,
+            paddingVertical: 12,
+            borderRadius: design.radiusCard,
+            borderWidth: border.thin,
+            borderColor: design.cardBorder,
+            backgroundColor: design.cardFill,
+            ...(design.shadow ?? {}),
+          },
+          pressed && { opacity: 0.8 },
+        ]}
+      >
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '800' }}>{label}</Text>
+          {hint ? <Text style={{ color: colors.textMuted, fontSize: 12.5, marginTop: 2 }}>{hint}</Text> : null}
+        </View>
+        <AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={colors.primary} />
+      </Pressable>
+      {open ? <View style={{ marginTop: spacing.sm, gap: spacing.xs }}>{children}</View> : null}
+    </View>
+  );
+}
+
 function makeKitStyles(colors: ThemeColors, design: DesignTokens) {
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },

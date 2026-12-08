@@ -168,7 +168,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
         >
           <View style={styles.top}>
             <View style={styles.pill}>
-              <Text style={styles.pillText}>{bn ? 'সহকারীর সঙ্গে কথা' : 'Talking with your assistant'}</Text>
+              <Text style={styles.pillText}>{bn ? 'সহকারীর সঙ্গে কথা · চাপ দিয়ে বলুন' : 'Talking with assistant · push-to-talk'}</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'কথা শেষ করুন' : 'End'} onPress={end} style={({ pressed }) => [styles.closeTile, pressed && styles.pressed]}>
               <AppIcon name="close" size={23} color="#FFFFFF" />
@@ -278,7 +278,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
           <View style={styles.controls}>
             <ControlButton
               icon={state === 'speaking' ? 'stop' : 'microphone'}
-              label={state === 'speaking' ? (bn ? 'থামান' : 'Stop') : state === 'listening' ? (bn ? 'শুনছি' : 'Listening') : (bn ? 'বলুন' : 'Speak')}
+              label={state === 'speaking' ? (bn ? 'থামান' : 'Stop') : state === 'listening' ? (bn ? 'শুনছি' : 'Listening') : (bn ? 'মাইক' : 'Mic')}
               on={state === 'idle' || state === 'listening'}
               lime={design.lime}
               limeInk={design.limeInk}
@@ -286,7 +286,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
             />
             <ControlButton
               icon={speaker ? 'volume-high' : 'volume-off'}
-              label={speaker ? (bn ? 'শব্দ চালু' : 'Sound on') : (bn ? 'শব্দ বন্ধ' : 'Sound off')}
+              label={speaker ? (bn ? 'শব্দ' : 'Sound') : (bn ? 'নিঃশব্দ' : 'Muted')}
               on={speaker}
               lime={design.lime}
               limeInk={design.limeInk}

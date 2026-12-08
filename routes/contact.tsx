@@ -33,6 +33,7 @@ import {
   openChat,
   phoneNumberFor,
   playAudioBase64,
+  speakBriefing,
   sendDirectSms,
   startVoiceInput,
   stopAudio,
@@ -406,6 +407,29 @@ function Bubble({
               <Text style={{ fontSize: 11, color: colors.textMuted }}>{audioTranscriptState}</Text>
             ) : null}
           </View>
+        ) : null}
+        {m.kind === 'audio' && !isUnreadable && (m.transcript?.trim() || m.body?.trim()) ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={bn ? 'ভয়েসে শুনুন' : 'Listen in voice'}
+            onPress={() => { void speakBriefing((m.transcript || m.body || '').trim().slice(0, 600), false); }}
+            style={({ pressed }) => [{
+              alignSelf: 'flex-start',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              minHeight: 40,
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              borderRadius: 999,
+              backgroundColor: colors.primaryTint,
+              borderWidth: 1,
+              borderColor: colors.primary + '55',
+            }, pressed && { opacity: 0.78 }]}
+          >
+            <AppIcon name="volume-high" size={16} color={colors.primary} />
+            <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>{bn ? 'ভয়েসে শুনুন' : 'Listen'}</Text>
+          </Pressable>
         ) : null}
 
         {isUnreadable ? (
@@ -906,9 +930,9 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
       showSnackbar(bn ? 'চ্যাট খোলা হয়েছে, ফোন নিজে পাঠিয়ে দেবে।' : 'Chat opened; the phone will send it itself.', 'success');
     } else if (res.how !== 'none') {
       if (clearAfter) clearComposer();
-      showSnackbar(bn ? 'নম্বর পাওয়া যায়নি বলে সরাসরি চ্যাট খোলা যায়নি। নিজে ব্যক্তিকে বেছে পাঠান।' : 'No number was found, so the chat could not open directly. Please pick the person and send.', 'info');
+      showSnackbar(bn ? 'খসড়া তৈরি, চ্যাট খুলে পাঠান — সরাসরি অটো-সেন্ড করা যায়নি।' : 'Draft ready — open the chat to send.', 'info');
     } else {
-      showSnackbar(bn ? 'ফোন নিজে পাঠাতে পারেনি। অন্য উপায়ে পাঠান।' : 'The phone could not send it itself. Please use another way.', 'danger');
+      showSnackbar(bn ? 'খসড়া তৈরি, চ্যাট খুলে পাঠান — এই অ্যাপে সরাসরি অটো-সেন্ড সম্ভব হয়নি।' : 'Draft ready — open the chat to send.', 'info');
     }
   };
 
@@ -1068,29 +1092,58 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 {bn ? 'তৈরি উত্তর' : 'Ready replies'}
               </Text>
             </Pressable>
-            {isWhatsApp && text.trim() ? (
-              <Pressable
-                accessibilityRole="button"
-                disabled={busy}
-                onPress={sendVoiceNote}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 5,
-                  paddingHorizontal: 11,
-                  paddingVertical: 6,
-                  borderRadius: 16,
-                  borderWidth: 1,
-                  borderColor: colors.primary,
-                  backgroundColor: colors.primaryTint,
-                }}
-              >
-                <AppIcon name="volume-high" size={14} color={colors.primary} />
-                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.primary }}>
-                  {bn ? 'ভয়েসে পাঠান' : 'Send as voice'}
-                </Text>
-              </Pressable>
-            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => {
+                setToolTab('pro');
+                setToolsOpen(true);
+                if (catalogItems.length === 0) void loadCatalog('');
+              }}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                minHeight: 48,
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: toolsOpen && toolTab === 'pro' ? colors.primary : colors.border,
+                backgroundColor: toolsOpen && toolTab === 'pro' ? colors.primaryTint : colors.surface,
+              }}
+            >
+              <AppIcon name="tag-outline" size={14} color={colors.primary} />
+              <Text style={{ fontSize: 14, fontWeight: '700', color: toolsOpen && toolTab === 'pro' ? colors.primary : colors.textPrimary }}>
+                {bn ? 'পণ্যের দাম' : 'Product price'}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => {
+                if (isWhatsApp && text.trim()) sendVoiceNote();
+                else if (text.trim()) void speakBriefing(text.trim().slice(0, 600), false);
+                else router.push('/f0?voice=1' as never);
+              }}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                minHeight: 48,
+                paddingHorizontal: 16,
+                paddingVertical: 10,
+                borderRadius: 999,
+                borderWidth: 1,
+                borderColor: colors.primary + '55',
+                backgroundColor: colors.primaryTint,
+              }}
+            >
+              <AppIcon name="volume-high" size={14} color={colors.primary} />
+              <Text style={{ fontSize: 14, fontWeight: '700', color: colors.primary }}>
+                {bn ? 'ভয়েস উত্তর' : 'Voice reply'}
+              </Text>
+            </Pressable>
             {/* P0-6: "সহকারী লিখুক" lives here now, not as a full-width button under the composer. */}
             <Pressable
               accessibilityRole="button"
@@ -1580,6 +1633,9 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                     <View style={{ flex: 1, minWidth: 130 }}>
                       <AppButton label={bn ? 'ঠিক আছে, পাঠান' : 'Looks good, send'} icon="send" loading={busy} onPress={() => void act(() => va.approve(d.id), bn ? 'খসড়া উত্তর পাঠানো হয়েছে' : 'Draft sent')} />
                     </View>
+                    {d.body?.trim() ? (
+                      <AppButton variant="secondary" icon="volume-high" label={bn ? 'উত্তরটা শুনুন' : 'Listen'} disabled={busy} onPress={() => { void speakBriefing(d.body!.trim().slice(0, 600), false); }} />
+                    ) : null}
                     <AppButton variant="secondary" icon="pencil-outline" label={bn ? 'বদলান' : 'Edit'} disabled={busy} onPress={() => setEditingDraft({ id: d.id, text: d.body ?? '' })} />
                     <AppButton variant="secondary" label={bn ? 'ফেলুন' : 'Discard'} disabled={busy} onPress={() => setDiscardId(d.id)} />
                   </View>

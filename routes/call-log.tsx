@@ -36,7 +36,7 @@ export default function CallLogScreen() {
   }, [d, query, filter]);
 
   return (
-    <Page title={bn ? 'কলের হিসাব' : 'Call records'} subtitle={bn ? 'আসা, যাওয়া ও মিসড কল' : 'Incoming, outgoing and missed calls'} back={bn ? 'সেটিং ও হিসাব' : 'Settings & records'} onRefresh={st.reload} refreshing={st.loading && !!d} bottomPadding={48}>
+    <Page title={bn ? 'কলের হিসাব' : 'Call records'} subtitle={bn ? 'আসা, যাওয়া ও মিসড কল' : 'Incoming, outgoing and missed calls'} back={bn ? 'আরও' : 'More'} onRefresh={st.reload} refreshing={st.loading && !!d} bottomPadding={48}>
       <Status loading={st.loading && !d} error={d ? null : st.error} onRetry={st.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
       {d ? (
         <>

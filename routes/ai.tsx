@@ -6,7 +6,7 @@ import { File, Paths } from 'expo-file-system';
 import { AppText as Text, AppTextInput } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
-import { Card, ChipGroup, EmptyNote, Field, ToggleRow, useKit } from '../src/ui/AppKit';
+import { Card, ChipGroup, EmptyNote, Field, MoreBox, ToggleRow, useKit } from '../src/ui/AppKit';
 import { formatBangladeshDateTime, formatBangladeshNumber } from '../src/i18n/date-time';
 import { va, VaError, type HubConn } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
@@ -18,8 +18,10 @@ import { isLlamaAvailable, thermalStatus } from '../modules/va-bridge';
 import { PREF_ONDEVICE_ENABLED, readBoolPref, writeBoolPref } from '../src/va/localPrefs';
 import { HEAT_THERMAL_STOP, NARROW_TASK_BN, ON_DEVICE_MODEL, describeOnDeviceState, downloadProgressBn, onDeviceState } from '../src/va/onDevice';
 
-const PROVIDERS = ['auto', 'gemini', 'groq', 'cerebras', 'sambanova', 'openrouter', 'zai', 'llm7', 'siliconflow', 'ovh', 'opencode', 'chutes', 'huggingface', 'github', 'mistral', 'nvidia', 'cloudflare', 'cohere', 'vercel', 'openai', 'anthropic', 'deepseek', 'xai', 'local', 'custom'] as const;
-const PROVIDER_NAME: Record<(typeof PROVIDERS)[number], { bn: string; en: string }> = {
+const PRIMARY_PROVIDERS = ['auto', 'gemini', 'groq', 'openrouter', 'mistral', 'cloudflare'] as const;
+const EXTRA_PROVIDERS = ['cerebras', 'sambanova', 'zai', 'llm7', 'siliconflow', 'ovh', 'opencode', 'chutes', 'huggingface', 'nvidia', 'cohere', 'vercel', 'openai', 'anthropic', 'deepseek', 'xai', 'local', 'custom'] as const;
+type ProviderKey = (typeof PRIMARY_PROVIDERS)[number] | (typeof EXTRA_PROVIDERS)[number];
+const PROVIDER_NAME: Record<ProviderKey, { bn: string; en: string }> = {
   auto: { bn: 'নিজে চিনে নেবে', en: 'Recognise it for me' },
   gemini: { bn: 'Gemini (ফ্রি)', en: 'Gemini (Free)' },
   groq: { bn: 'Groq (ফ্রি)', en: 'Groq (Free)' },
@@ -33,7 +35,6 @@ const PROVIDER_NAME: Record<(typeof PROVIDERS)[number], { bn: string; en: string
   opencode: { bn: 'OpenCode Zen (ফ্রি)', en: 'OpenCode Zen (Free)' },
   chutes: { bn: 'Chutes.ai (ফ্রি)', en: 'Chutes.ai (Free)' },
   huggingface: { bn: 'Hugging Face (ফ্রি)', en: 'Hugging Face (Free)' },
-  github: { bn: 'GitHub Models (বন্ধ হয়ে গেছে)', en: 'GitHub Models (Closed)' },
   mistral: { bn: 'Mistral (ফ্রি)', en: 'Mistral (Free)' },
   nvidia: { bn: 'NVIDIA (ফ্রি)', en: 'NVIDIA (Free)' },
   cloudflare: { bn: 'Cloudflare (ফ্রি)', en: 'Cloudflare (Free)' },
@@ -57,7 +58,7 @@ export default function AiScreen() {
   const { bn, language, colors } = useKit();
   const { showSnackbar } = useAppFeedback();
   const hub = useLoad(() => va.aiHub(), 'ai-hub', 60000);
-  const [provider, setProvider] = useState<(typeof PROVIDERS)[number]>('auto');
+  const [provider, setProvider] = useState<ProviderKey>('auto');
   const [key, setKey] = useState('');
   const [label, setLabel] = useState('');
   const [baseUrl, setBaseUrl] = useState('');
@@ -126,7 +127,6 @@ export default function AiScreen() {
           ) : null}
 
           {h.connections.length === 0 ? <EmptyNote icon="key-outline" text={bn ? 'এখনও কোনো AI চাবি নেই। নিচে যোগ করুন। Gemini বা Groq-এর ফ্রি চাবি দিয়ে শুরু করতে পারেন।' : 'No AI key yet. Add one below — a free Gemini or Groq key is a good start.'} /> : null}
-          <OnDeviceCard />
           {h.connections.length > 1 ? <Text style={{ opacity: 0.75, fontSize: 12 }}>{bn ? 'ওপরে তুললে আগে ব্যবহার হবে, নিচে নামালে পরে।' : 'Move up to use it earlier, down to use it later.'}</Text> : null}
           {h.connections.map((c, i) => {
             const st = STATUS[c.status];
@@ -154,7 +154,10 @@ export default function AiScreen() {
           {h.connections.length > 0 ? <AppButton variant="secondary" icon="flash" label={bn ? 'সবগুলো একসাথে পরীক্ষা করুন' : 'Test all together'} loading={busy === 'all'} onPress={() => void act('all', () => va.aiTestAll(), bn ? 'সব পরীক্ষা হয়েছে' : 'All tested')} /> : null}
 
           <Card icon="key-plus" title={bn ? 'নতুন AI চাবি যোগ করুন' : 'Add a new AI key'}>
-            <ChipGroup<(typeof PROVIDERS)[number]> label={bn ? 'কোন সেবার চাবি (না জানলে প্রথমটাই রাখুন)' : 'Which service (keep the first if unsure)'} options={PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={(p) => { if (p) setProvider(p); }} />
+            <ChipGroup<ProviderKey> label={bn ? 'প্রধান ফ্রি সেবা (না জানলে প্রথমটাই রাখুন)' : 'Main free services (keep the first if unsure)'} options={PRIMARY_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={(p) => { if (p) setProvider(p); }} />
+            <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (অন্যান্য ফ্রি ও পেইড AI)' : 'Show more services (other free & paid AI)'}>
+              <ChipGroup<ProviderKey> label={bn ? 'অন্যান্য ও পেইড সেবা' : 'Other & paid services'} options={EXTRA_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={(p) => { if (p) setProvider(p); }} />
+            </MoreBox>
             {guide ? (
               <View style={{ marginTop: 10, gap: 6 }}>
                 <Text style={{ fontWeight: '600' }}>{guide.name} · {guide.tagline}</Text>
@@ -201,16 +204,20 @@ export default function AiScreen() {
             <View style={{ marginTop: 10 }}><AppButton label={bn ? 'যোগ করুন ও পরীক্ষা করুন' : 'Add and test'} icon="plus" loading={busy === 'add'} disabled={!canAdd} onPress={() => void act('add', async () => { await va.aiAdd({ key: key.trim(), provider, label: label.trim(), base_url: needsUrl ? baseUrl : undefined, account_id: provider === 'cloudflare' ? accountId : undefined }); setKey(''); setLabel(''); setBaseUrl(''); setAccountId(''); }, bn ? 'যোগ হয়েছে' : 'Added')} /></View>
           </Card>
 
-          <Card icon="wallet-outline" title={bn ? 'টাকা লাগে এমন AI-এর নিয়ম' : 'Paid AI rule'}>
-            <ToggleRow label={bn ? 'ফ্রি শেষ হলে টাকার AI ব্যবহার করবে' : 'Use paid AI when free runs out'} hint={bn ? 'বন্ধ থাকলে শুধু ফ্রি AI চলবে, টাকা লাগবে না।' : 'Off means free AI only.'} value={h.prefs.allow_paid} onChange={(v) => void act('prefs', () => va.aiPrefs({ allow_paid: v }))} />
-            {h.prefs.allow_paid ? <ChipGroup<(typeof CAPS)[number]> label={bn ? 'দিনে সর্বোচ্চ কতবার টাকার AI চলবে' : 'Paid use per day, at most'} options={CAPS} value={String(h.prefs.paid_daily_cap) as (typeof CAPS)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void act('prefs', () => va.aiPrefs({ paid_daily_cap: Number(c) })); }} /> : null}
-          </Card>
+          <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (পেইড নিয়ম, ফোনের মডেল ও পরীক্ষা)' : 'Show more details (paid rule, on-phone model & test)'}>
+            <Card icon="wallet-outline" title={bn ? 'টাকা লাগে এমন AI-এর নিয়ম' : 'Paid AI rule'}>
+              <ToggleRow label={bn ? 'ফ্রি শেষ হলে টাকার AI ব্যবহার করবে' : 'Use paid AI when free runs out'} hint={bn ? 'বন্ধ থাকলে শুধু ফ্রি AI চলবে, টাকা লাগবে না।' : 'Off means free AI only.'} value={h.prefs.allow_paid} onChange={(v) => void act('prefs', () => va.aiPrefs({ allow_paid: v }))} />
+              {h.prefs.allow_paid ? <ChipGroup<(typeof CAPS)[number]> label={bn ? 'দিনে সর্বোচ্চ কতবার টাকার AI চলবে' : 'Paid use per day, at most'} options={CAPS} value={String(h.prefs.paid_daily_cap) as (typeof CAPS)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void act('prefs', () => va.aiPrefs({ paid_daily_cap: Number(c) })); }} /> : null}
+            </Card>
 
-          <Card icon="send-outline" title={bn ? 'এখনই পরীক্ষা করে দেখুন' : 'Try it now'}>
-            <Field label="" value={question} onChangeText={setQuestion} placeholder={bn ? 'কিছু জিজ্ঞেস করুন (খালি রাখলে নমুনা প্রশ্ন যাবে)' : 'Ask something (empty sends a sample)'} />
-            <View style={{ marginTop: 8 }}><AppButton variant="secondary" icon="send" label={bn ? 'উত্তর দেখুন' : 'Show the answer'} loading={busy === 'try'} onPress={() => void act('try', async () => setAnswer(await va.aiTry('chat', question)))} /></View>
-            {answer ? <View style={{ marginTop: 10 }}><Text style={{ lineHeight: 22 }}>{answer.text}</Text>{answer.provider ? <Text style={{ opacity: 0.6, fontSize: 12, marginTop: 4 }}>{bn ? 'উত্তর দিয়েছে: ' : 'Answered by: '}{answer.provider}</Text> : null}</View> : null}
-          </Card>
+            <OnDeviceCard />
+
+            <Card icon="send-outline" title={bn ? 'এখনই পরীক্ষা করে দেখুন' : 'Try it now'}>
+              <Field label="" value={question} onChangeText={setQuestion} placeholder={bn ? 'কিছু জিজ্ঞেস করুন (খালি রাখলে নমুনা প্রশ্ন যাবে)' : 'Ask something (empty sends a sample)'} />
+              <View style={{ marginTop: 8 }}><AppButton variant="secondary" icon="send" label={bn ? 'উত্তর দেখুন' : 'Show the answer'} loading={busy === 'try'} onPress={() => void act('try', async () => setAnswer(await va.aiTry('chat', question)))} /></View>
+              {answer ? <View style={{ marginTop: 10 }}><Text style={{ lineHeight: 22 }}>{answer.text}</Text>{answer.provider ? <Text style={{ opacity: 0.6, fontSize: 12, marginTop: 4 }}>{bn ? 'উত্তর দিয়েছে: ' : 'Answered by: '}{answer.provider}</Text> : null}</View> : null}
+            </Card>
+          </MoreBox>
         </>
       ) : null}
       <AppConfirmDialog visible={!!drop} danger icon="trash-can-outline" title={bn ? 'এই সংযোগ সরাবেন?' : 'Remove this connection?'} description={drop ? `${drop.label || drop.provider}` : ''}

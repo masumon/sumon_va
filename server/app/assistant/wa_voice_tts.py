@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 
 VOICE_MODES = ("TEXT_ONLY", "VOICE_ONLY", "TEXT_AND_VOICE")
 VOICE_GENDERS = ("male", "female")
+TTS_FALLBACK_REASON_BN = "ভয়েস তৈরি করা যায়নি — তাই লেখা হিসেবে উত্তর দেওয়া হয়েছে।"
 
 EDGE_VOICES: dict[str, dict[str, str]] = {
     "male": {"bn": "bn-BD-PradeepNeural", "en": "en-US-AndrewNeural", "label": "পুরুষ (প্রদীপ — বাংলাদেশ)", "rate": "+2%", "pitch": "-2Hz"},
@@ -160,6 +161,37 @@ async def synthesize_bangla_voice(
             mp3_bytes = None
             if attempt == 0:
                 await asyncio.sleep(0.25)
+
+    # 2. Fallback path A: Edge-TTS neutral prosody retry (guards against transient SSML rate/pitch rejection)
+    if not mp3_bytes:
+        try:
+            import edge_tts  # type: ignore
+
+            comm = edge_tts.Communicate(clean, voice)
+            buf = io.BytesIO()
+            async for chunk in comm.stream():
+                if chunk["type"] == "audio":
+                    buf.write(chunk["data"])
+            if buf.tell() > 256:
+                mp3_bytes = buf.getvalue()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("wa edge-tts neutral fallback failed: %s", type(exc).__name__)
+
+    # 2b. Fallback path B: gTTS if installed in the server environment
+    if not mp3_bytes:
+        try:
+            from gtts import gTTS  # type: ignore
+
+            def _gtts_sync() -> bytes:
+                buf = io.BytesIO()
+                gTTS(text=clean, lang="bn" if is_bn else "en").write_to_fp(buf)
+                return buf.getvalue()
+
+            data = await asyncio.to_thread(_gtts_sync)
+            if len(data) > 256:
+                mp3_bytes = data
+        except Exception as exc:  # noqa: BLE001
+            logger.info("wa gTTS fallback unavailable/failed: %s", type(exc).__name__)
 
     if not mp3_bytes:
         return None

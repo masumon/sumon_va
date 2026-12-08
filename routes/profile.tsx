@@ -3,7 +3,7 @@ import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppButton } from '../src/ui/AppSurface';
-import { Card, ChipGroup, EmptyNote, Field, ToggleRow, useKit } from '../src/ui/AppKit';
+import { Card, ChipGroup, EmptyNote, Field, MoreBox, ToggleRow, useKit } from '../src/ui/AppKit';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { va, errTone, type Contact } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
@@ -119,53 +119,55 @@ function ProfileBody({ contact: c, onSaved }: { contact: Contact; onSaved: () =>
         <Text style={hint}>{bn ? 'উত্তরের সুর কেমন হবে।' : 'How the replies should sound.'}</Text>
         <ChipGroup<ProfileTone> options={['auto', 'short', 'warm', 'formal']} value={p.tone} labelOf={(v) => TONE_BN[v]} onChange={(v) => { if (v) set('tone', v); }} />
       </Card>
-      <Card icon="text-box-outline" title={bn ? PROFILE_LABELS.replyLength : 'Reply length'}>
-        <Text style={hint}>{bn ? 'উত্তর কতটা লম্বা হবে।' : 'How long the replies should be.'}</Text>
-        <ChipGroup<ReplyLength> options={['short', 'medium', 'detailed']} value={p.replyLength} labelOf={(v) => LENGTH_BN[v]} onChange={(v) => { if (v) set('replyLength', v); }} />
-      </Card>
-      <Card icon="clock-outline" title={bn ? PROFILE_LABELS.replyTiming : 'Reply timing'}>
-        <ChipGroup<ReplyTiming> options={['now', 'normal', 'later']} value={p.replyTiming} labelOf={(v) => TIMING_BN[v]} onChange={(v) => { if (v) set('replyTiming', v); }} />
-        <Text style={hint}>
-          {bn ? 'সালামের উত্তরে তাড়াতাড়ি, গুরুত্বপূর্ণ কথায় একটু ভেবে — আপনার গতিতেই উত্তর যাবে।' : 'Fast for greetings, slower for important matters — at your pace.'}
-        </Text>
-      </Card>
-      <Card icon="account-outline" title={bn ? PROFILE_LABELS.address : 'How to address'}>
-        <Text style={hint}>{bn ? 'সহকারী এই ব্যক্তিকে কী বলে ডাকবে।' : 'What the assistant should call this person.'}</Text>
-        <Field label="" value={p.address} onChangeText={(v) => set('address', v)} placeholder={bn ? 'যেমন: ভাই, স্যার, নাম' : 'e.g. Bhai, Sir, name'} />
-      </Card>
-      <Card icon="shield-outline" title={bn ? PROFILE_LABELS.sensitiveTopics : 'Sensitive topics'}>
-        <Text style={hint}>
-          {bn ? 'যে বিষয়ে সহকারী সাবধানে লিখবে, সেগুলো চালু করুন।' : 'Turn on the topics the assistant should handle carefully.'}
-        </Text>
-        {SENSITIVE_TOPIC_OPTIONS.map((o) => {
-          const on = p.sensitiveTopics.includes(o.key);
-          return (
-            <ToggleRow key={o.key} label={o.bn} value={on} onChange={(v) => set('sensitiveTopics', v ? [...p.sensitiveTopics, o.key] : p.sensitiveTopics.filter((t) => t !== o.key))} />
-          );
-        })}
-      </Card>
-      <AppButton label={bn ? 'সংরক্ষণ করুন' : 'Save'} icon="content-save-outline" loading={busy} onPress={() => void save()} />
-      <Card icon="lightbulb-outline" title={bn ? 'সহকারী কী শিখেছে' : 'What the assistant learned'}>
-        {facts.loading && !facts.data ? (
-          <Text style={hint}>{bn ? 'দেখছি…' : 'Checking…'}</Text>
-        ) : facts.error && !facts.data ? (
-          <View style={{ gap: 8 }}>
-            <Text style={hint}>{bn ? 'শেখা তথ্য আনা যায়নি।' : 'Could not load what was learned.'}</Text>
-            <AppButton variant="secondary" label={bn ? 'আবার চেষ্টা করুন' : 'Try again'} onPress={() => void facts.reload()} />
-          </View>
-        ) : (facts.data ?? []).length === 0 ? (
-          <EmptyNote icon="lightbulb-outline" text={bn ? 'এই ব্যক্তি সম্পর্কে এখনো কিছু শেখা হয়নি।' : 'Nothing learned about this person yet.'} />
-        ) : (
-          (facts.data ?? []).map((f) => (
-            <View key={f.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
-              <Text style={{ flex: 1, fontSize: 14.5, lineHeight: 21, color: colors.textPrimary }}>{f.text}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভুলে যান' : 'Forget'} onPress={() => setDropFact(f.id)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, backgroundColor: colors.surfaceMuted }}>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.danger }}>{bn ? 'ভুলে যান' : 'Forget'}</Text>
-              </Pressable>
+      <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (উত্তরের মাপ, সময়, সম্বোধন ও শেখা তথ্য)' : 'Show more details (length, timing, address & memory)'}>
+        <Card icon="text-box-outline" title={bn ? PROFILE_LABELS.replyLength : 'Reply length'}>
+          <Text style={hint}>{bn ? 'উত্তর কতটা লম্বা হবে।' : 'How long the replies should be.'}</Text>
+          <ChipGroup<ReplyLength> options={['short', 'medium', 'detailed']} value={p.replyLength} labelOf={(v) => LENGTH_BN[v]} onChange={(v) => { if (v) set('replyLength', v); }} />
+        </Card>
+        <Card icon="clock-outline" title={bn ? PROFILE_LABELS.replyTiming : 'Reply timing'}>
+          <ChipGroup<ReplyTiming> options={['now', 'normal', 'later']} value={p.replyTiming} labelOf={(v) => TIMING_BN[v]} onChange={(v) => { if (v) set('replyTiming', v); }} />
+          <Text style={hint}>
+            {bn ? 'সালামের উত্তরে তাড়াতাড়ি, গুরুত্বপূর্ণ কথায় একটু ভেবে — আপনার গতিতেই উত্তর যাবে।' : 'Fast for greetings, slower for important matters — at your pace.'}
+          </Text>
+        </Card>
+        <Card icon="account-outline" title={bn ? PROFILE_LABELS.address : 'How to address'}>
+          <Text style={hint}>{bn ? 'সহকারী এই ব্যক্তিকে কী বলে ডাকবে।' : 'What the assistant should call this person.'}</Text>
+          <Field label="" value={p.address} onChangeText={(v) => set('address', v)} placeholder={bn ? 'যেমন: ভাই, স্যার, নাম' : 'e.g. Bhai, Sir, name'} />
+        </Card>
+        <Card icon="shield-outline" title={bn ? PROFILE_LABELS.sensitiveTopics : 'Sensitive topics'}>
+          <Text style={hint}>
+            {bn ? 'যে বিষয়ে সহকারী সাবধানে লিখবে, সেগুলো চালু করুন।' : 'Turn on the topics the assistant should handle carefully.'}
+          </Text>
+          {SENSITIVE_TOPIC_OPTIONS.map((o) => {
+            const on = p.sensitiveTopics.includes(o.key);
+            return (
+              <ToggleRow key={o.key} label={o.bn} value={on} onChange={(v) => set('sensitiveTopics', v ? [...p.sensitiveTopics, o.key] : p.sensitiveTopics.filter((t) => t !== o.key))} />
+            );
+          })}
+        </Card>
+        <Card icon="lightbulb-outline" title={bn ? 'সহকারী কী শিখেছে' : 'What the assistant learned'}>
+          {facts.loading && !facts.data ? (
+            <Text style={hint}>{bn ? 'দেখছি…' : 'Checking…'}</Text>
+          ) : facts.error && !facts.data ? (
+            <View style={{ gap: 8 }}>
+              <Text style={hint}>{bn ? 'শেখা তথ্য আনা যায়নি।' : 'Could not load what was learned.'}</Text>
+              <AppButton variant="secondary" label={bn ? 'আবার চেষ্টা করুন' : 'Try again'} onPress={() => void facts.reload()} />
             </View>
-          ))
-        )}
-      </Card>
+          ) : (facts.data ?? []).length === 0 ? (
+            <EmptyNote icon="lightbulb-outline" text={bn ? 'এই ব্যক্তি সম্পর্কে এখনো কিছু শেখা হয়নি।' : 'Nothing learned about this person yet.'} />
+          ) : (
+            (facts.data ?? []).map((f) => (
+              <View key={f.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
+                <Text style={{ flex: 1, fontSize: 14.5, lineHeight: 21, color: colors.textPrimary }}>{f.text}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভুলে যান' : 'Forget'} onPress={() => setDropFact(f.id)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, backgroundColor: colors.surfaceMuted }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: colors.danger }}>{bn ? 'ভুলে যান' : 'Forget'}</Text>
+                </Pressable>
+              </View>
+            ))
+          )}
+        </Card>
+      </MoreBox>
+      <AppButton label={bn ? 'সংরক্ষণ করুন' : 'Save'} icon="content-save-outline" loading={busy} onPress={() => void save()} />
       <AppButton variant="secondary" icon="message-text-outline" label={bn ? 'চ্যাটে ফিরুন' : 'Back to chat'} onPress={() => router.push({ pathname: '/contact', params: { id: c.id } } as never)} />
       <AppConfirmDialog
         visible={!!dropFact}

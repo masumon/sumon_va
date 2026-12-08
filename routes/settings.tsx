@@ -6,7 +6,7 @@ import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppButton } from '../src/ui/AppSurface';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
-import { Card, ChipGroup, Field, ToggleRow, useKit } from '../src/ui/AppKit';
+import { Card, ChipGroup, Field, MoreBox, ToggleRow, useKit } from '../src/ui/AppKit';
 import { useAppPreferences } from '../src/app/AppPreferences';
 import { useSQLiteContext } from 'expo-sqlite';
 import { va, type Limits, errTone } from '../src/va/api';
@@ -151,7 +151,6 @@ export default function SettingsScreen() {
         <ToggleRow icon="motion-pause-outline" label={bn ? 'কম নড়াচড়া' : 'Reduce motion'} hint={bn ? 'পর্দার নড়াচড়া কমে যাবে, চোখে আরাম লাগবে।' : 'Less movement on screen.'} value={p.reduceMotion} onChange={(v) => void p.setReduceMotion(v)} />
       </Card>
 
-      <SmsHistoryCard />
       <Card icon="shield-lock-outline" title={bn ? 'সুরক্ষা' : 'Safety'}>
         <ToggleRow icon="cellphone-lock" label={bn ? 'ছবি তোলা ও সাম্প্রতিক অ্যাপে লুকান' : 'Hide from screenshots and recents'} hint={bn ? 'ছবি তুললে বা সাম্প্রতিক অ্যাপের তালিকায় আপনার চ্যাট দেখা যাবে না।' : 'Nobody can capture your chats.'}
           value={p.blockScreenshots} onChange={(v) => void p.setBlockScreenshots(v)} />
@@ -221,30 +220,33 @@ export default function SettingsScreen() {
         ) : null}
       </Card>
 
-      <AlertStrength />
+      <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (অ্যালার্ম, লগইন, SMS ও ফোন)' : 'Show more details (alarms, sign-in, SMS & phone)'}>
+        <SmsHistoryCard />
+        <AlertStrength />
 
-      <LoginPhone />
-      <PasskeyCard />
+        <LoginPhone />
+        <PasskeyCard />
 
-      <Card icon="bell-alert-outline" title={bn ? 'জরুরি অ্যালার্ম ও রাতের নীরবতা' : 'Urgent alarms and quiet nights'}>
-        {limits ? (
-          <>
-            <ChipGroup<(typeof CAPS)[number]> label={bn ? 'দিনে সর্বোচ্চ জরুরি অ্যালার্ট' : 'Max urgent alerts a day'} options={CAPS} value={String(limits.urgent_per_day) as (typeof CAPS)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void saveLimits({ urgent_per_day: Number(c) }); }} />
-            <ChipGroup<(typeof FROM)[number]> label={bn ? 'রাতে চুপ থাকা শুরু' : 'Quiet time starts'} options={FROM} value={limits.quiet_from as (typeof FROM)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void saveLimits({ quiet_from: c }); }} />
-            <ChipGroup<(typeof TO)[number]> label={bn ? 'চুপ থাকার সময় শেষ' : 'Quiet time ends'} options={TO} value={limits.quiet_to as (typeof TO)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void saveLimits({ quiet_to: c }); }} />
-            <ToggleRow label={bn ? 'চুপ থাকার সময়ে শুধু সবচেয়ে জরুরি' : 'Only the most urgent in quiet time'} hint={bn ? 'বাকি খবর সকালে একসাথে পাবেন।' : 'Everything else waits until morning.'} value={limits.quiet_urgent_only} onChange={(v) => void saveLimits({ quiet_urgent_only: v })} />
-          </>
-         ) : <Text>{channels.error ?? (bn ? 'তথ্য আসছে…' : 'Loading…')}</Text>}
-      </Card>
+        <Card icon="bell-alert-outline" title={bn ? 'জরুরি অ্যালার্ম ও রাতের নীরবতা' : 'Urgent alarms and quiet nights'}>
+          {limits ? (
+            <>
+              <ChipGroup<(typeof CAPS)[number]> label={bn ? 'দিনে সর্বোচ্চ জরুরি অ্যালার্ট' : 'Max urgent alerts a day'} options={CAPS} value={String(limits.urgent_per_day) as (typeof CAPS)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void saveLimits({ urgent_per_day: Number(c) }); }} />
+              <ChipGroup<(typeof FROM)[number]> label={bn ? 'রাতে চুপ থাকা শুরু' : 'Quiet time starts'} options={FROM} value={limits.quiet_from as (typeof FROM)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void saveLimits({ quiet_from: c }); }} />
+              <ChipGroup<(typeof TO)[number]> label={bn ? 'চুপ থাকার সময় শেষ' : 'Quiet time ends'} options={TO} value={limits.quiet_to as (typeof TO)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void saveLimits({ quiet_to: c }); }} />
+              <ToggleRow label={bn ? 'চুপ থাকার সময়ে শুধু সবচেয়ে জরুরি' : 'Only the most urgent in quiet time'} hint={bn ? 'বাকি খবর সকালে একসাথে পাবেন।' : 'Everything else waits until morning.'} value={limits.quiet_urgent_only} onChange={(v) => void saveLimits({ quiet_urgent_only: v })} />
+            </>
+          ) : <Text>{channels.error ?? (bn ? 'তথ্য আসছে…' : 'Loading…')}</Text>}
+        </Card>
 
-      <Card>
-        <AppButton variant="secondary" icon="information-outline" label={bn ? 'অ্যাপ সম্পর্কে' : 'About the app'} onPress={() => router.push('/about' as never)} />
-      </Card>
+        <Card>
+          <AppButton variant="secondary" icon="information-outline" label={bn ? 'অ্যাপ সম্পর্কে' : 'About the app'} onPress={() => router.push('/about' as never)} />
+        </Card>
 
-      <Card icon="cellphone" title={bn ? 'এই ফোন ও সংস্করণ' : 'This phone and version'}>
-        <AppButton variant="danger" icon="link-off" label={bn ? 'এই ফোনের সংযোগ বিচ্ছিন্ন করুন' : 'Unpair this phone'} onPress={() => setConfirm(true)} />
-        <Text style={{ marginTop: 10, opacity: 0.7, fontSize: 13 }}>{bn ? 'সংস্করণ' : 'Version'} {num(APP_VERSION, bn)}</Text>
-      </Card>
+        <Card icon="cellphone" title={bn ? 'এই ফোন ও সংস্করণ' : 'This phone and version'}>
+          <AppButton variant="danger" icon="link-off" label={bn ? 'এই ফোনের সংযোগ বিচ্ছিন্ন করুন' : 'Unpair this phone'} onPress={() => setConfirm(true)} />
+          <Text style={{ marginTop: 10, opacity: 0.7, fontSize: 13 }}>{bn ? 'সংস্করণ' : 'Version'} {num(APP_VERSION, bn)}</Text>
+        </Card>
+      </MoreBox>
 
       <AppConfirmDialog visible={confirm} danger icon="link-off" title={bn ? 'সংযোগ বিচ্ছিন্ন করবেন?' : 'Unpair this phone?'}
         description={(bn ? 'এই ফোন থেকে আর বার্তা যাবে না, জরুরি অ্যালার্টও আসবে না। আবার জোড়া লাগাতে নতুন কোড লাগবে।' : 'This phone will stop sending messages and will not get urgent alerts. You need a new code to pair again.') + unsentWarning(bn)}

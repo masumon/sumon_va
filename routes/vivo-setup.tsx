@@ -68,7 +68,7 @@ export default function VivoSetupScreen() {
   }).length;
 
   return (
-    <Page title={bn ? 'ফোনের সেটআপ (Vivo)' : 'Phone setup (Vivo)'} subtitle={bn ? 'অ্যাপ যাতে বন্ধ না হয়' : 'So the app keeps running'} back={bn ? 'আরও সেটিং' : 'More settings'}>
+    <Page title={bn ? 'ফোনের সেটআপ (Vivo)' : 'Phone setup (Vivo)'} subtitle={bn ? 'অ্যাপ যাতে বন্ধ না হয়' : 'So the app keeps running'} back={bn ? 'আরও' : 'More'}>
       <Hero icon="cellphone-cog" eyebrow={bn ? 'ফোনের সেটআপ' : 'Phone setup'} title={bn ? 'একবার করে নিলেই হবে' : 'Do it once'} subtitle={bn ? 'কী করবেন: নিচের ধাপগুলো একটা একটা করে শেষ করুন, তাহলে অ্যাপ না খুললেও সহকারী চলতে থাকবে।' : 'Finish the steps below one by one, and the assistant keeps working even if you do not open the app.'} />
       <Card title={bn ? `হয়েছে ${num(doneCount, bn)}টি / মোট ${num(VIVO_STEPS.length, bn)}টি` : `${doneCount} of ${VIVO_STEPS.length} done`}>
         <Text style={{ lineHeight: 22, color: colors.textPrimary }}>
@@ -104,17 +104,18 @@ export default function VivoSetupScreen() {
         );
       })}
       <Card icon="bell-ring-outline" title={bn ? 'সার্ভার থেকে ফোন জাগানো' : 'Wake the phone from the server'}>
-        <ToggleRow
-          label={bn ? 'সার্ভার থেকে জাগানো চালু' : 'Wake from the server'}
-          hint={fcmNoteBn({ switchOn: fcmOn, firebaseConfigured: firebaseHere })}
-          value={fcmOn}
-          onChange={(v) => void toggleFcm(v)}
-        />
-        {!firebaseHere ? (
-          <Text style={{ fontSize: 12.5, color: colors.textMuted, marginTop: 6 }}>
-            {bn ? 'এটা এখনো বসানো হয়নি। বসানোর কাজটা কম্পিউটারে করতে হবে, ফোনে নয়।' : 'This is not set up yet. Setting it up is computer work, not phone work.'}
+        {firebaseHere ? (
+          <ToggleRow
+            label={bn ? 'সার্ভার থেকে জাগানো চালু' : 'Wake from the server'}
+            hint={fcmNoteBn({ switchOn: fcmOn, firebaseConfigured: firebaseHere })}
+            value={fcmOn}
+            onChange={(v) => void toggleFcm(v)}
+          />
+        ) : (
+          <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary }}>
+            {bn ? 'শীঘ্রই আসছে — সার্ভারের পুশ চাবি যুক্ত হলে এখান থেকে চালু করা যাবে। ততদিন ওপরের ব্যাটারি ছাড়গুলো চালু রাখলেই অ্যাপ ঠিকমতো চলবে।' : 'Coming soon — once server push keys are added, you can turn this on here.'}
           </Text>
-        ) : null}
+        )}
       </Card>
     </Page>
   );

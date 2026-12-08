@@ -30,7 +30,7 @@ export default function SimulateScreen() {
   };
 
   return (
-    <Page title={bn ? 'উত্তর পরীক্ষা' : 'Test a reply'} subtitle={bn ? 'পাঠানোর আগে দেখে নিন' : 'See it before anything is sent'} back={bn ? 'সেটিং ও হিসাব' : 'Settings & records'}>
+    <Page title={bn ? 'উত্তর পরীক্ষা' : 'Test a reply'} subtitle={bn ? 'পাঠানোর আগে দেখে নিন' : 'See it before anything is sent'} back={bn ? 'আরও' : 'More'}>
       <Hero icon="flask-outline" eyebrow={bn ? 'উত্তর পরীক্ষা' : 'Test a reply'} title={bn ? 'কেউ এমন বার্তা পাঠালে…' : 'If someone sent this…'} subtitle={bn ? 'কী করবেন: নিচে একটা বার্তা লিখুন, সহকারী কী করত দেখে নিন। এটা শুধু পরীক্ষা — কারো কাছে কিছু পাঠানো হয় না।' : 'Write a message below and see what the assistant would do. Nothing is sent to anyone.'} />
       <Card icon="message-text-outline" title={bn ? 'বার্তাটি লিখুন' : 'Write the message'}>
         <Field label={bn ? 'কে পাঠিয়েছেন (নাম, না লিখলেও চলবে)' : 'Who sent it (name, optional)'} value={name} onChangeText={setName} />

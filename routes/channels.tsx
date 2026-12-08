@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { AppIcon } from '../src/ui/AppIcon';
-import { Card, ChipGroup, Field, useKit } from '../src/ui/AppKit';
+import { Card, ChipGroup, Field, MoreBox, useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { ConnectGuide } from '../src/va/ConnectGuide';
 import { formatBangladeshNumber } from '../src/i18n/date-time';
@@ -179,75 +179,77 @@ export default function ModulesScreen() {
         </Card>
       )}
 
-      {off.length ? (
-        <>
-          <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginTop: 6 }}>{bn ? 'যুক্ত করা বাকি' : 'Not connected yet'}</Text>
-          <View style={{ backgroundColor: colors.surface, borderRadius: 28, overflow: 'hidden' }}>
-            {off.map((r, i) => (
-              <Pressable
-                key={r.m.key}
-                accessibilityRole="button"
-                accessibilityLabel={(bn ? r.m.bn : r.m.en) + (bn ? ', যুক্ত করুন' : ', connect')}
-                onPress={() => router.push({ pathname: '/m/[key]', params: { key: r.m.key } } as never)}
-                style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 13, padding: 15, minHeight: 74, borderBottomWidth: i === off.length - 1 ? 0 : 1, borderBottomColor: colors.border }, pressed && { opacity: 0.85 }]}
-              >
-                <View style={{ width: 46, height: 46, borderRadius: 16, backgroundColor: accents[r.m.tone].soft, alignItems: 'center', justifyContent: 'center' }}>
-                  <BrandLogo brand={r.m.brand} size={30} />
-                </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={{ fontSize: 16, lineHeight: 22, fontWeight: '700', color: colors.textPrimary }}>{bn ? r.m.bn : r.m.en}</Text>
-                  <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textMuted }}>
-                    {missing.has(r.m.key) ? (bn ? 'এই ফোনে অ্যাপটি নেই' : 'Not on this phone') : (bn ? 'যুক্ত নয় · চাপুন, ধাপে ধাপে দেখানো হবে' : 'Not connected · tap for step-by-step help')}
-                  </Text>
-                </View>
-                <AppBadge tone="neutral" label={bn ? 'যুক্ত করুন' : 'Connect'} />
-              </Pressable>
-            ))}
-          </View>
-          <Card icon="plus-circle-outline" title={bn ? 'নতুন মাধ্যম যুক্ত করুন' : 'Connect a new channel'}>
-            <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.textSecondary }}>
-              {bn ? 'কী করবেন: মাধ্যমটি বাছুন, তারপর ধাপগুলো একে একে করুন। যুক্ত হয়ে গেলে সেটি ওপরের তালিকায় চলে যাবে।' : 'Pick a channel and follow the steps. Once connected it moves to the list above.'}
-            </Text>
-            <ChipGroup<string> options={off.map((r) => r.m.key)} value={pick} labelOf={(k) => { const m = modules.find((x) => x.key === k); return (m ? (bn ? m.bn : m.en) : k) + (missing.has(k) ? (bn ? ' (ফোনে নেই)' : ' (not on phone)') : ''); }} onChange={(k) => setPick(k ?? null)} />
-            {(() => {
-              const r = off.find((x) => x.m.key === pick);
-              return r ? (
-                <View style={{ marginTop: 4, gap: 10 }}>
-                  <ConnectGuide mod={r.m} channels={chans.data ?? null} received={r.c ? r.c.total : 0} onTested={() => { void counts.reload(); void chans.reload(); }} />
-                  <AppButton variant="secondary" label={bn ? `${r.m.bn} পেজ খুলুন` : `Open the ${r.m.en} page`} onPress={() => router.push({ pathname: '/m/[key]', params: { key: r.m.key } } as never)} />
-                </View>
-              ) : null;
-            })()}
-          </Card>
-        </>
-      ) : null}
-
-      <Card icon="cellphone-message" title={bn ? 'নিজের অ্যাপ যোগ করুন' : 'Add your own app'}>
-        <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.textSecondary }}>
-          {bn ? 'তালিকায় নেই এমন অ্যাপের বার্তাও সহকারী দেখতে পারবে। অ্যাপটি বাছলেই সেটি মাধ্যমের তালিকায় যোগ হবে।' : 'The assistant can also watch an app that is not in the list. Pick it and it joins the channels above.'}
-        </Text>
-        <AppButton variant="secondary" icon={addOpen ? 'chevron-up' : 'plus'} label={addOpen ? (bn ? 'বন্ধ করুন' : 'Close') : (bn ? 'ফোনের অ্যাপ থেকে বাছুন' : 'Pick from phone apps')} onPress={() => setAddOpen((v) => !v)} />
-        {addOpen ? (
-          <View style={{ gap: 8 }}>
-            <Field label={bn ? 'অ্যাপের নাম খুঁজুন' : 'Search app name'} value={appQ} onChangeText={setAppQ} placeholder={bn ? 'যেমন: দোকানের অ্যাপ' : 'e.g. shop app'} />
-            {phoneApps.length === 0 ? (
-              <Text style={{ fontSize: 14, lineHeight: 20, color: colors.textMuted }}>{bn ? 'এই নামে কোনো অ্যাপ পাওয়া যায়নি।' : 'No app found with that name.'}</Text>
-            ) : phoneApps.map((a) => (
-              <Pressable
-                key={a.pkg}
-                accessibilityRole="button"
-                disabled={adding !== null}
-                onPress={() => void addCustomApp(a)}
-                style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, backgroundColor: colors.surfaceMuted }, pressed && { opacity: 0.85 }]}
-              >
-                <AppIcon name="cellphone-message" size={22} color={colors.primary} />
-                <Text style={{ flex: 1, fontSize: 15, fontWeight: '700', color: colors.textPrimary }}>{a.label}</Text>
-                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primary }}>{adding === a.pkg ? (bn ? 'যোগ হচ্ছে…' : 'Adding…') : (bn ? 'যোগ করুন' : 'Add')}</Text>
-              </Pressable>
-            ))}
-          </View>
+      <MoreBox title={bn ? `আরও বিস্তারিত দেখুন (নতুন মাধ্যম ও নিজের অ্যাপ${off.length ? ` · ${n(off.length)}টি বাকি` : ''})` : 'Show more details (connect new channels & custom apps)'}>
+        {off.length ? (
+          <>
+            <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginTop: 2 }}>{bn ? 'যুক্ত করা বাকি' : 'Not connected yet'}</Text>
+            <View style={{ backgroundColor: colors.surface, borderRadius: 28, overflow: 'hidden' }}>
+              {off.map((r, i) => (
+                <Pressable
+                  key={r.m.key}
+                  accessibilityRole="button"
+                  accessibilityLabel={(bn ? r.m.bn : r.m.en) + (bn ? ', যুক্ত করুন' : ', connect')}
+                  onPress={() => router.push({ pathname: '/m/[key]', params: { key: r.m.key } } as never)}
+                  style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 13, padding: 15, minHeight: 74, borderBottomWidth: i === off.length - 1 ? 0 : 1, borderBottomColor: colors.border }, pressed && { opacity: 0.85 }]}
+                >
+                  <View style={{ width: 46, height: 46, borderRadius: 16, backgroundColor: accents[r.m.tone].soft, alignItems: 'center', justifyContent: 'center' }}>
+                    <BrandLogo brand={r.m.brand} size={30} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={{ fontSize: 16, lineHeight: 22, fontWeight: '700', color: colors.textPrimary }}>{bn ? r.m.bn : r.m.en}</Text>
+                    <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textMuted }}>
+                      {missing.has(r.m.key) ? (bn ? 'এই ফোনে অ্যাপটি নেই' : 'Not on this phone') : (bn ? 'যুক্ত নয় · চাপুন, ধাপে ধাপে দেখানো হবে' : 'Not connected · tap for step-by-step help')}
+                    </Text>
+                  </View>
+                  <AppBadge tone="neutral" label={bn ? 'যুক্ত করুন' : 'Connect'} />
+                </Pressable>
+              ))}
+            </View>
+            <Card icon="plus-circle-outline" title={bn ? 'নতুন মাধ্যম যুক্ত করুন' : 'Connect a new channel'}>
+              <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.textSecondary }}>
+                {bn ? 'কী করবেন: মাধ্যমটি বাছুন, তারপর ধাপগুলো একে একে করুন। যুক্ত হয়ে গেলে সেটি ওপরের তালিকায় চলে যাবে।' : 'Pick a channel and follow the steps. Once connected it moves to the list above.'}
+              </Text>
+              <ChipGroup<string> options={off.map((r) => r.m.key)} value={pick} labelOf={(k) => { const m = modules.find((x) => x.key === k); return (m ? (bn ? m.bn : m.en) : k) + (missing.has(k) ? (bn ? ' (ফোনে নেই)' : ' (not on phone)') : ''); }} onChange={(k) => setPick(k ?? null)} />
+              {(() => {
+                const r = off.find((x) => x.m.key === pick);
+                return r ? (
+                  <View style={{ marginTop: 4, gap: 10 }}>
+                    <ConnectGuide mod={r.m} channels={chans.data ?? null} received={r.c ? r.c.total : 0} onTested={() => { void counts.reload(); void chans.reload(); }} />
+                    <AppButton variant="secondary" label={bn ? `${r.m.bn} পেজ খুলুন` : `Open the ${r.m.en} page`} onPress={() => router.push({ pathname: '/m/[key]', params: { key: r.m.key } } as never)} />
+                  </View>
+                ) : null;
+              })()}
+            </Card>
+          </>
         ) : null}
-      </Card>
+
+        <Card icon="cellphone-message" title={bn ? 'নিজের অ্যাপ যোগ করুন' : 'Add your own app'}>
+          <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.textSecondary }}>
+            {bn ? 'তালিকায় নেই এমন অ্যাপের বার্তাও সহকারী দেখতে পারবে। অ্যাপটি বাছলেই সেটি মাধ্যমের তালিকায় যোগ হবে।' : 'The assistant can also watch an app that is not in the list. Pick it and it joins the channels above.'}
+          </Text>
+          <AppButton variant="secondary" icon={addOpen ? 'chevron-up' : 'plus'} label={addOpen ? (bn ? 'বন্ধ করুন' : 'Close') : (bn ? 'ফোনের অ্যাপ থেকে বাছুন' : 'Pick from phone apps')} onPress={() => setAddOpen((v) => !v)} />
+          {addOpen ? (
+            <View style={{ gap: 8 }}>
+              <Field label={bn ? 'অ্যাপের নাম খুঁজুন' : 'Search app name'} value={appQ} onChangeText={setAppQ} placeholder={bn ? 'যেমন: দোকানের অ্যাপ' : 'e.g. shop app'} />
+              {phoneApps.length === 0 ? (
+                <Text style={{ fontSize: 14, lineHeight: 20, color: colors.textMuted }}>{bn ? 'এই নামে কোনো অ্যাপ পাওয়া যায়নি।' : 'No app found with that name.'}</Text>
+              ) : phoneApps.map((a) => (
+                <Pressable
+                  key={a.pkg}
+                  accessibilityRole="button"
+                  disabled={adding !== null}
+                  onPress={() => void addCustomApp(a)}
+                  style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, backgroundColor: colors.surfaceMuted }, pressed && { opacity: 0.85 }]}
+                >
+                  <AppIcon name="cellphone-message" size={22} color={colors.primary} />
+                  <Text style={{ flex: 1, fontSize: 15, fontWeight: '700', color: colors.textPrimary }}>{a.label}</Text>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: colors.primary }}>{adding === a.pkg ? (bn ? 'যোগ হচ্ছে…' : 'Adding…') : (bn ? 'যোগ করুন' : 'Add')}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </Card>
+      </MoreBox>
     </Page>
   );
 }

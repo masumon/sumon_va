@@ -312,3 +312,43 @@ def assess_reply(text: str, *, contact: Any = None, cfg: dict[str, Any] | None =
     return {"blocked": plan.blocked, "approval_required": plan.approval_required,
             "risk_level": plan.risk_level, "priority": plan.priority,
             "agent_id": plan.agent_id, "reason": plan.block_reason or ""}
+
+
+# ── ABO Enterprise Store <-> Brain Grounding Policy ──────────────────────────
+NO_PRICE_GUESS_BN = "এই পণ্য/সেবার সঠিক দাম এখন তালিকায় পাওয়া যায়নি — অনুমান করে দাম বলছি না, মালিকের কাছ থেকে জেনে জানাচ্ছি।"
+
+
+async def lookup_abo_catalog_grounding(db: AsyncSession, query: str) -> dict[str, Any]:
+    """Return grounded ABO Enterprise product/service matches from the synced store cache.
+    Never invents prices: when no match or empty catalog, returns found=False with an honest
+    Bangla hold message so the brain holds/drafts instead of guessing a price."""
+    from app.assistant import abo_store_sync
+
+    snap = await abo_store_sync.get_cached_store(db)
+    products = snap.get("products") if isinstance(snap, dict) else []
+    services = snap.get("services") if isinstance(snap, dict) else []
+    combos = snap.get("combos") if isinstance(snap, dict) else []
+    q = (query or "").strip().lower()
+    matches: list[dict[str, Any]] = []
+    for kind, rows in (("product", products or []), ("service", services or []), ("combo", combos or [])):
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            name = str(row.get("name") or row.get("title") or "").strip()
+            if not name:
+                continue
+            if not q or q in name.lower() or any(tok in name.lower() for tok in q.split() if len(tok) >= 3):
+                price = row.get("effective_price") if row.get("effective_price") is not None else row.get("price")
+                matches.append({"kind": kind, "name": name, "price": price, "in_stock": row.get("in_stock", True)})
+            if len(matches) >= 5:
+                break
+        if len(matches) >= 5:
+            break
+    return {
+        "source": "abo_store_sync",
+        "catalog_synced": bool(snap and (products or services or combos)),
+        "found": len(matches) > 0,
+        "matches": matches,
+        "never_guess_price": True,
+        "fallback_reply_bn": NO_PRICE_GUESS_BN,
+    }

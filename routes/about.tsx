@@ -32,7 +32,7 @@ function Row({ label, value }: { label: string; value: string }) {
 export default function AboutScreen() {
   const { bn, colors } = useKit();
   return (
-    <Page title={bn ? 'অ্যাপ সম্পর্কে' : 'About'} subtitle={bn ? 'তথ্য ও সংস্করণ' : 'Information and version'} back={bn ? 'সেটিং ও হিসাব' : 'Settings & records'} bottomPadding={48}>
+    <Page title={bn ? 'অ্যাপ সম্পর্কে' : 'About'} subtitle={bn ? 'তথ্য ও সংস্করণ' : 'Information and version'} back={bn ? 'আরও' : 'More'} bottomPadding={48}>
       <View style={{ alignItems: 'center', gap: 10, paddingTop: 12, paddingHorizontal: 8 }}>
         <BrandMark size={96} />
         <Text accessibilityRole="header" style={{ fontSize: 26, lineHeight: 34, fontWeight: '800', color: colors.textPrimary, textAlign: 'center' }}>

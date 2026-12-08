@@ -39,7 +39,7 @@ export default function SentAuditScreen() {
   }, [d, query]);
 
   return (
-    <Page title={bn ? 'যা পাঠানো হয়েছে' : 'What was sent'} subtitle={bn ? 'সহকারীর পাঠানো বার্তা' : 'Messages the assistant sent'} back={bn ? 'সেটিং ও হিসাব' : 'Settings & records'} onRefresh={st.reload} refreshing={st.loading && !!d} bottomPadding={48}>
+    <Page title={bn ? 'যা পাঠানো হয়েছে' : 'What was sent'} subtitle={bn ? 'সহকারীর পাঠানো বার্তা' : 'Messages the assistant sent'} back={bn ? 'আরও' : 'More'} onRefresh={st.reload} refreshing={st.loading && !!d} bottomPadding={48}>
       <Status loading={st.loading && !d} error={d ? null : st.error} onRetry={st.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
       {d ? (
         <>
