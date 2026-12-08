@@ -769,7 +769,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     open_titles = {t for (t,) in (await db.execute(select(WaTask.title).where(WaTask.is_done == False, WaTask.contact_id == contact.id))).all()}  # noqa: E712
     if msg.direction == "in" and not is_missed_call and not (msg.meta or {}).get("group") and d.reason not in ("blocked", "spam"):
         private = privacy.is_private(contact, d.category)
-        asked = msg.body or transcript or ""
+        asked = msg_plain or transcript or ""
         try:
             from app.assistant import wa_payments
             await wa_payments.match_inbound_reply(db, contact, text_in)

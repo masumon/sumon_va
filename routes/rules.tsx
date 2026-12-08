@@ -34,6 +34,14 @@ export default function RulesScreen() {
   const [tab, setTab] = useState<RulesTab>('main');
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config');
   const c = cfg.data?.config;
+  // P1-8: one line that says what the assistant will actually do right now, computed
+  // from the real switch states — never hard-coded.
+  const masterState = !c ? null
+    : !c.enabled
+      ? (bn ? 'এখন: বন্ধ — সহকারী কিছু করবে না, বার্তা শুধু ইনবক্সে জমা হবে' : 'Now: off — nothing happens, messages only collect in the inbox')
+      : c.mode === 'auto'
+        ? (bn ? `এখন: নিজে উত্তর দেবে${c.ai.family_ai ? ' (পরিবারেও)' : ''}` : `Now: replies by itself${c.ai.family_ai ? ' (family too)' : ''}`)
+        : (bn ? 'এখন: শুধু খসড়া বানাবে, নিজে পাঠাবে না' : 'Now: drafts only, never sends by itself');
   const [names, setNames] = useState<{ assistant?: string; owner?: string; replyBy?: string }>({});
   const [lists, setLists] = useState<{ allow?: string; block?: string }>({});
   const [ownerWa, setOwnerWa] = useState<string | undefined>(undefined);
@@ -68,6 +76,11 @@ export default function RulesScreen() {
             title={c.assistant_name}
             subtitle={c.enabled ? (c.mode === 'auto' ? (bn ? 'চালু, নিজে উত্তর দেয়' : 'On — replies by itself') : (bn ? 'চালু, শুধু খসড়া' : 'On — drafts only')) : (bn ? 'বন্ধ' : 'Off')}
           />
+          {masterState ? (
+            <View style={{ paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary }}>
+              <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.textPrimary }}>{masterState}</Text>
+            </View>
+          ) : null}
 
           {/* 4 Unified Tabs: Main · Categories & Teach · Voice & Timing · Spam */}
           <SegmentedTabs<RulesTab>
@@ -87,13 +100,13 @@ export default function RulesScreen() {
                 {!c.enabled ? (
                   <InfoHint text={bn ? 'সহকারী এখন বন্ধ — তাই অটো-উত্তর, AI ও ভয়েস কোনোটিই কাজ করবে না। তবে আপনার সব বার্তা ইনবক্সে নিরাপদে জমা হতে থাকবে।' : 'Assistant is off — messages still arrive safely.'} />
                 ) : null}
-                <ToggleRow icon="power" label={bn ? 'সহকারী চালু' : 'Assistant on'} hint={bn ? 'বন্ধ থাকলেও বার্তা ইনবক্সে জমা হবে, শুধু সহকারী কোনো উত্তর বা খসড়া করবে না।' : 'Off: inbox still collects messages.'} value={c.enabled} onChange={(v) => void save({ enabled: v })} />
-                <ToggleRow icon="robot-outline" label={bn ? 'নিজে নিজে উত্তর' : 'Reply by itself'} hint={bn ? 'বন্ধ থাকলে শুধু খসড়া হবে, আপনি ঠিক আছে বললে যাবে। চালু করলে সহকারীও চালু হবে।' : 'Off = drafts, sent when you approve.'} value={c.mode === 'auto'} onChange={(v) => void save({ ...(v && !c.enabled ? { enabled: true } : {}), mode: v ? 'auto' : 'shadow' })} />
-                <ToggleRow icon="brain" label={bn ? 'AI দিয়ে বুঝে নেওয়া' : 'Understand with AI'} hint={bn ? 'বন্ধ থাকলে শুধু আপনার লেখা নিয়ম অনুযায়ী চলবে; AI কোনো অর্থ বুঝবে না বা খসড়া লিখবে না।' : 'Off = rules only.'} value={c.ai.enabled} onChange={(v) => void save({ ai: { enabled: v } })} />
-                <ToggleRow icon="microphone-outline" label={bn ? 'ভয়েস মেসেজ লিখে ফেলা' : 'Transcribe voice notes'} hint={bn ? 'এটি কাজ করার জন্য ওপরের “AI দিয়ে বুঝে নেওয়া” চালু থাকতে হবে।' : 'Requires AI above to be on.'} value={c.ai.voice} onChange={(v) => void save({ ai: { voice: v } })} />
-                <ToggleRow icon="account-group-outline" label={bn ? 'পরিবারের চ্যাটেও AI পড়বে ও অটো উত্তর দেবে' : 'AI reads & auto-replies in family chats too'} hint={bn ? 'চালু থাকলে স্ত্রী, মা-বাবা, ভাইসহ পরিবারের চ্যাটেও AI ভয়েস লিখবে, ছবি বুঝবে ও নিজে উত্তর দেবে — সবার মতো। বন্ধ থাকলে পরিবারের কথা AI পড়বে না, শুধু আপনাকে জানাবে। মূল সুইচ বন্ধ থাকলে এটাও বন্ধ।' : 'On = family chats get AI reading, voice transcription and auto-replies like everyone else. Off = family stays private; you are only notified.'} value={c.ai.family_ai ?? false} onChange={(v) => void save({ ai: { family_ai: v } })} />
-                <ToggleRow icon="phone-ring-outline" label={bn ? 'মিসড কল ও কলের কৌশলী অটো-উত্তর' : 'Tactful auto-reply on missed calls'} hint={bn ? 'চালু থাকলে মিসড কল এলে আপনার অবস্থা ও আগের প্রসঙ্গ বুঝে কৌশলী উত্তর দেবে এবং কলব্যাকের কাজ তৈরি করবে।' : 'Crafts a polite status-aware reply on missed calls + callback task.'} value={c.call_tactical_reply ?? true} onChange={(v) => void save({ call_tactical_reply: v, calls: { ...(c.calls || { burst_min: 10, escalate_after: 0, reply: v }), reply: v } })} />
-                <ToggleRow icon="cellphone-check" label={bn ? 'ফোন হাতে সচল থাকলে অটো-উত্তরের বদলে খসড়া' : 'Draft instead of auto-reply while holding phone'} hint={bn ? 'আপনি যখন নিজে ফোন হাতে নিয়ে ব্যবহার করবেন, তখন সহকারী হুট করে অটো-উত্তর না পাঠিয়ে খসড়া বানিয়ে রাখবে।' : 'Prepares a draft instead of auto-sending while phone is active.'} value={c.presence_draft_when_active ?? true} onChange={(v) => void save({ presence_draft_when_active: v })} />
+                <ToggleRow icon="power" label={bn ? 'সহকারী চালু' : 'Assistant on'} hint={bn ? 'বন্ধ থাকলে বার্তা জমা হবে, উত্তর বা খসড়া হবে না।' : 'Off: inbox still collects messages.'} value={c.enabled} onChange={(v) => void save({ enabled: v })} />
+                <ToggleRow icon="robot-outline" label={bn ? 'নিজে নিজে উত্তর' : 'Reply by itself'} hint={bn ? 'বন্ধ থাকলে শুধু খসড়া হবে, আপনি বললে যাবে।' : 'Off = drafts, sent when you approve.'} value={c.mode === 'auto'} onChange={(v) => void save({ ...(v && !c.enabled ? { enabled: true } : {}), mode: v ? 'auto' : 'shadow' })} />
+                <ToggleRow icon="brain" label={bn ? 'AI দিয়ে বুঝে নেওয়া' : 'Understand with AI'} hint={bn ? 'বন্ধ থাকলে শুধু আপনার লেখা নিয়মে চলবে।' : 'Off = rules only.'} value={c.ai.enabled} onChange={(v) => void save({ ai: { enabled: v } })} />
+                <ToggleRow icon="microphone-outline" label={bn ? 'ভয়েস মেসেজ লিখে ফেলা' : 'Transcribe voice notes'} hint={bn ? 'কাজ করতে ওপরের AI সুইচ চালু থাকতে হবে।' : 'Requires AI above to be on.'} value={c.ai.voice} onChange={(v) => void save({ ai: { voice: v } })} />
+                <ToggleRow icon="account-group-outline" label={bn ? 'পরিবারের চ্যাটেও AI পড়বে ও অটো উত্তর দেবে' : 'AI reads & auto-replies in family chats too'} hint={bn ? 'চালু থাকলে পরিবারের চ্যাটেও নিজে উত্তর দেবে; বন্ধ থাকলে শুধু জানাবে।' : 'On = family chats get auto-replies like everyone else. Off = you are only notified.'} value={c.ai.family_ai ?? false} onChange={(v) => void save({ ai: { family_ai: v } })} />
+                <ToggleRow icon="phone-ring-outline" label={bn ? 'মিসড কল ও কলের কৌশলী অটো-উত্তর' : 'Tactful auto-reply on missed calls'} hint={bn ? 'মিসড কলে ভদ্র উত্তর দেবে ও কলব্যাকের কাজ বানাবে।' : 'Crafts a polite status-aware reply on missed calls + callback task.'} value={c.call_tactical_reply ?? true} onChange={(v) => void save({ call_tactical_reply: v, calls: { ...(c.calls || { burst_min: 10, escalate_after: 0, reply: v }), reply: v } })} />
+                <ToggleRow icon="cellphone-check" label={bn ? 'ফোন হাতে সচল থাকলে অটো-উত্তরের বদলে খসড়া' : 'Draft instead of auto-reply while holding phone'} hint={bn ? 'ফোন হাতে থাকলে অটো-উত্তরের বদলে খসড়া বানাবে।' : 'Prepares a draft instead of auto-sending while phone is active.'} value={c.presence_draft_when_active ?? true} onChange={(v) => void save({ presence_draft_when_active: v })} />
               </Card>
 
               <Card icon="whatsapp" title={bn ? 'আমার দ্বিতীয় WhatsApp নম্বর (সব আপডেট)' : 'My second WhatsApp number'}>
@@ -111,7 +124,7 @@ export default function RulesScreen() {
                       onPress={() => {
                         setSendingReport(true);
                         void va.sendOwnerReport()
-                          .then((r) => showSnackbar(r.whatsapp_queued ? (bn ? '✓ রিপোর্ট ২য় WhatsApp-এ পাঠানো হয়েছে' : 'Report queued for 2nd WhatsApp') : (bn ? '✓ রিপোর্ট Telegram-এ পাঠানো হয়েছে' : 'Report sent to Telegram'), 'success'))
+                          .then((r) => showSnackbar(r.whatsapp_queued ? (bn ? '✓ রিপোর্ট WhatsApp-এ পাঠানো হয়েছে' : 'Report queued for WhatsApp') : (bn ? '✓ রিপোর্ট Telegram-এ পাঠানো হয়েছে' : 'Report sent to Telegram'), 'success'))
                           .catch((e: unknown) => showSnackbar(e instanceof Error ? e.message : '', errTone(e)))
                           .finally(() => setSendingReport(false));
                       }}
@@ -198,7 +211,7 @@ export default function RulesScreen() {
                   label={showAllCats ? (bn ? 'কম বিভাগ দেখুন' : 'Show fewer categories') : (bn ? 'আরও ১০টি বিভাগ দেখুন (পরিবার, প্রবাসী, মেডিকেল…)' : 'Show 10 more categories')}
                   onPress={() => setShowAllCats((v) => !v)}
                 />
-                <InfoHint text={bn ? 'পরিবার সব সময় ব্যক্তিগত, সেখানে সহকারী কখনও নিজে উত্তর দেয় না। স্প্যাম আলাদা হয়ে যায়।' : 'Family never gets unapproved auto-replies.'} />
+                <InfoHint text={c.ai.family_ai ? (bn ? 'পরিবারেও AI অটো-উত্তর চালু আছে — বদলাতে “মূল ও কল” ট্যাবের পরিবারের সুইচ দেখুন। স্প্যাম আলাদা হয়ে যায়।' : 'Family auto-reply is on — change it with the family switch on the Main tab. Spam is still separated.') : (bn ? 'পরিবার সব সময় ব্যক্তিগত, সেখানে সহকারী কখনও নিজে উত্তর দেয় না। স্প্যাম আলাদা হয়ে যায়।' : 'Family never gets unapproved auto-replies.')} />
               </Card>
 
               <Card icon="account-edit-outline" title={bn ? 'নাম ও কথার ধরন' : 'Names and wording'}>

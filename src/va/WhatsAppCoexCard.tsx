@@ -90,7 +90,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
   };
 
   return (
-    <Card icon="cloud-sync-outline" title={bn ? '২৪ ঘণ্টা WhatsApp Coexistence (ফোন বন্ধ থাকলেও সচল)' : '24/7 WhatsApp Coexistence'}>
+    <Card icon="cloud-sync-outline" title={bn ? '২৪ ঘণ্টা WhatsApp (ফোন বন্ধ থাকলেও সচল)' : '24/7 WhatsApp'}>
       {st ? (
         <View style={styles.body}>
           <View style={styles.badgeRow}>
@@ -115,8 +115,8 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
           <InfoHint
             text={
               bn
-                ? 'এটি WhatsApp Coexistence (ফোন বন্ধ বা নেট না থাকলেও ২৪ ঘণ্টা সচল)। ফোনের WhatsApp ও SIM মিসড কল এবং কথার সময়ও এই অ্যাপেই সরাসরি আসবে — MacroDroid ছাড়াই।'
-                : 'This is WhatsApp Coexistence (runs 24/7 even when phone is off). WhatsApp & SIM missed calls and call durations are captured natively without MacroDroid.'
+                ? 'এটি WhatsApp (ফোন বন্ধ বা নেট না থাকলেও ২৪ ঘণ্টা সচল)। ফোনের WhatsApp ও SIM মিসড কল এবং কথার সময়ও এই অ্যাপেই সরাসরি আসবে — MacroDroid ছাড়াই।'
+                : 'This is WhatsApp (runs 24/7 even when phone is off). WhatsApp & SIM missed calls and call durations are captured natively without MacroDroid.'
             }
           />
 

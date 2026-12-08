@@ -106,12 +106,18 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
     try {
       const fresh = await loadRef.current();
       if (runIdRef.current !== seq) return;
-      if (isMemCacheable(queryKey)) memCache.set(queryKey, fresh);
-      hasDataRef.current = true;
-      setData(fresh);
+      // R5: a poll that changed nothing must not rewrite SQLite or re-render the screen.
+      // Compare against the last payload we kept; only store/set/write when it really changed.
+      const prev = isMemCacheable(queryKey) ? memCache.get(queryKey) : undefined;
+      const unchanged = prev !== undefined && sameValue(prev, fresh);
+      if (!unchanged) {
+        if (isMemCacheable(queryKey)) memCache.set(queryKey, fresh);
+        hasDataRef.current = true;
+        setData(fresh);
+      }
       setError(null);
       setFails(0);
-      if (isDiskCacheable(queryKey)) {
+      if (isDiskCacheable(queryKey) && !unchanged) {
         void db.runAsync('INSERT OR REPLACE INTO app_preferences (key, value) VALUES (?, ?)', [`${CACHE_PREFIX}${queryKey}`, JSON.stringify(fresh)]).catch(() => {});
       }
     } catch (e) {
@@ -130,16 +136,25 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
   }, [tick, run]);
   const live = useCallback(() => {
     const first = setTimeout(() => { void run(hasDataRef.current); }, 0); // instant tab switches: quiet refresh when data is already on screen
-    if (!everyMs) return () => clearTimeout(first);
-    // No timed refresh while the app is in the background; one quiet refresh when it comes back.
-    const id = setInterval(() => { if (AppState.currentState === 'active') void run(true); }, everyMs);
+    const cleanups: (() => void)[] = [() => clearTimeout(first)];
+    if (everyMs) {
+      // No timed refresh while the app is in the background; one quiet refresh when it comes back.
+      const id = setInterval(() => { if (AppState.currentState === 'active') void run(true); }, everyMs);
+      cleanups.push(() => clearInterval(id));
+    }
     const appSub = AppState.addEventListener('change', (s) => { if (s === 'active') { void flush(); void run(true, true); } });
+    cleanups.push(() => appSub.remove());
     // Real time: the phone service tells us the instant something changed, so the screen updates without waiting for the timer.
+    // This stays subscribed even when a list has no timer (e.g. Home's hidden tabs): an inbox change still refreshes it.
     let pending: ReturnType<typeof setTimeout> | null = null;
     const off = onInboxChanged(() => { if (pending) clearTimeout(pending); pending = setTimeout(() => { void run(true, true); }, 250); });
-    return () => { clearTimeout(first); clearInterval(id); appSub.remove(); off(); if (pending) clearTimeout(pending); };
+    cleanups.push(() => { off(); if (pending) clearTimeout(pending); });
+    return () => { cleanups.forEach((fn) => fn()); };
   }, [run, everyMs]);
   useEffect(() => (always ? live() : undefined), [always, live]);
+  // P1-15/R5: timed polling only runs while this screen is focused — useFocusEffect's
+  // cleanup clears the interval (and the inbox-changed listener) the moment it loses focus.
+  // `always` loads (header, banner) are the only ones that keep polling in the background.
   useFocusEffect(useCallback(() => (always ? undefined : live()), [always, live]));
   return { data, error, loading, fails, reload: () => run(false, true), setData };
 }

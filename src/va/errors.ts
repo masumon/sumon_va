@@ -25,8 +25,31 @@ export function plainHttpError(status: number): string {
 /** FastAPI/Starlette's built-in detail phrases — never written by our own code, never shown raw. */
 const FRAMEWORK_DETAILS = new Set(['Not Found', 'Method Not Allowed', 'Internal Server Error']);
 
+/**
+ * P0-2: patterns that mark a detail as a raw upstream/API error (Meta Graph, OAuth, …) rather
+ * than the server's own words — e.g. "400 Unsupported get request. Object with ID '…' …".
+ * Our server explains itself in Bangla; anything matching these is an upstream error leaking
+ * through, so it is never shown to the owner.
+ */
+const API_ERROR_PATTERNS: RegExp[] = [
+  /^\d{3}\s/, // "400 Unsupported get request…", "404 Not Found…"
+  /Object with ID/i,
+  /Unsupported/i,
+  /Not Found/i,
+  /does not exist/i,
+  /GraphMethodException|OAuthException|Graph API/i,
+  /\(#\d+\)/, // "(#100) Object with ID …"
+  /Invalid OAuth/i,
+  /Error validating/i,
+];
+
+/** True when a detail string looks like a raw upstream/API error instead of the server's own words. */
+export function looksLikeApiError(detail: string): boolean {
+  return API_ERROR_PATTERNS.some((p) => p.test(detail));
+}
+
 /** The message to show for an HTTP error: the server's own words when it explained itself, otherwise the plain mapping. */
 export function resolveHttpErrorMessage(status: number, detail: unknown): string {
-  if (typeof detail === 'string' && detail.trim() !== '' && !FRAMEWORK_DETAILS.has(detail.trim())) return detail;
+  if (typeof detail === 'string' && detail.trim() !== '' && !FRAMEWORK_DETAILS.has(detail.trim()) && !looksLikeApiError(detail)) return detail;
   return plainHttpError(status);
 }

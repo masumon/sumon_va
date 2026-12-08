@@ -31,7 +31,7 @@ export type CustomApp = { key: string; name: string; packages: string[] };
 
 export const MODULES: ModuleDef[] = [
   {
-    key: 'whatsapp', brand: 'whatsapp', icon: 'whatsapp', tone: 'green', bn: 'WhatsApp', en: 'WhatsApp', hintBn: 'ফোনের WhatsApp — নোটিফিকেশন ও কোএক্সিস্টেন্স পথে আসে', hintEn: 'The phone’s WhatsApp — arrives by notification & coexistence',
+    key: 'whatsapp', brand: 'whatsapp', icon: 'whatsapp', tone: 'green', bn: 'WhatsApp', en: 'WhatsApp', hintBn: 'ফোনের WhatsApp — নোটিফিকেশন পথে আসে', hintEn: 'The phone’s WhatsApp — arrives by notification',
     sources: ['whatsapp', 'notif:com.whatsapp', 'notif:com.whatsapp.w4b'], auto: 'none',
     apps: [{ pkg: 'com.whatsapp', bn: 'WhatsApp', en: 'WhatsApp' }, { pkg: 'com.whatsapp.w4b', bn: 'WhatsApp Business', en: 'WhatsApp Business' }],
   },

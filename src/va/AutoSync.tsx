@@ -14,10 +14,15 @@ export function AutoSync() {
     const sync = () => {
       const now = Date.now();
       if (now - last.current < 15_000) return; // opening and closing quickly must not spam the server
-      last.current = now;
       const before = getStatus();
       if (!before.paired) return;
       if (!before.serviceAlive) startService();
+      // R5: never reload behind the open menu — the user is about to tap, and a reload storm at that exact moment is
+      // what drops taps. The throttle is NOT consumed here, so the refresh still happens on the next foreground after
+      // the menu closes (screens also reload on focus when navigated to). No cheap "nothing changed" signal exists in
+      // the current code — the bridge status does not cover server-side changes — so the drawer check is the guard.
+      if (useShell.getState().drawer) return;
+      last.current = now;
       useShell.getState().refresh();
       // Silent on purpose: the header light shows how sync is doing; a toast on every opening only annoyed.
     };

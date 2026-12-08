@@ -60,11 +60,13 @@ export function HealthBanner() {
   return (
     <View style={[styles.card, { backgroundColor: design.barFill, borderColor: design.barBorder, borderRadius: design.radiusBar }]}>
       <View style={[styles.edge, { backgroundColor: tone }]} />
-      <Pressable accessibilityRole="button" accessibilityLabel={`${bn ? first.bn : first.en}. ${bn ? first.whyBn : first.whyEn}`} onPress={() => router.push('/health' as never)} style={styles.main}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${bn ? first.bn : first.en}. ${bn ? first.whyBn : first.whyEn}`} onPress={() => router.push('/health' as never)} style={({ pressed }) => [styles.main, pressed && { opacity: 0.7 }]}>
         <View style={[styles.badge, { backgroundColor: tint('26') }]}><AppIcon name={critical ? 'alert-circle-outline' : 'alert-outline'} size={18} color={tone} /></View>
+        {/* P1-2: the problem line gets up to 2 lines of its own and the explanation sits on a
+            line below it, so the first line is never eaten mid-sentence by the explanation. */}
         <MarqueeLine>
-          <Text style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 14 }}>{(bn ? first.bn : first.en) + more}</Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 13 }}>{'   ·   ' + (bn ? first.whyBn : first.whyEn)}</Text>
+          <Text numberOfLines={2} style={{ color: colors.textPrimary, fontWeight: '700', fontSize: 14 }}>{(bn ? first.bn : first.en) + more}</Text>
+          <Text numberOfLines={1} style={{ color: colors.textSecondary, fontSize: 13 }}>{bn ? first.whyBn : first.whyEn}</Text>
         </MarqueeLine>
         <View style={[styles.action, { backgroundColor: tint('1F'), borderColor: tint('55') }]}><AppIcon name="eye-outline" size={20} color={tone} /></View>
       </Pressable>
@@ -75,11 +77,11 @@ export function HealthBanner() {
   );
 }
 
-/** One line of text, cut with "…" when it is wider than the space. It does not move: a gliding text kept the screen redrawing 60 times a second (measured on the phone); the eye button opens the full list. */
+/** Two stacked lines (problem, then why) instead of one combined line, so neither cuts the other off. The eye button is part of the same row — the whole row opens the Health screen. */
 function MarqueeLine({ children }: { children: ReactNode }) {
   return (
-    <View style={{ flex: 1, justifyContent: 'center' }}>
-      <Text numberOfLines={2} ellipsizeMode="tail">{children}</Text>
+    <View style={{ flex: 1, justifyContent: 'center', minWidth: 0 }}>
+      {children}
     </View>
   );
 }

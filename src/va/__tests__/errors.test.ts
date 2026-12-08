@@ -8,6 +8,17 @@ describe('resolveHttpErrorMessage', () => {
     expect(resolveHttpErrorMessage(404, 'Not Found')).not.toContain('Not Found');
   });
 
+  it('P0-2: never shows a raw upstream/API error detail (Graph "400 Unsupported…" toast)', () => {
+    const graph = "400 Unsupported get request. Object with ID '2263488757534006' does not exist, cannot be loaded due to missing permissions";
+    expect(resolveHttpErrorMessage(400, graph)).toBe(plainHttpError(400));
+    expect(resolveHttpErrorMessage(400, graph)).not.toContain('Object with ID');
+    expect(resolveHttpErrorMessage(400, graph)).not.toContain('400');
+    expect(resolveHttpErrorMessage(400, "Object with ID '123' does not exist")).toBe(plainHttpError(400));
+    expect(resolveHttpErrorMessage(400, 'Unsupported get request')).toBe(plainHttpError(400));
+    expect(resolveHttpErrorMessage(400, '(#100) Tried accessing a non-existing field')).toBe(plainHttpError(400));
+    expect(resolveHttpErrorMessage(401, 'Invalid OAuth access token')).toBe(plainHttpError(401));
+  });
+
   it('maps "Method Not Allowed" and a missing/structured detail the same way', () => {
     expect(resolveHttpErrorMessage(405, 'Method Not Allowed')).toBe(plainHttpError(405));
     expect(resolveHttpErrorMessage(404, null)).toBe(plainHttpError(404));

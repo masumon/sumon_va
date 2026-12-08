@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import { AppIcon } from '../src/ui/AppIcon';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -73,7 +74,7 @@ export default function InboxScreen() {
       return [...prev, ...r.items.filter((x) => !seen.has(x.id))];
     });
     return r;
-  }, `contacts:${view}|${term}|${page}`, 20000);
+  }, `contacts:${view}|${term}|${page}`, 30000);
   const total = list.data?.total ?? 0;
   const shown = items.length > 0 ? items : (list.data?.items ?? []);
 
@@ -138,62 +139,67 @@ export default function InboxScreen() {
           </Pressable>
         ) : null}
         <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: colors.surfaceMuted }}>
-          <Text style={{ fontSize: 11, fontWeight: '800', color: colors.textSecondary }}>
+          <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.textSecondary }}>
             {bn ? `${num(total, true)} জন` : `${total}`}
           </Text>
         </View>
       </View>
 
-      {/* Single-Row Horizontal Filter Chips + 50% Bottom Sheet Trigger */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingVertical: 2, alignItems: 'center' }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={bn ? 'ইনবক্স ফিল্টার খুলুন' : 'Open inbox filters'}
-          onPress={() => setFilterSheet(true)}
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            gap: 4,
-            paddingHorizontal: 12,
-            paddingVertical: 7,
-            minHeight: 36,
-            borderRadius: 999,
-            backgroundColor: colors.primaryTint,
-            borderWidth: 1,
-            borderColor: colors.primary,
-          }}
-        >
-          <AppIcon name="tune-variant" size={14} color={colors.primary} />
-          <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primary }}>
-            {bn ? 'ফিল্টার' : 'Filters'}
-          </Text>
-        </Pressable>
-        {VIEWS.map((v) => {
-          const active = view === v.key;
-          return (
-            <Pressable
-              key={v.key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              onPress={() => { setView(v.key); setPage(1); setItems([]); }}
-              style={{
-                paddingHorizontal: 13,
-                paddingVertical: 7,
-                minHeight: 36,
-                borderRadius: 999,
-                justifyContent: 'center',
-                backgroundColor: active ? colors.primary : colors.surface,
-                borderWidth: 1,
-                borderColor: active ? colors.primary : colors.border,
-              }}
-            >
-              <Text style={{ fontSize: 12, fontWeight: active ? '800' : '600', color: active ? colors.onPrimary : colors.textPrimary }}>
-                {bn ? v.bn : v.en}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      {/* Single-Row Horizontal Filter Chips + 50% Bottom Sheet Trigger.
+          P1-3: the row scrolls sideways, so the right edge fades out — a chip is never
+          silently cut off with no hint that more is there. */}
+      <View style={{ position: 'relative' }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingVertical: 2, paddingRight: 28, alignItems: 'center' }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={bn ? 'ইনবক্স ফিল্টার খুলুন' : 'Open inbox filters'}
+            onPress={() => setFilterSheet(true)}
+            style={({ pressed }) => [{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 4,
+              paddingHorizontal: 12,
+              paddingVertical: 7,
+              minHeight: 36,
+              borderRadius: 999,
+              backgroundColor: colors.primaryTint,
+              borderWidth: 1,
+              borderColor: colors.primary,
+            }, pressed && { opacity: 0.7 }]}
+          >
+            <AppIcon name="tune-variant" size={14} color={colors.primary} />
+            <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primary }}>
+              {bn ? 'ফিল্টার' : 'Filters'}
+            </Text>
+          </Pressable>
+          {VIEWS.map((v) => {
+            const active = view === v.key;
+            return (
+              <Pressable
+                key={v.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => { setView(v.key); setPage(1); setItems([]); }}
+                style={({ pressed }) => [{
+                  paddingHorizontal: 13,
+                  paddingVertical: 7,
+                  minHeight: 36,
+                  borderRadius: 999,
+                  justifyContent: 'center',
+                  backgroundColor: active ? colors.primary : colors.surface,
+                  borderWidth: 1,
+                  borderColor: active ? colors.primary : colors.border,
+                }, pressed && { opacity: 0.7 }]}
+              >
+                <Text style={{ fontSize: 12, fontWeight: active ? '800' : '600', color: active ? colors.onPrimary : colors.textPrimary }}>
+                  {bn ? v.bn : v.en}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        <LinearGradient colors={['transparent', colors.background]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 28 }} pointerEvents="none" />
+      </View>
 
       {VIEW_HINT[view] ? (
         <Text style={{ fontSize: 12, color: colors.textSecondary }}>{bn ? VIEW_HINT[view]!.bn : VIEW_HINT[view]!.en}</Text>
@@ -205,7 +211,7 @@ export default function InboxScreen() {
           accessibilityRole="button"
           disabled={bulkBusy}
           onPress={() => void runBulk('auto_organize')}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 12, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary, opacity: bulkBusy ? 0.6 : 1 }}
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 12, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
         >
           <AppIcon name="auto-fix" size={15} color={colors.primary} />
           <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.primary }}>{bn ? 'AI দিয়ে সাজান' : 'AI Organize'}</Text>
@@ -214,7 +220,7 @@ export default function InboxScreen() {
           accessibilityRole="button"
           disabled={bulkBusy}
           onPress={() => void runBulk('approve_all_drafts')}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: bulkBusy ? 0.6 : 1 }}
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
         >
           <AppIcon name="send-check-outline" size={15} color={colors.success} />
           <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সব খসড়া পাঠান' : 'Send all drafts'}</Text>
@@ -222,7 +228,7 @@ export default function InboxScreen() {
         <Pressable
           accessibilityRole="button"
           onPress={() => { setSelectMode((v) => !v); setSelectedIds([]); }}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 12, backgroundColor: selectMode ? colors.primary : colors.surface, borderWidth: 1, borderColor: selectMode ? colors.primary : colors.border }}
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 12, backgroundColor: selectMode ? colors.primary : colors.surface, borderWidth: 1, borderColor: selectMode ? colors.primary : colors.border }, pressed && { opacity: 0.7 }]}
         >
           <AppIcon name="checkbox-multiple-marked-outline" size={15} color={selectMode ? colors.onPrimary : colors.textPrimary} />
           <Text style={{ fontSize: 11.5, fontWeight: '800', color: selectMode ? colors.onPrimary : colors.textPrimary }}>{selectMode ? (bn ? 'বাছাই শেষ' : 'Cancel select') : (bn ? 'একাধিক বাছুন' : 'Select')}</Text>

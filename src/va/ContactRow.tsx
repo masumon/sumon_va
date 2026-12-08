@@ -7,7 +7,7 @@ import { useShell } from './shell';
 import { va, errTone } from './api';
 import { AppText as Text } from '../ui/AppText';
 import { AppBadge } from '../ui/AppSurface';
-import { BrandLogo, brandFor } from './BrandLogo';
+import { BrandLogo, SenderAvatar, brandFor } from './BrandLogo';
 import { useAppPreferences } from '../app/AppPreferences';
 import { formatBangladeshRelativeDate, formatBangladeshTime } from '../i18n/date-time';
 import { border, radius, spacing, type ThemeColors } from '../theme';
@@ -54,6 +54,7 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
     }
   };
   const accentLeft = contact.is_family ? colors.success : contact.is_vip ? colors.warning : urgent ? colors.danger : design.cardBorder;
+  const brand = brandFor(contact.channel, contact.phone);
   const finishPane = () => (
     <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'শেষ' : 'Done'} onPress={() => { void finish(); }} style={styles.finish}>
       <AppIcon name="check" size={22} color="#FFFFFF" />
@@ -76,7 +77,13 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
           {selectable ? (
             <AppIcon name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'} size={22} color={selected ? colors.primary : colors.textMuted} />
           ) : null}
-          <BrandLogo brand={brandFor(contact.channel, contact.phone)} size={38} />
+          {/* P1-9: Gmail rows all showed the same red "M" — show the sender's initials in
+              their own colour instead, with only a small Gmail badge in the corner. */}
+          {brand === 'gmail' ? (
+            <SenderAvatar name={displayName(contact)} size={38} badge="gmail" />
+          ) : (
+            <BrandLogo brand={brand} size={38} />
+          )}
           <View style={styles.main}>
             <View style={styles.top}>
               <View style={styles.nameWrap}>
@@ -143,14 +150,14 @@ const makeStyles = (colors: ThemeColors, design: DesignTokens) => StyleSheet.cre
   name: { flexShrink: 1, color: colors.textPrimary, fontSize: 15 },
   bold: { fontWeight: '800' },
   rightMeta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  when: { color: colors.textMuted, fontSize: 11.5 },
+  when: { color: colors.textSecondary, fontSize: 12 },
   subRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
-  source: { flex: 1, color: colors.textMuted, fontSize: 11.5 },
+  source: { flex: 1, color: colors.textSecondary, fontSize: 12 },
   unreadPill: { paddingHorizontal: 7, paddingVertical: 1.5, borderRadius: radius.pill },
-  unreadText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  unreadText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
   preview: { color: colors.textSecondary, fontSize: 13.5, lineHeight: 19 },
   draftBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 6, marginTop: 2, borderTopWidth: 1, borderTopColor: colors.border },
-  draftPreview: { flex: 1, color: colors.textMuted, fontSize: 12 },
+  draftPreview: { flex: 1, color: colors.textSecondary, fontSize: 12 },
   draftBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, minHeight: 32, justifyContent: 'center' },
   draftBtnText: { fontSize: 11.5, fontWeight: '800' },
 });

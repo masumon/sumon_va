@@ -213,7 +213,7 @@ def test_check_429_rate_vs_quota(state, monkeypatch):
     assert 0 < hub._rest["r1"] - __import__("time").time() <= 120  # short rest, not 15 min
     monkeypatch.setattr(hub, "_call", quota_call)
     conn = asyncio.run(hub.check(_conn("q1")))
-    assert conn["status"] == "limit" and "দৈনিক সীমা" in conn["note"]
+    assert conn["status"] == "limit" and "১৫ মিনিট" in conn["note"]  # honest wording: the rest is 15 min, not "tomorrow"
     assert hub._rest["q1"] - __import__("time").time() > 60
 
 

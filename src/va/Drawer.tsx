@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText as Text } from '../ui/AppText';
@@ -26,9 +27,9 @@ const LOGO = require('../../assets/icon.png');
 /** The side menu: who is signed in, every part of the app, language and theme, and sign out. */
 export function Drawer() {
   const db = useSQLiteContext();
-  const { colors, language, reduceMotion, design, accents } = useAppPreferences();
+  const { colors, language, reduceMotion, design } = useAppPreferences();
   const bn = language === 'bn';
-  const { drawer, close } = useShell();
+  const { drawer, open, close } = useShell();
   const pathname = usePathname();
   // Like the AI keys page: only the apps you really connected are listed; every other app is connected from "All apps".
   const chans = useLoad(() => va.channels(), 'channels', 60000);
@@ -52,13 +53,34 @@ export function Drawer() {
   const [gone, setGone] = useState(true);
   const bridge = getStatus();
 
-  // The menu always starts shut and shuts whenever the screen changes or the app comes back (owner bug, 2026-11-05).
+  // The menu always starts shut and shuts whenever the screen changes (owner bug, 2026-11-05).
   useEffect(() => { close(); }, [pathname, close]);
+  // R3: foregrounding used to shut the menu every time, so opening the menu and then coming back from another app (or
+  // tapping just as navigation settled) made it vanish and the tap felt ignored. Now it only shuts after a long absence
+  // (>60 s in the background). The 2026-11-05 guards stay: the menu still starts shut, still shuts on a screen change,
+  // still shuts on a veil tap, a menu-item tap and the X — and it is unmounted while shut, so it cannot stick on screen.
+  const backgroundedAt = useRef<number | null>(null);
   useEffect(() => {
     close();
-    const sub = AppState.addEventListener('change', (state) => { if (state === 'active') close(); });
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'background') backgroundedAt.current = Date.now();
+      else if (state === 'active') {
+        const away = backgroundedAt.current === null ? 0 : Date.now() - backgroundedAt.current;
+        backgroundedAt.current = null;
+        if (away > 60_000) close();
+      }
+    });
     return () => sub.remove();
   }, [close]);
+
+  // R1: a narrow left-edge swipe zone so the menu opens with a swipe as well as the hamburger (the hamburger stays the
+  // primary path). It is only mounted while the menu is shut; the veil owns the edge while it is open. The pan needs a
+  // real rightward move (12dp to arm, 40dp — or a fast fling — to open) and fails on vertical movement, so taps pass
+  // through to the screen below and the inbox filter chips / chat action strip horizontal scrollers are not stolen.
+  const edgeSwipe = useMemo(() => Gesture.Pan()
+    .activeOffsetX(12)
+    .failOffsetY([-12, 12])
+    .onEnd((e) => { if (e.translationX >= 40 || e.velocityX > 500) open(); }), [open]);
 
   useEffect(() => {
     x.value = withTiming(drawer ? 0 : -panel, { duration: reduceMotion ? 0 : 220, easing: Easing.out(Easing.cubic) });
@@ -80,11 +102,14 @@ export function Drawer() {
     showSnackbar(bn ? 'সাইন আউট হয়েছে' : 'Signed out', 'info');
     router.replace('/login' as never);
   };
-  // Every menu entry gets its own coloured icon tile, cycling through the theme's accent families.
-  const TILE = ['blue', 'green', 'orange', 'purple', 'yellow', 'red'] as const;
-  let tileIndex = 0;
-
-  if (!drawer && gone) return null;
+  // P1-13: one neutral tile colour for every entry; only the active item gets colour.
+  if (!drawer && gone) {
+    return (
+      <GestureDetector gesture={edgeSwipe}>
+        <View style={styles.edgeZone} />
+      </GestureDetector>
+    );
+  }
   return (
     <View style={[StyleSheet.absoluteFill, styles.layer]} pointerEvents={drawer ? 'auto' : 'none'}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.veil, veil]}>
@@ -97,7 +122,7 @@ export function Drawer() {
             <Text numberOfLines={1} style={styles.name}>{bridge.accountName || (bn ? 'মালিক' : 'Owner')}</Text>
             <Text numberOfLines={1} style={styles.email}>{bridge.accountEmail || (bridge.accountName ? `${bn ? 'Telegram/ফোন লগইন' : 'Telegram/phone login'}` : (bn ? 'এই ফোন জোড়া আছে' : 'This phone is paired'))}</Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={close} style={styles.x}><AppIcon name="close" size={22} color="#FFFFFF" /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={close} style={({ pressed }) => [styles.x, pressed && { opacity: 0.55 }]}><AppIcon name="close" size={22} color="#FFFFFF" /></Pressable>
         </LinearGradient>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: spacing.md }}>
           {MENU.map((section) => (
@@ -105,10 +130,9 @@ export function Drawer() {
               <Text style={styles.section}>{bn ? section.bn : section.en}</Text>
               {section.items.filter((item) => !(item.href.startsWith('/m/') && hidden.has(item.href.slice(3)))).map((item) => {
                 const active = item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`);
-                const tile = accents[TILE[tileIndex++ % TILE.length]!];
                 return (
                   <Pressable key={item.href} accessibilityRole="button" onPress={() => go(item.href)} style={({ pressed }) => [styles.item, active && styles.itemActive, pressed && { opacity: 0.9 }]}>
-                    <View style={[styles.tile, { backgroundColor: tile.base }]}><AppIcon name={item.icon} size={20} color="#FFFFFF" /></View>
+                    <View style={[styles.tile, { backgroundColor: active ? colors.primary : colors.surfaceMuted }]}><AppIcon name={item.icon} size={20} color={active ? colors.onPrimary : colors.textMuted} /></View>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.itemLabel, active && { color: colors.primary }]}>{bn ? item.bn : item.en}</Text>
                       <Text numberOfLines={1} style={styles.itemHint}>{bn ? item.hintBn : item.hintEn}</Text>
@@ -134,6 +158,9 @@ export function Drawer() {
 const makeStyles = (colors: ThemeColors, design: DesignTokens) => StyleSheet.create({
   // On Android a view with elevation (the bottom bar) is drawn above later siblings; the menu needs a higher elevation to cover it.
   layer: { zIndex: 1000, elevation: 1000 },
+  // R1: the left-edge swipe zone (≤24px). Rendered only while the menu is shut; a plain view with no press handler, so
+  // taps that do not become a rightward swipe fall through to the screen below.
+  edgeZone: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 24, zIndex: 1000, elevation: 1000 },
   veil: { backgroundColor: colors.overlay },
   panel: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.surface, paddingHorizontal: spacing.md, borderRightWidth: border.thin, borderRightColor: colors.border, borderTopRightRadius: 28, borderBottomRightRadius: 28, justifyContent: 'space-between', elevation: 1001 },
   account: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, padding: spacing.md, borderRadius: design.radiusCard, overflow: 'hidden', ...(design.heroShadow ?? {}) },

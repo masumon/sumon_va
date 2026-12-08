@@ -55,12 +55,13 @@ export function AppHeader() {
   const [snap, setSnap] = useState(() => ({ bridge: getStatus(), at: Date.now() }));
   useEffect(() => {
     // Re-renders only when the status really changed (or every ~16 s so the "silent for N seconds" age stays right). Paused in the background.
+    // R4: 10 s, not 4 s — the bridge status barely moves, and a re-render every 4 s could land on a tap and swallow it.
     const check = () => {
       if (AppState.currentState !== 'active') return;
       const next = getStatus();
       setSnap((prev) => (!sameValue(prev.bridge, next) || Date.now() - prev.at >= 16000 ? { bridge: next, at: Date.now() } : prev));
     };
-    const id = setInterval(check, 4000);
+    const id = setInterval(check, 10000);
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') setSnap({ bridge: getStatus(), at: Date.now() }); });
     return () => { clearInterval(id); sub.remove(); };
   }, []);
@@ -114,7 +115,7 @@ export function AppHeader() {
 
   return (
     <View style={styles.bar}>
-      <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'মেনু খুলুন' : 'Open menu'} onPress={open} style={styles.iconBtn} hitSlop={4}>
+      <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'মেনু খুলুন' : 'Open menu'} onPress={open} style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]} hitSlop={10}>
         <AppIcon name="menu" size={23} color={colors.textPrimary} />
       </Pressable>
       <View style={styles.titleBlock}>
@@ -137,17 +138,17 @@ export function AppHeader() {
           {`${dayShort} · ${timeShort}${ov?.status_now?.label ? ` · ${statusLabel}` : ''}`}
         </Text>
       </View>
-      <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'সহকারীকে বলুন' : 'Tell the assistant'} onPress={() => router.push('/f0' as never)} style={styles.iconBtn} hitSlop={4}>
+      <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'সহকারীকে বলুন' : 'Tell the assistant'} onPress={() => router.push('/f0' as never)} style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]} hitSlop={10}>
         <AppIcon name="robot-happy-outline" size={20} color={colors.primary} />
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={(bn ? 'এখনই সিঙ্ক করুন' : 'Sync now') + (lastSync ? (bn ? `, শেষ সিঙ্ক ${formatBangladeshDateTime(new Date(lastSync), language)}` : `, last sync ${formatBangladeshDateTime(new Date(lastSync), language)}`) : '')}
-        onPress={() => { if (syncOk || bridge.serviceAlive) void doRefresh(); else router.push('/health' as never); }} style={styles.syncBtn}>
+      <Pressable accessibilityRole="button" accessibilityLabel={spin ? (bn ? 'সিংক হচ্ছে…' : 'Syncing…') : ((bn ? 'এখনই সিঙ্ক করুন' : 'Sync now') + (lastSync ? (bn ? `, শেষ সিঙ্ক ${formatBangladeshDateTime(new Date(lastSync), language)}` : `, last sync ${formatBangladeshDateTime(new Date(lastSync), language)}`) : ''))}
+        onPress={() => { if (syncOk || bridge.serviceAlive) void doRefresh(); else router.push('/health' as never); }} style={({ pressed }) => [styles.syncBtn, pressed && styles.pressed]} hitSlop={10}>
         <Animated.View pointerEvents="none" style={[styles.syncRing, { backgroundColor: light }, ringStyle]} />
-        <Animated.View style={[styles.syncCore, { borderColor: light, backgroundColor: colors.surface }, dotStyle]}>
+        <Animated.View style={[styles.syncCore, { borderColor: light, backgroundColor: spin ? colors.primaryTint : colors.surface }, dotStyle]}>
           <Animated.View style={spinStyle}><AppIcon name={syncOk ? 'sync' : mood === 'amber' ? 'sync-alert' : 'sync-off'} size={19} color={light} /></Animated.View>
         </Animated.View>
       </Pressable>
-      <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বিজ্ঞপ্তি' : 'Notifications'} onPress={() => router.push('/alerts' as never)} style={styles.iconBtn} hitSlop={4}>
+      <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বিজ্ঞপ্তি' : 'Notifications'} onPress={() => router.push('/alerts' as never)} style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]} hitSlop={10}>
         <AppIcon name={urgent ? 'bell-badge' : 'bell-outline'} size={21} color={urgent ? colors.danger : colors.textPrimary} />
         {urgent ? <View style={styles.badge}><Text style={styles.badgeText}>{urgent > 9 ? (bn ? '৯+' : '9+') : formatBangladeshNumber(urgent, language)}</Text></View> : null}
       </Pressable>
@@ -156,11 +157,14 @@ export function AppHeader() {
 }
 
 const makeStyles = (colors: ThemeColors, design: DesignTokens) => StyleSheet.create({
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 8, minHeight: 56, backgroundColor: colors.surface, borderBottomWidth: border.thin, borderBottomColor: colors.border },
-  syncBtn: { width: 38, height: 38, alignItems: 'center', justifyContent: 'center' },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 4, minHeight: 56, backgroundColor: colors.surface, borderBottomWidth: border.thin, borderBottomColor: colors.border },
+  syncBtn: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   syncRing: { position: 'absolute', width: 36, height: 36, borderRadius: 18 },
   syncCore: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  iconBtn: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceMuted },
+  // R2: 48×48dp — the Android minimum touch target (was 38×38 + hitSlop 4 ≈ 46dp, and 14px from the edge, so edge taps missed).
+  // The icon itself stays the same size; only the touchable grows. pressed gives every header button a visible tap answer.
+  iconBtn: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.surfaceMuted },
+  pressed: { opacity: 0.55 },
   titleBlock: { flex: 1, minWidth: 0, justifyContent: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { color: colors.textPrimary, fontSize: 16, fontWeight: '800', flexShrink: 1, letterSpacing: -0.2 },

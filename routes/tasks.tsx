@@ -102,14 +102,17 @@ export default function TasksScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={bn ? 'যোগ করুন' : 'Add'}
-          disabled={!title.trim() || busy}
-          onPress={() => void act(async () => { await va.addTask(title.trim()); setTitle(''); showSnackbar(bn ? '✓ নতুন কাজ যোগ হয়েছে' : '✓ Task added', 'success'); })}
+          disabled={busy}
+          onPress={() => {
+            if (!title.trim()) { showSnackbar(bn ? 'প্রথমে কাজটি লিখুন' : 'Write the task first', 'info'); return; }
+            void act(async () => { await va.addTask(title.trim()); setTitle(''); showSnackbar(bn ? '✓ নতুন কাজ যোগ হয়েছে' : '✓ Task added', 'success'); });
+          }}
           style={{
             height: 42,
             paddingHorizontal: 14,
             borderRadius: 10,
             backgroundColor: colors.primary,
-            opacity: !title.trim() || busy ? 0.5 : 1,
+            opacity: busy ? 0.5 : 1,
             alignItems: 'center',
             justifyContent: 'center',
           }}

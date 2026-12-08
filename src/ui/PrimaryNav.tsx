@@ -107,15 +107,18 @@ export function PrimaryNav() {
                   expanded && styles.iconWrapExpanded,
                   isCenterF0 && styles.centerF0Wrap,
                   { backgroundColor: 'transparent', overflow: 'hidden' },
+                  // P1-6: only the active tab is filled gold. The centre tab, when inactive, is a gold outline instead of
+                  // a filled gradient, so the bar never shows two gold elements at once.
+                  isCenterF0 && !active && { borderWidth: 1.5, borderColor: design.ctaGrad[0] },
                 ]}
               >
-                {active || isCenterF0 ? <LinearGradient pointerEvents="none" colors={design.ctaGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { opacity: active ? 1 : 0.82 }]} /> : null}
-                <AppIcon name={active || isCenterF0 ? item.activeIcon : item.icon} size={iconToken.md} color={active || isCenterF0 ? colors.onPrimary : colors.textMuted} />
+                {active ? <LinearGradient pointerEvents="none" colors={design.ctaGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} /> : null}
+                <AppIcon name={active || isCenterF0 ? item.activeIcon : item.icon} size={iconToken.md} color={active ? colors.onPrimary : isCenterF0 ? design.ctaGrad[0] : colors.textMuted} />
               </View>
               {badgeCount > 0 ? (
                 <View style={[styles.navBadge, { backgroundColor: badgeBg }]}>
                   <Text style={styles.navBadgeText}>
-                    {badgeCount > 99 ? (bn ? '৯৯+' : '99+') : formatBangladeshNumber(badgeCount, language)}
+                    {badgeCount > 999 ? (bn ? '৯৯৯+' : '999+') : formatBangladeshNumber(badgeCount, language)}
                   </Text>
                 </View>
               ) : null}

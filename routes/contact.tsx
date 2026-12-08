@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Image, Linking, Pressable, ScrollView, View } from 'react-native';
+import { FlatList, Image, Linking, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
-import { Card, ChipGroup, Field, ToggleRow, useKit } from '../src/ui/AppKit';
+import { Card, ChipGroup, Field, ToggleRow, useKit, type IconName } from '../src/ui/AppKit';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
-import { formatBangladeshDateTime } from '../src/i18n/date-time';
+import { formatBangladeshTime } from '../src/i18n/date-time';
+import { num } from '../src/va/bd';
 import { va, type Contact, type Engine, type Message, type QuickCatalogItem, errTone } from '../src/va/api';
 import { useAppActive, useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
@@ -36,6 +37,13 @@ import {
 const MODES: Contact['mode'][] = ['inherit', 'auto', 'telegram', 'draft', 'notify'];
 // Phase 5 (2026-12-08): per-contact engine — who answers this person.
 const ENGINES: Engine[] = ['combined', 'ai', 'rules', 'brain', 'telegram'];
+const ENGINE_HINT: Record<Engine, { bn: string; en: string }> = {
+  combined: { bn: 'AI + নিয়ম + ব্রেন মিলিয়ে উত্তর দেবে — এখন যেমন চলছে।', en: 'AI + rules + brain together, as today.' },
+  ai: { bn: 'শুধু AI উত্তর দেবে, না পারলে সৎভাবে জানাবে।', en: 'Only AI answers; if it cannot, it says so honestly.' },
+  rules: { bn: 'শুধু আপনার লেখা নিয়মে উত্তর দেবে, AI কিছু পড়বে না।', en: 'Only your written rules; no AI reading.' },
+  brain: { bn: 'ভেতরের ব্রেনের তৈরি উত্তর — AI-ও না, নিয়মের প্রশ্নও না।', en: 'The built-in brain’s scripted answers — no AI, no rules questions.' },
+  telegram: { bn: 'বার্তা আপনার Telegram বটে যাবে, সেখানেই সিদ্ধান্ত নেবেন।', en: 'The message goes to your Telegram bot for your decision.' },
+};
 const ENGINE_LABEL: Record<Engine, { bn: string; en: string }> = {
   combined: { bn: '🔀 মিলিয়ে', en: '🔀 Combined' },
   ai: { bn: '🤖 শুধু AI', en: '🤖 AI only' },
@@ -50,7 +58,7 @@ type ToolTab = 'tpl' | 'ai' | 'pro';
 const FALLBACK_OPTIONS: { key: FallbackMethod; bn: string; en: string }[] = [
   { key: 'app', bn: 'অ্যাপে খুলে পাঠান', en: 'Open in app' },
   { key: 'sms', bn: 'SMS বিকল্প', en: 'SMS fallback' },
-  { key: 'auto', bn: 'অটো-Send (অ্যাক্সেসিবিলিটি)', en: 'Auto-Send (Accessibility)' },
+  { key: 'auto', bn: 'অটো-Send (ফোনের সাহায্যে)', en: 'Auto-Send (via phone help)' },
 ];
 
 const DRAFT_TONES: { key: DraftTone; bn: string; en: string }[] = [
@@ -102,6 +110,16 @@ function hostOf(url: string): string {
   } catch {
     return url.slice(0, 32);
   }
+}
+
+/** The server's placeholder for a sealed message whose key is gone — never shown raw to the owner (P0-7). */
+const UNREADABLE_TEXT = '(এই লেখা পড়া যায়নি)';
+
+/** Voice length as m:ss, in Bangla digits when the UI is Bangla. Returns '' when there is no real duration — never guessed. */
+function fmtVoiceDuration(totalSec: number | null | undefined, bn: boolean): string {
+  if (totalSec == null || !Number.isFinite(totalSec) || totalSec < 0) return '';
+  const s = Math.round(totalSec);
+  return num(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, bn);
 }
 
 function bnDateBadge(iso: string | null, bn: boolean): string {
@@ -158,6 +176,8 @@ function Bubble({
   media,
   loadingMedia,
   playingAudio,
+  audioElapsedMs,
+  audioDurationMs,
   onLoadMedia,
   onToggleAudio,
   onReact,
@@ -171,6 +191,10 @@ function Bubble({
   media?: LoadedMedia;
   loadingMedia?: boolean;
   playingAudio?: boolean;
+  /** Milliseconds played so far for this bubble (local timer — the native side only reports playing/stopped). */
+  audioElapsedMs?: number;
+  /** Full voice length in ms when known (server voice_duration_sec, else the player's own durationMs). */
+  audioDurationMs?: number | null;
   onLoadMedia?: (mediaId: string) => void;
   onToggleAudio?: (msgId: string, mediaId: string) => void;
   onReact?: (waId: string, emoji: string) => void;
@@ -182,6 +206,7 @@ function Bubble({
   const { colors, bn, language } = useKit();
   const dark = colors.background.toLowerCase().startsWith('#0') || colors.background.toLowerCase().startsWith('#1');
   const [showReact, setShowReact] = useState(false);
+  const [showActions, setShowActions] = useState(false);
   const [teachOpen, setTeachOpen] = useState(false);
   const [teachTerm, setTeachTerm] = useState('');
   const [teachMeaning, setTeachMeaning] = useState('');
@@ -190,26 +215,43 @@ function Bubble({
   const mine = m.direction === 'out';
   const isDraft = mine && m.status === 'draft';
   const st = MESSAGE_STATUS[m.status] ?? { bn: String(m.status ?? ''), en: String(m.status ?? '') };
-  const mainBody = m.kind === 'audio'
+  // P0-7: a sealed body/transcript the server could not open is an explanation chip, never the raw placeholder.
+  const rawBody = m.kind === 'audio'
     ? (m.transcript || m.body || (m.media_id ? (bn ? 'ভয়েস মেসেজ — নিচে শুনুন' : 'Voice note — tap to play') : (bn ? 'ভয়েস মেসেজ (মূল অডিও ফোনের WhatsApp-এ)' : 'Voice note')))
-    : (m.body || m.transcript || (bn ? '(লেখা নেই)' : '(no text)'));
+    : (m.body || m.transcript || (m.kind === 'call' ? (bn ? '📞 WhatsApp কল' : '📞 WhatsApp call') : (bn ? '(লেখা নেই)' : '(no text)')));
+  const isUnreadable = rawBody.trim() === UNREADABLE_TEXT;
+  const mainBody = rawBody;
   const urls = useMemo(() => extractUrls(`${m.body ?? ''} ${m.transcript ?? ''}`), [m.body, m.transcript]);
   const showRetry = mine && m.status === 'failed' && Boolean(m.body?.trim()) && (onRetryApp || onRetrySms || onRetryAuto);
+  const canAct = !mine && (isWhatsApp || onTeachSylheti) && !isUnreadable;
+  // Closing the ⋯ menu also closes whatever it opened, so the teach form can never be orphaned.
+  const toggleActions = () => {
+    if (showActions) { setShowReact(false); setTeachOpen(false); }
+    setShowActions((v) => !v);
+  };
 
-  const isCallOutOrTalked = m.kind === 'call' && (mine || (m.body ?? '').includes('কথা হয়েছে') || (m.body ?? '').includes('কল'));
-  const inTag = m.body === '[মিসড কল]' || (m.kind === 'call' && !isCallOutOrTalked)
-    ? (bn ? '📞 মিসড কল' : '📞 Missed call')
-    : m.kind === 'call'
-      ? (bn ? '📞 WhatsApp কল' : '📞 WhatsApp call')
-      : m.kind === 'audio'
-        ? (bn ? '🎤 ভয়েস নোট' : '🎤 Voice note')
-        : m.kind === 'image'
-          ? (bn ? '📷 ছবি' : '📷 Photo')
-          : m.kind === 'video'
-            ? (bn ? '🎥 ভিডিও' : '🎥 Video')
-            : m.kind === 'doc'
-              ? (bn ? '📄 ডকুমেন্ট' : '📄 Document')
-              : (bn ? '💬 বার্তা' : '💬 Message');
+  // P1-1: the kind is a small icon only — no full "💬 বার্তা" label row.
+  const kindIcon: IconName | null =
+    m.kind === 'call' ? 'phone'
+    : m.kind === 'audio' ? 'microphone'
+    : m.kind === 'image' ? 'image-outline'
+    : m.kind === 'video' ? 'video-outline'
+    : m.kind === 'doc' ? 'file-document-outline'
+    : null;
+  const shortTime = m.created_at ? formatBangladeshTime(m.created_at, language) : '';
+  // P0-4: real duration only (server voice_duration_sec, never faked); progress is the local
+  // elapsed timer capped at the known length. No transcript yet = an honest state, not a guess.
+  const voiceDurationMs = audioDurationMs ?? (m.voice_duration_sec != null ? m.voice_duration_sec * 1000 : null);
+  const voiceProgress = voiceDurationMs && voiceDurationMs > 0 ? Math.min(1, (audioElapsedMs ?? 0) / voiceDurationMs) : 0;
+  const voiceTimeLine = m.kind === 'audio'
+    ? [
+        fmtVoiceDuration(m.voice_duration_sec, bn),
+        playingAudio ? fmtVoiceDuration((audioElapsedMs ?? 0) / 1000, bn) : '',
+      ].filter(Boolean).join(' / ')
+    : '';
+  const audioTranscriptState = m.kind === 'audio' && !m.transcript?.trim()
+    ? (bn ? 'লেখা যায়নি — শুনে দেখুন' : 'No transcript — listen instead')
+    : '';
 
   const bubbleBg = isDraft
     ? (dark ? '#3B2F12' : '#FFFBEB')
@@ -227,7 +269,10 @@ function Bubble({
   };
 
   return (
-    <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '88%', gap: 4 }}>
+    <Pressable
+      onLongPress={() => { if (canAct) toggleActions(); }}
+      style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '88%', gap: 4 }}
+    >
       <View
         style={{
           paddingHorizontal: 13,
@@ -242,15 +287,6 @@ function Bubble({
           gap: 6,
         }}
       >
-        {!mine ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <Text style={{ fontSize: 10.5, fontWeight: '800', color: m.kind === 'call' && !isCallOutOrTalked ? colors.danger : colors.primary }}>{inTag}</Text>
-            <Text style={{ fontSize: 10.5, color: colors.textMuted }}>
-              {m.created_at ? formatBangladeshDateTime(m.created_at, language) : ''}
-            </Text>
-          </View>
-        ) : null}
-
         {/* Inline WhatsApp Image Preview */}
         {m.kind === 'image' && m.media_id ? (
           media && media.mime.startsWith('image/') ? (
@@ -284,55 +320,75 @@ function Bubble({
           )
         ) : null}
 
-        {/* Inline WhatsApp Voice Note Player */}
+        {/* Inline WhatsApp Voice Note Player (P0-4): real duration when the server sent one,
+            live progress while playing, and an honest transcript state — never a made-up length. */}
         {m.kind === 'audio' && m.media_id ? (
-          <Pressable
-            accessibilityRole="button"
-            disabled={loadingMedia}
-            onPress={() => onToggleAudio?.(m.id, m.media_id!)}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 10,
-              paddingHorizontal: 12,
-              paddingVertical: 9,
-              borderRadius: 14,
-              borderWidth: 1,
-              borderColor: playingAudio ? colors.primary : colors.border,
-              backgroundColor: playingAudio ? colors.primaryTint : colors.surfaceMuted,
-            }}
-          >
-            <View
+          <View style={{ gap: 5 }}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={loadingMedia}
+              onPress={() => onToggleAudio?.(m.id, m.media_id!)}
               style={{
-                width: 32,
-                height: 32,
-                borderRadius: 16,
-                backgroundColor: colors.primary,
+                flexDirection: 'row',
                 alignItems: 'center',
-                justifyContent: 'center',
+                gap: 10,
+                paddingHorizontal: 12,
+                paddingVertical: 9,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: playingAudio ? colors.primary : colors.border,
+                backgroundColor: playingAudio ? colors.primaryTint : colors.surfaceMuted,
               }}
             >
-              <AppIcon name={playingAudio ? 'stop' : 'play'} size={18} color={colors.onPrimary} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textPrimary }}>
-                {loadingMedia
-                  ? (bn ? 'ভয়েস আনা হচ্ছে…' : 'Loading voice…')
-                  : playingAudio
-                    ? (bn ? 'ভয়েস চলছে — থামাতে চাপুন' : 'Playing — tap to stop')
-                    : (bn ? '▶ ভয়েস নোট শুনুন' : '▶ Play voice note')}
-              </Text>
-              <Text style={{ fontSize: 10.5, color: colors.textMuted }}>
-                {bn ? 'WhatsApp Coexistence অডিও' : 'WhatsApp Coexistence audio'}
-              </Text>
-            </View>
-          </Pressable>
+              <View
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: 16,
+                  backgroundColor: colors.primary,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <AppIcon name={playingAudio ? 'stop' : 'play'} size={18} color={colors.onPrimary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textPrimary }}>
+                  {loadingMedia
+                    ? (bn ? 'ভয়েস আনা হচ্ছে…' : 'Loading voice…')
+                    : playingAudio
+                      ? (bn ? 'ভয়েস চলছে — থামাতে চাপুন' : 'Playing — tap to stop')
+                      : (bn ? '▶ ভয়েস নোট শুনুন' : '▶ Play voice note')}
+                </Text>
+                <Text style={{ fontSize: 10.5, color: colors.textMuted }}>
+                  {voiceTimeLine || (bn ? 'ভয়েস নোট' : 'Voice note')}
+                </Text>
+              </View>
+            </Pressable>
+            {playingAudio && voiceDurationMs ? (
+              <View style={{ height: 4, borderRadius: 2, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}>
+                <View style={{ width: `${Math.round(voiceProgress * 100)}%`, height: 4, borderRadius: 2, backgroundColor: colors.primary }} />
+              </View>
+            ) : null}
+            {audioTranscriptState ? (
+              <Text style={{ fontSize: 11, color: colors.textMuted }}>{audioTranscriptState}</Text>
+            ) : null}
+          </View>
         ) : null}
 
-        <Text style={{ color: colors.textPrimary, fontSize: 14, lineHeight: 22 }}>{mainBody}</Text>
+        {isUnreadable ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted }}>
+            <AppIcon name="lock-outline" size={15} color={colors.textMuted} />
+            <Text style={{ flex: 1, fontSize: 12.5, lineHeight: 18, color: colors.textMuted }}>
+              {bn ? 'এই পুরনো লেখাটি আর খোলা যাচ্ছে না' : 'This old message can no longer be opened'}
+            </Text>
+          </View>
+        ) : (
+          <Text style={{ color: colors.textPrimary, fontSize: 14, lineHeight: 22 }}>{mainBody}</Text>
+        )}
 
         {/* AI Analysis Box for Image / Video / Doc */}
-        {(m.kind === 'image' || m.kind === 'video' || m.kind === 'doc') && m.transcript ? (
+        {(m.kind === 'image' || m.kind === 'video' || m.kind === 'doc') && m.transcript && m.transcript.trim() !== UNREADABLE_TEXT ? (
           <View style={{ paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary + '33' }}>
             <Text style={{ fontSize: 12, lineHeight: 18, color: colors.textPrimary }}>
               ✨ {bn ? `সহকারী ${m.kind === 'video' ? 'ভিডিও' : m.kind === 'doc' ? 'ডকুমেন্ট' : 'ছবি'} বিশ্লেষণ করেছে: ` : 'AI analysis: '}{m.transcript}
@@ -371,14 +427,29 @@ function Bubble({
           </View>
         ) : null}
 
-        {/* Reaction badge + 1-tap actions for inbound messages */}
-        {!mine && (isWhatsApp || onTeachSylheti) ? (
+        {/* P1-1: reaction/teach live behind one ⋯ (or a long-press on the bubble) — the given
+            reaction badge itself always stays visible. Both actions are one tap from the menu. */}
+        {canAct ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
             {m.reaction ? (
               <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border }}>
                 <Text style={{ fontSize: 13 }}>{m.reaction}</Text>
               </View>
             ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={bn ? 'এই বার্তার কাজ' : 'Message actions'}
+              onPress={() => toggleActions()}
+              hitSlop={6}
+              style={{ minWidth: 28, minHeight: 24, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}
+            >
+              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textMuted }}>{showActions ? '✕' : '⋯'}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {showActions && canAct ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
             {isWhatsApp && m.wa_id && onReact ? (
               <Pressable
                 accessibilityRole="button"
@@ -446,11 +517,22 @@ function Bubble({
           </View>
         ) : null}
 
+        {/* P2-3: short time in the bubble (WhatsApp-style); the full date lives only in the day separator. */}
+        {!mine ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 2 }}>
+            {kindIcon ? <AppIcon name={kindIcon} size={13} color={colors.textMuted} /> : null}
+            <Text style={{ color: colors.textMuted, fontSize: 10.5 }}>{shortTime}</Text>
+          </View>
+        ) : null}
+
         {mine ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 2 }}>
+            {kindIcon ? <AppIcon name={kindIcon} size={13} color={colors.textMuted} /> : null}
             <Text style={{ color: m.status === 'failed' ? colors.danger : colors.textMuted, fontSize: 10.5 }}>
-              {m.created_at ? formatBangladeshDateTime(m.created_at, language) : ''}
-              {` · ${bn ? (m.delivery === 'read' ? 'সিন' : m.delivery === 'delivered' ? 'আনসিন' : st.bn) : (m.delivery === 'read' ? 'Read' : m.delivery === 'delivered' ? 'Delivered' : st.en)}`}
+              {shortTime}
+              {m.status === 'discarded' && !m.reason?.trim()
+                ? ''
+                : ` · ${bn ? (m.delivery === 'read' ? 'দেখেছে' : m.delivery === 'delivered' ? 'পৌঁছেছে' : st.bn) : (m.delivery === 'read' ? 'Read' : m.delivery === 'delivered' ? 'Delivered' : st.en)}`}
               {m.tag ? ` · ${m.tag}` : ''}
             </Text>
             <Ticks m={m} />
@@ -487,7 +569,7 @@ function Bubble({
           ) : null}
         </View>
       ) : null}
-    </View>
+    </Pressable>
   );
 }
 
@@ -523,19 +605,35 @@ export default function ContactScreen() {
   const [mediaMap, setMediaMap] = useState<Record<string, LoadedMedia>>({});
   const [loadingMediaId, setLoadingMediaId] = useState<string | null>(null);
   const [playingMsgId, setPlayingMsgId] = useState<string | null>(null);
+  const [audioElapsedMs, setAudioElapsedMs] = useState(0);
+  const [audioDurationMs, setAudioDurationMs] = useState<number | null>(null);
   const [listening, setListening] = useState(false);
   const a11yOn = useMemo(() => (appActive ? isAccessibilityEnabled() : isAccessibilityEnabled()), [appActive]);
   const aliases = useLoad(() => (cid ? va.aliases(cid) : Promise.resolve({ contact_id: '', aliases: [] })), `aliases:${cid}`, 60000);
 
   useEffect(() => {
     const off = onAudioState((playing) => {
-      if (!playing) setPlayingMsgId(null);
+      if (!playing) {
+        setPlayingMsgId(null);
+        setAudioElapsedMs(0);
+        setAudioDurationMs(null);
+      }
     });
     return () => {
       off();
       stopAudio();
     };
   }, []);
+
+  // P0-4: the native side only reports playing/stopped, so progress is a local elapsed
+  // timer, capped at the known length. It stops with playback (see onAudioState above).
+  useEffect(() => {
+    if (!playingMsgId) return undefined;
+    const t = setInterval(() => {
+      setAudioElapsedMs((v) => (audioDurationMs ? Math.min(v + 500, audioDurationMs) : v + 500));
+    }, 500);
+    return () => clearInterval(t);
+  }, [playingMsgId, audioDurationMs]);
 
   useEffect(() => {
     let alive = true;
@@ -592,6 +690,20 @@ export default function ContactScreen() {
     return list.filter((m) => `${m.body ?? ''} ${m.transcript ?? ''}`.toLowerCase().includes(q));
   }, [detail.data?.messages, chatSearch]);
 
+  // P0-10 (verified: the thread had no dedup at all — the list above is rendered as-is):
+  // display-only dedup, exact match only — same kind + same media_id + same created_at.
+  // Messages that merely look similar are never hidden.
+  const displayMessages = useMemo(() => {
+    const seen = new Set<string>();
+    return filteredMessages.filter((m) => {
+      if (!m.media_id || !m.created_at) return true;
+      const key = `${m.kind}|${m.media_id}|${m.created_at}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }, [filteredMessages]);
+
   const clearComposer = () => { setText(''); setDraftMeta(null); setDraftAvoid([]); setDraftVariant(0); setDraftHint(''); };
 
   const writeDraft = (opts?: { tone?: DraftTone; another?: boolean; customHint?: string }) => {
@@ -643,6 +755,8 @@ export default function ContactScreen() {
     if (playingMsgId === msgId) {
       stopAudio();
       setPlayingMsgId(null);
+      setAudioElapsedMs(0);
+      setAudioDurationMs(null);
       return;
     }
     const entry = await loadMedia(mediaId);
@@ -652,6 +766,11 @@ export default function ContactScreen() {
       showSnackbar(res.error || (bn ? 'ভয়েস চালানো যায়নি' : 'Could not play voice'), 'danger');
       return;
     }
+    // The server's voice_duration_sec is the displayed length; the player's own
+    // durationMs is the fallback when the server sent none — neither is ever invented.
+    const msg = detail.data?.messages.find((x) => x.id === msgId);
+    setAudioDurationMs(msg?.voice_duration_sec != null ? msg.voice_duration_sec * 1000 : (res.durationMs ?? null));
+    setAudioElapsedMs(0);
     setPlayingMsgId(msgId);
   };
 
@@ -745,22 +864,13 @@ export default function ContactScreen() {
     void act(async () => { await va.reply(c.id, msg); clearComposer(); }, bn ? 'পাঠানোর জন্য দেওয়া হয়েছে' : 'Handed over for sending');
   };
 
-  const replyExplain = !c ? '' : !ac ? ''
-    : !ac.enabled ? (bn ? 'মূল সহকারী বন্ধ থাকায় এখন অটো উত্তর বা খসড়া কিছুই তৈরি হবে না।' : 'Main assistant is off — no auto-replies or drafts will be made.')
-      : c.is_blocked ? (bn ? 'ব্লক করা: এই মানুষের কোনো উত্তর বা খসড়া তৈরি হবে না।' : 'Blocked: no replies or drafts will be made.')
-        : (c.is_family || c.category === 'personal') && !familyAi ? (bn ? 'পরিবার ও ব্যক্তিগত চ্যাটে নিরাপত্তার কারণে অটো উত্তর বন্ধ থাকে; শুধু আপনাকে জানাবে। (নিয়ম পাতায় “পরিবারের চ্যাটেও AI” চালু করলে এখানেও অটো উত্তর যাবে।)' : 'Auto-reply stays off for family and personal chats; you are notified only. (Switch on “AI in family chats too” in Rules to allow auto-reply here.)')
-          : c.category === 'spam' ? (bn ? 'স্প্যাম: এখানে কোনো অটো উত্তর বা অ্যালার্ট যাবে না।' : 'Spam: no auto-replies or alerts.')
-            : c.mode === 'auto' ? (bn ? `✓ অটো উত্তর চালু${ac.ai.enabled ? ' (AI বুঝে উত্তর দেবে)' : ' (শুধু আপনার নিয়মে উত্তর দেবে)'}` : `✓ Auto-reply on${ac.ai.enabled ? ' (AI enabled)' : ' (rules only)'}`)
-              : c.mode === 'telegram' ? (bn ? 'Telegram বট মোড: খসড়া আপনার বটে যাবে, আপনি “পাঠান” চাপলে তবেই যাবে।' : 'Telegram bot mode: drafts go to your bot for approval.')
-                : c.mode === 'draft' ? (bn ? 'ম্যানুয়াল মোড: সহকারী খসড়া লিখে রাখবে, আপনি দেখে পাঠালে তবেই যাবে।' : 'Manual mode: assistant prepares drafts for you to send.')
-                  : c.mode === 'notify' ? (bn ? 'শুধু জানাবে: কোনো অটো উত্তর বা খসড়া তৈরি হবে না।' : 'Notify only: no auto-replies or drafts.')
-                    : (bn ? `অ্যাপের সাধারণ নিয়মে চলবে (${ac.mode === 'auto' ? 'অটো চালু' : 'শুধু খসড়া'}${ac.ai.enabled ? ' · AI চালু' : ' · AI বন্ধ'})।` : `Follows app default (${ac.mode === 'auto' ? 'auto' : 'drafts'}${ac.ai.enabled ? ' · AI on' : ' · AI off'}).`);
 
   return (
     <Page
       title={c ? displayName(c) : '…'}
       subtitle={c ? [c.source_label || (bn ? CHANNEL[c.channel]?.bn : CHANNEL[c.channel]?.en) || c.channel, c.ago].filter(Boolean).join(' · ') : undefined}
       hideHeader
+      scroll={false}
       onRefresh={detail.reload}
       refreshing={detail.loading && !!detail.data}
       footer={c ? (
@@ -814,6 +924,29 @@ export default function ContactScreen() {
                 </Text>
               </Pressable>
             ) : null}
+            {/* P0-6: "সহকারী লিখুক" lives here now, not as a full-width button under the composer. */}
+            <Pressable
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => writeDraft(draftMeta ? { another: true } : undefined)}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 5,
+                paddingHorizontal: 11,
+                paddingVertical: 6,
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: colors.primary + '55',
+                backgroundColor: colors.primaryTint,
+                opacity: busy ? 0.5 : 1,
+              }}
+            >
+              <AppIcon name={draftMeta ? 'refresh' : 'auto-fix'} size={14} color={colors.primary} />
+              <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primary }}>
+                {draftMeta ? (bn ? '✨ আরেকটি লিখুন' : '✨ Write another') : (bn ? '✨ সহকারী লিখুক' : '✨ Let it write')}
+              </Text>
+            </Pressable>
           </View>
 
           {toolsOpen ? (
@@ -923,7 +1056,9 @@ export default function ContactScreen() {
             </View>
           ) : null}
 
-          {/* WhatsApp-style Composer Row with Voice Mic */}
+          {/* P0-6: one WhatsApp-style row — mic + input + send. The input is a local
+              TextInput (not Field) so its empty height stays one line tall (max ~4 lines);
+              Field's textarea min-height is 96px, which was the tall empty box. */}
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
             <Pressable
               accessibilityRole="button"
@@ -932,7 +1067,7 @@ export default function ContactScreen() {
               style={{
                 width: 44,
                 height: 44,
-                borderRadius: 14,
+                borderRadius: 22,
                 alignItems: 'center',
                 justifyContent: 'center',
                 borderWidth: 1,
@@ -942,30 +1077,45 @@ export default function ContactScreen() {
             >
               <AppIcon name={listening ? 'microphone-off' : 'microphone-outline'} size={21} color={listening ? colors.danger : colors.primary} />
             </Pressable>
-            <View style={{ flex: 1 }}>
-              <Field
-                label=""
-                value={text}
-                onChangeText={(v) => { setText(v); if (!v.trim()) { setDraftMeta(null); setDraftAvoid([]); setDraftVariant(0); } }}
-                multiline
-                placeholder={bn ? 'উত্তর লিখুন বা মুখে বলুন…' : 'Write or dictate your reply…'}
-              />
-            </View>
-          </View>
-
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <AppButton label={bn ? 'পাঠান' : 'Send'} icon="send" loading={busy} disabled={!text.trim()} onPress={sendSmart} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <AppButton
-                variant="secondary"
-                icon={draftMeta ? 'refresh' : 'auto-fix'}
-                label={draftMeta ? (bn ? 'আরেকটি লিখুন' : 'Write another') : (bn ? 'সহকারী লিখুক' : 'Let it write')}
-                loading={busy}
-                onPress={() => writeDraft(draftMeta ? { another: true } : undefined)}
-              />
-            </View>
+            <TextInput
+              value={text}
+              onChangeText={(v) => { setText(v); if (!v.trim()) { setDraftMeta(null); setDraftAvoid([]); setDraftVariant(0); } }}
+              multiline
+              placeholder={bn ? 'উত্তর লিখুন বা মুখে বলুন…' : 'Write or dictate your reply…'}
+              placeholderTextColor={colors.textMuted}
+              style={{
+                flex: 1,
+                minHeight: 44,
+                maxHeight: 120,
+                paddingHorizontal: 14,
+                paddingVertical: 11,
+                borderWidth: 1,
+                borderColor: colors.border,
+                borderRadius: 22,
+                backgroundColor: colors.surface,
+                color: colors.textPrimary,
+                fontSize: 14,
+                lineHeight: 20,
+                textAlignVertical: 'center',
+              }}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={bn ? 'পাঠান' : 'Send'}
+              disabled={!text.trim() || busy}
+              onPress={sendSmart}
+              style={{
+                width: 44,
+                height: 44,
+                borderRadius: 22,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: colors.primary,
+                opacity: !text.trim() || busy ? 0.45 : 1,
+              }}
+            >
+              <AppIcon name="send" size={20} color={colors.onPrimary} />
+            </Pressable>
           </View>
 
           {text.trim() && fallbacks.length > 0 ? (
@@ -1032,7 +1182,49 @@ export default function ContactScreen() {
       ) : null}
       <Status loading={detail.loading && !detail.data} error={detail.data ? null : detail.error} onRetry={detail.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {c && pr ? (
-        <>
+        <View style={{ flex: 1 }}>
+          {/* P1-14: the thread is a FlatList (windowed, keyed by message id) — the old
+              ScrollView mounted every bubble and re-rendered the whole thread on each
+              10s poll. Header/footer content below is unchanged, only relocated. */}
+          <FlatList
+            data={displayMessages}
+            keyExtractor={(m) => m.id}
+            renderItem={({ item: m, index }) => {
+              const dayLabel = bnDateBadge(m.created_at, bn);
+              const prevDay = index > 0 ? bnDateBadge(displayMessages[index - 1]?.created_at ?? null, bn) : '';
+              return (
+                <View style={{ gap: 8 }}>
+                  {dayLabel && dayLabel !== prevDay ? (
+                    <View style={{ alignItems: 'center', marginVertical: 4 }}>
+                      <View style={{ paddingHorizontal: 12, paddingVertical: 3, borderRadius: 12, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted }}>{dayLabel}</Text>
+                      </View>
+                    </View>
+                  ) : null}
+                  <Bubble
+                    m={m}
+                    isWhatsApp={isWhatsApp}
+                    media={m.media_id ? mediaMap[m.media_id] : undefined}
+                    loadingMedia={Boolean(m.media_id && loadingMediaId === m.media_id)}
+                    playingAudio={playingMsgId === m.id}
+                    audioElapsedMs={playingMsgId === m.id ? audioElapsedMs : 0}
+                    audioDurationMs={playingMsgId === m.id ? audioDurationMs : null}
+                    onLoadMedia={(mid) => void loadMedia(mid)}
+                    onToggleAudio={(msgId, mid) => void toggleAudio(msgId, mid)}
+                    onReact={sendReaction}
+                    onTeachSylheti={async (term, meaning) => {
+                      await va.sylhetiSave(term, meaning);
+                      showSnackbar(bn ? '✓ ধন্যবাদ! সহকারী নতুন অর্থটি শিখে নিয়েছে' : '✓ Meaning learned', 'success');
+                    }}
+                    onRetryApp={fallbacks.includes('app') && chatPkg ? (t) => sendViaOpenApp(t) : undefined}
+                    onRetrySms={fallbacks.includes('sms') && smsNumber ? (t) => sendViaSms(t) : undefined}
+                    onRetryAuto={fallbacks.includes('auto') && chatPkg ? (t) => sendViaAutoClick(t) : undefined}
+                  />
+                </View>
+              );
+            }}
+            ListHeaderComponent={(
+              <>
           {/* Phase 6: the old action row is now one compact strip under the header. "কাজ শেষ" lives in the ⋮ menu
               (ChatMenuButton already has it), so only the actions with no menu equivalent stay here. */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingVertical: 2 }}>
@@ -1084,10 +1276,12 @@ export default function ContactScreen() {
                   <AppBadge label={bn ? pr.bn : pr.en} tone={pr.tone} />
                   {categoryMeta(c.category) ? <AppBadge label={bn ? categoryMeta(c.category)!.bn : categoryMeta(c.category)!.en} tone={categoryMeta(c.category)!.tone} /> : null}
                   {c.is_vip ? <AppBadge label="VIP" tone="warning" /> : null}
-                  {c.is_family ? <AppBadge label={bn ? 'পরিবার' : 'Family'} tone="success" /> : null}
+                  {/* P0-1: one "পরিবার" badge only — the category badge above already says it when
+                      category is family, so the separate family badge shows only otherwise. */}
+                  {c.is_family && c.category !== 'family' ? <AppBadge label={bn ? 'পরিবার' : 'Family'} tone="success" /> : null}
                   {c.is_blocked ? <AppBadge label={bn ? 'ব্লক' : 'Blocked'} tone="danger" /> : null}
                   {c.category === 'spam' ? <AppBadge label={bn ? 'স্প্যাম' : 'Spam'} tone="warning" /> : null}
-                  <AppBadge label={c.mode === 'auto' ? (bn ? 'অটো উত্তর' : 'Auto-reply') : c.mode === 'telegram' ? (bn ? 'বটে অনুমোদন' : 'Bot approval') : (bn ? 'ম্যানুয়াল উত্তর' : 'Manual reply')} tone={c.mode === 'auto' ? 'primary' : 'neutral'} />
+                  <AppBadge label={c.mode === 'auto' ? (bn ? 'অটো উত্তর' : 'Auto-reply') : c.mode === 'telegram' ? (bn ? 'Telegram-এ দেখে পাঠানো' : 'Approve in Telegram') : (bn ? 'ম্যানুয়াল উত্তর' : 'Manual reply')} tone={c.mode === 'auto' ? 'primary' : 'neutral'} />
                 </View>
               </View>
               <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'এই চ্যাটের নিয়ম ও সেটিংস' : 'Chat rules and settings'}
@@ -1101,17 +1295,15 @@ export default function ContactScreen() {
             {c.need ? <Text style={{ marginTop: 6, fontSize: 13 }} numberOfLines={showRules ? undefined : 2}>{bn ? '✨ মূল কথা: ' : '✨ Needs: '}{c.need}</Text> : null}
             {showRules ? (
               <View style={{ marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border }}>
-                {c.summary ? <Text style={{ marginBottom: 6, opacity: 0.8 }}>{c.summary}</Text> : null}
-                {replyExplain ? <Text style={{ marginBottom: 8, fontSize: 12, lineHeight: 18, opacity: 0.85 }}>{replyExplain}</Text> : null}
                 <ChipGroup<Contact['mode']>
                   label={bn ? 'এই চ্যাটে সহকারী কীভাবে কাজ করবে (১ ট্যাপে বেছে নিন)' : 'How the assistant handles this chat'}
                   options={['auto', 'draft', 'telegram', 'notify', 'inherit']}
                   value={c.mode}
-                  labelOf={(m) => m === 'auto' ? (bn ? 'অটো উত্তর' : 'Auto-reply') : m === 'draft' ? (bn ? 'শুধু খসড়া' : 'Draft only') : m === 'telegram' ? (bn ? 'বটে অনুমোদন' : 'Bot approval') : m === 'notify' ? (bn ? 'শুধু জানাবে' : 'Notify only') : (bn ? 'সাধারণ নিয়ম' : 'App default')}
+                  labelOf={(m) => m === 'auto' ? (bn ? 'অটো উত্তর' : 'Auto-reply') : m === 'draft' ? (bn ? 'শুধু খসড়া' : 'Draft only') : m === 'telegram' ? (bn ? 'Telegram-এ দেখে পাঠানো' : 'Approve in Telegram') : m === 'notify' ? (bn ? 'শুধু জানাবে' : 'Notify only') : (bn ? 'সাধারণ নিয়ম' : 'App default')}
                   onChange={(m) => {
                     if (!m || busy) return;
                     if (m === 'auto' && c.is_family && !familyAi) {
-                      showSnackbar(bn ? 'পরিবারের চ্যাটে নিরাপত্তার কারণে অটো উত্তর বন্ধ থাকে — নিয়ম পাতায় “পরিবারের চ্যাটেও AI” চালু করুন' : 'Family chats never auto-reply — switch on “AI in family chats too” in Rules', 'info');
+                      showSnackbar(bn ? 'পরিবারের চ্যাটে অটো উত্তর এখন বন্ধ আছে — নিয়ম পাতায় “পরিবারের চ্যাটেও AI” চালু করলে এখানেও অটো উত্তর যাবে' : 'Auto-reply is off for family chats right now — switch on “AI in family chats too” in Rules to allow it here', 'info');
                       return;
                     }
                     const promote = (m === 'auto' || m === 'draft' || m === 'telegram') && !c.is_family && (c.category === 'personal' || c.category === 'spam');
@@ -1129,7 +1321,7 @@ export default function ContactScreen() {
                   options={ENGINES}
                   value={c.engine ?? 'combined'}
                   labelOf={(e) => (bn ? ENGINE_LABEL[e].bn : ENGINE_LABEL[e].en)}
-                  hint={bn ? '“মিলিয়ে”: AI + নিয়ম + ব্রেন — এখন যেমন চলছে। “শুধু AI”: শুধু AI উত্তর দেবে, না পারলে সৎভাবে জানাবে। “শুধু নিয়ম”: শুধু আপনার লেখা নিয়মে উত্তর দেবে, AI কিছু পড়বে না। “শুধু ব্রেন”: ভেতরের ব্রেনের তৈরি উত্তর — AI-ও না, নিয়মের প্রশ্নও না। “টেলিগ্রাম বট”: বার্তা আপনার Telegram বটে যাবে, সেখানেই সিদ্ধান্ত নেবেন।' : '“Combined”: AI + rules + brain, as today. “AI only”: only AI answers. “Rules only”: only your written rules, no AI reading. “Brain only”: the built-in brain’s scripted answers. “Telegram bot”: the message goes to your Telegram bot for your decision.'}
+                  hint={bn ? ENGINE_HINT[(c.engine ?? 'combined')].bn : ENGINE_HINT[(c.engine ?? 'combined')].en}
                   onChange={(e) => {
                     if (!e || busy) return;
                     void act(
@@ -1138,53 +1330,9 @@ export default function ContactScreen() {
                     );
                   }}
                 />
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                  <View style={{ flex: 1 }}>
-                    <AppButton
-                      variant={c.category === 'business' || c.category === 'social' ? 'primary' : 'secondary'}
-                      icon="brain"
-                      label={c.is_family ? (familyAi ? (bn ? 'পরিবার (AI অটো-পড়া: চালু ✓)' : 'Family (AI auto-read: On ✓)') : (bn ? 'পরিবার (অটো বন্ধ · খসড়া চালু)' : 'Family (auto off · drafts on)')) : c.category === 'personal' ? (bn ? 'AI অটো-পড়া চালু করুন' : 'Enable AI auto-read') : (bn ? 'AI অটো-পড়া: চালু ✓' : 'AI auto-read: On ✓')}
-                      disabled={busy || c.is_family}
-                      onPress={() => void act(
-                        () => va.patchContact(c.id, { category: c.category === 'personal' ? 'business' : 'personal', ...(c.category !== 'personal' && c.mode === 'auto' ? { mode: 'draft' } : {}) }),
-                        c.category === 'personal' ? (bn ? '✓ এই চ্যাটে AI পড়া ও খসড়া চালু হয়েছে' : '✓ AI enabled') : (bn ? 'ব্যক্তিগত মোড চালু হয়েছে' : 'Personal mode enabled')
-                      )}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <AppButton
-                      variant="secondary"
-                      icon={c.category === 'spam' ? 'inbox-arrow-down-outline' : 'alert-octagon-outline'}
-                      label={c.category === 'spam' ? (bn ? 'স্প্যাম সরান' : 'Not spam') : (bn ? 'স্প্যাম করুন' : 'Mark spam')}
-                      disabled={busy || c.is_family}
-                      onPress={() => void act(() => va.patchContact(c.id, { category: c.category === 'spam' ? null : 'spam' }), c.category === 'spam' ? (bn ? 'ইনবক্সে ফিরিয়ে আনা হয়েছে' : 'Restored') : (bn ? 'স্প্যাম হিসেবে চিহ্নিত হয়েছে' : 'Marked spam'))}
-                    />
-                  </View>
-                </View>
-                {c.is_family ? <Text style={{ marginTop: 6, fontSize: 11, opacity: 0.7 }}>{familyAi ? (bn ? 'পরিবারের চ্যাটেও AI পড়া ও অটো উত্তর চালু আছে — বন্ধ করতে নিয়ম পাতায় “পরিবারের চ্যাটেও AI” বন্ধ করুন।' : 'AI reading & auto-reply are on for this family chat too — switch off “AI in family chats too” in Rules to stop it.') : (bn ? 'পরিবারের চ্যাটে অটো উত্তর সবসময় বন্ধ থাকে; তবে নিচের “সহকারী লিখে দিক” চেপে যেকোনো সময় খসড়া লিখিয়ে নিতে পারবেন।' : 'Auto-reply stays off for family chats, but you can tap “Let it write” below anytime for a draft.')}</Text> : null}
-                <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border, gap: 6 }}>
-                  <Text style={{ fontSize: 12, fontWeight: '600', opacity: 0.85 }}>{bn ? 'নোটিফিকেশন না থাকলে উত্তর পাঠানোর উপায়' : 'Fallback reply options'}</Text>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                    {FALLBACK_OPTIONS.map((opt) => {
-                      const on = fallbacks.includes(opt.key);
-                      return (
-                        <Pressable key={opt.key} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => toggleFallback(opt.key)}
-                          style={{ minHeight: 38, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primaryTint : colors.surface, justifyContent: 'center' }}>
-                          <Text style={{ fontSize: 12, fontWeight: on ? '700' : '500', color: on ? colors.primary : colors.textPrimary }}>{on ? '✓ ' : ''}{bn ? opt.bn : opt.en}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                  {fallbacks.includes('auto') && !a11yOn ? (
-                    <View style={{ marginTop: 4 }}>
-                      <AppButton variant="secondary" icon="cog-outline" label={bn ? 'Accessibility সেটিং খুলুন' : 'Open Accessibility settings'} onPress={() => { openAccessibilitySettings(); }} />
-                    </View>
-                  ) : null}
-                </View>
               </View>
             ) : null}
           </Card>
-
           {/* Gold-bordered AI Co-Pilot Draft Cards with Inline Edit */}
           {drafts.map((d) => {
             const isEditingThis = editingDraft?.id === d.id;
@@ -1263,65 +1411,15 @@ export default function ContactScreen() {
               </View>
             );
           })}
-
-          <AppConfirmDialog
-            visible={!!discardId}
-            danger
-            icon="delete-outline"
-            title={bn ? 'খসড়াটি বাদ দেবেন?' : 'Discard this draft?'}
-            description={bn ? 'এই খসড়া উত্তরটি মুছে ফেলা হবে।' : 'This draft reply will be removed.'}
-            confirmLabel={bn ? 'হ্যাঁ, বাদ দিন' : 'Discard'}
-            cancelLabel={bn ? 'না' : 'No'}
-            onCancel={() => setDiscardId(null)}
-            onConfirm={() => {
-              const mid = discardId;
-              setDiscardId(null);
-              if (mid) void act(() => va.discard(mid), bn ? '✓ খসড়া বাদ দেওয়া হয়েছে' : '✓ Draft discarded');
-            }}
-          />
-
-          {/* Messages Timeline with WhatsApp Date Badges */}
-          <View style={{ gap: 10 }}>
-            {filteredMessages.length === 0 ? (
+              </>
+            )}
+            ListEmptyComponent={(
               <Text style={{ textAlign: 'center', color: colors.textMuted, paddingVertical: 20 }}>
                 {chatSearch.trim() ? (bn ? 'এই শব্দে কোনো বার্তা মেলেনি।' : 'No matching messages.') : (bn ? 'এখনও কোনো বার্তা নেই।' : 'No messages yet.')}
               </Text>
-            ) : (
-              filteredMessages.map((m, idx, arr) => {
-                const dayLabel = bnDateBadge(m.created_at, bn);
-                const prevDay = idx > 0 ? bnDateBadge(arr[idx - 1]?.created_at ?? null, bn) : '';
-                return (
-                  <View key={m.id} style={{ gap: 8 }}>
-                    {dayLabel && dayLabel !== prevDay ? (
-                      <View style={{ alignItems: 'center', marginVertical: 4 }}>
-                        <View style={{ paddingHorizontal: 12, paddingVertical: 3, borderRadius: 12, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border }}>
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted }}>{dayLabel}</Text>
-                        </View>
-                      </View>
-                    ) : null}
-                    <Bubble
-                      m={m}
-                      isWhatsApp={isWhatsApp}
-                      media={m.media_id ? mediaMap[m.media_id] : undefined}
-                      loadingMedia={Boolean(m.media_id && loadingMediaId === m.media_id)}
-                      playingAudio={playingMsgId === m.id}
-                      onLoadMedia={(mid) => void loadMedia(mid)}
-                      onToggleAudio={(msgId, mid) => void toggleAudio(msgId, mid)}
-                      onReact={sendReaction}
-                      onTeachSylheti={async (term, meaning) => {
-                        await va.sylhetiSave(term, meaning);
-                        showSnackbar(bn ? '✓ ধন্যবাদ! সহকারী নতুন অর্থটি শিখে নিয়েছে' : '✓ Meaning learned', 'success');
-                      }}
-                      onRetryApp={fallbacks.includes('app') && chatPkg ? (t) => sendViaOpenApp(t) : undefined}
-                      onRetrySms={fallbacks.includes('sms') && smsNumber ? (t) => sendViaSms(t) : undefined}
-                      onRetryAuto={fallbacks.includes('auto') && chatPkg ? (t) => sendViaAutoClick(t) : undefined}
-                    />
-                  </View>
-                );
-              })
             )}
-          </View>
-
+            ListFooterComponent={(
+              <>
           <Card>
             <Text style={{ opacity: 0.75, marginBottom: 8 }}>{bn ? 'WhatsApp বা অন্য অ্যাপে নিজে উত্তর দিয়ে থাকলে চাপুন, সহকারী তখন আর উত্তর দেবে না।' : 'Answered in the chat app yourself? Tap so the assistant stays quiet.'}</Text>
             <AppButton variant="secondary" icon="check-circle-outline" label={bn ? 'আমি নিজে উত্তর দিয়েছি' : 'I answered myself'} loading={busy}
@@ -1357,6 +1455,25 @@ export default function ContactScreen() {
                 {c.state !== 'done' ? <AppButton variant="secondary" label={bn ? 'কাজ শেষ' : 'Done'} onPress={() => void act(() => va.patchContact(c.id, { state: 'done' }))} /> : null}
                 {c.state !== 'assistant' ? <AppButton variant="secondary" label={bn ? 'আবার সহকারীকে দিন' : 'Hand back to assistant'} onPress={() => void act(() => va.patchContact(c.id, { state: 'assistant' }))} /> : null}
               </View>
+              <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border, gap: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600', opacity: 0.85 }}>{bn ? 'নোটিফিকেশন না থাকলে উত্তর পাঠানোর উপায়' : 'Fallback reply options'}</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {FALLBACK_OPTIONS.map((opt) => {
+                    const on = fallbacks.includes(opt.key);
+                    return (
+                      <Pressable key={opt.key} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => toggleFallback(opt.key)}
+                        style={{ minHeight: 38, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primaryTint : colors.surface, justifyContent: 'center' }}>
+                        <Text style={{ fontSize: 12, fontWeight: on ? '700' : '500', color: on ? colors.primary : colors.textPrimary }}>{on ? '✓ ' : ''}{bn ? opt.bn : opt.en}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                {fallbacks.includes('auto') && !a11yOn ? (
+                  <View style={{ marginTop: 4 }}>
+                    <AppButton variant="secondary" icon="cog-outline" label={bn ? 'Accessibility সেটিং খুলুন' : 'Open Accessibility settings'} onPress={() => { openAccessibilitySettings(); }} />
+                  </View>
+                ) : null}
+              </View>
             </Card>
             <Card title={bn ? 'অন্য নাম / ডাকনাম' : 'Other names'}>
               <Text style={{ opacity: 0.75, marginBottom: 6 }}>{bn ? 'এই মানুষকে আপনি আর কী নামে চেনেন? কমা দিয়ে লিখুন।' : 'Other names separated by commas.'}</Text>
@@ -1371,7 +1488,40 @@ export default function ContactScreen() {
             <ChatTransfer contactId={c.id} isPrivate={isPrivateChat} onLearned={() => void detail.reload()} />
             <HistoryImport contactId={c.id} isPrivate={isPrivateChat} />
           </>) : null}
-        </>
+              </>
+            )}
+            windowSize={10}
+            initialNumToRender={20}
+            maxToRenderPerBatch={10}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={{ gap: 10, paddingBottom: 8 }}
+            refreshControl={(
+              <RefreshControl
+                refreshing={detail.loading && !!detail.data}
+                onRefresh={detail.reload}
+                colors={[colors.primary]}
+                progressBackgroundColor={colors.surface}
+                tintColor={colors.primary}
+              />
+            )}
+          />
+          <AppConfirmDialog
+            visible={!!discardId}
+            danger
+            icon="delete-outline"
+            title={bn ? 'খসড়াটি বাদ দেবেন?' : 'Discard this draft?'}
+            description={bn ? 'এই খসড়া উত্তরটি মুছে ফেলা হবে।' : 'This draft reply will be removed.'}
+            confirmLabel={bn ? 'হ্যাঁ, বাদ দিন' : 'Discard'}
+            cancelLabel={bn ? 'না' : 'No'}
+            onCancel={() => setDiscardId(null)}
+            onConfirm={() => {
+              const mid = discardId;
+              setDiscardId(null);
+              if (mid) void act(() => va.discard(mid), bn ? '✓ খসড়া বাদ দেওয়া হয়েছে' : '✓ Draft discarded');
+            }}
+          />
+        </View>
       ) : null}
     </Page>
   );

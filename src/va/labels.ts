@@ -34,7 +34,7 @@ export const MESSAGE_STATUS: Record<Message['status'], { bn: string; en: string 
   sent: { bn: 'পাঠানো হয়েছে', en: 'Sent' },
   failed: { bn: 'পাঠানো যায়নি', en: 'Failed' },
   skipped: { bn: 'বাদ দেওয়া হয়েছে', en: 'Skipped' },
-  discarded: { bn: 'বাতিল', en: 'Discarded' },
+  discarded: { bn: 'বাতিল করা হয়েছে', en: 'Discarded' },
 };
 
 export const displayName = (c: Pick<Contact, 'name' | 'phone'>) => c.name || c.phone.split(':').slice(-1)[0] || '—';
@@ -55,7 +55,7 @@ export const CATEGORY = {
   partner: { bn: 'পার্টনার/সাপ্লায়ার', en: 'Partner', icon: 'handshake-outline', tone: 'primary', hintBn: 'পাইকারি, ডিলার, কুরিয়ার বা ব্যবসায়িক সহযোগী', hintEn: 'Suppliers, dealers and business partners' },
   office: { bn: 'অফিস', en: 'Office', icon: 'office-building-outline', tone: 'primary', hintBn: 'অফিস, সহকর্মী, মিটিং ও কাজের আপডেট', hintEn: 'Office, colleagues and work updates' },
   service: { bn: 'সার্ভিস/মিস্ত্রি', en: 'Service', icon: 'wrench-outline', tone: 'neutral', hintBn: 'ড্রাইভার, ইন্টারনেট, ইলেকট্রিশিয়ান, বাড়িওয়ালা', hintEn: 'Utility, repair and service contacts' },
-  family: { bn: 'পরিবার', en: 'Family', icon: 'home-heart', tone: 'success', hintBn: 'পরিবারের মানুষ। সহকারী কখনো নিজে উত্তর দেয় না', hintEn: 'Family — never auto-replied' },
+  family: { bn: 'পরিবার', en: 'Family', icon: 'home-heart', tone: 'success', hintBn: 'পরিবারের মানুষ। “পরিবারের চ্যাটেও AI” চালু থাকলে সহকারী নিজে উত্তর দিতে পারে', hintEn: 'Family — answered by itself only when “AI in family chats too” is on' },
   relative: { bn: 'আত্মীয়', en: 'Relative', icon: 'account-group-outline', tone: 'success', hintBn: 'মামা, চাচা, খালা ও আত্মীয়স্বজন', hintEn: 'Extended family and relatives' },
   friend: { bn: 'বন্ধু', en: 'Friend', icon: 'account-heart-outline', tone: 'success', hintBn: 'বন্ধু ও পরিচিতজন', hintEn: 'Friends and close acquaintances' },
   personal: { bn: 'ব্যক্তিগত', en: 'Personal', icon: 'account-outline', tone: 'success', hintBn: 'ব্যক্তিগত পরিচিতি। আপনি নিজে উত্তর দেন', hintEn: 'Personal contacts — you answer yourself' },

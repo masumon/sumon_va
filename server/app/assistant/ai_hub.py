@@ -405,7 +405,7 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
             elif code == 429:
                 if _limit_kind(exc) == "quota":
                     _rest[conn["id"]] = time.time() + REST_LIMIT
-                    conn["status"], conn["note"] = "limit", "দৈনিক সীমা শেষ — আগামীকাল আবার চালু হবে"
+                    conn["status"], conn["note"] = "limit", "ফ্রি সীমা শেষ — ১৫ মিনিট পর আবার চেষ্টা করুন"
                 else:  # pure rate limit: a short burst, back in a minute
                     _rest[conn["id"]] = time.time() + REST_RATE
                     conn["status"], conn["note"] = "limit", "একটু বেশি চাপ — ১ মিনিট পরে আবার"
@@ -523,7 +523,7 @@ async def check(conn: dict[str, Any], probe_limit: int = 4) -> dict[str, Any]:
         conn["status"] = "limit" if limited and all(m["ms"] == 0 for m in good) else "ok"
         best = good[0]
         if conn["status"] == "limit":
-            conn["note"] = ("দৈনিক সীমা শেষ — আগামীকাল নিজে চালু হবে, তবে কী ঠিক আছে" if quota
+            conn["note"] = ("ফ্রি সীমা শেষ — ১৫ মিনিট পর আবার চেষ্টা করুন, তবে কী ঠিক আছে" if quota
                             else "একটু বেশি চাপ — ১ মিনিট পরে আবার, তবে কী ঠিক আছে")
         else:
             conn["note"] = (f"{bn_digits(len(good))}টি মডেল কাজ করছে · সেরা: {best['id']}"

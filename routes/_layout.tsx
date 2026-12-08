@@ -44,6 +44,10 @@ function AppNavigator() {
   const dark = themeMode !== 'light';
   const showNav = primaryRoutes.includes(pathname);
   const signedIn = !openRoutes.includes(pathname);
+  // P0-5: the chat screen has its own WhatsApp-style top bar (routes/contact.tsx hides the Page header), so the global
+  // header is hidden there too — otherwise the chat shows two headers. Derived from the pathname, so the header comes
+  // straight back on every other screen; there is no hidden state that could get stuck.
+  const showHeader = signedIn && pathname !== '/contact';
   const expandedNav = windowClass === 'expanded';
 
   // Private by default: the recent-apps thumbnail and screenshots show nothing of the owner's chats.
@@ -69,7 +73,7 @@ function AppNavigator() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top']}>
       <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />{/* edge-to-edge: Android ignores a background colour (it only logged a warning) */}
-      {signedIn ? <AppHeader /> : null}
+      {showHeader ? <AppHeader /> : null}
       {signedIn ? <HealthBanner /> : null}
       {signedIn ? <AutoSync /> : null}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">

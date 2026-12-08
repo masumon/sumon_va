@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { AppText as Text } from '../ui/AppText';
 import { AppIcon } from '../ui/AppIcon';
 import type { IconName } from '../ui/AppKit';
@@ -20,6 +20,8 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
   const refreshAll = useShell((st) => st.refresh);
   const { colors, language } = useAppPreferences();
   const bn = language === 'bn';
+  // P2-6: no "চ্যাট খুলুন" when the menu is opened from inside that very chat.
+  const inThisChat = usePathname() === '/contact';
   // The menu can also be opened from outside (a long press on the chat row), so it may be controlled.
   const [localOpen, setLocalOpen] = useState(false);
   const open = shown ?? localOpen;
@@ -37,7 +39,7 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
   const go = (path: string) => { setOpen(false); router.push({ pathname: path, params: { id: c.id } } as never); };
 
   const items: Item[] = [
-    { key: 'open', icon: 'message-text-outline', bn: 'চ্যাট খুলুন', en: 'Open chat', run: () => go('/contact') },
+    ...(inThisChat ? [] : [{ key: 'open', icon: 'message-text-outline', bn: 'চ্যাট খুলুন', en: 'Open chat', run: () => go('/contact') } as Item]),
     c.unread > 0 || c.state !== 'done'
       ? { key: 'done', icon: 'check-circle-outline', bn: 'শেষ, উত্তর দেওয়া হয়ে গেছে', en: 'Done — handled', run: () => patch({ state: 'done' }, bn ? 'শেষ হিসেবে রাখা হয়েছে' : 'Marked done') }
       : { key: 'reopen', icon: 'restore', bn: 'আবার খুলুন', en: 'Reopen', run: () => patch({ state: 'assistant' }) },

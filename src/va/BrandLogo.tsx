@@ -56,6 +56,41 @@ export function brandFor(channel: Channel | string, phone?: string): BrandKey {
 export const brandName = (k: BrandKey) => BRANDS[k].name;
 export const brandColor = (k: BrandKey) => BRANDS[k].bg;
 
+/** P1-9: one colour per sender, so Gmail rows stop looking identical. The colour comes only
+ * from the name itself, so the same person always gets the same colour on every screen. */
+const SENDER_COLORS = ['#7C3AED', '#0E7490', '#B45309', '#15803D', '#BE185D', '#1D4ED8', '#92400E', '#0F766E'];
+export function senderColor(name: string): string {
+  let h = 0;
+  for (const ch of name) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
+  return SENDER_COLORS[h % SENDER_COLORS.length]!;
+}
+
+/** First letter of the first two words ("রহিম উদ্দিন" → "রউ", "John Smith" → "JS"). */
+export function senderInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  const first = parts[0]![0] ?? '?';
+  const second = parts.length > 1 ? parts[1]![0] ?? '' : '';
+  return (first + second).toUpperCase();
+}
+
+/** Sender-initials avatar with a small channel badge (e.g. Gmail's red "M") in the corner. */
+export function SenderAvatar({ name, size = 44, badge }: { name: string; size?: number; badge?: 'gmail' }) {
+  const bg = senderColor(name);
+  return (
+    <View style={{ width: size, height: size }}>
+      <View style={[styles.base, { width: size, height: size, borderRadius: Math.round(size * 0.3), backgroundColor: bg }]}>
+        <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: Math.round(size * 0.34) }}>{senderInitials(name)}</Text>
+      </View>
+      {badge === 'gmail' ? (
+        <View style={{ position: 'absolute', right: -2, bottom: -2, width: Math.round(size * 0.42), height: Math.round(size * 0.42), borderRadius: Math.round(size * 0.21), backgroundColor: '#EA4335', borderWidth: 1.5, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: Math.round(size * 0.26) }}>M</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 export function BrandLogo({ brand, size = 44 }: { brand: BrandKey; size?: number }) {
   const b = BRANDS[brand];
   const path = BRAND_PATHS[brand] ?? b.svg;
