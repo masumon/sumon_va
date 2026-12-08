@@ -2,7 +2,7 @@ fastapi==0.115.0
 uvicorn[standard]==0.30.0
 sqlalchemy[asyncio]==2.0.31
 asyncpg==0.29.0
-pydantic==2.10.6
+pydantic==2.14.4
 pydantic-settings==2.7.0
 python-jose[cryptography]==3.4.0
 cryptography==50.0.2
@@ -15,6 +15,10 @@ sentry-sdk[fastapi]==2.19.2
 pyotp==2.9.0
 qrcode[pil]==7.4.2
 resend==2.34.0
+
+# Phase 8: LiveKit call worker (SIP trunk + Gemini Live). Pinned 2026-12-08; google-genai needs pydantic>=2.12.5.
+livekit-agents==1.9.1
+livekit-plugins-google==1.9.1
 
 # Test tooling (used by backend/tests/*.py; not previously pinned here)
 pytest==9.1.1

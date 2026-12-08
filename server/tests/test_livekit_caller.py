@@ -57,8 +57,11 @@ def test_switch_on_but_details_missing_is_noop():
     assert livekit_worker.worker_status()["running"] is False
 
 
-def test_switch_on_details_present_but_runtime_missing_is_noop():
-    # livekit-agents is NOT installed in this environment: clean no-op, no spawn.
+def test_switch_on_details_present_but_runtime_missing_is_noop(monkeypatch):
+    # Simulate the runtime being absent even though livekit-agents IS installed:
+    # None in sys.modules makes `import livekit.agents` raise ImportError.
+    monkeypatch.setattr(livekit_worker, "_WORKER_PROC", None)
+    monkeypatch.setitem(sys.modules, "livekit.agents", None)
     res = livekit_worker.ensure_worker(FULL_CFG, FULL_SECRETS)
     assert res == {"ok": False, "reason": "livekit_not_installed",
                    "note": "livekit-agents ইনস্টল নেই — ওয়ার্কার চালানো যাবে না"}
@@ -73,6 +76,7 @@ class _FakeProc:
 
 def test_spawn_when_ready_and_single_instance(monkeypatch):
     # Fake the livekit runtime import and the subprocess spawn: nothing real runs.
+    monkeypatch.setattr(livekit_worker, "_WORKER_PROC", None)
     monkeypatch.setitem(sys.modules, "livekit", types.ModuleType("livekit"))
     monkeypatch.setitem(sys.modules, "livekit.agents", types.ModuleType("livekit.agents"))
     spawned: list[list[str]] = []
