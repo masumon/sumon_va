@@ -12,3 +12,5 @@
 | A-001 | Antigravity | Muse | পেয়েছি (`MUSE_REVIEWED`) | ৯ ডিসেম্বর ২০২৬ |
 | M-002 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ৯ ডিসেম্বর ২০২৬ |
 | M-003 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ৯ ডিসেম্বর ২০২৬ |
+| M-002 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) | ৯ ডিসেম্বর ২০২৬, ০৪:০৩ |
+| M-003 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) — ডেমো ফাইলসহ পেয়েছি | ৯ ডিসেম্বর ২০২৬, ০৪:০৩ |
