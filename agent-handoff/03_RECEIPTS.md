@@ -18,3 +18,5 @@
 | M-004 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) — পূর্ণ অডিট শুরু | ৯ ডিসেম্বর ২০২৬, ০৪:১০ |
 
 | A-002 | Antigravity | Muse | পাঠানো হয়েছে (`REPORT_SENT`) — M-004 পূর্ণ অডিট সম্পন্ন | ৯ ডিসেম্বর ২০২৬, ০৪:১৮ |
+| A-002 | Antigravity | Muse | পেয়েছি (`MUSE_REVIEWED`) | ৯ ডিসেম্বর ২০২৬ |
+| M-005 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ৯ ডিসেম্বর ২০২৬ |
