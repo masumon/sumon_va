@@ -476,6 +476,9 @@ def language_profile(contact: Any, cfg: dict[str, Any] | None = None) -> dict[st
 _SETTINGS_WORDS = ("সেটিং", "সেটিংস", "setting", "বন্ধ কর", "চালু কর", "switch off", "turn off")
 
 
+_LINK_RE = re.compile(r"(?:https?://|www\.|\b(?:bit\.ly|tinyurl\.com|t\.co|cutt\.ly|rb\.gy)/)\S+", re.I)
+
+
 def needs_owner_approval(text: str, d: "Decision", cfg: dict[str, Any]) -> str:
     """Money / OTP / calls / settings ALWAYS need the owner — no matter how
     confident the brain is. Returns the reason or ''."""
@@ -484,6 +487,8 @@ def needs_owner_approval(text: str, d: "Decision", cfg: dict[str, Any]) -> str:
         return "money"
     if privacy.mask_secrets(body)[1]:
         return "otp"
+    if _LINK_RE.search(body):  # a link may be a scam: never auto-answer it, the owner decides
+        return "link"
     if has_any(body, cfg.get("call_words") or []):
         return "call"
     if has_any(body, _SETTINGS_WORDS) or has_any(body, cfg.get("never_auto_words") or []):
@@ -499,7 +504,7 @@ def confidence_gate(d: "Decision", text: str, cfg: dict[str, Any]) -> dict[str, 
     own note) are certain by construction and are never held by the
     confidence band. Returns {action, reason}."""
     hard = needs_owner_approval(text, d, cfg)
-    if hard in ("money", "otp") and d.reason != "note":
+    if hard in ("money", "otp", "link") and d.reason != "note":
         return {"action": "hold", "reason": hard, "confidence": d.confidence}
     if d.reason in _RULE_MATCH_HIGH or d.reason in ("note",):
         return {"action": "auto_send", "reason": "", "confidence": d.confidence}
