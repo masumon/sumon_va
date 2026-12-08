@@ -173,14 +173,16 @@ export default function DashboardScreen() {
             accessibilityLabel={bn ? 'অবস্থা ও সুইচ বদলান' : 'Change status and switches'}
             onPress={() => setStatusOpen(true)}
             style={({ pressed }) => [{
-              paddingHorizontal: 11,
-              paddingVertical: 7,
+              paddingHorizontal: 13,
+              paddingVertical: 9,
+              minHeight: 40,
               borderRadius: 12,
               backgroundColor: 'rgba(0,0,0,0.28)',
               borderWidth: 1,
               borderColor: 'rgba(255,255,255,0.25)',
               flexDirection: 'row',
               alignItems: 'center',
+              justifyContent: 'center',
               gap: 4,
             }, pressed && { opacity: 0.75 }]}
           >
@@ -355,7 +357,7 @@ export default function DashboardScreen() {
             accessibilityRole="button"
             accessibilityLabel={bn ? 'সহকারীকে বলুন বা প্রশ্ন করুন' : 'Ask the assistant'}
             onPress={() => go('/f0')}
-            style={({ pressed }) => [{ flex: 1, minHeight: 40, paddingHorizontal: 10, borderRadius: 12, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', gap: 8 }, pressed && { opacity: 0.7 }]}
+            style={({ pressed }) => [{ flex: 1, minHeight: 44, paddingHorizontal: 10, borderRadius: 12, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', gap: 8 }, pressed && { opacity: 0.7 }]}
           >
             <AppIcon name="auto-fix" size={18} color={colors.primary} />
             <Text numberOfLines={1} style={{ flex: 1, fontSize: 12.5, color: colors.textSecondary }}>
@@ -363,16 +365,16 @@ export default function DashboardScreen() {
             </Text>
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভয়েস বিশ্লেষণ' : 'Voice analysis'} onPress={() => go('/f0', { pick: 'audio' })}
-            style={({ pressed }) => [{ width: 38, height: 38, borderRadius: 12, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
-            <AppIcon name="microphone-outline" size={19} color={colors.primary} />
+            style={({ pressed }) => [{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
+            <AppIcon name="microphone-outline" size={20} color={colors.primary} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ছবি বা রসিদ বিশ্লেষণ' : 'Photo analysis'} onPress={() => go('/f0', { pick: 'image' })}
-            style={({ pressed }) => [{ width: 38, height: 38, borderRadius: 12, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
-            <AppIcon name="image-outline" size={19} color={colors.primary} />
+            style={({ pressed }) => [{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
+            <AppIcon name="image-outline" size={20} color={colors.primary} />
           </Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভিডিও বিশ্লেষণ' : 'Video analysis'} onPress={() => go('/f0', { pick: 'video' })}
-            style={({ pressed }) => [{ width: 38, height: 38, borderRadius: 12, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
-            <AppIcon name="video-outline" size={19} color={colors.primary} />
+            style={({ pressed }) => [{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
+            <AppIcon name="video-outline" size={20} color={colors.primary} />
           </Pressable>
         </View>
         {/* P1-3: the row scrolls sideways, so the right edge fades out — the 4th chip is
@@ -391,7 +393,7 @@ export default function DashboardScreen() {
                 key={q.bn}
                 accessibilityRole="button"
                 onPress={() => (q.href ? go(q.href) : go('/f0', { cmd: q.cmd }))}
-                style={({ pressed }) => [{ paddingHorizontal: 11, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.surfaceMuted }, pressed && { opacity: 0.7 }]}
+                style={({ pressed }) => [{ paddingHorizontal: 12, paddingVertical: 8, minHeight: 38, justifyContent: 'center', borderRadius: 10, backgroundColor: colors.surfaceMuted }, pressed && { opacity: 0.7 }]}
               >
                 <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>{bn ? q.bn : q.en}</Text>
               </Pressable>

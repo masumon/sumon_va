@@ -134,7 +134,7 @@ export default function InboxScreen() {
           style={{ flex: 1, fontSize: 13.5, color: colors.textPrimary, paddingVertical: 6 }}
         />
         {q ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'মুছুন' : 'Clear'} onPress={() => setQ('')} hitSlop={8}>
+          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'মুছুন' : 'Clear'} onPress={() => setQ('')} hitSlop={12}>
             <AppIcon name="close-circle" size={18} color={colors.textMuted} />
           </Pressable>
         ) : null}
@@ -159,8 +159,8 @@ export default function InboxScreen() {
               alignItems: 'center',
               gap: 4,
               paddingHorizontal: 12,
-              paddingVertical: 7,
-              minHeight: 36,
+              paddingVertical: 8,
+              minHeight: 42,
               borderRadius: 999,
               backgroundColor: colors.primaryTint,
               borderWidth: 1,
@@ -182,8 +182,8 @@ export default function InboxScreen() {
                 onPress={() => { setView(v.key); setPage(1); setItems([]); }}
                 style={({ pressed }) => [{
                   paddingHorizontal: 13,
-                  paddingVertical: 7,
-                  minHeight: 36,
+                  paddingVertical: 8,
+                  minHeight: 42,
                   borderRadius: 999,
                   justifyContent: 'center',
                   backgroundColor: active ? colors.primary : colors.surface,
@@ -211,7 +211,7 @@ export default function InboxScreen() {
           accessibilityRole="button"
           disabled={bulkBusy}
           onPress={() => void runBulk('auto_organize')}
-          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 12, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
         >
           <AppIcon name="auto-fix" size={15} color={colors.primary} />
           <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.primary }}>{bn ? 'AI দিয়ে সাজান' : 'AI Organize'}</Text>
@@ -220,7 +220,7 @@ export default function InboxScreen() {
           accessibilityRole="button"
           disabled={bulkBusy}
           onPress={() => void runBulk('approve_all_drafts')}
-          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
         >
           <AppIcon name="send-check-outline" size={15} color={colors.success} />
           <Text style={{ fontSize: 11.5, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সব খসড়া পাঠান' : 'Send all drafts'}</Text>
@@ -228,7 +228,7 @@ export default function InboxScreen() {
         <Pressable
           accessibilityRole="button"
           onPress={() => { setSelectMode((v) => !v); setSelectedIds([]); }}
-          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 12, backgroundColor: selectMode ? colors.primary : colors.surface, borderWidth: 1, borderColor: selectMode ? colors.primary : colors.border }, pressed && { opacity: 0.7 }]}
+          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 40, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: selectMode ? colors.primary : colors.surface, borderWidth: 1, borderColor: selectMode ? colors.primary : colors.border }, pressed && { opacity: 0.7 }]}
         >
           <AppIcon name="checkbox-multiple-marked-outline" size={15} color={selectMode ? colors.onPrimary : colors.textPrimary} />
           <Text style={{ fontSize: 11.5, fontWeight: '800', color: selectMode ? colors.onPrimary : colors.textPrimary }}>{selectMode ? (bn ? 'বাছাই শেষ' : 'Cancel select') : (bn ? 'একাধিক বাছুন' : 'Select')}</Text>
@@ -346,7 +346,7 @@ export default function InboxScreen() {
             selected={selectedIds.includes(c.id)}
             onToggleSelect={() => toggleSelect(c.id)}
             onPress={() => router.push({ pathname: '/contact', params: { id: c.id } } as never)}
-            onChanged={() => { setPage(1); void list.reload(); }}
+            onChanged={() => { if (page === 1) void list.reload(); else setPage(1); }}
           />
         )}
         ItemSeparatorComponent={() => <View style={{ height: 8 }} />}

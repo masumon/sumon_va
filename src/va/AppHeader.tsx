@@ -125,7 +125,7 @@ export function AppHeader() {
             accessibilityRole="button"
             accessibilityLabel={bn ? 'সহকারীর মূল সুইচ ও নিয়ম' : 'Assistant switches & rules'}
             onPress={() => router.push('/rules' as never)}
-            hitSlop={6}
+            hitSlop={10}
             style={[styles.livePill, { backgroundColor: assistantOn ? 'rgba(16,185,129,0.16)' : 'rgba(244,63,94,0.16)' }]}
           >
             <View style={[styles.liveDot, { backgroundColor: assistantOn ? colors.success : colors.danger }]} />
@@ -168,7 +168,7 @@ const makeStyles = (colors: ThemeColors, design: DesignTokens) => StyleSheet.cre
   titleBlock: { flex: 1, minWidth: 0, justifyContent: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { color: colors.textPrimary, fontSize: 16, fontWeight: '800', flexShrink: 1, letterSpacing: -0.2 },
-  livePill: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill },
+  livePill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, minHeight: 28, paddingHorizontal: 9, paddingVertical: 4, borderRadius: radius.pill },
   liveDot: { width: 6, height: 6, borderRadius: 3 },
   liveText: { fontSize: 10.5, fontWeight: '800' },
   subLine: { color: colors.textMuted, fontSize: 11.5, marginTop: 1 },

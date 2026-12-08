@@ -123,6 +123,7 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
               accessibilityRole="button"
               accessibilityLabel={bn ? 'খসড়া পাঠান' : 'Send draft'}
               disabled={sendingDraft}
+              hitSlop={6}
               onPress={() => { void sendDraftInline(); }}
               style={[styles.draftBtn, { backgroundColor: colors.primary, opacity: sendingDraft ? 0.6 : 1 }]}
             >
@@ -158,6 +159,6 @@ const makeStyles = (colors: ThemeColors, design: DesignTokens) => StyleSheet.cre
   preview: { color: colors.textSecondary, fontSize: 13.5, lineHeight: 19 },
   draftBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 6, marginTop: 2, borderTopWidth: 1, borderTopColor: colors.border },
   draftPreview: { flex: 1, color: colors.textSecondary, fontSize: 12 },
-  draftBtn: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, minHeight: 32, justifyContent: 'center' },
+  draftBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, minHeight: 38, justifyContent: 'center' },
   draftBtnText: { fontSize: 11.5, fontWeight: '800' },
 });

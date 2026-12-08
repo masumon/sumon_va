@@ -18,7 +18,9 @@ param(
   [switch]$NoInstall,    # build only
   [switch]$CheckOnly,    # print memory + devices and stop
   [switch]$FreeMemory,
-  [switch]$Qa,   # test build: screenshots allowed (the normal build always blocks them)
+  [switch]$FreshJs, # force Metro + Hermes re-bundle even when JS inputs look unchanged
+  [switch]$FullLint,# run slow lintVitalRelease checks (skipped by default for fast phone iterations)
+  [switch]$Qa,      # test build: screenshots allowed (the normal build always blocks them)
   [string]$Avd = 'Pixel_6'
 )
 $ErrorActionPreference = 'Stop'
@@ -49,13 +51,13 @@ Write-Host "Free RAM: $(Get-FreeRamGB) GB   Free commit memory: $(Get-FreeCommit
 $phoneNow = Get-Device $false
 Write-Host ("Phone: " + $(if ($phoneNow) { "connected ($phoneNow)" } else { 'NOT connected (APK will stay in dist\)' }))
 if ($CheckOnly) { Write-Host 'Biggest memory users:'; Show-TopMemory; Write-Host 'CheckOnly: nothing built.'; return }
-$needsMemory = ((Get-FreeCommitGB) -lt 6) -or ((Get-FreeRamGB) -lt 3)
+$needsMemory = ((Get-FreeCommitGB) -lt 4) -or ((Get-FreeRamGB) -lt 1.5)
 if ($FreeMemory -or $needsMemory) {
-  if ($needsMemory -and -not $FreeMemory) { Write-Host 'Memory is low: freeing the emulator and idle Gradle daemons first.'; $FreeMemory = [switch]::Present }
+  if ($needsMemory -and -not $FreeMemory) { Write-Host 'Memory is critically low: freeing the emulator and idle Gradle daemons first.'; $FreeMemory = [switch]::Present }
   if ($Target -eq 'phone' -and (Get-Device $true)) { Write-Host 'Stopping the emulator to free memory...'; & $adb -s (Get-Device $true) emu kill | Out-Null; Start-Sleep 5 }
   if ($FreeMemory) { Push-Location $android; & .\gradlew.bat --stop | Out-Null; Pop-Location }
   Write-Host "Free RAM now: $(Get-FreeRamGB) GB   Free commit memory now: $(Get-FreeCommitGB) GB"
-  if ((Get-FreeCommitGB) -lt 5 -or (Get-FreeRamGB) -lt 2) {
+  if ((Get-FreeCommitGB) -lt 4 -or (Get-FreeRamGB) -lt 1.2) {
     Write-Warning 'Still little memory. These use the most (close what you do not need, e.g. Chrome tabs, extra VS Code windows), then run again. Low memory makes the build very slow or fails with clang 0x5AA.'
     Show-TopMemory
   }
@@ -67,9 +69,12 @@ if ($Qa) { $env:EXPO_PUBLIC_QA = '1' } else { Remove-Item Env:\EXPO_PUBLIC_QA -E
 foreach ($abi in $abis) {
   Write-Host "=== Building $abi (cached, incremental) ==="
   Push-Location $android
-  # No --no-daemon and no clean: the daemon, build cache, .cxx objects and Metro cache are all reused.
-  # The JS bundle is re-made every time (cheap, ~20 s) so a changed setting such as -Qa can never leave an old bundle behind.
-  & .\gradlew.bat :app:createBundleReleaseJsAndAssets --rerun assembleRelease "-PreactNativeArchitectures=$abi" --build-cache --max-workers=2 --console=plain
+  # Keep the Gradle daemon warm and reuse JS/native/build caches whenever inputs did not change.
+  $tasks = @(':app:createBundleReleaseJsAndAssets')
+  if ($FreshJs -or $Qa) { $tasks += '--rerun' }
+  $tasks += @('assembleRelease', "-PreactNativeArchitectures=$abi", '--build-cache', '--max-workers=4', '--console=plain')
+  if (-not $FullLint) { $tasks += @('-x', 'lintVitalAnalyzeRelease', '-x', 'lintVitalReportRelease', '-x', 'lintVitalRelease') }
+  & .\gradlew.bat @tasks
   $code = $LASTEXITCODE
   Pop-Location
   if ($code -ne 0) { throw "Build failed for $abi (exit $code). Read the last lines above; if you see 0x5AA, free memory and rerun." }

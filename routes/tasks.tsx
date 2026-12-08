@@ -157,7 +157,7 @@ export default function TasksScreen() {
               onPress={() => { setTab(t.k); setVisibleCount(20); }}
               style={{
                 flex: 1,
-                minHeight: 38,
+                minHeight: 42,
                 borderRadius: 12,
                 alignItems: 'center',
                 justifyContent: 'center',

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, usePathname } from 'expo-router';
 import { AppText as Text } from '../ui/AppText';
 import { AppIcon } from '../ui/AppIcon';
@@ -28,12 +29,17 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
   const setOpen = (v: boolean) => { setLocalOpen(v); onShownChange?.(v); };
   const [sub, setSub] = useState<'mode' | 'category' | null>(null);
   const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const insets = useSafeAreaInsets();
   const { showSnackbar } = useAppFeedback();
   const c = contact;
 
   const act = async (fn: () => Promise<unknown>, ok?: string) => {
+    if (busy) return;
+    setBusy(true);
     try { await fn(); (onChanged ?? refreshAll)(); if (ok) showSnackbar(ok, 'success'); }
     catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); }
+    finally { setBusy(false); }
   };
   const patch = (p: Parameters<typeof va.patchContact>[1], ok?: string) => act(() => va.patchContact(c.id, p), ok);
   const go = (path: string) => { setOpen(false); router.push({ pathname: path, params: { id: c.id } } as never); };
@@ -42,18 +48,18 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
     ...(inThisChat ? [] : [{ key: 'open', icon: 'message-text-outline', bn: 'চ্যাট খুলুন', en: 'Open chat', run: () => go('/contact') } as Item]),
     c.unread > 0 || c.state !== 'done'
       ? { key: 'done', icon: 'check-circle-outline', bn: 'শেষ, উত্তর দেওয়া হয়ে গেছে', en: 'Done — handled', run: () => patch({ state: 'done' }, bn ? 'শেষ হিসেবে রাখা হয়েছে' : 'Marked done') }
-      : { key: 'reopen', icon: 'restore', bn: 'আবার খুলুন', en: 'Reopen', run: () => patch({ state: 'assistant' }) },
+      : { key: 'reopen', icon: 'restore', bn: 'আবার খুলুন', en: 'Reopen', run: () => patch({ state: 'assistant' }, bn ? 'আবার খোলা হয়েছে' : 'Reopened') },
     c.state !== 'owner'
       ? { key: 'mine', icon: 'hand-front-right-outline', bn: 'আমি দেখছি (সহকারী চুপ থাকবে)', en: "I'll handle it (assistant stays quiet)", run: () => patch({ state: 'owner' }, bn ? 'আপনি নিজে দেখছেন' : 'You took over') }
       : { key: 'give', icon: 'robot-outline', bn: 'সহকারীর হাতে দিন', en: 'Hand back to the assistant', run: () => patch({ state: 'assistant' }, bn ? 'সহকারীকে ফেরানো হয়েছে' : 'Handed back') },
     { key: 'mode', icon: 'tune-variant', bn: 'উত্তরের ধরন', en: 'Reply style', hintBn: MODE[c.mode].bn, hintEn: MODE[c.mode].en, run: () => setSub('mode') },
     { key: 'category', icon: 'shape-outline', bn: 'ধরন/বিভাগ বদলান', en: 'Change category', hintBn: categoryMeta(c.category)?.bn ?? 'সহকারী নিজে ঠিক করবে', hintEn: categoryMeta(c.category)?.en ?? 'decided by itself', run: () => setSub('category') },
-    { key: 'family', icon: 'account-heart-outline', bn: 'পরিবার', en: 'Family', hintBn: 'পরিবার অটো (সেটিংসে) চালু থাকলে সহকারী নিজে উত্তর দিতে পারে', hintEn: 'answered by itself only when Family Auto is on in settings', on: c.is_family, run: () => patch({ is_family: !c.is_family }) },
-    { key: 'vip', icon: 'star-outline', bn: 'VIP', en: 'VIP', on: c.is_vip, run: () => patch({ is_vip: !c.is_vip }) },
+    { key: 'family', icon: 'account-heart-outline', bn: 'পরিবার', en: 'Family', hintBn: 'পরিবার অটো (সেটিংসে) চালু থাকলে সহকারী নিজে উত্তর দিতে পারে', hintEn: 'answered by itself only when Family Auto is on in settings', on: c.is_family, run: () => patch({ is_family: !c.is_family }, bn ? (!c.is_family ? 'পরিবার হিসেবে চিহ্নিত হয়েছে' : 'পরিবার থেকে সরানো হয়েছে') : (!c.is_family ? 'Marked as family' : 'Removed from family')) },
+    { key: 'vip', icon: 'star-outline', bn: 'VIP', en: 'VIP', on: c.is_vip, run: () => patch({ is_vip: !c.is_vip }, bn ? (!c.is_vip ? 'VIP চালু হয়েছে' : 'VIP বন্ধ হয়েছে') : (!c.is_vip ? 'VIP added' : 'VIP removed')) },
     { key: 'tags', icon: 'tag-outline', bn: 'ট্যাগ ও নোট (ক্লায়েন্ট, মামলা, NID…)', en: 'Tags and notes (client, case, NID…)', hintBn: `${num(c.tags?.length ?? 0, true)}টি`, hintEn: `${c.tags?.length ?? 0}`, run: () => go('/contact') },
     { key: 'task', icon: 'checkbox-marked-circle-plus-outline', bn: 'এই ব্যক্তির জন্য কাজ যোগ করুন', en: 'Add a task for this person', run: () => act(() => va.addTask(`${displayName(c)}: ${bn ? 'উত্তর দিন' : 'reply'}`, undefined, c.id), bn ? 'কাজ যোগ হয়েছে' : 'Task added') },
     { key: 'xfer', icon: 'file-swap-outline', bn: 'চ্যাট ইমপোর্ট / এক্সপোর্ট', en: 'Import / export chat', run: () => go('/contact') },
-    { key: 'block', icon: 'block-helper', bn: 'ব্লক', en: 'Block', hintBn: 'উত্তর বা সতর্কতা কিছুই আসবে না', hintEn: 'no reply, no alert', on: c.is_blocked, run: () => patch({ is_blocked: !c.is_blocked }) },
+    { key: 'block', icon: 'block-helper', bn: 'ব্লক', en: 'Block', hintBn: 'উত্তর বা সতর্কতা কিছুই আসবে না', hintEn: 'no reply, no alert', on: c.is_blocked, run: () => patch({ is_blocked: !c.is_blocked }, bn ? (!c.is_blocked ? 'ব্লক করা হয়েছে' : 'ব্লক খোলা হয়েছে') : (!c.is_blocked ? 'Blocked' : 'Unblocked')) },
     { key: 'clear', icon: 'delete-sweep-outline', bn: 'চ্যাট খালি করুন', en: 'Clear chat', hintBn: 'বার্তা মুছবে, ব্যক্তি থাকবে', hintEn: 'removes messages, keeps the person', danger: true, run: () => { setOpen(false); setConfirm(true); } },
   ];
 
@@ -83,7 +89,7 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
         <Pressable style={[styles.veil, { backgroundColor: colors.overlay }]} onPress={close} accessibilityLabel={bn ? 'বন্ধ' : 'Close'} />
-        <View style={[styles.sheet, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+        <View style={[styles.sheet, { bottom: Math.max(spacing.sm, insets.bottom), backgroundColor: colors.surface, borderColor: colors.border, opacity: busy ? 0.85 : 1 }]}>
           <View style={[styles.head, { borderBottomColor: colors.border }]}>
             <BrandLogo brand={brandFor(c.channel, c.phone)} size={38} />
             <View style={{ flex: 1 }}>
@@ -92,9 +98,9 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
             </View>
             {sub ? <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'পেছনে' : 'Back'} onPress={() => setSub(null)} hitSlop={8}><AppIcon name="arrow-left" size={22} color={colors.textPrimary} /></Pressable> : <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={close} hitSlop={8}><AppIcon name="close" size={22} color={colors.textPrimary} /></Pressable>}
           </View>
-          <ScrollView style={{ maxHeight: 520 }}>
-            {sub === 'mode' ? (['inherit', 'auto', 'telegram', 'draft', 'notify'] as const).map((m) => choice(bn ? MODE[m].bn : MODE[m].en, c.mode === m, () => { void patch({ mode: m }); close(); }))
-              : sub === 'category' ? (CATEGORY_KEYS as readonly Category[]).map((k) => choice(`${bn ? CATEGORY[k].bn : CATEGORY[k].en}: ${bn ? CATEGORY[k].hintBn : CATEGORY[k].hintEn}`, c.category === k, () => { void patch({ category: k }); close(); }))
+          <ScrollView style={{ maxHeight: 500 }}>
+            {sub === 'mode' ? (['inherit', 'auto', 'telegram', 'draft', 'notify'] as const).map((m) => choice(bn ? MODE[m].bn : MODE[m].en, c.mode === m, () => { void patch({ mode: m }, bn ? '✓ উত্তরের ধরন বদলানো হয়েছে' : '✓ Reply style updated'); close(); }))
+              : sub === 'category' ? (CATEGORY_KEYS as readonly Category[]).map((k) => choice(`${bn ? CATEGORY[k].bn : CATEGORY[k].en}: ${bn ? CATEGORY[k].hintBn : CATEGORY[k].hintEn}`, c.category === k, () => { void patch({ category: k }, bn ? '✓ বিভাগ সেভ হয়েছে' : '✓ Category updated'); close(); }))
               : items.map(render)}
           </ScrollView>
         </View>

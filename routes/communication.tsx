@@ -66,7 +66,7 @@ export default function CommunicationHubScreen() {
               onPress={() => { setCat(c.key); setQ(''); }}
               style={{
                 flexDirection: 'row', alignItems: 'center', gap: 6,
-                paddingHorizontal: 14, paddingVertical: 9, minHeight: 42, borderRadius: 14,
+                paddingHorizontal: 14, paddingVertical: 10, minHeight: 44, borderRadius: 14,
                 backgroundColor: sel ? colors.primary : colors.surface,
                 borderWidth: 1, borderColor: sel ? colors.primary : colors.border,
               }}

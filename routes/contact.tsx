@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Image, Linking, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 import { useSQLiteContext } from 'expo-sqlite';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
@@ -182,6 +183,7 @@ function Bubble({
   onToggleAudio,
   onReact,
   onTeachSylheti,
+  onCopy,
   onRetryApp,
   onRetrySms,
   onRetryAuto,
@@ -199,6 +201,7 @@ function Bubble({
   onToggleAudio?: (msgId: string, mediaId: string) => void;
   onReact?: (waId: string, emoji: string) => void;
   onTeachSylheti?: (term: string, meaning: string) => Promise<void>;
+  onCopy?: (msgText: string) => void;
   onRetryApp?: (msgText: string) => void;
   onRetrySms?: (msgText: string) => void;
   onRetryAuto?: (msgText: string) => void;
@@ -216,14 +219,38 @@ function Bubble({
   const isDraft = mine && m.status === 'draft';
   const st = MESSAGE_STATUS[m.status] ?? { bn: String(m.status ?? ''), en: String(m.status ?? '') };
   // P0-7: a sealed body/transcript the server could not open is an explanation chip, never the raw placeholder.
-  const rawBody = m.kind === 'audio'
+  const rawText = m.kind === 'audio'
     ? (m.transcript || m.body || (m.media_id ? (bn ? 'ভয়েস মেসেজ — নিচে শুনুন' : 'Voice note — tap to play') : (bn ? 'ভয়েস মেসেজ (মূল অডিও ফোনের WhatsApp-এ)' : 'Voice note')))
     : (m.body || m.transcript || (m.kind === 'call' ? (bn ? '📞 WhatsApp কল' : '📞 WhatsApp call') : (bn ? '(লেখা নেই)' : '(no text)')));
+  const localizeMediaSummary = (txt: string): string => {
+    if (!bn) return txt;
+    const clean = txt.trim();
+    const pv = clean.match(/^(?:📷\s*)?Sent\s+(\d+)\s+photos?,\s*(\d+)\s+videos?$/i);
+    if (pv) return `📷 ${num(pv[1]!, true)}টি ছবি ও ${num(pv[2]!, true)}টি ভিডিও পাঠানো হয়েছে`;
+    const sp = clean.match(/^(?:📷\s*)?Sent\s+(\d+)\s+photos?$/i);
+    if (sp) return `📷 ${num(sp[1]!, true)}টি ছবি পাঠানো হয়েছে`;
+    const sv = clean.match(/^(?:🎥\s*)?Sent\s+(\d+)\s+videos?$/i);
+    if (sv) return `🎥 ${num(sv[1]!, true)}টি ভিডিও পাঠানো হয়েছে`;
+    if (/^(?:📷\s*)?Sent a photo$/i.test(clean) || /^Photo$/i.test(clean)) return '📷 ছবি';
+    if (/^(?:🎥\s*)?Sent a video$/i.test(clean) || /^Video$/i.test(clean)) return '🎥 ভিডিও';
+    if (/^Sent a sticker$/i.test(clean) || /^Sticker$/i.test(clean)) return '🏷️ স্টিকার';
+    if (/^Sent a (?:voice message|audio)$/i.test(clean) || /^(?:Voice message|Audio)$/i.test(clean)) return '🎤 ভয়েস নোট';
+    if (/^Sent a document$/i.test(clean) || /^Document$/i.test(clean)) return '📄 ডকুমেন্ট';
+    if (/^(?:This message was deleted|You deleted this message)$/i.test(clean)) return '🗑️ বার্তাটি মুছে ফেলা হয়েছে';
+    const mp = clean.match(/^(?:📷\s*)?(\d+)\s+photos?$/i);
+    if (mp) return `📷 ${num(mp[1]!, true)}টি ছবি`;
+    const mv = clean.match(/^(?:🎥\s*)?(\d+)\s+videos?$/i);
+    if (mv) return `🎥 ${num(mv[1]!, true)}টি ভিডিও`;
+    return txt;
+  };
+  const rawBody = localizeMediaSummary(rawText);
   const isUnreadable = rawBody.trim() === UNREADABLE_TEXT;
   const mainBody = rawBody;
   const urls = useMemo(() => extractUrls(`${m.body ?? ''} ${m.transcript ?? ''}`), [m.body, m.transcript]);
   const showRetry = mine && m.status === 'failed' && Boolean(m.body?.trim()) && (onRetryApp || onRetrySms || onRetryAuto);
-  const canAct = !mine && (isWhatsApp || onTeachSylheti) && !isUnreadable;
+  const canCopy = !isUnreadable && Boolean(mainBody.trim()) && Boolean(onCopy);
+  const showDots = !mine && (isWhatsApp || Boolean(onTeachSylheti)) && !isUnreadable;
+  const canAct = showDots || canCopy;
   // Closing the ⋯ menu also closes whatever it opened, so the teach form can never be orphaned.
   const toggleActions = () => {
     if (showActions) { setShowReact(false); setTeachOpen(false); }
@@ -427,41 +454,57 @@ function Bubble({
           </View>
         ) : null}
 
-        {/* P1-1: reaction/teach live behind one ⋯ (or a long-press on the bubble) — the given
-            reaction badge itself always stays visible. Both actions are one tap from the menu. */}
-        {canAct ? (
+        {/* P1-1: reaction/copy/teach live behind ⋯ or long-press on any bubble; incoming
+            reaction badge stays visible. Outgoing bubbles open copy on long-press too. */}
+        {(showDots || Boolean(m.reaction)) ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
             {m.reaction ? (
               <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border }}>
                 <Text style={{ fontSize: 13 }}>{m.reaction}</Text>
               </View>
             ) : null}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={bn ? 'এই বার্তার কাজ' : 'Message actions'}
-              onPress={() => toggleActions()}
-              hitSlop={6}
-              style={{ minWidth: 28, minHeight: 24, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}
-            >
-              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textMuted }}>{showActions ? '✕' : '⋯'}</Text>
-            </Pressable>
+            {showDots ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={bn ? 'এই বার্তার কাজ' : 'Message actions'}
+                onPress={() => toggleActions()}
+                hitSlop={10}
+                style={{ minWidth: 38, minHeight: 34, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 10, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.textMuted }}>{showActions ? '✕' : '⋯'}</Text>
+              </Pressable>
+            ) : null}
           </View>
         ) : null}
 
         {showActions && canAct ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
-            {isWhatsApp && m.wa_id && onReact ? (
+            {canCopy ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  onCopy?.(mainBody.trim());
+                  toggleActions();
+                }}
+                style={{ minHeight: 36, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 12, backgroundColor: colors.surfaceMuted, justifyContent: 'center' }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>
+                  📋 {bn ? 'কপি' : 'Copy'}
+                </Text>
+              </Pressable>
+            ) : null}
+            {!mine && isWhatsApp && m.wa_id && onReact ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => setShowReact((v) => !v)}
-                style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: colors.surfaceMuted }}
+                style={{ minHeight: 36, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 12, backgroundColor: colors.surfaceMuted, justifyContent: 'center' }}
               >
-                <Text style={{ fontSize: 11, fontWeight: '700', color: colors.textMuted }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>
                   {showReact ? '✕' : (bn ? '😊 রিঅ্যাকশন' : '😊 React')}
                 </Text>
               </Pressable>
             ) : null}
-            {onTeachSylheti && (mainBody.trim().length > 1) ? (
+            {!mine && onTeachSylheti && (mainBody.trim().length > 1) ? (
               <Pressable
                 accessibilityRole="button"
                 onPress={() => {
@@ -471,9 +514,9 @@ function Bubble({
                     return next;
                   });
                 }}
-                style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: colors.surfaceMuted }}
+                style={{ minHeight: 36, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 12, backgroundColor: colors.surfaceMuted, justifyContent: 'center' }}
               >
-                <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>
                   🎓 {teachOpen ? (bn ? 'বন্ধ' : 'Close') : (bn ? 'ভুল অর্থ শেখান' : 'Teach meaning')}
                 </Text>
               </Pressable>
@@ -481,7 +524,7 @@ function Bubble({
           </View>
         ) : null}
 
-        {showReact && isWhatsApp && m.wa_id && onReact ? (
+        {showReact && !mine && isWhatsApp && m.wa_id && onReact ? (
           <View style={{ flexDirection: 'row', gap: 6, marginTop: 2 }}>
             {REACTION_EMOJIS.map((em) => (
               <Pressable
@@ -491,9 +534,9 @@ function Bubble({
                   setShowReact(false);
                   onReact(m.wa_id!, em);
                 }}
-                style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 14, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border }}
+                style={{ minWidth: 40, minHeight: 38, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}
               >
-                <Text style={{ fontSize: 16 }}>{em}</Text>
+                <Text style={{ fontSize: 17 }}>{em}</Text>
               </Pressable>
             ))}
           </View>
@@ -553,17 +596,17 @@ function Bubble({
       {showRetry ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end', marginTop: 2 }}>
           {onRetryApp ? (
-            <Pressable accessibilityRole="button" onPress={() => onRetryApp(m.body!)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface }}>
+            <Pressable accessibilityRole="button" onPress={() => onRetryApp(m.body!)} style={{ minHeight: 38, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface, justifyContent: 'center' }}>
               <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '700' }}>{bn ? 'অ্যাপে খুলে পাঠান' : 'Open in app'}</Text>
             </Pressable>
           ) : null}
           {onRetrySms ? (
-            <Pressable accessibilityRole="button" onPress={() => onRetrySms(m.body!)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+            <Pressable accessibilityRole="button" onPress={() => onRetrySms(m.body!)} style={{ minHeight: 38, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, justifyContent: 'center' }}>
               <Text style={{ fontSize: 12, color: colors.textPrimary, fontWeight: '700' }}>{bn ? 'SMS পাঠান' : 'Send SMS'}</Text>
             </Pressable>
           ) : null}
           {onRetryAuto ? (
-            <Pressable accessibilityRole="button" onPress={() => onRetryAuto(m.body!)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
+            <Pressable accessibilityRole="button" onPress={() => onRetryAuto(m.body!)} style={{ minHeight: 38, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, justifyContent: 'center' }}>
               <Text style={{ fontSize: 12, color: colors.textPrimary, fontWeight: '700' }}>{bn ? 'অটো-Send' : 'Auto-Send'}</Text>
             </Pressable>
           ) : null}
@@ -888,8 +931,9 @@ export default function ContactScreen() {
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 5,
-                paddingHorizontal: 11,
-                paddingVertical: 6,
+                minHeight: 38,
+                paddingHorizontal: 12,
+                paddingVertical: 7,
                 borderRadius: 16,
                 borderWidth: 1,
                 borderColor: toolsOpen ? colors.primary : colors.border,
@@ -910,8 +954,9 @@ export default function ContactScreen() {
                   flexDirection: 'row',
                   alignItems: 'center',
                   gap: 5,
-                  paddingHorizontal: 11,
-                  paddingVertical: 6,
+                  minHeight: 38,
+                  paddingHorizontal: 12,
+                  paddingVertical: 7,
                   borderRadius: 16,
                   borderWidth: 1,
                   borderColor: colors.primary,
@@ -933,8 +978,9 @@ export default function ContactScreen() {
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 5,
-                paddingHorizontal: 11,
-                paddingVertical: 6,
+                minHeight: 38,
+                paddingHorizontal: 12,
+                paddingVertical: 7,
                 borderRadius: 16,
                 borderWidth: 1,
                 borderColor: colors.primary + '55',
@@ -968,10 +1014,12 @@ export default function ContactScreen() {
                       }}
                       style={{
                         flex: 1,
-                        paddingVertical: 7,
+                        minHeight: 40,
+                        paddingVertical: 8,
                         paddingHorizontal: 8,
                         borderRadius: 10,
                         alignItems: 'center',
+                        justifyContent: 'center',
                         backgroundColor: active ? colors.primary : colors.surface,
                         borderWidth: 1,
                         borderColor: active ? colors.primary : colors.border,
@@ -990,9 +1038,9 @@ export default function ContactScreen() {
                       key={qt.label}
                       accessibilityRole="button"
                       onPress={() => { setText(qt.text); setToolsOpen(false); }}
-                      style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}
+                      style={{ minHeight: 38, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, justifyContent: 'center' }}
                     >
-                      <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.textPrimary }}>{qt.label}</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: colors.textPrimary }}>{qt.label}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -1006,9 +1054,9 @@ export default function ContactScreen() {
                       accessibilityRole="button"
                       disabled={busy}
                       onPress={() => writeDraft({ customHint: qp.hint })}
-                      style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 14, borderWidth: 1, borderColor: colors.primary + '55', backgroundColor: colors.primaryTint }}
+                      style={{ minHeight: 38, paddingHorizontal: 11, paddingVertical: 7, borderRadius: 14, borderWidth: 1, borderColor: colors.primary + '55', backgroundColor: colors.primaryTint, justifyContent: 'center' }}
                     >
-                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.primary }}>✨ {qp.label}</Text>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>✨ {qp.label}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -1121,17 +1169,17 @@ export default function ContactScreen() {
           {text.trim() && fallbacks.length > 0 ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
               {fallbacks.includes('app') && chatPkg ? (
-                <Pressable accessibilityRole="button" disabled={busy} onPress={() => sendViaOpenApp(text, true)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface, opacity: busy ? 0.5 : 1 }}>
+                <Pressable accessibilityRole="button" disabled={busy} onPress={() => sendViaOpenApp(text, true)} style={{ minHeight: 38, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface, justifyContent: 'center', opacity: busy ? 0.5 : 1 }}>
                   <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>{bn ? 'অ্যাপে খুলে পাঠান' : 'Open in app'}</Text>
                 </Pressable>
               ) : null}
               {fallbacks.includes('sms') && smsNumber ? (
-                <Pressable accessibilityRole="button" disabled={busy} onPress={() => sendViaSms(text, true)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, opacity: busy ? 0.5 : 1 }}>
+                <Pressable accessibilityRole="button" disabled={busy} onPress={() => sendViaSms(text, true)} style={{ minHeight: 38, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, justifyContent: 'center', opacity: busy ? 0.5 : 1 }}>
                   <Text style={{ fontSize: 12, color: colors.textPrimary, fontWeight: '600' }}>{bn ? 'SMS পাঠান' : 'Send SMS'}</Text>
                 </Pressable>
               ) : null}
               {fallbacks.includes('auto') && chatPkg ? (
-                <Pressable accessibilityRole="button" disabled={busy} onPress={() => sendViaAutoClick(text, true)} style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, opacity: busy ? 0.5 : 1 }}>
+                <Pressable accessibilityRole="button" disabled={busy} onPress={() => sendViaAutoClick(text, true)} style={{ minHeight: 38, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, justifyContent: 'center', opacity: busy ? 0.5 : 1 }}>
                   <Text style={{ fontSize: 12, color: colors.textPrimary, fontWeight: '600' }}>{bn ? 'অটো-Send' : 'Auto-Send'}</Text>
                 </Pressable>
               ) : null}
@@ -1147,7 +1195,7 @@ export default function ContactScreen() {
             accessibilityRole="button"
             accessibilityLabel={bn ? 'ইনবক্স' : 'Inbox'}
             onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/' as never); }}
-            style={{ width: 40, height: 44, alignItems: 'center', justifyContent: 'center' }}
+            style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
           >
             <AppIcon name="arrow-left" size={24} color={colors.primary} />
           </Pressable>
@@ -1216,6 +1264,11 @@ export default function ContactScreen() {
                       await va.sylhetiSave(term, meaning);
                       showSnackbar(bn ? '✓ ধন্যবাদ! সহকারী নতুন অর্থটি শিখে নিয়েছে' : '✓ Meaning learned', 'success');
                     }}
+                    onCopy={(msgText) => {
+                      void Clipboard.setStringAsync(msgText).then(() => {
+                        showSnackbar(bn ? '✓ বার্তাটি কপি করা হয়েছে' : '✓ Copied', 'success');
+                      });
+                    }}
                     onRetryApp={fallbacks.includes('app') && chatPkg ? (t) => sendViaOpenApp(t) : undefined}
                     onRetrySms={fallbacks.includes('sms') && smsNumber ? (t) => sendViaSms(t) : undefined}
                     onRetryAuto={fallbacks.includes('auto') && chatPkg ? (t) => sendViaAutoClick(t) : undefined}
@@ -1231,10 +1284,10 @@ export default function ContactScreen() {
             <Pressable
               accessibilityRole="button"
               onPress={() => { setSearchOpen((v) => !v); if (searchOpen) setChatSearch(''); }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: searchOpen ? colors.primaryTint : colors.surface, borderWidth: 1, borderColor: searchOpen ? colors.primary : colors.border }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 38, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: searchOpen ? colors.primaryTint : colors.surface, borderWidth: 1, borderColor: searchOpen ? colors.primary : colors.border }}
             >
               <AppIcon name="magnify" size={14} color={searchOpen ? colors.primary : colors.textPrimary} />
-              <Text style={{ fontSize: 11.5, fontWeight: '700', color: searchOpen ? colors.primary : colors.textPrimary }}>{bn ? 'খুঁজুন' : 'Search'}</Text>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: searchOpen ? colors.primary : colors.textPrimary }}>{bn ? 'খুঁজুন' : 'Search'}</Text>
             </Pressable>
             {chatPkg ? (
               <Pressable
@@ -1243,7 +1296,7 @@ export default function ContactScreen() {
                   const res = openChat(chatPkg, chatName, '');
                   if (res.how === 'none') showSnackbar(bn ? 'এই অ্যাপটি ফোনে খোলা যায়নি' : 'Could not open this app', 'danger');
                 }}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 38, paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border }}
               >
                 <AppIcon name="open-in-new" size={14} color={colors.textPrimary} />
                 <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'অ্যাপে খুলুন' : 'Open app'}</Text>
@@ -1360,13 +1413,15 @@ export default function ContactScreen() {
                         accessibilityRole="button"
                         onPress={() => writeDraft({ tone: t.key })}
                         style={{
-                          paddingHorizontal: 8,
-                          paddingVertical: 3,
-                          borderRadius: 8,
+                          minHeight: 34,
+                          paddingHorizontal: 10,
+                          paddingVertical: 6,
+                          borderRadius: 10,
+                          justifyContent: 'center',
                           backgroundColor: draftMeta?.tone === t.key ? colors.primary : colors.surface,
                         }}
                       >
-                        <Text style={{ fontSize: 10.5, fontWeight: '700', color: draftMeta?.tone === t.key ? colors.onPrimary : colors.textPrimary }}>
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: draftMeta?.tone === t.key ? colors.onPrimary : colors.textPrimary }}>
                           {bn ? t.bn : t.en}
                         </Text>
                       </Pressable>

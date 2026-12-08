@@ -172,8 +172,9 @@ export default function F0Screen() {
               flexDirection: 'row',
               alignItems: 'center',
               gap: 4,
-              paddingHorizontal: 9,
-              paddingVertical: 5,
+              minHeight: 38,
+              paddingHorizontal: 10,
+              paddingVertical: 7,
               borderRadius: radius.pill,
               backgroundColor: colors.primaryTint,
             }}
@@ -186,9 +187,11 @@ export default function F0Screen() {
             accessibilityState={{ checked: auto }}
             onPress={() => void setAuto(!auto)}
             style={{
-              paddingHorizontal: 10,
-              paddingVertical: 5,
+              minHeight: 38,
+              paddingHorizontal: 11,
+              paddingVertical: 7,
               borderRadius: radius.pill,
+              justifyContent: 'center',
               backgroundColor: auto ? 'rgba(245,158,11,0.18)' : 'rgba(16,185,129,0.18)',
             }}
           >
@@ -206,8 +209,9 @@ export default function F0Screen() {
               disabled={busy}
               onPress={() => { setText(q.cmd); setAsked(q.cmd); void send(q.cmd); }}
               style={({ pressed }) => ({
-                minHeight: 36,
-                paddingHorizontal: 11,
+                minHeight: 40,
+                paddingHorizontal: 12,
+                paddingVertical: 7,
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 5,
@@ -233,7 +237,7 @@ export default function F0Screen() {
             accessibilityRole="button"
             disabled={busy}
             onPress={() => void pickMedia('audio')}
-            style={{ flex: 1, minHeight: 40, borderRadius: 12, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            style={{ flex: 1, minHeight: 44, borderRadius: 12, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
           >
             <AppIcon name="microphone-outline" size={17} color={colors.primary} />
             <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'ভয়েস নোট' : 'Voice'}</Text>
@@ -242,7 +246,7 @@ export default function F0Screen() {
             accessibilityRole="button"
             disabled={busy}
             onPress={() => void pickMedia('image')}
-            style={{ flex: 1, minHeight: 40, borderRadius: 12, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            style={{ flex: 1, minHeight: 44, borderRadius: 12, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
           >
             <AppIcon name="image-outline" size={17} color={colors.primary} />
             <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'রসিদ/ছবি' : 'Photo'}</Text>
@@ -251,7 +255,7 @@ export default function F0Screen() {
             accessibilityRole="button"
             disabled={busy}
             onPress={() => void pickMedia('video')}
-            style={{ flex: 1, minHeight: 40, borderRadius: 12, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+            style={{ flex: 1, minHeight: 44, borderRadius: 12, backgroundColor: colors.surfaceMuted, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
           >
             <AppIcon name="video-outline" size={17} color={colors.primary} />
             <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'ভিডিও ক্লিপ' : 'Video'}</Text>
