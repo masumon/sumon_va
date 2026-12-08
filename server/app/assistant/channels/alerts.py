@@ -23,6 +23,22 @@ from app.models.wa import InboxCommand, WaContact
 logger = logging.getLogger(__name__)
 HARD_CEILING_EXTRA = 5  # priority-1 alerts may pass the daily cap, but never by more than this
 
+# ── Phase 7 notification policy (defaults — the 5/day budget already existed and is kept) ──
+NOTIFICATION_POLICY = {
+    "default": "silence",  # stay silent unless a trigger says otherwise
+    "digest": "batch",  # non-urgent items go to the morning/held digest, never as pushes
+    "urgent_per_day": 5,
+    "priority1_extra": HARD_CEILING_EXTRA,
+    "quiet_hours": ("23:00", "07:00"),
+}
+SILENCE_TYPE = "proactive_silence"  # "stayed silent" decisions: metadata-only rows (no message text, ever)
+MUTE_RISK_KEY = "va_mute_risk_noted_at"  # Phase 9: digest-only mute-risk note, at most once a week
+MUTE_RISK_DAYS = 7
+
+# ── Phase 10b: server-side FCM sender (OFF by default, degrades gracefully) ──
+FCM_ENABLED_DEFAULT = False
+FCM_SETTING_KEY = "va_fcm_enabled"  # settings key: "1" = the owner turned the FCM sender on
+
 
 def _minutes(hhmm: str, fallback: int) -> int:
     v = brain._hhmm(hhmm)
@@ -59,6 +75,108 @@ async def allowed(db: AsyncSession, cfg: dict[str, Any], priority: int, now: dat
 
 HELD_KEY, HELD_MAX = "inbox_alerts_held", 200  # legacy blob only (items recorded before 2026-12-08)
 HELD_TYPE = "held_alert"  # new held alerts live in the notifications table (no cap)
+
+
+async def record_silence(db: AsyncSession, *, reason: str, who: str = "", contact_id: str | None = None,
+                         channel: str = "") -> None:
+    """Phase 7: a "stayed silent" decision is a logged decision, not a disappearance.
+    Metadata only (reason label + name, never message text) in the existing notifications
+    table as type="proactive_silence", so the Phase-0 audit store can consolidate it.
+    Never raises — a logging failure must not break the reply flow."""
+    from app.models.models import Notification
+
+    try:
+        db.add(Notification(
+            type=SILENCE_TYPE, severity="info",
+            title=f"চুপ থাকা: {reason}"[:60],
+            body=f"কারণ: {reason}" + (f" — {who[:60]}" if who else ""),
+            meta={"reason": reason[:80], "who": (who or "")[:60], "cid": contact_id or "", "channel": channel[:20]},
+        ))
+        await db.commit()
+    except Exception:  # noqa: BLE001
+        logger.warning("record_silence failed", exc_info=True)
+        await db.rollback()
+
+
+async def muted_chat_risk_line(db: AsyncSession) -> str | None:
+    """Phase 9: surface the listener-only content-loss risk in the digest — muted chats
+    produce no notification, so SMS/other-app messages from them vanish silently (WhatsApp
+    itself still arrives via webhook). Digest-only, at most once a week, never per-message."""
+    last = brain._parse_dt(await flow._get_val(db, MUTE_RISK_KEY))
+    now = flow.utcnow()
+    if last is not None:
+        last_aware = last if last.tzinfo is not None else last.replace(tzinfo=now.tzinfo)
+        if (now - last_aware) < timedelta(days=MUTE_RISK_DAYS):
+            return None
+    await flow._set_val(db, MUTE_RISK_KEY, now.isoformat(timespec="seconds"))
+    return ("💡 মিউট করা চ্যাটের SMS/অন্য অ্যাপের বার্তা ফোনের নটিফিকেশনে আসে না — তাই সেগুলো নীরবে হারিয়ে যেতে পারে; "
+            "WhatsApp-এর বার্তা সার্ভারে (webhook) আসে বলে সেগুলো নিরাপদ।")
+
+
+async def fcm_enabled(db: AsyncSession) -> bool:
+    """Phase 10b switch (local default OFF; read via the existing settings accessor)."""
+    raw = await flow._get_val(db, FCM_SETTING_KEY)
+    return (raw or "").strip() == "1" if raw else FCM_ENABLED_DEFAULT
+
+
+async def send_fcm_wake(db: AsyncSession, *, title: str, body: str, data: dict[str, str] | None = None) -> dict[str, Any]:
+    """Phase 10b: server-side FCM high-priority wake-up for the phone (Doze/App Standby
+    cannot stop a high-priority FCM message). OFF by default and degrades gracefully at
+    every missing piece — no credentials, no device token, or no google-auth library all
+    return a reason instead of raising or sending anything. The app-side receiver is a
+    separate (app) change; the phone's FCM token is expected in the paired device's
+    meta["fcm_token"]. Never raises."""
+    if not await fcm_enabled(db):
+        return {"ok": False, "reason": "fcm_off"}
+    import os
+
+    project_id = os.environ.get("FCM_PROJECT_ID", "").strip()
+    creds_path = os.environ.get("FCM_SERVICE_ACCOUNT_JSON", "").strip()
+    if not project_id or not creds_path:
+        return {"ok": False, "reason": "fcm_not_configured"}
+    from sqlalchemy import select
+
+    from app.models.wa import InboxDevice
+
+    rows = (await db.execute(select(InboxDevice).where(InboxDevice.revoked_at.is_(None))
+                             .order_by(InboxDevice.last_seen_at.desc().nullslast()))).scalars().all()
+    token = ""
+    for dev in rows:
+        token = str(((dev.meta or {}).get("fcm_token") or "")).strip()
+        if token:
+            break
+    if not token:
+        return {"ok": False, "reason": "fcm_no_device_token"}
+    try:
+        import httpx
+        from google.auth.transport.requests import Request as _GARequest
+        from google.oauth2 import service_account
+    except ImportError:
+        return {"ok": False, "reason": "fcm_auth_unavailable"}
+    try:
+        creds = service_account.Credentials.from_service_account_file(
+            creds_path, scopes=["https://www.googleapis.com/auth/firebase.messaging"])
+        creds.refresh(_GARequest())
+        access = creds.token
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "reason": "fcm_auth_failed", "detail": str(exc)[:120]}
+    payload = {"message": {
+        "token": token,
+        "notification": {"title": title[:100], "body": body[:400]},
+        "android": {"priority": "high"},
+        "data": {k[:40]: str(v)[:200] for k, v in (data or {}).items()},
+    }}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0)) as client:
+            r = await client.post(
+                f"https://fcm.googleapis.com/v1/projects/{project_id}/messages",
+                json=payload, headers={"Authorization": f"Bearer {access}"},
+            )
+    except httpx.HTTPError as exc:
+        return {"ok": False, "reason": "fcm_network_error", "detail": str(exc)[:120]}
+    if r.status_code != 200:
+        return {"ok": False, "reason": "fcm_send_failed", "detail": r.text[:120]}
+    return {"ok": True, "message_id": str(r.json().get("name") or "")}
 
 
 def _load_held(raw: str) -> list[dict[str, Any]]:
@@ -274,6 +392,9 @@ async def send_app_digest(db: AsyncSession) -> bool:
         who = c.name or c.phone.split(":", 1)[-1]
         lines.append(f"• {who}" + ("" if (c.is_family or privacy.is_private(c)) else f": {(c.need or c.summary or '')[:70]}"))
     lines += [f"✓ {t.title[:80]}" for t in tasks[:4]]
+    mute_line = await muted_chat_risk_line(db)  # Phase 9: mute-loss risk, digest-only, weekly
+    if mute_line:
+        lines.append(mute_line)
     app_cfg: dict[str, Any] | None = None
     try:
         from app.assistant import wa_config as wcfg
@@ -314,6 +435,11 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
     try:
         now = brain.now_dhaka()
         if not platforms.may_alert(platforms.settings_for(cfg, platforms.platform_key(contact, cfg.get("custom_platforms"))), d.priority, bool(contact.is_family)):
+            # Phase 7: platform policy says stay silent — log the decision (metadata only),
+            # so silence is auditable instead of invisible. No hold row: nothing is owed later.
+            await record_silence(db, reason="platform_policy",
+                                 who=contact.name or contact.phone.split(":", 1)[-1],
+                                 contact_id=str(contact.id), channel=contact.channel or "whatsapp")
             return False
         who = contact.name or contact.phone.split(":", 1)[-1]
         try:  # Master Plan §10 (Round 2): the prayer quiet window — during prayer only priority-1

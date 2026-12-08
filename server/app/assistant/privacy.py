@@ -207,3 +207,218 @@ def restore(text: str | None, mapping: dict[str, str]) -> str:
     for key, orig in mapping.items():
         out = out.replace(key, orig)
     return out
+
+
+# ── Phase 0 — privacy gate: detect → classify → decide → act → audit ─────────
+# Research: FULL_AUTOMATION_CLONE_RESEARCH §1. The gate sits at the ONE choke
+# point every cloud-AI call passes through (ai_hub.run); no path may bypass it.
+# Tier 0 NEVER goes to AI (local brain only). Tier 1 only pseudonymized.
+# Tier 2 may go plain. Family = Tier 0 unless the owner's family_ai switch is
+# on (then Tier 1); non-family personal = Tier 1 pseudonymized by default,
+# never raw (assumption — no owner decision on file for the personal tier).
+
+TIER_LOCAL_ONLY = 0   # OTP/PIN/password, NID, passport, bank/card, health, family-private talk
+TIER_PSEUDONYMIZED = 1  # name, phone, address, money amounts, dates
+TIER_PLAIN = 2        # general text
+
+_HEALTH_WORDS = re.compile(
+    r"অসুস্থ|হাসপাতাল|ডাক্তার|রোগ|ঔষধ|ওষুধ|চিকিৎসা|অপারেশন|প্রেসক্রিপশন|ডায়াবেটিস|ক্যান্সার|"
+    r"hospital|sick|illness|disease|doctor|diagnos|prescription|treatment|surgery|patient",
+    re.I,
+)
+_PASSPORT_WORDS = re.compile(r"পাসপোর্ট|passport", re.I)
+_ADDRESS_WORDS = re.compile(
+    r"ঠিকানা|বাসা|বাড়ি|বাড়ি|ফ্ল্যাট|রোড|গলি|এলাকা|থানা|জেলা|পোস্ট|address|road|street|house|flat|apartment",
+    re.I,
+)
+_MONEY = re.compile(r"(?:৳|টাকা|\btk\b|\btaka\b|\bbdt\b|\$|\busd|ডলার)\s*[0-9০-৯,]+|[0-9০-৯,]+\s*(?:টাকা|৳|\btk\b|taka)", re.I)
+_DATE = re.compile(r"\b\d{1,2}[/.\-]\d{1,2}[/.\-]\d{2,4}\b|\b\d{4}[/.\-]\d{1,2}[/.\-]\d{1,2}\b")
+
+
+def _has_tier0_secrets(text: str) -> bool:
+    """Tier 0 content that can be detected deterministically (regex is the floor:
+    an AI may raise the sensitivity, never lower it)."""
+    if not text:
+        return False
+    masked, changed = mask_secrets(text)
+    if changed:
+        return True  # an OTP/PIN/password code is present
+    if tokenize_structured(text)[1]:
+        return True  # NID / Luhn-valid card / labelled bank account
+    if _PASSPORT_WORDS.search(text) and re.search(r"[A-Z]{1,2}\d{6,9}|\d{7,9}", text):
+        return True
+    return bool(_HEALTH_WORDS.search(text))
+
+
+def _has_blocking_tier0(text: str) -> bool:
+    """Tier 0 content that CANNOT be reduced to an opaque token, so it must
+    never reach an AI at all: OTP/PIN/password codes (mask_secrets has no
+    restore mapping by design — a code is never sent, even masked), health
+    prose, passport numbers. Structured NID/card/account numbers are NOT
+    blocking: pseudonymize() replaces them with <PII_...> tokens and the
+    value never leaves — the existing test
+    test_hub_sends_no_card_or_nid_to_provider pins exactly that."""
+    if not text:
+        return False
+    if mask_secrets(text)[1]:
+        return True
+    if _PASSPORT_WORDS.search(text) and re.search(r"[A-Z]{1,2}\d{6,9}|\d{7,9}", text):
+        return True
+    return bool(_HEALTH_WORDS.search(text))
+
+
+def classify_tier(text: str | None, *, is_family: bool = False, family_ai: bool = False,
+                  category: str | None = None) -> int:
+    """Which privacy tier a text belongs to (0/1/2). Family-private talk is
+    Tier 0 unless family_ai is on (then Tier 1); non-family personal is
+    Tier 1 pseudonymized by default, never raw."""
+    t = text or ""
+    if _has_tier0_secrets(t):
+        return TIER_LOCAL_ONLY
+    if is_family:
+        if category == "personal" or not family_ai:
+            # Family-private talk (health, money, quarrels) is Tier 0; with
+            # family_ai on the owner explicitly allows Tier 1 handling.
+            return TIER_LOCAL_ONLY if not family_ai else TIER_PSEUDONYMIZED
+        return TIER_PSEUDONYMIZED if family_ai else TIER_LOCAL_ONLY
+    if (category or "") == "personal":
+        return TIER_PSEUDONYMIZED
+    if _EMAIL.search(t) or _PHONE.search(t) or _LONG_NUM.search(t) or _MONEY.search(t) or _DATE.search(t) or _ADDRESS_WORDS.search(t):
+        return TIER_PSEUDONYMIZED
+    return TIER_PLAIN
+
+
+def privacy_gate(text: str | None, *, is_family: bool = False, family_ai: bool = False,
+                 category: str | None = None, names: tuple[str, ...] | None = None) -> dict[str, Any]:
+    """The 5-stage gate, pure. Returns {tier, decision, safe_text, mapping} where
+    decision is 'local_only' | 'pseudonymized' | 'plain'. Stage 5 (audit) is a
+    separate call — record_ai_audit() — so pure callers stay testable.
+
+    Tier 0 blocks the call when the content is family-private talk or
+    un-tokenizable (OTP/health/passport). When the ONLY Tier 0 signals are
+    structured numbers, the decision is 'pseudonymized': pseudonymize()
+    replaces them with opaque <PII_...> tokens, so the secret VALUE never
+    leaves this server (the established, tested behaviour)."""
+    tier = classify_tier(text, is_family=is_family, family_ai=family_ai, category=category)
+    if tier == TIER_LOCAL_ONLY:
+        family_private = bool(is_family) and not family_ai
+        if family_private or _has_blocking_tier0(text or ""):
+            return {"tier": tier, "decision": "local_only", "safe_text": None, "mapping": {}}
+    safe, mapping = pseudonymize(text, names)
+    return {"tier": tier,
+            "decision": "pseudonymized" if (tier in (TIER_LOCAL_ONLY, TIER_PSEUDONYMIZED) or mapping) else "plain",
+            "safe_text": safe, "mapping": mapping}
+
+
+def media_gate(*, is_family: bool = False, family_ai: bool = False, brain_allowed: bool = False) -> bool:
+    """Images/voice cannot be pseudonymized, so they go to the cloud ONLY on the
+    brain's explicit decision. Family media stays local unless family_ai is on
+    AND the brain explicitly allows it."""
+    if is_family and not family_ai:
+        return False
+    return bool(brain_allowed)
+
+
+# ── Phase 0 audit log (metadata ONLY — never content) ─────────────────────────
+# Choice: a capped list (last 200 entries) in the settings table under the key
+# below. The existing mp_audit_chain is a hash-chained outbound log gated by
+# the hash_chain_audit switch and stores free-form detail — the wrong shape
+# for a per-AI-call metadata log, so the AI audit lives separately.
+
+AI_AUDIT_KEY = "va_ai_audit_log"
+AI_AUDIT_MAX = 200
+
+
+def audit_entry(*, provider: str, tier: int, pseudonymized: bool, message_id: str | None = None,
+                event: str = "ai_call", now: str | None = None) -> dict[str, Any]:
+    """One metadata-only audit entry. Content is NEVER included."""
+    from datetime import datetime as _dt
+    from datetime import timezone as _tz
+
+    return {"at": now or _dt.now(_tz.utc).isoformat(timespec="seconds"), "event": event,
+            "provider": (provider or "")[:40], "tier": int(tier),
+            "pseudonymized": bool(pseudonymized), "message_id": (message_id or "")[:40]}
+
+
+def audit_append(entries: list[dict[str, Any]], entry: dict[str, Any], cap: int = AI_AUDIT_MAX) -> list[dict[str, Any]]:
+    """Pure append with cap (last `cap` entries survive)."""
+    return [*entries, entry][-cap:]
+
+
+async def record_ai_audit(db: Any, entry: dict[str, Any]) -> None:
+    """Persist one audit entry (best-effort; never breaks the caller's flow).
+    A missing/unusable db is silently skipped — the in-memory list in ai_hub
+    is flushed separately by the stats flush."""
+    if db is None:
+        return
+    try:
+        from app.models.models import Setting
+
+        row = (await db.execute(select(Setting).where(Setting.key == AI_AUDIT_KEY, Setting.is_deleted == False))).scalar_one_or_none()  # noqa: E712
+        import json as _json
+
+        entries: list[dict[str, Any]] = []
+        if row and row.value:
+            try:
+                entries = _json.loads(row.value) or []
+            except ValueError:
+                entries = []
+        if not isinstance(entries, list):
+            entries = []
+        payload = _json.dumps(audit_append(entries, entry), ensure_ascii=False)
+        if row:
+            row.value = payload
+        else:
+            db.add(Setting(key=AI_AUDIT_KEY, value=payload, data_type="json", is_secret=False, is_editable=False,
+                           description="AI audit log — metadata only, never message content (Phase 0)"))
+        await db.commit()
+    except Exception:  # noqa: BLE001 — audit must never break a reply
+        logger.warning("AI audit log save failed", exc_info=True)
+        try:
+            await db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+async def save_ai_audit(db: Any, entries: list[dict[str, Any]]) -> None:
+    """Persist the whole in-memory audit list at once (the hub flushes its
+    capped list here; callers keep metadata-only entries)."""
+    if db is None:
+        return
+    try:
+        import json as _json
+
+        from app.models.models import Setting
+
+        payload = _json.dumps(list(entries)[-AI_AUDIT_MAX:], ensure_ascii=False)
+        row = (await db.execute(select(Setting).where(Setting.key == AI_AUDIT_KEY, Setting.is_deleted == False))).scalar_one_or_none()  # noqa: E712
+        if row:
+            row.value = payload
+        else:
+            db.add(Setting(key=AI_AUDIT_KEY, value=payload, data_type="json", is_secret=False, is_editable=False,
+                           description="AI audit log — metadata only, never message content (Phase 0)"))
+        await db.commit()
+    except Exception:  # noqa: BLE001
+        logger.warning("AI audit log save failed", exc_info=True)
+        try:
+            await db.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+async def read_ai_audit(db: Any) -> list[dict[str, Any]]:
+    """Read the persisted AI audit log (metadata only). Empty list when absent."""
+    if db is None:
+        return []
+    try:
+        from app.models.models import Setting
+
+        import json as _json
+
+        row = (await db.execute(select(Setting).where(Setting.key == AI_AUDIT_KEY, Setting.is_deleted == False))).scalar_one_or_none()  # noqa: E712
+        if not row or not row.value:
+            return []
+        data = _json.loads(row.value)
+        return data if isinstance(data, list) else []
+    except Exception:  # noqa: BLE001
+        return []

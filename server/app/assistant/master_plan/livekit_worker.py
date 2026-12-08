@@ -6,17 +6,31 @@ Run standalone when 096XX IPTSP SIP trunk + LiveKit are active:
 All external SDK imports (`livekit.agents`, `livekit.plugins.google`) are kept
 lazy inside `run_worker()` so the main FastAPI server and pytest suite stay fast
 and zero-dependency while the worker switch (`live_call`) is OFF.
+
+Phase 8 — server-side caller: the worker used to have no caller at all (manual run
+only). `maybe_start_worker(db)` is now called from the once-a-minute scheduler tick:
+it starts the worker as a supervised subprocess ONLY when the owner has entered the
+SIP/LiveKit details AND flipped the `live_call` switch on. Switch off, details
+missing, or `livekit-agents` not installed → clean no-op, never a crash, never a dial.
+WhatsApp calls are NOT part of this phase — impossible via the Cloud API (error
+141000); calls only go through the Brilliant SIP trunk.
 """
 from __future__ import annotations
 
 import logging
 import os
+import subprocess
+import sys
+from pathlib import Path
 from typing import Any
 
 from . import dialect, digital_life, live_call
+from . import switches
 
 logger = logging.getLogger(__name__)
 AGENT_NAME = "sumon-va-secretary"
+
+_WORKER_PROC: subprocess.Popen | None = None  # the supervised worker, if this process started one
 
 
 def build_agent_instructions(
@@ -104,6 +118,63 @@ def run_worker() -> None:  # pragma: no cover — requires livekit-agents runtim
         await session.start(room=ctx.room, agent=Agent(instructions=instructions))
 
     agents.cli.run_app(agents.WorkerOptions(entrypoint_fnc=entrypoint, agent_name=AGENT_NAME))
+
+
+def worker_status() -> dict[str, Any]:
+    """Is the supervised worker (started by this process) still alive?"""
+    global _WORKER_PROC
+    if _WORKER_PROC is not None and _WORKER_PROC.poll() is not None:
+        _WORKER_PROC = None  # it exited; the next tick may start it again
+    return {"running": _WORKER_PROC is not None, "pid": _WORKER_PROC.pid if _WORKER_PROC else None}
+
+
+def ensure_worker(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | None = None) -> dict[str, Any]:
+    """Phase 8 caller: start the LiveKit secretary worker — but ONLY when the owner has
+    entered the SIP/LiveKit details and flipped the `live_call` switch on. Every other
+    state is a clean no-op dict (never an exception, never a dial, never a spend).
+    At most one supervised worker per server process; a dead worker is reaped so the
+    scheduler can start it again on the next tick."""
+    global _WORKER_PROC
+    if not switches.is_on("live_call", cfg):
+        return {"ok": False, "reason": "switch_off", "note": "live_call সুইচ বন্ধ — মালিক চালু না করলে ওয়ার্কার চলবে না"}
+    state = live_call.call_line_status(cfg, secrets)
+    if state["missing"]:
+        return {"ok": False, "reason": "details_missing", "missing": state["missing"],
+                "note": "SIP/LiveKit তথ্য বাকি — মালিক তথ্য বসালে তবেই ওয়ার্কার চলবে"}
+    if _WORKER_PROC is not None:
+        if _WORKER_PROC.poll() is None:
+            return {"ok": True, "reason": "already_running", "pid": _WORKER_PROC.pid}
+        _WORKER_PROC = None
+    try:
+        import livekit.agents  # noqa: F401 — the worker cannot run without its runtime
+    except ImportError:
+        return {"ok": False, "reason": "livekit_not_installed",
+                "note": "livekit-agents ইনস্টল নেই — ওয়ার্কার চালানো যাবে না"}
+    server_dir = str(Path(__file__).resolve().parents[3])
+    try:
+        _WORKER_PROC = subprocess.Popen(
+            [sys.executable, "-m", "app.assistant.master_plan.livekit_worker", "start"],
+            cwd=server_dir, env={**os.environ},
+            stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT,
+        )
+    except OSError as exc:
+        return {"ok": False, "reason": "spawn_failed", "detail": str(exc)[:120]}
+    logger.info("livekit worker started (pid=%s)", _WORKER_PROC.pid)
+    return {"ok": True, "reason": "started", "pid": _WORKER_PROC.pid}
+
+
+async def maybe_start_worker(db) -> dict[str, Any]:
+    """Scheduler entry point: load the owner's saved call settings and run ensure_worker().
+    Never raises — a settings/DB problem just skips this tick."""
+    try:
+        from app.assistant import wa_config as wcfg
+
+        cfg = await wcfg.load_config(db, scope="app")
+        secrets = await wcfg.get_call_secrets(db)
+        return ensure_worker(cfg, secrets)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("livekit worker check skipped (%s)", type(exc).__name__)
+        return {"ok": False, "reason": "check_failed"}
 
 
 if __name__ == "__main__":  # pragma: no cover

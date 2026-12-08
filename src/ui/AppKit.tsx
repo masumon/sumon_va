@@ -563,7 +563,7 @@ function makeKitStyles(colors: ThemeColors, design: DesignTokens) {
     barFill: { height: '100%', borderRadius: radius.pill },
 
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-    chipHit: { minHeight: layout.minTouchTarget, justifyContent: 'center' },
+    chipHit: { minHeight: layout.minTouchTarget, justifyContent: 'center', flexShrink: 0 },
     chip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, justifyContent: 'center', borderRadius: design.radiusChip, borderWidth: border.thin, borderColor: colors.border, backgroundColor: colors.surfaceMuted },
     chipOn: { backgroundColor: colors.primary, borderColor: colors.primary, ...(design.shadow ?? {}) },
     chipText: { flexShrink: 1, color: colors.textSecondary, ...typography.bodySmall, fontWeight: '700' },

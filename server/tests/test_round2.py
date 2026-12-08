@@ -44,6 +44,28 @@ def cfg(**over):
     return c
 
 
+@pytest.fixture(autouse=True)
+def _clear_ai_hub_caches():
+    """Module-level AI-hub caches (exact/semantic/media/quota/audit) are
+    process-global: clear them per test so a fake media id or user text in
+    one test can never leak into another (same isolation job as _rest)."""
+    from app.assistant import ai_hub
+
+    ai_hub._rest.clear()
+    ai_hub._quota.clear()
+    ai_hub._exact_cache.clear()
+    ai_hub._semantic_cache.clear()
+    ai_hub._media_cache.clear()
+    ai_hub._audit_mem.clear()
+    yield
+    ai_hub._rest.clear()
+    ai_hub._quota.clear()
+    ai_hub._exact_cache.clear()
+    ai_hub._semantic_cache.clear()
+    ai_hub._media_cache.clear()
+    ai_hub._audit_mem.clear()
+
+
 @pytest_asyncio.fixture
 async def Session():
     engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})

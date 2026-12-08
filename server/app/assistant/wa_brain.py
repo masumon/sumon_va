@@ -325,6 +325,11 @@ class Decision:
     ai_used: bool = False
     note: str = ""                  # plain-Bangla line for the panel: why this happened
     category: str = ""              # business | personal | social | spam (see category_for)
+    # Phase 4 — hybrid routing: confidence + role + language profile.
+    confidence: float = 0.0
+    confidence_parts: dict[str, Any] = field(default_factory=dict)
+    role: str = ""
+    lang_profile: dict[str, Any] = field(default_factory=dict)
 
 
 def _recent_out(recent: list[dict[str, Any]], reasons: tuple[str, ...], minutes: int, now: datetime) -> bool:
@@ -368,11 +373,209 @@ def contact_engine(contact: Any) -> str:
     return eng if eng in ENGINES else "combined"
 
 
+# ── Phase 4 — hybrid routing: confidence, roles, mode/engine precedence ─────
+# Confidence is BUILT, not asked of an LLM (an LLM never reports its own
+# confidence): example-bank match + rule match + classifier probability.
+
+CONF_AUTO_SEND = 0.90
+CONF_VALIDATED_SEND = 0.70
+
+# Reasons that come straight from a rule/script (high rule match) vs an AI
+# answer (medium) vs "we do not know" (low) vs a deliberate silence (high —
+# staying silent on spam/blocked is a confident decision, not uncertainty).
+_RULE_MATCH_HIGH = {"salam", "thanks", "note", "urgent", "identity", "family", "condolence", "sick",
+                    "call", "repeat", "ask1", "ask2", "vip_tactful", "sensitive", "voice", "media_ack"}
+_SILENT_CONFIDENT = {"spam", "blocked", "quiet", "group", "one_way_sms", "owner_active",
+                     "scam_guard", "rude_calm", "urgent_repeat"}
+
+
+def compute_confidence(match_score: float, rule_match: float, classifier_prob: float) -> float:
+    """0.0–1.0 from the three signals (Brain §2.4)."""
+    m = max(0.0, min(1.0, float(match_score or 0.0)))
+    r = max(0.0, min(1.0, float(rule_match or 0.0)))
+    c = max(0.0, min(1.0, float(classifier_prob if classifier_prob is not None else 0.5)))
+    return round(0.5 * m + 0.3 * r + 0.2 * c, 3)
+
+
+def rule_match_for(reason: str, has_reply: bool) -> float:
+    if reason in _SILENT_CONFIDENT:
+        return 0.9
+    if reason in _RULE_MATCH_HIGH:
+        return 1.0
+    if reason == "answer":
+        return 0.6
+    if reason == "unknown":
+        return 0.3
+    return 0.6 if has_reply else 0.4
+
+
+# Per-category/per-person role binding (Phase 4): roles used to be only a line
+# in the AI prompt — decide() never read them. Now the role is resolved here
+# and stored on the Decision; an "urgent_only" (low auto_level) role holds
+# every non-urgent reply for the owner. A per-person role in the contact's
+# profile wins over the category default, which wins over the global role.
+CATEGORY_ROLES: dict[str, str] = {
+    "family": "personal_secretary", "personal": "personal_secretary",
+    "business": "shop_manager", "partner": "shop_manager", "service": "shop_manager",
+    "official": "project_assistant", "office": "project_assistant",
+}
+
+
+def role_for(contact: Any, category: str, cfg: dict[str, Any]) -> dict[str, Any]:
+    """The role that governs this person/category (dict with id/name/tone/
+    auto_level/instruction)."""
+    from app.assistant.wa_config import active_role_obj
+
+    prof = getattr(contact, "profile", None) or {}
+    saved = str(prof.get("role") or "").strip()
+    roles = cfg.get("custom_roles") or []
+    if saved:
+        for r in roles:
+            if isinstance(r, dict) and r.get("id") == saved:
+                return r
+    want = CATEGORY_ROLES.get(category or "")
+    if want:
+        for r in roles:
+            if isinstance(r, dict) and r.get("id") == want:
+                return r
+    return active_role_obj(cfg)
+
+
+def saved_language(contact: Any) -> str:
+    """Explicit per-person language, if the owner saved one (person profile
+    first, then the legacy profile['language']). '' when none is saved."""
+    prof = getattr(contact, "profile", None) or {}
+    pp = prof.get("person_profile") if isinstance(prof.get("person_profile"), dict) else {}
+    lang = str(pp.get("language") or prof.get("language") or "").strip().lower()
+    return lang if lang in ("sylheti", "bangla", "english", "banglish") else ""
+
+
+def language_profile(contact: Any, cfg: dict[str, Any] | None = None) -> dict[str, str]:
+    """Phase 3 wiring: dialect.profile_for() as the per-person language
+    profile. The contact's saved language always wins; otherwise family →
+    Sylheti warmth, business → Bangla (English for foreign), else Bangla."""
+    from app.assistant.master_plan import dialect as _dialect
+
+    prof = getattr(contact, "profile", None) or {}
+    c = {"language": saved_language(contact),
+         "category": getattr(contact, "category", None) or "",
+         "is_family": bool(getattr(contact, "is_family", False)),
+         "sylheti": bool((prof.get("person_profile") or {}).get("sylheti")) if isinstance(prof.get("person_profile"), dict) else False,
+         "foreign": bool(prof.get("foreign"))}
+    return _dialect.profile_for(c, cfg)
+
+
+_SETTINGS_WORDS = ("সেটিং", "সেটিংস", "setting", "বন্ধ কর", "চালু কর", "switch off", "turn off")
+
+
+def needs_owner_approval(text: str, d: "Decision", cfg: dict[str, Any]) -> str:
+    """Money / OTP / calls / settings ALWAYS need the owner — no matter how
+    confident the brain is. Returns the reason or ''."""
+    body = text or ""
+    if d.kind == "money" or (_CURRENCY.search(body) and re.search(r"[0-9০-৯]", body)):
+        return "money"
+    if privacy.mask_secrets(body)[1]:
+        return "otp"
+    if has_any(body, cfg.get("call_words") or []):
+        return "call"
+    if has_any(body, _SETTINGS_WORDS) or has_any(body, cfg.get("never_auto_words") or []):
+        return "settings"
+    return ""
+
+
+def confidence_gate(d: "Decision", text: str, cfg: dict[str, Any]) -> dict[str, Any]:
+    """The decision gate (Brain §2.2/§2.4 + style_engine.gate()): ≥0.90
+    auto-send, 0.70–0.90 validated-send, <0.70 hold for the owner. Money /
+    OTP / calls / settings always hold for AI-generated replies. Deterministic
+    scripted replies (salam, thanks, questions, safety scripts, the owner's
+    own note) are certain by construction and are never held by the
+    confidence band. Returns {action, reason}."""
+    if d.reason in _RULE_MATCH_HIGH or d.reason in ("note",):
+        return {"action": "auto_send", "reason": "", "confidence": d.confidence}
+    hard = needs_owner_approval(text, d, cfg)
+    if hard:
+        return {"action": "hold", "reason": hard, "confidence": d.confidence}
+    if d.priority == 1:
+        return {"action": "auto_send", "reason": "", "confidence": d.confidence}
+    if d.confidence >= CONF_AUTO_SEND:
+        return {"action": "auto_send", "reason": "", "confidence": d.confidence}
+    if d.confidence >= CONF_VALIDATED_SEND:
+        return {"action": "validated_send", "reason": "medium_confidence", "confidence": d.confidence}
+    return {"action": "hold", "reason": "low_confidence", "confidence": d.confidence}
+
+
+def resolve_mode_engine(cfg: dict[str, Any], contact: Any, mode: str, engine: str) -> tuple[str, str, str]:
+    """Mode-vs-engine precedence, in ONE place (Phase 4). Order:
+    master switch off → everything draft; telegram engine → draft (the owner
+    decides on Telegram); notify mode → draft; otherwise the mode stands and
+    the engine stands. Returns (mode, engine, reason)."""
+    if not cfg.get("enabled"):
+        return "draft", engine, "মাস্টার সুইচ বন্ধ"
+    if engine == "telegram":
+        return "draft", engine, "ইঞ্জিন Telegram — মালিক Telegram-এ সিদ্ধান্ত নেবেন"
+    if getattr(contact, "mode", None) == "notify" or mode == "notify":
+        return "draft", engine, "notify মোড — শুধু জানানো হবে"
+    return mode, engine, ""
+
+
 async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_media: str, transcript: str | None,
                  recent: list[dict[str, Any]], notes: list[str], now: datetime | None = None) -> Decision:
+    """Public entry: the rule engine (_decide_impl) + the Phase 4 hybrid layer
+    (real 'brain' engine: example-bank match + role binding + confidence).
+    The brain — not the AI — has the last word; see wa_flow for the gate."""
+    d = await _decide_impl(db, cfg, contact, text, kind_media, transcript, recent, notes, now)
+    body = (transcript or text or "").strip()
+    try:
+        d.lang_profile = language_profile(contact, cfg)
+    except Exception:  # noqa: BLE001 — language profile must never break a reply
+        d.lang_profile = {}
+    try:
+        d.role = str(role_for(contact, d.category, cfg).get("id") or "")
+    except Exception:  # noqa: BLE001
+        d.role = ""
+    # Role binding: an "urgent_only" (low auto_level) role holds every
+    # non-urgent reply for the owner instead of auto-sending it.
+    try:
+        role = role_for(contact, d.category, cfg)
+        if str(role.get("auto_level") or "") == "low" and d.reply and d.priority > 1:
+            d.handoff, d.notify = True, True
+            d.note = (d.note + " · " if d.note else "") + "রোল: শুধু জরুরি উত্তর নিজে যাবে — মালিকের কাছে ধরা হলো"
+    except Exception:  # noqa: BLE001
+        pass
+    # Confidence: example match + rule match + classifier probability.
+    match = 0.0
+    try:
+        from app.assistant import memory as _memory
+
+        hits = _memory.find_examples(getattr(contact, "profile", None), body, top_k=1)
+        match = float(hits[0].get("similarity") or 0.0) if hits else 0.0
+    except Exception:  # noqa: BLE001
+        match = 0.0
+    clf_p: float | None = None
+    try:
+        from app.assistant import classifier as _clf
+        from app.assistant import memory as _memory
+
+        examples = _memory.examples_of(getattr(contact, "profile", None))
+        if examples:
+            model = _clf.fit_centroid(examples)
+            _label, clf_p = _clf.predict(model, body)
+    except Exception:  # noqa: BLE001
+        clf_p = None
+    rule = rule_match_for(d.reason, bool(d.reply))
+    d.confidence = compute_confidence(match, rule, clf_p if clf_p is not None else 0.5)
+    d.confidence_parts = {"match": round(match, 3), "rule": rule,
+                          "classifier": round(clf_p, 3) if clf_p is not None else None}
+    return d
+
+
+async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_media: str, transcript: str | None,
+                       recent: list[dict[str, Any]], notes: list[str], now: datetime | None = None) -> Decision:
     now = (now or now_dhaka()).astimezone(DHAKA)
     body = (transcript or text or "").strip()
-    lang = detect_lang(body, getattr(contact, "lang", None))
+    # Phase 3: a saved per-person language wins over auto-detection.
+    _saved = saved_language(contact)
+    lang = (_saved if _saved in ("bangla", "english") else "bn") if _saved else detect_lang(body, getattr(contact, "lang", None))
     scripts = {**cfg["scripts"].get("bn", {}), **(cfg["scripts"].get(lang) or {})} if lang != "bn" else dict(cfg["scripts"].get("bn", {}))
     st = current_status(cfg, now)
     name = (getattr(contact, "name", None) or "").strip()

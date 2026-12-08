@@ -227,7 +227,7 @@ def _media_why(r: httpx.Response) -> str:
 
 
 async def fetch_media(creds: dict[str, str], media_id: str) -> tuple[str, bytes]:
-    """Download a voice note/photo. Capped at 8 MB."""
+    """Download a voice note/photo. Capped at 18 MB (MAX_MEDIA)."""
     if not ready(creds):
         raise SendError("Meta সংযোগ নেই")
     headers = {"Authorization": f"Bearer {creds['token']}"}

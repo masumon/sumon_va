@@ -24,6 +24,11 @@ def state(monkeypatch):
     monkeypatch.setattr(hub, "_load", no_load)
     monkeypatch.setattr(hub, "_flush_stats", no_flush)
     hub._rest.clear()
+    hub._quota.clear()
+    hub._exact_cache.clear()
+    hub._semantic_cache.clear()
+    hub._media_cache.clear()
+    hub._audit_mem.clear()
     hub._state.update(conns=[], prefs=dict(hub.DEFAULT_PREFS), stats=hub._fresh_stats())
     return hub._state
 

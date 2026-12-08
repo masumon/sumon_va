@@ -103,6 +103,46 @@ def kind_of(provider: str) -> str:
     return PROVIDERS.get(provider, PROVIDERS["custom"])["kind"]
 
 
+# ── Phase 2 — capability-aware routing (best provider per task) ──────────────
+# Which providers are best at which job, from the plan's §2 table + the
+# providers' known strengths. `best_for()` re-orders the capability's list
+# by MEASURED ranking (hub success rate/speed) when given one, so a provider
+# that actually works well for this owner outranks a plan favourite that
+# keeps failing. Unknown providers sort last; free-before-paid still holds
+# in the hub (this table never promotes a paid provider above a free one —
+# the hub applies tier order first).
+
+CAPABILITY_PROVIDERS: dict[str, tuple[str, ...]] = {
+    "voice": ("groq", "gemini", "cloudflare", "openrouter"),       # Whisper / audio
+    "video": ("gemini", "zai", "openrouter", "siliconflow"),       # vision models
+    "bangla": ("gemini", "groq", "cerebras", "openrouter", "cohere"),  # Bangla chat/writing
+    "vision": ("gemini", "zai", "openrouter", "siliconflow"),
+    "translate": ("gemini", "cohere", "openrouter", "groq"),
+    "writing": ("gemini", "cohere", "openrouter", "cerebras"),
+    "json": ("cerebras", "groq", "gemini", "openrouter"),
+    "chat": ("cerebras", "groq", "cloudflare", "openrouter", "gemini"),
+}
+
+
+def best_for(capability: str, measured: dict[str, float] | None = None) -> list[str]:
+    """Providers for `capability`, best first. `measured` maps provider →
+    measured score (higher = better, e.g. hub rank); providers with a
+    measured score sort by it, the rest keep the table order after them."""
+    order = list(CAPABILITY_PROVIDERS.get(capability) or CAPABILITY_PROVIDERS["chat"])
+    if not measured:
+        return order
+    scored = [(p, measured.get(p)) for p in order]
+    with_score = sorted([s for s in scored if s[1] is not None], key=lambda kv: -kv[1])
+    without = [p for p, s in scored if s is None]
+    return [p for p, _ in with_score] + without
+
+
+def capability_for_task(task: str) -> str:
+    """Hub task name → capability name (vision is video/vision work)."""
+    return {"vision": "video", "chat": "bangla", "translate": "bangla",
+            "writing": "bangla", "json": "json"}.get(task, "chat")
+
+
 def base_of(provider: str, base_url: str = "") -> str:
     return (base_url or PROVIDERS.get(provider, {}).get("base") or "").rstrip("/")
 

@@ -5,6 +5,7 @@ import logging
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +17,66 @@ from app.models.wa import InboxCommand, InboxDevice, WaContact, WaMessage
 
 logger = logging.getLogger(__name__)
 ONLINE = timedelta(days=3)  # a phone not seen for this long is not a place to queue an SMS
+PHONE_OFFLINE_ALERT_DAYS = 3  # Phase 10: offline longer than this → the owner is alerted
+PHONE_OFFLINE_ALERT_KEY = "va_phone_offline_alerted_on"  # date stamp: at most one alert per day
+
+
+def _aware(dt: datetime | None) -> datetime | None:
+    """SQLite returns naive datetimes; treat them as UTC so offline math never raises."""
+    if dt is None:
+        return None
+    return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
+
+
+async def check_phone_offline_alert(db: AsyncSession, cfg: dict | None = None) -> dict[str, Any]:
+    """Phase 10 — phone-offline alert. When the phone has not been seen for more than
+    PHONE_OFFLINE_ALERT_DAYS, tell the owner (Telegram + a durable notification row);
+    Cloud-API WhatsApp replies still work inside the 24h window while the phone is off —
+    only phone-only paths (SMS, listener ingest, phone fallback) are down. At most one
+    alert per day; never raises. Returns {"alerted": bool, ...}."""
+    from app.assistant import wa_flow as flow
+    from app.core.notifications import create_notification
+
+    try:
+        dev = await _active_device(db)
+        if dev is None:
+            return {"alerted": False, "reason": "no_device"}
+        last = _aware(dev.last_seen_at)
+        if last is None:
+            return {"alerted": False, "reason": "never_seen"}
+        offline_days = (datetime.now(timezone.utc) - last).total_seconds() / 86400.0
+        if offline_days <= PHONE_OFFLINE_ALERT_DAYS:
+            return {"alerted": False, "reason": "recent", "offline_days": round(offline_days, 1)}
+        today = datetime.now(timezone.utc).date().isoformat()
+        if await flow._get_val(db, PHONE_OFFLINE_ALERT_KEY) == today:
+            return {"alerted": False, "reason": "already_alerted_today", "offline_days": round(offline_days, 1)}
+        days_n = int(offline_days)
+        text = (
+            f"📴 ফোন {days_n} দিন ধরে অফলাইন — SMS, ফোনের নটিফিকেশন আর ফোন-ফলব্যাক বন্ধ আছে। "
+            "WhatsApp-এর উত্তর Cloud API দিয়ে এখনও যাচ্ছে (২৪ ঘণ্টার উইন্ডোর ভেতরে)। "
+            "ফোনটি চার্জে দিয়ে ইন্টারনেট চালু করে অ্যাপটি একবার খুলুন।"
+        )
+        await flow._set_val(db, PHONE_OFFLINE_ALERT_KEY, today)
+        await create_notification(
+            db, type="phone_offline", severity="warning",
+            title=f"ফোন {days_n} দিন ধরে অফলাইন", body=text,
+            meta={"offline_days": days_n, "channel": "phone"},
+        )
+        if telegram.configured():
+            try:
+                from app.core.config import settings as _settings
+
+                if _settings.TELEGRAM_OWNER_ID:
+                    await telegram.send_text(_settings.TELEGRAM_OWNER_ID, text)
+            except Exception:  # noqa: BLE001 — a failed Telegram send must never break the alert
+                logger.warning("phone-offline telegram alert failed", exc_info=True)
+        await db.commit()
+        wake.notify()
+        return {"alerted": True, "offline_days": days_n}
+    except Exception:  # noqa: BLE001
+        logger.exception("phone-offline check failed")
+        await db.rollback()
+        return {"alerted": False, "reason": "error"}
 
 
 async def _active_device(db: AsyncSession) -> InboxDevice | None:
@@ -37,7 +98,7 @@ async def queue_for_device(db: AsyncSession, *, kind: str, target: str, body: st
     dev = await _active_device(db)
     if not dev:
         raise SendError("কোনো ফোন সংযুক্ত নেই — “সুমনের ভার্চুয়াল সহকারী” অ্যাপ জোড়া লাগান")
-    if dev.last_seen_at and datetime.now(timezone.utc) - dev.last_seen_at > ONLINE:
+    if _aware(dev.last_seen_at) and datetime.now(timezone.utc) - _aware(dev.last_seen_at) > ONLINE:
         raise SendError("ফোনটি অনেকদিন সংযোগ দেয়নি — অ্যাপ খুলে ইন্টারনেট চালু করুন")
     cmd = InboxCommand(device_id=dev.id, msg_id=msg_id, kind=kind, target=target[:80], body=body)
     db.add(cmd)

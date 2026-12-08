@@ -81,6 +81,10 @@ export type Contact = {
   need: string | null; summary: string | null; unread: number; last_message_at: string | null; preview: string;
   ago?: string; source_label?: string; purpose?: string;
   draft_id?: string | null; draft_body?: string | null;
+  /** Per-person profile JSON from the server (tone, address, reply length, sensitive topics…). */
+  profile?: Record<string, unknown> | null;
+  lang?: string | null;
+  calls_him?: string | null;
 };
 
 export type CustomRole = {
@@ -282,6 +286,30 @@ export type BrainPlan = {
   blocked: boolean; block_reason: string; steps: string[]; timestamp: string;
 };
 
+/** Phase 0 — "AI কী দেখল": metadata-only (আসল লেখা কখনো নয়)। সার্ভার এজেন্ট বানাচ্ছে:
+ *  GET /admin/wa/privacy/ai-audit?days=7 → { days, total, items: [{ at, provider, model, kind, chars, pseudonymized, tier }] } */
+export type AiAuditEntry = {
+  at: string; provider: string; model?: string | null;
+  kind: 'chat' | 'translate' | 'vision' | 'writing' | 'json' | 'voice' | 'photo';
+  chars: number; pseudonymized: boolean; tier: 'tier0-local' | 'tier1-masked' | 'tier2-pass';
+};
+export type AiAudit = { days: number; total: number; items: AiAuditEntry[] };
+
+/** Phase 7 — সার্ভারের লেখা সকালের ডাইজেস্ট (থাকলে)। সার্ভার এজেন্ট বানাচ্ছে:
+ *  GET /admin/wa/digest/latest → { at, time, lines: string[], cost_note?: string } */
+export type DigestLatest = { at: string | null; time: string; lines: string[]; cost_note?: string | null };
+
+/** Phase 1/3 — প্রতি-মানুষের প্রোফাইল। সার্ভার এজেন্ট বানাচ্ছে:
+ *  PATCH /admin/wa/contacts/{id}/profile — engine-এর মতো profile JSON-এ মেশানো, স্কিমা বদল নয়। */
+export type PersonProfilePatch = {
+  lang?: 'bn' | 'sylheti' | 'en';
+  tone?: 'auto' | 'short' | 'warm' | 'formal';
+  reply_length?: 'short' | 'medium' | 'detailed';
+  address?: string;
+  sensitive_topics?: string[];
+  reply_timing?: 'now' | 'normal' | 'later';
+};
+
 /** How to show an error: a slow answer is only a note, everything else is a real error. */
 export const errTone = (e: unknown): 'info' | 'danger' => (e instanceof VaError && e.kind === 'timeout' ? 'info' : 'danger');
 
@@ -335,7 +363,13 @@ export const va = {
     call<{ items: Contact[]; total: number; page: number }>('GET', `/admin/wa/contacts?view=${view}&q=${encodeURIComponent(q)}&page=${page}&src=${encodeURIComponent(src.join(','))}`),
   business: () => call<{ available?: boolean; pending_orders: number; pending_bookings: number; new_leads: number; new_applications: number }>('GET', '/admin/inbox/business'),
   contact: (id: string) => call<{ contact: Contact; messages: Message[]; notes: { id: string; text: string }[]; tasks: { id: string; title: string; is_done: boolean }[] }>('GET', `/admin/wa/contacts/${id}`),
-  patchContact: (id: string, patch: Partial<Pick<Contact, 'name' | 'relation' | 'mode' | 'engine' | 'is_vip' | 'is_family' | 'is_blocked' | 'state' | 'category' | 'tags'>>) => call<unknown>('PATCH', `/admin/wa/contacts/${id}`, patch),
+  patchContact: (id: string, patch: Partial<Pick<Contact, 'name' | 'relation' | 'mode' | 'engine' | 'is_vip' | 'is_family' | 'is_blocked' | 'state' | 'category' | 'tags' | 'calls_him'>>) => call<unknown>('PATCH', `/admin/wa/contacts/${id}`, patch),
+  /** Per-person profile card — EXPECTED endpoint (server agent builds it): PATCH /admin/wa/contacts/{id}/profile. */
+  patchContactProfile: (id: string, patch: PersonProfilePatch) => call<unknown>('PATCH', `/admin/wa/contacts/${id}/profile`, patch),
+  /** Phase 0 — EXPECTED endpoint (server agent builds it): GET /admin/wa/privacy/ai-audit?days=7. */
+  aiAudit: (days = 7) => call<AiAudit>('GET', `/admin/wa/privacy/ai-audit?days=${days}`),
+  /** Phase 7 — EXPECTED endpoint (server agent builds it): GET /admin/wa/digest/latest. */
+  digestLatest: () => call<DigestLatest>('GET', '/admin/wa/digest/latest'),
   reply: (id: string, text: string) => call<unknown>('POST', `/admin/wa/contacts/${id}/reply`, { text }),
   suggest: (id: string, opts: string | { instruction?: string; tone?: 'auto' | 'short' | 'warm' | 'formal'; avoid?: string[]; variant?: number } = '') => {
     const body = typeof opts === 'string' ? { instruction: opts } : { instruction: opts.instruction ?? '', tone: opts.tone ?? 'auto', avoid: opts.avoid ?? [], variant: opts.variant ?? 0 };

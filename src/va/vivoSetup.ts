@@ -1,0 +1,77 @@
+/**
+ * Phase 10 (app part) — Vivo সেটআপ চেকলিস্ট + FCM জাগানো সুইচ।
+ *
+ * Vivo (আর Xiaomi/Oppo/Samsung) ব্যাটারি-সেভার ফোরগ্রাউন্ড সার্ভিসও মেরে ফেলে —
+ * কোড দিয়ে হারানো যায় না, মালিকের হাতের কাজ। তাই চেকলিস্ট: ধাপে ধাপে সহজ বাংলা,
+ * যেখানে সিস্টেম সেটিংস খোলা যায় সেখানে "খুলুন" বোতাম, যেখানে যায় না সেখানে হাতে করার নির্দেশ।
+ * ব্যাটারি-ছাড় (whitelist) ইতিমধ্যে আছে: bridge.getStatus().batteryExempt +
+ * bridge.openBatterySettings() — জোর করে চাওয়া হয় না, একবার দেখিয়ে দেওয়া হয়।
+ *
+ * FCM: Firebase কনফিগ (google-services.json + firebase-messaging) ছাড়া FCM চলে না —
+ * সেটা এই বিল্ডে নেই। FcmWakeReceiver তাই ডিফল্টে বন্ধ (manifest enabled=false) আর
+ * সুইচও ডিফল্টে বন্ধ; Firebase না থাকলে সুইচ কিছু করে না, স্ক্রিন সেটা সৎভাবে বলে।
+ */
+
+export type VivoStepKey = 'high-bg-power' | 'autostart' | 'recents-lock' | 'battery-unrestricted';
+
+export type VivoStep = {
+  key: VivoStepKey;
+  titleBn: string;
+  howBn: string[];
+  /** 'battery' = ব্যাটারি সেটিংস খুলুন · 'app' = অ্যাপের তথ্য খুলুন · 'manual' = হাতে করতে হবে */
+  open: 'battery' | 'app' | 'manual';
+  doneLabelBn: string;
+};
+
+export const VIVO_STEPS: VivoStep[] = [
+  {
+    key: 'high-bg-power',
+    titleBn: 'পেছনে বেশি বিদ্যুৎ খরচ (High background power)',
+    howBn: ['সেটিংস → ব্যাটারি → ব্যাকগ্রাউন্ডে বেশি বিদ্যুৎ খরচ', 'এই অ্যাপটি খুঁজে চালু করুন'],
+    open: 'battery',
+    doneLabelBn: 'চালু আছে ✓',
+  },
+  {
+    key: 'autostart',
+    titleBn: 'অটোস্টার্ট চালু',
+    howBn: ['সেটিংস → অ্যাপ → এই অ্যাপ → অটোস্টার্ট', 'চালু করুন — নইলে ফোন রিস্টার্টের পর সহকারী নিজে শুরু হবে না'],
+    open: 'app',
+    doneLabelBn: 'চালু আছে ✓',
+  },
+  {
+    key: 'recents-lock',
+    titleBn: 'সাম্প্রতিক অ্যাপে তালা (Recents lock)',
+    howBn: ['নিচের ▢ বোতাম চেপে সাম্প্রতিক অ্যাপ খুলুন', 'এই অ্যাপের কার্ডে তালা চিহ্ন চাপুন — সোয়াইপে মুছবে না'],
+    open: 'manual',
+    doneLabelBn: 'তালা দেওয়া আছে ✓',
+  },
+  {
+    key: 'battery-unrestricted',
+    titleBn: 'ব্যাটারি: কোনো বাধা নয় (Unrestricted)',
+    howBn: ['নিচের বোতামে ব্যাটারি সেটিংস খুলুন', 'ব্যাটারি অপ্টিমাইজেশন থেকে এই অ্যাপ বাদ দিন (ছাড় পাওয়া)'],
+    open: 'battery',
+    doneLabelBn: 'ছাড় পাওয়া আছে ✓',
+  },
+];
+
+/** ব্রিজের অবস্থা থেকে কোন ধাপগুলো নিশ্চিতভাবে হয়েছে — বাকিগুলো "জানা যায়নি", ভান করা হয় না। */
+export function vivoStepDone(key: VivoStepKey, status: { batteryExempt: boolean; serviceAlive: boolean }): boolean | null {
+  if (key === 'battery-unrestricted') return status.batteryExempt;
+  // অটোস্টার্ট / Recents লক / High background power — Android API দিয়ে পড়া যায় না; মালিক নিজে টিক দেবেন।
+  return null;
+}
+
+export function vivoDoneCount(steps: { key: VivoStepKey; done: boolean | null }[]): number {
+  return steps.filter((s) => s.done === true).length;
+}
+
+/** FCM জাগানো সুইচ — Firebase না থাকলে সুইচ যতই চালু থাকুক, কিছুই হবে না (inert)। */
+export function fcmEffective(args: { switchOn: boolean; firebaseConfigured: boolean }): boolean {
+  return args.switchOn && args.firebaseConfigured;
+}
+
+export function fcmNoteBn(args: { switchOn: boolean; firebaseConfigured: boolean }): string {
+  if (!args.firebaseConfigured) return 'Firebase এখনো বসানো হয়নি — এই সুইচ এখন কিছু করবে না। সার্ভার থেকে জাগানোর ব্যবস্থা বসলে তখন চালু করবেন।';
+  if (!args.switchOn) return 'বন্ধ আছে — ফোনকে সার্ভার জাগাবে না, ফোন নিজে সার্ভারের সাথে যোগাযোগ রাখবে।';
+  return 'চালু আছে — সার্ভার জরুরি বার্তায় ফোনকে জাগাতে পারবে।';
+}

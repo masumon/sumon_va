@@ -276,7 +276,9 @@ def _engine_keyboard(contact_id: uuid.UUID) -> dict[str, Any]:
 
 
 def _approval_keyboard(draft_id: uuid.UUID, contact_id: uuid.UUID | None = None) -> dict[str, Any]:
-    rows = [[{"text": "✅ পাঠান", "callback_data": f"a:{draft_id}"}, {"text": "🗑 বাদ দিন", "callback_data": f"x:{draft_id}"}]]
+    rows = [[{"text": "✅ পাঠান", "callback_data": f"a:{draft_id}"},
+             {"text": "✏️ ঠিক করে পাঠান", "callback_data": f"w:{draft_id}"},
+             {"text": "🗑 বাদ দিন", "callback_data": f"x:{draft_id}"}]]
     if contact_id is not None:
         rows += _engine_keyboard(contact_id)["inline_keyboard"]
     return {"inline_keyboard": rows}
@@ -294,7 +296,7 @@ async def send_approval(db: AsyncSession, contact: WaContact, incoming: WaMessag
         lines += ["", "✍ সহকারীর খসড়া উত্তর:", draft_plain[:1500]]
     else:
         lines += ["", "⚙ এই মানুষের ইঞ্জিন বদলাতে নিচের বোতাম চাপুন — পরের বার্তা থেকে সেভাবেই উত্তর যাবে।"]
-    lines += ["", "↩ এই বার্তার Reply-তে নিজে লিখলে সেটাই ওই মানুষের কাছে যাবে।"]
+    lines += ["", "↩ এই বার্তার Reply-তে নিজে লিখলে সেটাই ওই মানুষের কাছে যাবে। ✏️ বোতাম চাপলেও Reply-তে ঠিক করা উত্তর লিখুন।"]
     try:
         mid = await send_text(settings.TELEGRAM_OWNER_ID, chr(10).join(lines),
                               reply_markup=_approval_keyboard(draft.id, contact.id) if draft is not None else _engine_keyboard(contact.id))
@@ -328,6 +330,24 @@ async def _owner_reply_from_telegram(db: AsyncSession, chat_id: Any, reply_to: d
     if contact is None:
         return
     now = datetime.now(timezone.utc)
+    # Phase 1: the owner's edited reply IS the learning signal — record the
+    # draft → final diff in the example bank BEFORE discarding the draft.
+    # (Tier 0 is never stored; family examples are skipped by the recorder.)
+    try:
+        _cfg = await wcfg.load_config(db)
+        _waiting = (await db.execute(select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.status == "draft")
+                                     .order_by(WaMessage.created_at.desc()).limit(1))).scalar_one_or_none()
+        _draft_text = privacy.unseal(_waiting.body) if _waiting and _waiting.body else ""
+        _inbound_text = privacy.unseal(card.transcript or card.body) or ""
+        await flow.record_owner_correction(db, contact, _inbound_text, _draft_text, text[:4000],
+                                           "telegram_edit", category=contact.category or "",
+                                           family_ai=bool((_cfg.get("ai") or {}).get("family_ai")))
+    except Exception:  # noqa: BLE001 — learning must never block the owner's reply
+        logger.warning("telegram edit recording failed", exc_info=True)
+        await db.rollback()
+        contact = await db.get(WaContact, card.contact_id)
+        if contact is None:
+            return
     # the owner answered: the assistant's waiting draft for this person is no longer needed
     for d in (await db.execute(select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.status == "draft"))).scalars().all():
         d.status = "discarded"
@@ -386,11 +406,34 @@ async def _approve_from_telegram(db: AsyncSession, draft_id: str, send: bool) ->
         return "বোঝা গেল না"
     if not m or m.direction != "out" or m.status not in ("draft", "failed"):
         return "এটা আর অপেক্ষায় নেই (আগেই পাঠানো বা বাদ দেওয়া হয়েছে)"
+    contact = await db.get(WaContact, m.contact_id)
+    # Phase 1: every approval / rejection is a learning signal — record the
+    # (inbound → approved reply) pair and the draft→final diff (for ✅ the
+    # diff is empty; for 🗑 the pair is stored as a negative example, never
+    # reused as a reply template). Tier 0 is never stored.
+    try:
+        _cfg = await wcfg.load_config(db)
+        _inbound = (await db.execute(select(WaMessage).where(WaMessage.contact_id == m.contact_id, WaMessage.direction == "in")
+                                     .order_by(WaMessage.created_at.desc()).limit(1))).scalar_one_or_none()
+        _inbound_text = privacy.unseal(_inbound.transcript or _inbound.body) if _inbound else ""
+        _draft_text = privacy.unseal(m.body) or ""
+        if contact is not None:
+            # For a rejection the "final" text is the draft itself: it is
+            # stored as a NEGATIVE example (never reused as a reply).
+            await flow.record_owner_correction(
+                db, contact, _inbound_text, _draft_text, _draft_text,
+                "telegram_approve" if send else "telegram_reject",
+                category=contact.category or "", family_ai=bool((_cfg.get("ai") or {}).get("family_ai")))
+    except Exception:  # noqa: BLE001 — learning must never block the approval
+        logger.warning("telegram approval recording failed", exc_info=True)
+        await db.rollback()
+        m = await db.get(WaMessage, uuid.UUID(draft_id))
+        if not m:
+            return "বোঝা গেল না"
     if not send:
         m.status = "discarded"
         await db.commit()
         return "🗑 বাদ দেওয়া হলো"
-    contact = await db.get(WaContact, m.contact_id)
     if contact and contact.is_blocked:
         return "এই ব্যক্তি ব্লক করা আছেন — পাঠানো হয়নি"
     m.status, m.send_after, m.error = "queued", datetime.now(timezone.utc), None
@@ -447,6 +490,18 @@ async def handle_callback(db: AsyncSession, cb: dict[str, Any]) -> None:
                 c.profile = {**(c.profile or {}), "engine": eng}
                 await db.commit()
                 note = f"✓ ইঞ্জিন: {brain.ENGINE_LABELS[eng]} — পরের বার্তা থেকে এভাবেই উত্তর যাবে"
+        try:
+            await answer_callback(str(cb.get("id") or ""), note[:190])
+        except SendError:
+            pass
+        if chat_id is not None and mid is not None:
+            try:
+                await edit_text(chat_id, mid, (msg.get("text") or "")[:3800] + chr(10) * 2 + note, None)
+            except SendError:
+                pass
+        return
+    if kind == "w":  # ✏️ edit: the owner replies to the card with the corrected text (recorded as the approved reply)
+        note = "✏️ ঠিক করে পাঠাতে চাইলে এই কার্ডের Reply-তে ঠিক করা উত্তর লিখুন — সেটাই ওই মানুষের কাছে যাবে, আর সংশোধনটা শেখা হবে।"
         try:
             await answer_callback(str(cb.get("id") or ""), note[:190])
         except SendError:

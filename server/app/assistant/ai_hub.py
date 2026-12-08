@@ -30,7 +30,7 @@ import logging
 import re
 import time
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 import httpx
@@ -48,6 +48,10 @@ logger = logging.getLogger(__name__)
 CONN_SETTING = "ai_hub_connections_enc"
 STATS_SETTING = "ai_hub_stats"
 PREFS_SETTING = "ai_hub_prefs"
+QUOTA_SETTING = "ai_hub_quota"          # Phase 2: per-provider quota state (persisted — rest survives a restart)
+EXACT_CACHE_SETTING = "va_ai_exact_cache"      # Phase 2: exact cache (SHA256 keys)
+SEMANTIC_CACHE_SETTING = "va_ai_semantic_cache"  # Phase 6: semantic cache (pseudonymized keys)
+MEDIA_CACHE_SETTING = "va_ai_media_cache"      # Phase 6: media-id cache (30-day reuse)
 TASKS = ("chat", "translate", "vision", "writing", "json")
 PAID_PROVIDERS = {"openai", "anthropic", "deepseek", "xai"}
 DEFAULT_PREFS: dict[str, Any] = {"allow_paid": True, "paid_daily_cap": 100, "tasks": {}}
@@ -78,6 +82,194 @@ _BN = re.compile(r"[ঀ-৿]")
 
 _state: dict[str, Any] = {"at": 0.0, "conns": None, "prefs": None, "stats": None, "dirty_at": 0.0}
 _rest: dict[str, float] = {}
+# Phase 2 quota state (persisted): conn_id -> {"rest_until": ts, "reset_at": iso|None, "kind": str, "provider": str}
+_quota: dict[str, dict[str, Any]] = {}
+# Phase 2/6 caches (persisted with the stats flush, capped): exact by SHA256 key,
+# semantic as a list of pseudonymized-key entries, media by media_id.
+_exact_cache: dict[str, dict[str, Any]] = {}
+_semantic_cache: list[dict[str, Any]] = []
+_media_cache: dict[str, dict[str, Any]] = {}
+# Phase 0 audit log, in-memory (metadata only; flushed with the stats flush).
+_audit_mem: list[dict[str, Any]] = []
+
+
+# ── Phase 2 — quota state: reset-aware retry ──────────────────────────────────
+# A quota 429 does NOT clear in a fixed 15 minutes: it clears at the
+# provider's reset time (daily → next UTC midnight, monthly → 1st of next
+# month, minute → +60 s, credit → never on its own). The rest is persisted
+# so a server restart does not forget it.
+
+def quota_reset_at(provider: str, now: datetime | None = None) -> datetime | None:
+    """When this provider's quota resets (None = no automatic reset)."""
+    now = now or datetime.now(timezone.utc)
+    window = QUOTA_PROFILES.get(provider, {}).get("window", "daily")
+    if window == "daily":
+        return (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    if window == "monthly":
+        y, m = (now.year + 1, 1) if now.month == 12 else (now.year, now.month + 1)
+        return now.replace(year=y, month=m, day=1, hour=0, minute=0, second=0, microsecond=0)
+    if window == "minute":
+        return now + timedelta(seconds=60)
+    return None  # "credit": only billing/top-up brings it back
+
+
+def rest_until_for(kind: str, provider: str, now: float | None = None) -> float:
+    """Epoch seconds until this failure kind may be retried (reset-aware)."""
+    now_ts = now if now is not None else time.time()
+    if kind == "quota":
+        reset = quota_reset_at(provider, datetime.fromtimestamp(now_ts, tz=timezone.utc))
+        return reset.timestamp() if reset is not None else now_ts + REST_LIMIT
+    if kind == "rate":
+        return now_ts + REST_RATE
+    if kind == "bad_key":
+        return now_ts + REST_BAD_KEY
+    return now_ts + REST_ERROR
+
+
+def next_retry_at(conn_id: str, now: float | None = None) -> float | None:
+    """When a connection may be retried (persisted quota state); None = now."""
+    q = _quota.get(conn_id)
+    if not q:
+        return None
+    until = float(q.get("rest_until") or 0)
+    return until if until > (now if now is not None else time.time()) else None
+
+
+def _set_quota(conn: dict[str, Any], kind: str) -> None:
+    """Record one failure in the persisted quota state (and the in-memory rest)."""
+    until = rest_until_for(kind, str(conn.get("provider") or ""))
+    _rest[conn["id"]] = until
+    reset = quota_reset_at(str(conn.get("provider") or "")) if kind == "quota" else None
+    _quota[conn["id"]] = {"rest_until": until,
+                          "reset_at": reset.isoformat(timespec="seconds") if reset else None,
+                          "kind": kind, "provider": str(conn.get("provider") or "")}
+
+
+def _clear_quota(conn_id: str) -> None:
+    _quota.pop(conn_id, None)
+    _rest.pop(conn_id, None)
+
+
+def quota_status() -> list[dict[str, Any]]:
+    """Persisted quota state, for the admin status screen."""
+    now_ts = time.time()
+    out = []
+    for cid, q in _quota.items():
+        until = float(q.get("rest_until") or 0)
+        out.append({"connection_id": cid, "provider": q.get("provider", ""), "kind": q.get("kind", ""),
+                    "resting": until > now_ts, "rest_until": datetime.fromtimestamp(until, timezone.utc).isoformat(timespec="seconds") if until else "",
+                    "reset_at": q.get("reset_at") or ""})
+    return out
+
+
+# ── Phase 2 — exact cache (SHA256, TTL hours–days) ────────────────────────────
+
+def exact_cache_key(task: str, user: str) -> str:
+    return hashlib.sha256(f"{task}\n{user}".encode("utf-8")).hexdigest()
+
+
+def _entry_valid(entry: dict[str, Any], now_ts: float) -> bool:
+    try:
+        at = datetime.fromisoformat(str(entry.get("at") or "")).timestamp()
+    except ValueError:
+        return False
+    return now_ts - at < float(entry.get("ttl_h") or 24) * 3600
+
+
+def exact_cache_get(store: dict[str, Any], key: str, now_ts: float | None = None) -> str | None:
+    entry = store.get(key)
+    if not isinstance(entry, dict):
+        return None
+    now_ts = now_ts if now_ts is not None else time.time()
+    return str(entry.get("reply") or "") if _entry_valid(entry, now_ts) else None
+
+
+def exact_cache_put(store: dict[str, Any], key: str, reply: str, ttl_h: float = 24,
+                    now: datetime | None = None, cap: int = 200) -> dict[str, Any]:
+    """Store one exact-cache entry (oldest evicted past the cap)."""
+    now = now or datetime.now(timezone.utc)
+    store[key] = {"reply": reply, "at": now.isoformat(timespec="seconds"), "ttl_h": ttl_h}
+    while len(store) > cap:
+        oldest = min(store, key=lambda k: str(store[k].get("at") or ""))
+        del store[oldest]
+    return store
+
+
+# ── Phase 6 — semantic cache (pseudonymized keys, threshold ≥ 0.93) ──────────
+
+SEMANTIC_THRESHOLD = 0.93
+
+
+def semantic_cache_lookup(store: list[dict[str, Any]], query: str, *, threshold: float = SEMANTIC_THRESHOLD,
+                          person: str | None = None, topic: str | None = None,
+                          now_ts: float | None = None) -> str | None:
+    """Closest cached reply for the same meaning (per-person/per-topic).
+    Keys are pseudonymized text, never raw PII. Never used for
+    family-private / time-sensitive / personal answers — the caller decides
+    that with `allow_cache`/`sensitive` before calling."""
+    from app.assistant import classifier as _clf
+
+    now_ts = now_ts if now_ts is not None else time.time()
+    best: tuple[float, str] | None = None
+    for entry in store:
+        if not isinstance(entry, dict) or not _entry_valid(entry, now_ts):
+            continue
+        if person and entry.get("person") not in (None, person):
+            continue
+        if topic and entry.get("topic") not in (None, topic):
+            continue
+        score = _clf.token_similarity(query or "", str(entry.get("key") or ""))
+        if score >= threshold and (best is None or score > best[0]):
+            best = (score, str(entry.get("reply") or ""))
+    return best[1] if best else None
+
+
+def semantic_cache_put(store: list[dict[str, Any]], key: str, reply: str, *,
+                       person: str | None = None, topic: str | None = None,
+                       ttl_h: float = 24, now: datetime | None = None, cap: int = 200) -> list[dict[str, Any]]:
+    """Store one semantic-cache entry (key must already be pseudonymized)."""
+    now = now or datetime.now(timezone.utc)
+    store[:] = [e for e in store if e.get("key") != key]
+    store.append({"key": key, "reply": reply, "person": person, "topic": topic,
+                  "at": now.isoformat(timespec="seconds"), "ttl_h": ttl_h})
+    while len(store) > cap:
+        store.pop(0)
+    return store
+
+
+# ── Phase 6 — media-id cache (30-day reuse) ───────────────────────────────────
+
+def media_cache_get(store: dict[str, Any], media_id: str, now_ts: float | None = None,
+                    ttl_days: int = 30) -> str | None:
+    entry = store.get(media_id)
+    if not isinstance(entry, dict):
+        return None
+    now_ts = now_ts if now_ts is not None else time.time()
+    try:
+        at = datetime.fromisoformat(str(entry.get("at") or "")).timestamp()
+    except ValueError:
+        return False
+    return str(entry.get("text") or "") if now_ts - at < ttl_days * 86400 else None
+
+
+def media_cache_put(store: dict[str, Any], media_id: str, text: str,
+                    now: datetime | None = None, cap: int = 200) -> dict[str, Any]:
+    now = now or datetime.now(timezone.utc)
+    store[media_id] = {"text": text, "at": now.isoformat(timespec="seconds")}
+    while len(store) > cap:
+        oldest = min(store, key=lambda k: str(store[k].get("at") or ""))
+        del store[oldest]
+    return store
+
+
+def _audit(provider: str, tier: int, pseudonymized: bool, message_id: str | None = None,
+           event: str = "ai_call") -> None:
+    """Append one metadata-only audit entry to the in-memory log (flushed
+    with the stats flush). Content is never recorded."""
+    _audit_mem.append(privacy.audit_entry(provider=provider, tier=tier, pseudonymized=pseudonymized,
+                                          message_id=message_id, event=event))
+    while len(_audit_mem) > privacy.AI_AUDIT_MAX:
+        _audit_mem.pop(0)
 
 
 class HubError(Exception):
@@ -113,7 +305,38 @@ def _fresh_stats() -> dict[str, Any]:
 async def _load(db: AsyncSession, force: bool = False) -> None:
     if not force and _state["conns"] is not None and time.monotonic() - _state["at"] < 60:
         return
-    rows = await _rows(db, [CONN_SETTING, STATS_SETTING, PREFS_SETTING])
+    rows = await _rows(db, [CONN_SETTING, STATS_SETTING, PREFS_SETTING, QUOTA_SETTING,
+                            EXACT_CACHE_SETTING, SEMANTIC_CACHE_SETTING, MEDIA_CACHE_SETTING])
+    # Phase 2: persisted quota state restores the in-memory rest windows, so a
+    # restart does not forget that a provider is resting until its reset time.
+    try:
+        saved_quota = json.loads(rows[QUOTA_SETTING].value) if QUOTA_SETTING in rows and rows[QUOTA_SETTING].value else {}
+        if isinstance(saved_quota, dict):
+            _quota.update({k: v for k, v in saved_quota.items() if isinstance(v, dict)})
+            now_ts = time.time()
+            for cid, q in list(_quota.items()):
+                until = float(q.get("rest_until") or 0)
+                if until > now_ts:
+                    _rest[cid] = until
+                else:
+                    _quota.pop(cid, None)
+    except (ValueError, TypeError):
+        pass
+    for key, store in ((EXACT_CACHE_SETTING, _exact_cache), (MEDIA_CACHE_SETTING, _media_cache)):
+        try:
+            data = json.loads(rows[key].value) if key in rows and rows[key].value else {}
+            if isinstance(data, dict):
+                store.clear()
+                store.update(data)
+        except (ValueError, TypeError):
+            pass
+    try:
+        data = json.loads(rows[SEMANTIC_CACHE_SETTING].value) if SEMANTIC_CACHE_SETTING in rows and rows[SEMANTIC_CACHE_SETTING].value else []
+        if isinstance(data, list):
+            _semantic_cache.clear()
+            _semantic_cache.extend(data)
+    except (ValueError, TypeError):
+        pass
     conns: list[dict[str, Any]] = []
     enc = rows[CONN_SETTING].value if CONN_SETTING in rows else ""
     if enc:
@@ -170,11 +393,17 @@ async def _save_conns(db: AsyncSession, conns: list[dict[str, Any]]) -> None:
 
 
 async def _flush_stats(force: bool = False) -> None:
-    """Persist stats at most every 30 s, outside the caller's session via a serialized background write."""
+    """Persist stats at most every 30 s, outside the caller's session via a serialized background write.
+    The same flush persists the quota state, both caches and the AI audit log."""
     if not force and time.monotonic() - _state["dirty_at"] < 30:
         return
     _state["dirty_at"] = time.monotonic()
     snapshot = json.dumps(_state["stats"], ensure_ascii=False)
+    quota_snapshot = json.dumps(_quota, ensure_ascii=False)
+    exact_snapshot = json.dumps(_exact_cache, ensure_ascii=False)
+    semantic_snapshot = json.dumps(_semantic_cache, ensure_ascii=False)
+    media_snapshot = json.dumps(_media_cache, ensure_ascii=False)
+    audit_snapshot = list(_audit_mem)
 
     async def _persist() -> None:
         try:
@@ -182,7 +411,12 @@ async def _flush_stats(force: bool = False) -> None:
 
             async with AsyncSessionLocal() as s:
                 await _put(s, STATS_SETTING, snapshot, False)
+                await _put(s, QUOTA_SETTING, quota_snapshot, False)
+                await _put(s, EXACT_CACHE_SETTING, exact_snapshot, False)
+                await _put(s, SEMANTIC_CACHE_SETTING, semantic_snapshot, False)
+                await _put(s, MEDIA_CACHE_SETTING, media_snapshot, False)
                 await s.commit()
+                await privacy.save_ai_audit(s, audit_snapshot)
         except Exception as exc:  # noqa: BLE001
             logger.warning("AI hub: stats save failed: %s", exc)
 
@@ -281,6 +515,16 @@ def _candidates(task: str, need_vision: bool) -> list[tuple[dict[str, Any], dict
                 st = model_stats.get(f"{c['id']}|{m['id']}|{task}") or {}
                 if not (st.get("ok", 0) + st.get("fail", 0)):  # never tried: cold-start seed from the plan order
                     rank += (len(order) + 1 - _mp_routing.rank_of(str(c.get("provider") or ""), task)) * 0.01
+                    # Phase 2 capability seed: for the same untried model, the
+                    # provider best at this kind of work (voice/video/Bangla)
+                    # gets a small prior too, ordered by measured ranking.
+                    try:
+                        cap_order = ap.best_for(ap.capability_for_task(task), {str(cc.get("provider") or ""): _rank(cc, mm, task)
+                                                                               for cc, mm in pairs})
+                        cap_rank = cap_order.index(str(c.get("provider") or "")) if str(c.get("provider") or "") in cap_order else len(cap_order)
+                        rank += (len(cap_order) - cap_rank) * 0.005
+                    except Exception:  # noqa: BLE001 — capability advice must never break ranking
+                        pass
                 return rank
 
             pairs.sort(key=lambda p: (_tier_order(p[0]), -_eff_rank(p)))
@@ -350,11 +594,56 @@ def _why(exc: Exception) -> str:
 
 
 async def run(db: AsyncSession, task: str, system: str, user: str, *, images=None, json_mode: bool = False,
-              max_tokens: int = 2048, budget: float | None = None, meta: dict | None = None) -> str:
-    """Best available answer for `task`, trying connections in order. Raises HubError."""
+              max_tokens: int = 2048, budget: float | None = None, meta: dict | None = None,
+              is_family: bool = False, family_ai: bool = False, category: str | None = None,
+              message_id: str | None = None, allow_cache: bool = True, sensitive: bool = False,
+              cache_person: str | None = None, cache_topic: str | None = None) -> str:
+    """Best available answer for `task`, trying connections in order. Raises HubError.
+
+    Phase 0: the privacy gate runs FIRST — Tier 0 content never reaches any
+    provider (HubError, local brain only), Tier 1 only pseudonymized, and
+    family media stays local unless family_ai is on. Every call (including
+    blocked ones and cache hits) is written to the metadata-only audit log.
+    Phase 2/6: exact cache (SHA256) then semantic cache (≥0.93, pseudonymized
+    keys) are tried before any provider — never for sensitive content."""
     await _load(db)
     task = task if task in TASKS else "json"
     need_vision = bool(images)
+    # ── Phase 0 gate (the choke point: NO cloud-AI call bypasses this) ──
+    if need_vision and is_family and not family_ai:
+        # Images/voice cannot be pseudonymized: family media stays local.
+        # Checked before the text gate so the audit names the real reason
+        # (the media), not the text.
+        _audit("blocked", privacy.TIER_LOCAL_ONLY, False, message_id, event="blocked_family_media")
+        await _flush_stats()
+        raise HubError("পরিবারের ছবি/ভয়েস AI-এ পাঠানো হয় না — ফোনেই দেখা হবে।",
+                       "Family media never goes to AI.", 503)
+    gate = privacy.privacy_gate(user, is_family=is_family, family_ai=family_ai, category=category)
+    if gate["decision"] == "local_only":
+        _audit("blocked", gate["tier"], False, message_id, event="blocked_tier0")
+        await _flush_stats()
+        raise HubError("এই বার্তায় সংবেদনশীল তথ্য আছে (কোড/পরিচয়পত্র/স্বাস্থ্য/পরিবারের কথা) — AI-এ পাঠানো যাবে না, ব্রেইন নিজে সামলাবে।",
+                       "Tier 0 content — never sent to AI; handled locally by the brain.", 503)
+    # Free AI tiers may train on what they receive: other people's phone numbers / e-mails / long numbers leave only as placeholders.
+    user, _mapping = gate["safe_text"], gate["mapping"]
+    if _mapping:
+        system = system + "\n" + privacy.PLACEHOLDER_NOTE
+    # ── Phase 2/6 caches (exact → semantic), never for sensitive content ──
+    cacheable = bool(allow_cache and not sensitive and not need_vision and task in ("chat", "translate", "writing", "json"))
+    cache_key = exact_cache_key(task, user) if cacheable else ""
+    if cacheable:
+        hit = exact_cache_get(_exact_cache, cache_key)
+        if hit:
+            _audit("cache", gate["tier"], True, message_id, event="cache_hit_exact")
+            if meta is not None:
+                meta.update(cache_hit="exact", model="cache")
+            return privacy.restore(hit, _mapping)
+        sem = semantic_cache_lookup(_semantic_cache, user, person=cache_person, topic=cache_topic)
+        if sem:
+            _audit("cache", gate["tier"], True, message_id, event="cache_hit_semantic")
+            if meta is not None:
+                meta.update(cache_hit="semantic", model="cache")
+            return privacy.restore(sem, _mapping)
     pairs = _candidates(task, need_vision)
     if not pairs:
         if need_vision and any(c.get("enabled") for c in _state["conns"] or []):
@@ -364,10 +653,6 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
                        "No AI connection is available right now — see Admin → AI connections.", 503)
     budget = budget or (14.0 if task == "chat" else 150.0)
     per_call = 9.0 if task == "chat" else 90.0
-    # Free AI tiers may train on what they receive: other people's phone numbers / e-mails / long numbers leave only as placeholders.
-    user, _mapping = privacy.pseudonymize(user)
-    if _mapping:
-        system = system + "\n" + privacy.PLACEHOLDER_NOTE
     started = time.monotonic()
     last = ""
     has_audio = bool(images and any((m or "").lower().startswith("audio/") for m, _ in images))
@@ -386,6 +671,11 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
             if not text:
                 raise ValueError("empty reply")
             _record(conn["id"], model["id"], task, True, (time.monotonic() - t0) * 1000, conn.get("tier") == "paid")
+            _clear_quota(conn["id"])  # healthy again: no rest (a "limit" result keeps its rest)
+            _audit(str(conn.get("provider") or ""), gate["tier"], bool(_mapping), message_id)
+            if cacheable:
+                exact_cache_put(_exact_cache, cache_key, text)
+                semantic_cache_put(_semantic_cache, user, text, person=cache_person, topic=cache_topic)
             if meta is not None:
                 meta.update(label=conn.get("label"), model=model["id"], ms=round((time.monotonic() - t0) * 1000))
             await _flush_stats()
@@ -395,19 +685,22 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
             last = f"{conn.get('label')}: {_why(exc)}"
             code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
             if code in (401, 403):
-                _rest[conn["id"]] = time.time() + REST_BAD_KEY
+                _set_quota(conn, "bad_key")
                 conn["status"], conn["note"] = "bad", "কী কাজ করছে না — নতুন কী দিন"
                 conn["last_error"] = last
             elif code == 402:
-                _rest[conn["id"]] = time.time() + REST_BAD_KEY
+                _set_quota(conn, "bad_key")
                 conn["status"], conn["note"] = "limit", "পেমেন্ট/বিলিং প্রয়োজন — অন্য ফ্রি AI চলছে"
                 conn["last_error"] = last
             elif code == 429:
                 if _limit_kind(exc) == "quota":
-                    _rest[conn["id"]] = time.time() + REST_LIMIT
-                    conn["status"], conn["note"] = "limit", "ফ্রি সীমা শেষ — ১৫ মিনিট পর আবার চেষ্টা করুন"
+                    # Reset-aware retry (Phase 2): rest until the provider's
+                    # reset time, not a fixed 15 minutes.
+                    _set_quota(conn, "quota")
+                    reset = quota_reset_at(str(conn.get("provider") or ""))
+                    conn["status"], conn["note"] = "limit", ("ফ্রি সীমা শেষ — রিসেটের সময় (" + reset.strftime("%H:%M UTC") + ") আবার চেষ্টা করা হবে" if reset else "ফ্রি সীমা শেষ — ১৫ মিনিট পর আবার চেষ্টা করুন")
                 else:  # pure rate limit: a short burst, back in a minute
-                    _rest[conn["id"]] = time.time() + REST_RATE
+                    _set_quota(conn, "rate")
                     conn["status"], conn["note"] = "limit", "একটু বেশি চাপ — ১ মিনিট পরে আবার"
                 conn["last_error"] = last
             elif code == 404:
@@ -419,6 +712,7 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
             else:
                 _rest[f"{conn['id']}|{model['id']}"] = time.time() + REST_ERROR
                 conn["last_error"] = last
+            _audit(str(conn.get("provider") or ""), gate["tier"], bool(_mapping), message_id, event="ai_fail")
             logger.info("AI hub: %s/%s failed for %s: %s", conn.get("provider"), model["id"], task, _why(exc))
     await _flush_stats()
     ag._note_error(last or "সব AI সংযোগ ব্যর্থ")
@@ -602,6 +896,7 @@ async def summary(db: AsyncSession) -> dict[str, Any]:
     return {
         "enabled": enabled, "connections": [_public(c) for c in conns], "prefs": _state["prefs"],
         "today": {"count": st["count"], "paid": st["paid"]}, "best": best, "last_error": ag.last_error(),
+        "quota": quota_status(),
         "working": sum(1 for c in conns if c.get("enabled") and c.get("status") in ("ok", "limit") and c.get("models")),
     }
 

@@ -88,12 +88,37 @@ def _text_of(m: dict[str, Any]) -> tuple[str, str, str]:
         coords = f"{loc.get('latitude')},{loc.get('longitude')}" if loc.get("latitude") is not None else ""
         return "other", f"[লোকেশন: {label or coords or 'লোকেশন'}]", ""
     if t == "sticker":
-        return "other", "[স্টিকার]", ""
+        return "other", "[স্টিকার]", (m.get("sticker") or {}).get("id", "")
     if t == "reaction":
         return "other", f"[রিঅ্যাকশন: {(m.get('reaction') or {}).get('emoji') or '👍'}]", ""
+    if t == "contacts":  # Phase 9: parse the vCard (name/phone) instead of dropping it to "[contacts]"
+        return "other", coexist.parse_contact_card(m)[0], ""
+    if t in ("poll", "poll_update"):  # Phase 9: parse question/options/votes instead of "[poll]"
+        return "other", coexist.parse_poll(m)[0], ""
     if t in ("errors", "system", "unsupported"):
         return "other", "[সিস্টেম বার্তা]", ""
     return "other", f"[{t}]", ""
+
+
+def _rich_text_of(m: dict[str, Any]) -> tuple[str, str, str, dict[str, Any]]:
+    """_text_of plus the structured meta for parsed types (contact card / poll)."""
+    kind, body, media = _text_of(m)
+    extra: dict[str, Any] = {}
+    if m.get("type") == "contacts":
+        extra.update(coexist.parse_contact_card(m)[1])
+    elif m.get("type") in ("poll", "poll_update"):
+        extra.update(coexist.parse_poll(m)[1])
+    return kind, body, media, extra
+
+
+# One "owner took over" semantic, both paths (Phase 9): the notification path already
+# holds 12h (wa_config hold_hours); the webhook echo path used to fall back to 0.25h.
+OWNER_TAKEOVER_HOLD_HOURS = coexist.OWNER_TAKEOVER_HOLD_HOURS
+
+
+def _owner_hold_hours(cfg: dict[str, Any]) -> float:
+    """Owner-takeover hold in hours: the configured hold_hours, or 12h when unset."""
+    return float(cfg.get("hold_hours") or OWNER_TAKEOVER_HOLD_HOURS)
 
 
 # ── 1. Official Meta WhatsApp Cloud / Coexistence Webhook ────────────────────
@@ -168,10 +193,14 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                     phone = brain.normalize_phone(m.get("from", "")) or str(m.get("from_user_id") or "")[:20]
                     if not phone:
                         continue
+                    ts = datetime.fromtimestamp(int(m.get("timestamp") or _now().timestamp()), tz=timezone.utc)
+                    # Phase 9: a reaction is linked to its original message, never a standalone line.
+                    if await coexist.link_reaction(db, m, phone, ts):
+                        continue
                     try:
                         async with db.begin_nested():
                             contact = await flow.upsert_contact(db, phone, names.get(m.get("from")))
-                            kind, body, media = _text_of(m)
+                            kind, body, media, rich_meta = _rich_text_of(m)
                             safe_body, masked = privacy.mask_secrets((body or "")[:4000])
                             mp_flags: dict[str, Any] = {}
                             try:
@@ -183,10 +212,23 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                                     mp_flags["scam_risk"] = True
                             except Exception:  # noqa: BLE001
                                 mp_flags = {}
-                            ts = datetime.fromtimestamp(int(m.get("timestamp") or _now().timestamp()), tz=timezone.utc)
                             is_self = bool(biz_phone and phone == biz_phone)
                             stored_body = privacy.seal(safe_body) if privacy.is_private(contact) else safe_body
-                            msg_meta: dict[str, Any] = {**({"media_id": media} if media else {}), **({"masked": True} if masked else {}), **mp_flags}
+                            # Phase 9: group tag (so wa_flow's group gate refuses auto-reply),
+                            # reply/status-reply context, mute signal, parsed contact/poll meta.
+                            reply_meta = await coexist.reply_context_meta(db, m)
+                            msg_meta: dict[str, Any] = {
+                                **rich_meta,
+                                **({"media_id": media} if media else {}),
+                                **({"masked": True} if masked else {}),
+                                **mp_flags,
+                                **({"group": True} if coexist.is_group_message(m, val) else {}),
+                                **reply_meta,
+                                **({"muted": True} if coexist.is_muted_signal(m) else {}),
+                            }
+                            if media:
+                                # Phase 9: media metadata + 7-day expiry recorded on arrival (meta JSON).
+                                msg_meta = coexist.media_arrival_meta(msg_meta, media, kind, _now())
                             msg = WaMessage(
                                 contact_id=contact.id, direction="in", wa_id=wid, kind=kind,
                                 body=stored_body, status="received",
@@ -200,6 +242,22 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                                 contact.unread += 1
                             contact.last_inbound_at = contact.last_message_at = ts
                             await db.flush()
+                            if rich_meta.get("poll", {}).get("is_update"):
+                                await coexist.refresh_poll_original(db, contact.id, rich_meta)
+                            if kind == "audio" and not is_self:
+                                # Phase 9: join the webhook audio row with the listener's
+                                # duration row (same voice note) — best effort, never fatal.
+                                try:
+                                    await coexist.merge_webhook_audio(db, phone, msg, ts)
+                                except Exception:  # noqa: BLE001
+                                    pass
+                            if media and not is_self:
+                                # Phase 9: fetch the bytes promptly (media IDs die in 7 days)
+                                # in a background task, so the webhook's 200 stays fast.
+                                background.add_task(
+                                    coexist.download_and_record_media, media, msg.id, creds,
+                                    allow_storage=coexist.media_storage_enabled(cfg),
+                                )
                             if (_now() - ts) <= flow.WINDOW and not is_self:
                                 new_ids.append(msg.id)
                     except IntegrityError:
@@ -214,7 +272,7 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                             row.status, row.error = "failed", str((s.get("errors") or [{}])[0].get("title", ""))[:290]
 
             elif field == "smb_message_echoes":
-                hold_hrs = float(cfg.get("hold_hours") or 0.25)
+                hold_hrs = _owner_hold_hours(cfg)  # Phase 9: aligned to 12h — same "owner took over" as the notification path
                 for m in val.get("message_echoes") or []:
                     wid = m.get("id")
                     to_ph = brain.normalize_phone(str(m.get("to") or ""))

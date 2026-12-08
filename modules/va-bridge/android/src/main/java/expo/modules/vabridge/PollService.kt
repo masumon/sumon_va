@@ -39,6 +39,11 @@ class PollService : Service() {
         .setOngoing(true)
         .setOnlyAlertOnce(true)
         .build()
+      // Phase 10 (verified 2026-12-08): API 34+ uses FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
+      // which is EXEMPT from the Android 15 dataSync/mediaProcessing 6h/24h cap — the poll loop
+      // is a messaging service, not a data sync, so the cap cannot kill the 2–3-day run.
+      // The manifest declares both types (remoteMessaging|dataSync); onTimeout() already
+      // re-arms the watchdog and stops cleanly if the system ever does time us out.
       when {
         Build.VERSION.SDK_INT >= 34 -> startForeground(1, bootNote, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
         Build.VERSION.SDK_INT >= 29 -> startForeground(1, bootNote, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)

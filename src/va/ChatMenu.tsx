@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, usePathname } from 'expo-router';
 import { AppText as Text } from '../ui/AppText';
@@ -7,8 +7,9 @@ import { AppIcon } from '../ui/AppIcon';
 import type { IconName } from '../ui/AppKit';
 import { AppConfirmDialog, useAppFeedback } from '../ui/AppFeedback';
 import { useAppPreferences } from '../app/AppPreferences';
-import { border, radius, spacing } from '../theme';
+import { border, spacing } from '../theme';
 import { va, type Category, type Contact, errTone } from './api';
+import { menuAnchor } from './chatScroll';
 import { CATEGORY, CATEGORY_KEYS, categoryMeta, MODE, displayName } from './labels';
 import { num } from './bd';
 import { BrandLogo, brandFor, brandName } from './BrandLogo';
@@ -16,7 +17,9 @@ import { useShell } from './shell';
 
 type Item = { key: string; icon: IconName; bn: string; en: string; hintBn?: string; hintEn?: string; on?: boolean; danger?: boolean; run: () => void | Promise<unknown> };
 
-/** The ⋮ button for one chat. Everything you can do with this person lives here, exactly like WhatsApp's chat menu. */
+/** The ⋮ button for one chat. Everything you can do with this person lives here, exactly like WhatsApp's chat menu.
+ * মালিকের নির্দেশ (2026-12-08): নিচ থেকে ওঠা শিট নয় — ডান-উপরে ছোট ড্রপডাউন (menuAnchor),
+ * ⋮ বোতামের ঠিক নিচে বসে। */
 export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownChange }: { contact: Contact; onChanged?: () => void; size?: number; shown?: boolean; onShownChange?: (v: boolean) => void }) {
   const refreshAll = useShell((st) => st.refresh);
   const { colors, language } = useAppPreferences();
@@ -31,6 +34,8 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const anchor = menuAnchor({ insetsTop: insets.top, screenWidth: width });
   const { showSnackbar } = useAppFeedback();
   const c = contact;
 
@@ -89,7 +94,7 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
         <Pressable style={[styles.veil, { backgroundColor: colors.overlay }]} onPress={close} accessibilityLabel={bn ? 'বন্ধ' : 'Close'} />
-        <View style={[styles.sheet, { bottom: Math.max(spacing.sm, insets.bottom), backgroundColor: colors.surface, borderColor: colors.border, opacity: busy ? 0.85 : 1 }]}>
+        <View style={{ position: 'absolute', top: anchor.top, right: anchor.right, width: anchor.width, maxHeight: anchor.maxHeight, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', opacity: busy ? 0.85 : 1 }}>
           <View style={[styles.head, { borderBottomColor: colors.border }]}>
             <BrandLogo brand={brandFor(c.channel, c.phone)} size={38} />
             <View style={{ flex: 1 }}>
@@ -98,7 +103,7 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
             </View>
             {sub ? <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'পেছনে' : 'Back'} onPress={() => setSub(null)} hitSlop={8}><AppIcon name="arrow-left" size={22} color={colors.textPrimary} /></Pressable> : <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={close} hitSlop={8}><AppIcon name="close" size={22} color={colors.textPrimary} /></Pressable>}
           </View>
-          <ScrollView style={{ maxHeight: 500 }}>
+          <ScrollView style={{ maxHeight: anchor.maxHeight - 60 }}>
             {sub === 'mode' ? (['inherit', 'auto', 'telegram', 'draft', 'notify'] as const).map((m) => choice(bn ? MODE[m].bn : MODE[m].en, c.mode === m, () => { void patch({ mode: m }, bn ? '✓ উত্তরের ধরন বদলানো হয়েছে' : '✓ Reply style updated'); close(); }))
               : sub === 'category' ? (CATEGORY_KEYS as readonly Category[]).map((k) => choice(`${bn ? CATEGORY[k].bn : CATEGORY[k].en}: ${bn ? CATEGORY[k].hintBn : CATEGORY[k].hintEn}`, c.category === k, () => { void patch({ category: k }, bn ? '✓ বিভাগ সেভ হয়েছে' : '✓ Category updated'); close(); }))
               : items.map(render)}
@@ -116,7 +121,6 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
 const styles = StyleSheet.create({
   dots: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   veil: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  sheet: { position: 'absolute', left: spacing.sm, right: spacing.sm, bottom: spacing.sm, borderRadius: radius.xl, borderWidth: border.thin, overflow: 'hidden' },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, padding: spacing.md, borderBottomWidth: border.thin },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, minHeight: 52, paddingHorizontal: spacing.md, borderBottomWidth: border.thin },
 });

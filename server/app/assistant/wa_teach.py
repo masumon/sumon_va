@@ -111,7 +111,10 @@ async def _save_json_list(db: AsyncSession, key: str, items: list[dict[str, Any]
 
 def is_inbound_policy_override_attempt(text: str) -> bool:
     """Detect untrusted inbound attempts to poison rules or bypass approval policy."""
-    return bool(_POLICY_OVERRIDE_RE.search(text or ""))
+    # Normalize the nukta spellings (ড + ়, র + ়) to the precomposed letter
+    # (ড়) so the same word spelled either way matches the guard.
+    normalized = (text or "").replace("\u09a1\u09bc", "\u09dc").replace("\u09b0\u09bc", "\u09dc")
+    return bool(_POLICY_OVERRIDE_RE.search(normalized))
 
 
 async def list_rules(db: AsyncSession, *, category: str = "", include_expired: bool = False) -> list[dict[str, Any]]:
@@ -244,3 +247,90 @@ async def relevant_teach_facts(
     if matched_terms:
         facts.append("[TEACH · সিলেটি অর্থ] " + ", ".join(matched_terms[:6]))
     return facts
+
+
+# ── Phase 1 — owner teaching backend: "শেখাও" + per-person profiles ─────────
+# "শেখাও" (direct teach): the owner says/writes one line ("মনে রাখো, স্ত্রীকে
+# সবসময় ছোট বাংলা উত্তর দেবে") → stored as a wa_teach rule (owner source
+# only; inbound messages can never create rules — see
+# is_inbound_policy_override_attempt). Per-person profiles live in the
+# settings table under PERSON_PROFILES_KEY and merge into the contact's
+# profile["person_profile"] (memory.set_person_profile) — the app's profile
+# card reads them from there.
+
+PERSON_PROFILES_KEY = "va_person_profiles"
+
+_TEACH_PREFIX = re.compile(r"^\s*(?:মনে\s*রাখো|মনে\s*রাখবে|শেখাও|শিখে\s*নাও|remember|learn\s+this)[:,।]?\s*", re.I)
+
+
+def parse_teach_text(text: str) -> dict[str, Any]:
+    """Parse one 'শেখাও' line into {rule_text, title, category, ok, why}.
+    Pure — no DB. Policy-override attempts are refused here too."""
+    raw = (text or "").strip()
+    if is_inbound_policy_override_attempt(raw):
+        return {"ok": False, "rule_text": "", "title": "", "category": "", "why": "নীতিমালা বদলানোর চেষ্টা — সংরক্ষণ করা হয়নি"}
+    body = _TEACH_PREFIX.sub("", raw).strip()
+    if len(body) < 5:
+        return {"ok": False, "rule_text": "", "title": "", "category": "", "why": "খুব ছোট — কী মনে রাখব, এক লাইনে লিখুন"}
+    lower = body.lower()
+    if any(w in lower for w in ("দাম", "টাকা", "price", "order", "অর্ডার")):
+        category = "business_rule"
+    elif any(w in lower for w in ("বলবে", "বলো", "উত্তর", "reply", "tone", "সুর")):
+        category = "reply_style"
+    else:
+        category = "owner_preference"
+    return {"ok": True, "rule_text": body[:800], "title": body[:120], "category": category, "why": ""}
+
+
+async def teach_direct(db: AsyncSession, text: str, *, contact_id: str | None = None,
+                       context_scope: str = "BOTH") -> dict[str, Any]:
+    """Store one owner-taught rule from a 'শেখাও' line. Returns the rule or
+    {ok: False, why}. Owner channel only — never call with inbound text."""
+    parsed = parse_teach_text(text)
+    if not parsed["ok"]:
+        return {"ok": False, "why": parsed["why"]}
+    rule = await add_rule(db, category=parsed["category"], title=parsed["title"], rule_text=parsed["rule_text"],
+                          context_scope=context_scope, contact_id=contact_id, source="owner_teach")
+    return {"ok": True, "rule": rule}
+
+
+async def _load_person_profiles(db: AsyncSession) -> dict[str, dict[str, Any]]:
+    rows = await _load_json_list(db, PERSON_PROFILES_KEY)
+    out: dict[str, dict[str, Any]] = {}
+    for it in rows:
+        if isinstance(it, dict) and it.get("contact_id"):
+            out[str(it["contact_id"])] = it
+    return out
+
+
+async def get_person_profile(db: AsyncSession, contact_id: str) -> dict[str, Any]:
+    """One person's stored profile (tone/style/address/language/timing/
+    sensitive topics) — the backend for the app's profile card."""
+    profiles = await _load_person_profiles(db)
+    return dict(profiles.get(str(contact_id)) or {})
+
+
+async def save_person_profile(db: AsyncSession, contact_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+    """Save/merge one person's profile fields. Owner channel only."""
+    from app.assistant import memory as _memory
+
+    profiles = await _load_person_profiles(db)
+    cur = profiles.get(str(contact_id)) or {"contact_id": str(contact_id)}
+    merged = _memory.set_person_profile({"person_profile": {k: v for k, v in cur.items() if k != "contact_id"}},
+                                        patch)
+    prof = dict(merged.get("person_profile") or {})
+    prof["contact_id"] = str(contact_id)
+    profiles[str(contact_id)] = prof
+    items = list(profiles.values())
+    await _save_json_list(db, PERSON_PROFILES_KEY, items[:500], "প্রতি-মানুষের প্রোফাইল (শেখানো পছন্দ)")
+    return prof
+
+
+async def delete_person_profile(db: AsyncSession, contact_id: str) -> bool:
+    """Forget one person's learned profile ('ভুলে যাও' button)."""
+    profiles = await _load_person_profiles(db)
+    if str(contact_id) not in profiles:
+        return False
+    del profiles[str(contact_id)]
+    await _save_json_list(db, PERSON_PROFILES_KEY, list(profiles.values()), "প্রতি-মানুষের প্রোফাইল (শেখানো পছন্দ)")
+    return True

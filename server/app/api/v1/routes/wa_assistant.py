@@ -434,6 +434,77 @@ async def patch_contact(cid: uuid.UUID, body: ContactPatch, db: AsyncSession = D
     return ApiResponse(data=_contact(c), message="সংরক্ষণ হয়েছে")
 
 
+# ── per-person profile card (Phase 1/3) ───────────────────────────────────────
+# The app's profile card (routes/profile.tsx) reads these fields from the TOP
+# level of WaContact.profile — lang, tone, reply_length, address,
+# sensitive_topics, reply_timing — and saves them here. The same values are
+# also synced into the teach backend's settings store (va_person_profiles,
+# wa_teach.save_person_profile) so "শেখাও" sees the same preferences; that
+# sync is best-effort — the contact's own profile is the source of truth and
+# must never fail because of it. No politics anywhere: the app already blocks
+# it client-side, the server refuses it again here.
+
+PROFILE_SENSITIVE_TOPICS = ("money", "religion", "family", "health", "personal")
+_PROFILE_POLITICS_WORDS = ("রাজনীতি", "politics", "political", "দল", "ভোট", "নির্বাচন")
+_PROFILE_KEYS = ("lang", "tone", "reply_length", "address", "sensitive_topics", "reply_timing")
+
+
+class ProfilePatch(BaseModel):
+    lang: str | None = Field(default=None, pattern="^(bn|sylheti|en)$")
+    tone: str | None = Field(default=None, pattern="^(auto|short|warm|formal)$")
+    reply_length: str | None = Field(default=None, pattern="^(short|medium|detailed)$")
+    reply_timing: str | None = Field(default=None, pattern="^(now|normal|later)$")
+    address: str | None = Field(default=None, max_length=80)
+    sensitive_topics: list[str] | None = Field(default=None, max_length=10)
+
+
+def _profile_view(c: WaContact) -> dict[str, Any]:
+    """The profile fields exactly as the app's card reads them back."""
+    prof = c.profile or {}
+    return {k: prof[k] for k in _PROFILE_KEYS if k in prof}
+
+
+def _profile_has_politics(text: str) -> bool:
+    t = (text or "").lower()
+    return any(w.lower() in t for w in _PROFILE_POLITICS_WORDS)
+
+
+@router.patch("/admin/wa/contacts/{cid}/profile", response_model=ApiResponse)
+async def patch_contact_profile(cid: uuid.UUID, body: ProfilePatch, db: AsyncSession = Depends(get_db), admin_id: str = Depends(owner_or_device(OWNER))):
+    """Save one person's profile card. Only the six app fields are stored;
+    unknown keys can never be smuggled in (Pydantic drops nothing silently —
+    the model only has these fields)."""
+    c = await _get_contact(db, cid)
+    data = body.model_dump(exclude_unset=True)
+    if not data:
+        return ApiResponse(data={"contact_id": str(c.id), "profile": _profile_view(c)}, message="কিছু বদলানো হয়নি")
+    topics = data.get("sensitive_topics")
+    if topics is not None:
+        topics = [str(t).strip()[:40] for t in topics]
+        unknown = [t for t in topics if t not in PROFILE_SENSITIVE_TOPICS]
+        if unknown:
+            raise HTTPException(status_code=400, detail=f"অচেনা সংবেদনশীল বিষয়: {', '.join(unknown)}")
+        data["sensitive_topics"] = topics
+    if data.get("address") is not None:
+        data["address"] = str(data["address"]).strip()
+    if (data.get("address") and _profile_has_politics(data["address"])) or any(_profile_has_politics(t) for t in (topics or [])):
+        raise HTTPException(status_code=400, detail="রাজনৈতিক বিষয় সহকারী কখনো মনে রাখে না")
+    c.profile = {**(c.profile or {}), **data}
+    _audit(db, admin_id, "wa_contact_profile", c.id, {"fields": sorted(data)})
+    await db.commit()
+    try:  # best-effort sync into the teach backend's store (its own commit)
+        from app.assistant import wa_teach as teach
+
+        await teach.save_person_profile(db, str(c.id), {
+            target: data[source] for target, source in
+            (("language", "lang"), ("tone", "tone"), ("style", "reply_length"),
+             ("timing", "reply_timing"), ("address", "address"),
+             ("sensitive_topics", "sensitive_topics")) if source in data})
+    except Exception:  # noqa: BLE001 — the contact's own profile is already saved above
+        pass
+    return ApiResponse(data={"contact_id": str(c.id), "profile": _profile_view(c)}, message="প্রোফাইল সংরক্ষণ হয়েছে")
+
+
 @router.delete("/admin/wa/contacts/{cid}", response_model=ApiResponse)
 async def erase_contact(cid: uuid.UUID, db: AsyncSession = Depends(get_db), admin_id: str = Depends(require_role(OWNER))):
     c = await _get_contact(db, cid)
@@ -1202,3 +1273,86 @@ async def smart_organize_tasks(db: AsyncSession = Depends(get_db), _a: str = Dep
     n = brain.bn_digits
     return ApiResponse(data={"confirmed": confirmed, "total_open": len(open_tasks)},
                        message=f"টাস্ক গুছানো হয়েছে: {n(confirmed)}টি প্রস্তাবিত কাজ নিশ্চিত করা হলো")
+
+
+# ── Phase 0 — "AI কী দেখল" (AI disclosure audit) ─────────────────────────────
+# The stored log (privacy.read_ai_audit) is metadata only by construction:
+# {at, event, provider, tier (0/1/2), pseudonymized, message_id}. It never
+# recorded a char count or a model name, so those come back as 0 / null —
+# honestly, not invented. "stayed_silent:*" rows share the same store but are
+# silence logs, not AI disclosures, so they are left out here. Only the known
+# keys are ever returned, so no stored field can leak content by accident.
+
+_AUDIT_TIER_LABEL = {0: "tier0-local", 1: "tier1-masked", 2: "tier2-pass"}
+
+
+def _audit_at(raw: Any) -> datetime | None:
+    try:
+        dt = datetime.fromisoformat(str(raw))
+    except (TypeError, ValueError):
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+@router.get("/admin/wa/privacy/ai-audit", response_model=ApiResponse)
+async def ai_audit(days: int = Query(7, ge=1, le=90), db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """What the AI saw, in the last `days` days — metadata only, newest first."""
+    entries = await privacy.read_ai_audit(db)
+    cutoff = _now() - timedelta(days=days)
+    items: list[dict[str, Any]] = []
+    for e in entries:
+        if not isinstance(e, dict):
+            continue
+        event = str(e.get("event") or "ai_call")
+        if event.startswith("stayed_silent:"):
+            continue  # a silence log, not an AI disclosure
+        at = _audit_at(e.get("at"))
+        if at is not None and at < cutoff:
+            continue
+        tier = e.get("tier")
+        items.append({
+            "at": str(e.get("at") or ""),
+            "provider": str(e.get("provider") or ""),
+            "model": None,  # the stored log never recorded a model name
+            "kind": "chat",  # the stored log records the event, not the hub task; every entry today is a chat call
+            "chars": 0,  # the stored log never recorded a char count
+            "pseudonymized": bool(e.get("pseudonymized")),
+            "tier": _AUDIT_TIER_LABEL.get(tier if isinstance(tier, int) else 2, "tier2-pass"),
+        })
+    items.sort(key=lambda it: it["at"], reverse=True)
+    return ApiResponse(data={"days": days, "total": len(items), "items": items})
+
+
+# ── Phase 7 — সকালের ডাইজেস্ট (latest) ────────────────────────────────────────
+@router.get("/admin/wa/digest/latest", response_model=ApiResponse)
+async def digest_latest(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """The morning summary, computed fresh — the same lines the scheduled
+    send_app_digest sends (who is waiting, which confirmed tasks are due),
+    plus this month's WhatsApp-API cost estimate. Read-only: it never sends
+    anything and never marks the weekly mute-risk note (that write belongs
+    to the real send). When nothing is waiting and nothing is due, lines is
+    empty and the app shows its own computed digest instead."""
+    from app.assistant import assignments
+
+    now = flow.utcnow()
+    app_channel = WaContact.channel != "whatsapp"  # the website's WhatsApp has its own summary
+    waiting = (await db.execute(select(WaContact).where(WaContact.unread > 0, WaContact.state != "done", WaContact.is_blocked == False, app_channel)  # noqa: E712
+                                .order_by(WaContact.priority, WaContact.last_message_at.desc()).limit(50))).scalars().all()
+    waiting = [c for c in waiting if c.category != "spam"]
+    urgent = [c for c in waiting if c.priority in (1, 2, 4)]
+    tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.due_at.isnot(None), WaTask.source != assignments.PROPOSED,  # noqa: E712
+                                                   WaTask.due_at <= now + timedelta(days=1)).order_by(WaTask.due_at).limit(20))).scalars().all()
+    n = brain.bn_digits
+    lines: list[str] = []
+    if waiting or tasks:
+        lines = [f"☀ সকালের সারাংশ: {n(len(waiting))} জন উত্তরের অপেক্ষায় (জরুরি {n(len(urgent))} জন), আজকের/মেয়াদোত্তীর্ণ কাজ {n(len(tasks))}টি।"]
+        for c in urgent[:5]:
+            who = c.name or c.phone.split(":", 1)[-1]
+            lines.append(f"• {who}" + ("" if (c.is_family or privacy.is_private(c)) else f": {(c.need or c.summary or '')[:70]}"))
+        lines += [f"✓ {t.title[:80]}" for t in tasks[:4]]
+    cfg = await wcfg.load_config(db)
+    digest_time = str((cfg.get("notify") or {}).get("digest_time") or "08:00")
+    cost = await flow.meta_cost_status(db)
+    cost_note = (f"এই মাসে {n(int(cost['count']))}টি API উত্তর · ফ্রি বাকি আনুমানিক {n(int(cost['free_left']))}টি"
+                 f" · আনুমানিক খরচ ${float(cost['estimated_cost_usd']):.2f}")
+    return ApiResponse(data={"at": None, "time": digest_time, "lines": lines, "cost_note": cost_note})

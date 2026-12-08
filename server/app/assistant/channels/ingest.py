@@ -38,6 +38,16 @@ async def ingest(db: AsyncSession, *, channel: str, key: str, name: str | None, 
     if (contact.channel or "whatsapp") != channel:
         contact.channel = channel
     ts = at or datetime.now(timezone.utc)
+    # Phase 9 (voice merge): a notification-path voice note may be the twin of a webhook
+    # audio row that already arrived (webhook has the audio, the notification has the
+    # duration). Attach the duration to that row and store nothing twice.
+    if channel == "notif" and (meta or {}).get("voice_note") and (meta or {}).get("voice_duration_sec") is not None:
+        from app.assistant import wa_coexist as _coexist
+
+        merged = await _coexist.merge_listener_voice(db, key, ts, int((meta or {}).get("voice_duration_sec") or 0))
+        if merged is not None:
+            await db.flush()
+            return None  # webhook row now carries duration + audio; no second row, no second reply
     safe_body, masked = privacy.mask_secrets((body or "")[:MAX_BODY])  # a one-time code is never stored, alerted or sent to an AI
     # Master Plan §7.2/§18.4: flag instruction-like traps and scam patterns
     # in a stranger's words. Flag only — the message itself is stored and

@@ -118,6 +118,40 @@ def graduate(corrections: dict[str, int], topic: str) -> str:
     return "recall" if n == 1 else "pinned" if n == 2 else "hook"
 
 
+# ── Phase 1 wiring — feed graduate() REAL corrections, not outbound stats ───
+# Before this, graduate() was fed only from outbound_jobs counts; now the
+# Telegram approval / owner-edit path calls feed_correction() with the real
+# draft→final correction (same topic + same person, 3+ times → a template
+# PROPOSAL). A proposal is never a rule by itself: promotion needs the 98%
+# gate AND the owner's approval (see evaluate_gate + approve path in wa_flow).
+
+def feed_correction(corrections: dict[str, int], topic: str, person_key: str) -> dict[str, Any]:
+    """Record one owner correction for one topic+person. Returns
+    {tier, count, proposal} — proposal is set only at the 3rd correction
+    ('hook'), as a draft template the owner must still approve."""
+    key = f"{person_key}::{topic}"
+    tier = graduate(corrections, key)
+    count = int(corrections.get(key, 0))
+    proposal = None
+    if tier == "hook":
+        proposal = {"topic": topic, "person_key": person_key, "corrections": count,
+                    "status": "proposed", "note": "একই সংশোধন ৩ বার — টেমপ্লেটের প্রস্তাব, মালিকের অনুমোদন লাগবে"}
+    return {"tier": tier, "count": count, "proposal": proposal}
+
+
+def evaluate_gate(correct: int, total: int) -> dict[str, Any]:
+    """The 98% promotion gate (Brain §3.4): a new rule goes live only when a
+    held-out check set still scores ≥98% correct and the total score drops
+    by ≤1 point. Without a real check set there is no pass — promotion
+    always needs the owner's explicit approval as well."""
+    if total < 20:
+        return {"passed": False, "reason": "পরীক্ষার সেট ছোট (২০টির কম) — গেট পাস হয়নি"}
+    score = correct / total if total else 0.0
+    passed = score >= 0.98
+    return {"passed": passed, "score": round(score, 3),
+            "reason": "" if passed else "সঠিকতা ৯৮%-এর নিচে — নিয়ম চালু হবে না"}
+
+
 def chunk_reply(text: str, max_len: int = 220, max_bubbles: int = 3) -> list[str]:
     """§12.4 — split a long reply into a few human-sized bubbles."""
     text = (text or "").strip()

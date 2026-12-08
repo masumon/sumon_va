@@ -182,6 +182,23 @@ export const openNotificationAccess = call('openNotificationAccess');
 export const openDndAccess = call('openDndAccess');
 export const openBatterySettings = call('openBatterySettings');
 export const openAppSettings = call('openAppSettings');
+
+/** Phase 5 — ফোনের তাপমাত্রা (0–6; -1 = এই ফোনে মাপা যায় না)। ৩+ মানে গরম — ছোট মডেল থামে। */
+export const thermalStatus = (): number => {
+  try { return (native as unknown as { thermalStatus?: () => number })?.thermalStatus?.() ?? -1; } catch { return -1; }
+};
+/** Phase 10 — FCM জাগানো: Firebase এই বিল্ডে আছে কি না। */
+export const isFcmWakeAvailable = (): boolean => {
+  try { return !!(native as unknown as { isFcmWakeAvailable?: () => boolean })?.isFcmWakeAvailable?.(); } catch { return false; }
+};
+/** Phase 5 — llama.rn নেটিভ মডিউল এই বিল্ডে আছে কি না। */
+export const isLlamaAvailable = (): boolean => {
+  try { return !!(native as unknown as { isLlamaAvailable?: () => boolean })?.isLlamaAvailable?.(); } catch { return false; }
+};
+/** Phase 10 — FCM জাগানো সুইচ। Firebase না থাকলে false ফেরে, কিছু বদলায় না। */
+export const setFcmWake = (on: boolean): boolean => {
+  try { return !!(native as unknown as { setFcmWake?: (v: boolean) => boolean })?.setFcmWake?.(on); } catch { return false; }
+};
 export const openExactAlarmSettings = call('openExactAlarmSettings');
 export const openFullScreenSettings = call('openFullScreenSettings');
 export const flush = () => (native ? native.flush() : Promise.resolve(false));

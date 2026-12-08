@@ -5,6 +5,7 @@ The HTTP layer (routes/wa_assistant.py) stays thin; the pure decisions live in w
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import random
 import uuid
@@ -213,6 +214,249 @@ def effective_mode(cfg: dict[str, Any], contact: WaContact) -> str:
     return explain_mode(cfg, contact)[0]
 
 
+# ── Phase 2 — Meta-cost counter (WhatsApp Cloud-API replies per month) ───────
+# Money rules (Phase 3 §3): first 1,000 service replies/month free, then
+# $0.0037 each (Bangladesh utility rate). At 800 the owner is warned (the
+# alerts agent reads meta_cost_status() and notifies — this module never
+# touches alerts.py). At 1,000 non-urgent replies are HELD for the owner;
+# urgent ones still send (the money is tiny — owner decision, recorded as
+# an assumption). Stored in the settings table under META_COST_KEY.
+
+META_COST_KEY = "va_meta_cost"
+META_FREE_MONTHLY = 1000
+META_NOTIFY_AT = 800
+META_UTILITY_RATE_USD = 0.0037
+
+
+def _meta_month(now: datetime | None = None) -> str:
+    return (now or utcnow()).strftime("%Y-%m")
+
+
+def meta_cost_estimate(count: int) -> float:
+    """Estimated USD for `count` Cloud-API replies this month."""
+    return round(max(0, count - META_FREE_MONTHLY) * META_UTILITY_RATE_USD, 2)
+
+
+async def get_meta_cost(db: AsyncSession) -> dict[str, Any]:
+    """This month's counter: {month, count, notified_800}."""
+    try:
+        raw = await _get_val(db, META_COST_KEY)
+        data = json.loads(raw) if raw else {}
+    except ValueError:
+        data = {}
+    if not isinstance(data, dict) or data.get("month") != _meta_month():
+        return {"month": _meta_month(), "count": 0, "notified_800": False}
+    return {"month": data.get("month"), "count": int(data.get("count") or 0),
+            "notified_800": bool(data.get("notified_800"))}
+
+
+async def meta_cost_status(db: AsyncSession) -> dict[str, Any]:
+    """Helper for the alerts agent: count, free replies left, estimated cost,
+    and whether the 800-warning is due (and not yet sent)."""
+    cur = await get_meta_cost(db)
+    count = cur["count"]
+    return {**cur, "free_left": max(0, META_FREE_MONTHLY - count),
+            "estimated_cost_usd": meta_cost_estimate(count),
+            "notify_due": count >= META_NOTIFY_AT and not cur["notified_800"],
+            "holding_non_urgent": count >= META_FREE_MONTHLY}
+
+
+async def meta_cost_mark_notified(db: AsyncSession) -> None:
+    """The alerts agent calls this after sending the 800-warning."""
+    cur = await get_meta_cost(db)
+    cur["notified_800"] = True
+    await _set_val(db, META_COST_KEY, json.dumps(cur))
+    await db.commit()
+
+
+async def record_meta_reply(db: AsyncSession, *, urgent: bool = False) -> dict[str, Any]:
+    """Count one delivered Cloud-API reply. Returns {action, count, ...} where
+    action is 'ok' | 'notify' (first crossing 800) | 'hold' (≥1,000 and not
+    urgent — the caller holds the NEXT non-urgent reply, never this one)."""
+    cur = await get_meta_cost(db)
+    cur["count"] = int(cur.get("count") or 0) + 1
+    action = "ok"
+    if cur["count"] >= META_FREE_MONTHLY and not urgent:
+        action = "hold"
+    elif cur["count"] >= META_NOTIFY_AT and not cur.get("notified_800"):
+        action = "notify"
+    await _set_val(db, META_COST_KEY, json.dumps(cur))
+    await db.commit()
+    return {"action": action, "count": cur["count"], "free_left": max(0, META_FREE_MONTHLY - cur["count"]),
+            "estimated_cost_usd": meta_cost_estimate(cur["count"])}
+
+
+async def meta_cost_hold(db: AsyncSession, *, urgent: bool) -> bool:
+    """True when a non-urgent reply must be held for the owner (≥1,000)."""
+    if urgent:
+        return False
+    cur = await get_meta_cost(db)
+    return cur["count"] >= META_FREE_MONTHLY
+
+
+async def meta_cost_summary(db: AsyncSession) -> dict[str, Any]:
+    """Digest lines for the morning summary (Phase 7): monthly API replies,
+    free remaining, estimated cost."""
+    st = await meta_cost_status(db)
+    lines = [f"WhatsApp API উত্তর এই মাসে: {brain.bn_digits(st['count'])}টি · ফ্রি বাকি: {brain.bn_digits(st['free_left'])}টি · "
+             f"আনুমানিক খরচ: ${st['estimated_cost_usd']:.2f}"]
+    return {"lines": lines, **st}
+
+
+def window_rescue_list(contacts: list[Any], now: datetime | None = None) -> list[dict[str, Any]]:
+    """Phase 7: chats whose free 24h window closes within 120 minutes —
+    a regular digest part (not only behind the chief_briefing switch)."""
+    now = now or utcnow()
+    out = []
+    for c in contacts:
+        last = getattr(c, "last_inbound_at", None)
+        if not last:
+            continue
+        left = 24 * 60 - int((now - last).total_seconds() // 60)
+        if 0 < left <= 120:
+            out.append({"name": getattr(c, "name", None) or getattr(c, "phone", "?"), "remaining_min": left})
+    return sorted(out, key=lambda r: r["remaining_min"])
+
+
+# ── Phase 7 — per-person reply timing ─────────────────────────────────────────
+# The owner's own median reply delay, computed from the message history:
+# greetings go fast, important messages wait a little (an instant reply to
+# everything is itself an AI tell). Never faster than the owner's median.
+
+def median_reply_delay(delays_s: list[float]) -> float | None:
+    """Median of a list of reply delays (seconds); None when no data."""
+    import statistics
+
+    vals = sorted(float(d) for d in delays_s if d is not None and float(d) >= 0)
+    return float(statistics.median(vals)) if vals else None
+
+
+def median_delay_from_recent(recent: list[dict[str, Any]]) -> float | None:
+    """Median owner reply delay from recent messages (newest first): for each
+    inbound message, the seconds until the next outbound reply."""
+    delays: list[float] = []
+    pending_in: datetime | None = None
+    for m in reversed(recent):  # oldest first
+        at = m.get("created_at")
+        if not isinstance(at, datetime):
+            continue
+        if m.get("direction") == "in":
+            pending_in = at
+        elif m.get("direction") == "out" and pending_in is not None and m.get("status") in ("sent", "queued", "sending"):
+            delays.append((at - pending_in).total_seconds())
+            pending_in = None
+    return median_reply_delay(delays)
+
+
+def timing_delay_for(reason: str, priority: int, median_s: float | None, base_delay: int) -> int:
+    """Adjust the send delay by timing policy: greetings fast, important
+    messages never faster than the owner's own median (capped at 2 min)."""
+    if reason == "salam":
+        return min(base_delay, 45)
+    if priority >= 3 and median_s:
+        return max(base_delay, min(int(median_s), 120))
+    return base_delay
+
+
+# ── Phase 7 — "stayed silent" log (metadata only, same audit store as Phase 0)
+
+async def log_silence(db: AsyncSession, contact: WaContact, reason: str) -> None:
+    """Record that the proactive engine chose silence — and why. Metadata
+    only: contact + reason, never message content."""
+    try:
+        tier = privacy.TIER_LOCAL_ONLY if privacy.is_private(contact) else privacy.TIER_PLAIN
+        await privacy.record_ai_audit(db, privacy.audit_entry(
+            provider="brain", tier=tier, pseudonymized=False,
+            message_id=str(contact.id), event=f"stayed_silent:{reason}"))
+    except Exception:  # noqa: BLE001 — logging silence must never break the flow
+        pass
+
+
+# ── Phase 1 — record an approval / rejection / draft-edit as a learned example
+
+TEMPLATE_PROPOSALS_KEY = "va_template_proposals"
+CORRECTION_COUNTS_KEY = "va_correction_counts"
+
+
+async def record_owner_correction(db: AsyncSession, contact: WaContact, inbound_text: str, draft_text: str,
+                                  final_text: str, source: str, *, category: str = "", topic: str = "",
+                                  family_ai: bool = False) -> dict[str, Any]:
+    """Store (inbound → approved reply) in the example bank + the draft→final
+    diff, and feed real corrections into style_engine.graduate(). Tier 0 is
+    never stored. Returns {stored, tier, proposal} — proposal is set when 3+
+    same corrections on the same topic+person propose a template (owner
+    approval still required; see approve_template_proposal). The caller
+    commits (this only mutates contact.profile + settings rows)."""
+    from app.assistant.master_plan import style_engine as _se
+
+    tier = privacy.classify_tier(inbound_text, is_family=bool(getattr(contact, "is_family", False)),
+                                 family_ai=family_ai, category=category or getattr(contact, "category", None))
+    prof, _ex, why = memory.add_example(contact.profile, inbound=inbound_text, reply=final_text,
+                                         source=source, category=category or getattr(contact, "category", "") or "",
+                                         topic=topic or getattr(contact, "category", "") or "",
+                                         tier=tier, draft=draft_text)
+    stored = _ex is not None
+    if stored:
+        contact.profile = prof
+    proposal = None
+    if stored and (source in ("owner_corrected", "telegram_edit")):
+        try:
+            raw = await _get_val(db, CORRECTION_COUNTS_KEY)
+            counts = json.loads(raw) if raw else {}
+        except ValueError:
+            counts = {}
+        if not isinstance(counts, dict):
+            counts = {}
+        fed = _se.feed_correction(counts, topic or category or "general", str(contact.id))
+        await _set_val(db, CORRECTION_COUNTS_KEY, json.dumps(counts))
+        if fed.get("proposal"):
+            try:
+                raw_p = await _get_val(db, TEMPLATE_PROPOSALS_KEY)
+                props = json.loads(raw_p) if raw_p else []
+            except ValueError:
+                props = []
+            if not isinstance(props, list):
+                props = []
+            fed["proposal"]["id"] = uuid.uuid4().hex[:12]
+            fed["proposal"]["at"] = utcnow().isoformat(timespec="seconds")
+            props.insert(0, fed["proposal"])
+            await _set_val(db, TEMPLATE_PROPOSALS_KEY, json.dumps(props[:50]))
+            proposal = fed["proposal"]
+    return {"stored": stored, "tier": tier, "why": why, "proposal": proposal}
+
+
+async def approve_template_proposal(db: AsyncSession, proposal_id: str, *,
+                                    eval_correct: int = 0, eval_total: int = 0) -> dict[str, Any]:
+    """Promote a proposed template to a real teach rule — ONLY through the
+    98% gate AND the owner's approval (this call IS the owner's approval).
+    Without a passing held-out check set the promotion is refused."""
+    from app.assistant import wa_teach
+    from app.assistant.master_plan import style_engine as _se
+
+    gate = _se.evaluate_gate(eval_correct, eval_total)
+    if not gate["passed"]:
+        return {"ok": False, "why": gate["reason"]}
+    try:
+        raw = await _get_val(db, TEMPLATE_PROPOSALS_KEY)
+        props = json.loads(raw) if raw else []
+    except ValueError:
+        props = []
+    if not isinstance(props, list):
+        props = []
+    target = next((p for p in props if isinstance(p, dict) and p.get("id") == proposal_id), None)
+    if not target:
+        return {"ok": False, "why": "প্রস্তাবটি পাওয়া যায়নি"}
+    rule = await wa_teach.add_rule(db, category="reply_style",
+                                   title=f"টেমপ্লেট: {target.get('topic', '')}",
+                                   rule_text=f"এই ধরনের উত্তরে সবসময় এই ধাঁচে লিখবে (মালিক অনুমোদিত, {target.get('corrections', 3)} বার সংশোধন থেকে শেখা)।",
+                                   source="template_promotion")
+    target["status"] = "approved"
+    target["rule_id"] = rule.get("id")
+    await _set_val(db, TEMPLATE_PROPOSALS_KEY, json.dumps(props[:50]))
+    await db.commit()
+    return {"ok": True, "rule": rule}
+
+
 # ── sending ───────────────────────────────────────────────────────────────────
 
 async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
@@ -248,8 +492,14 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
     elif contact.last_inbound_at is None or utcnow() - contact.last_inbound_at > WINDOW:
         # 24h window closed: the template-free phone path gets first chance (same helper the #131047 branch uses).
         if not await _phone_fallback(db, msg, contact, await wcfg.load_config(db)):
-            msg.status, msg.error = "failed", "২৪ ঘণ্টা পার — এই সময়ের পর শুধু অনুমোদিত টেমপ্লেট পাঠানো যায়"
+            msg.status, msg.error = "failed", "২৪ ঘণ্টার উইন্ডো শেষ — ফোন-পথেও পাঠানো যায়নি, তাই মালিকের কাছে ধরে রাখা হয়েছে; টেমপ্লেট কখনো পাঠানো হয় না"
     else:
+        # Phase 2 (Meta cost): at 1,000 Cloud-API replies/month, non-urgent
+        # replies are held for the owner instead of billed. Urgent still sends.
+        if await meta_cost_hold(db, urgent=(contact.priority == 1)):
+            msg.status, msg.error = "queued", "মাসের ১,০০০ ফ্রি API উত্তর শেষ — জরুরি নয়, তাই মালিকের কাছে ধরে রাখা হয়েছে"
+            await db.commit()
+            return False
         try:
             creds = await wcfg.get_secrets(db)
             plain_body = privacy.unseal(msg.body) or ""
@@ -268,7 +518,11 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
             sent_wa_id = ""
             audio_already_sent = bool((msg.meta or {}).get("audio_sent"))
             if vpol["should_send_voice"] and plain_body and not audio_already_sent:
-                tts = await wa_voice_tts.synthesize_bangla_voice(plain_body, gender=vpol["gender"])
+                # Phase 0 (a): reply text is pseudonymized before it leaves for
+                # Edge-TTS (Microsoft) — names/phones/numbers become placeholders
+                # (sanitize_for_speech drops the bracket tokens when spoken).
+                tts_text, _tts_map = privacy.pseudonymize(plain_body, names=(contact.name,) if contact.name else ())
+                tts = await wa_voice_tts.synthesize_bangla_voice(tts_text, gender=vpol["gender"])
                 if tts:
                     audio_bytes, audio_mime, audio_name = tts
                     media_id = await wa_send.upload_media(creds, audio_bytes, audio_mime, audio_name)
@@ -283,10 +537,17 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
             msg.wa_id = sent_wa_id or msg.wa_id
             msg.status, msg.sent_at, msg.delivery, msg.error = "sent", utcnow(), "sent", None
             contact.last_outbound_at = msg.sent_at
+            try:  # Phase 2: count this delivered Cloud-API reply for the monthly Meta-cost counter.
+                await record_meta_reply(db, urgent=(contact.priority == 1))
+            except Exception:  # noqa: BLE001 — counting must never break a send
+                pass
             try:
                 from app.assistant.master_plan import outbound_jobs as _mp_jobs
 
-                await _mp_jobs.record_audit(db, "outbound_sent", f"{contact.name or contact.phone}:{msg.channel}:{(plain_body or '')[:60]}", cfg_now)
+                # Phase 0 (b): the audit chain stores METADATA ONLY — contact,
+                # channel, message id — never the reply text (it used to keep
+                # the first 60 characters of every sent reply).
+                await _mp_jobs.record_audit(db, "outbound_sent", f"{contact.name or contact.phone}:{msg.channel}:id={msg.id}:sent", cfg_now)
             except Exception:  # noqa: BLE001
                 pass
         except wa_send.SendError as exc:
@@ -398,6 +659,11 @@ async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str) -> t
     try:
         from app.assistant import ai_hub
 
+        # Phase 6: media-id cache (30-day reuse) — a re-sent voice note is
+        # transcribed once, not paid for twice.
+        cached = ai_hub.media_cache_get(ai_hub._media_cache, media_id)
+        if cached:
+            return cached[:1500], ""
         try:
             mime, data = await wa_send.fetch_media(await wcfg.get_secrets(db), media_id)
         except Exception:  # noqa: BLE001 — old/expired media: say so, never the raw error
@@ -405,10 +671,12 @@ async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str) -> t
             return None, "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি"
         heard = await _whisper_first(db, cfg, data, mime)
         if heard:
+            ai_hub.media_cache_put(ai_hub._media_cache, media_id, heard[:1500])
             return heard[:1500], ""
         out = await ai_hub.run(db, "vision", "Transcribe this voice message exactly as spoken, in its original language (Bangla/Sylheti/English). "
                                "Output only the text. If it is unintelligible output nothing.", "Transcribe.", images=[(mime, data)], max_tokens=500)
         if out.strip():
+            ai_hub.media_cache_put(ai_hub._media_cache, media_id, out.strip()[:1500])
             return out.strip()[:1500], ""
         return None, "ভয়েস লেখা যায়নি — AI কিছু শুনতে পারেনি"
     except Exception as exc:  # noqa: BLE001 — never block the flow; the owner sees the reason, not the raw error
@@ -527,6 +795,10 @@ async def _describe_media_wa(db: AsyncSession, cfg: dict[str, Any], media_id: st
     try:
         from app.assistant import ai_hub
 
+        # Phase 6: media-id cache (30-day reuse).
+        cached = ai_hub.media_cache_get(ai_hub._media_cache, media_id)
+        if cached:
+            return cached[:1500]
         mime, data = await wa_send.fetch_media(await wcfg.get_secrets(db), media_id)
         prompt = (
             "Analyze this image or video sent to Sumon Bhai. Describe in 2-3 short natural Bangla sentences what is inside "
@@ -534,7 +806,10 @@ async def _describe_media_wa(db: AsyncSession, cfg: dict[str, Any], media_id: st
         )
         user_q = f"Caption: {caption[:200]}" if caption and caption not in ("[ছবি]", "[ভিডিও]") else "Analyze."
         out = await ai_hub.run(db, "vision", prompt, user_q, images=[(mime, data)], max_tokens=450)
-        return out.strip()[:1500] or None
+        desc = out.strip()[:1500] or None
+        if desc:
+            ai_hub.media_cache_put(ai_hub._media_cache, media_id, desc)
+        return desc
     except wa_send.SendError as exc:  # old photo/video: Meta no longer has it — say so in the thread, never the raw Graph error
         logger.info("wa media describe: fetch failed: %s", str(exc)[:60])
         return str(exc)
@@ -694,18 +969,78 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                            reason="telegram_engine", note="টেলিগ্রাম বটে পাঠানো হয়েছে — সেখানে সিদ্ধান্ত নিন")
     else:
         d = await brain.decide(db, cfg, contact, text_in, msg.kind, transcript, recent, notes)
+    # Phase 2/4 — degradation ladder + proposal approval. The AI leg is only a
+    # PROPOSAL now: exact cache → semantic cache → smart_auto_reply, and the
+    # brain (guard + confidence gate) approves or rejects it. AI never
+    # overrides the brain. When every AI leg fails, the brain's own reply
+    # still goes — with the honest note — instead of silence.
+    _ai_leg_failed = False
     if d.reply and d.reason not in brain.PROTECTED and (cfg.get("ai") or {}).get("enabled") and engine in ("combined", "ai") and not is_missed_call and _ai_may_read(cfg, contact, d.category):
+        _gate_for_proposal = brain.confidence_gate(d, text_in, cfg)
         try:
+            from app.assistant import ai_hub as _hub
             from app.assistant import wa_ai
-            thread_msgs = list(reversed((await db.execute(
-                select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.status != "draft")
-                .order_by(WaMessage.created_at.desc()).limit(10)
-            )).scalars().all()))
-            open_t = (await db.execute(select(WaTask.title).where(WaTask.contact_id == contact.id, WaTask.is_done == False).limit(5))).scalars().all()  # noqa: E712
-            better = await wa_ai.smart_auto_reply(db, contact, cfg, thread_msgs, notes, list(open_t))
-            if better:
-                d.reply = better
+
+            _cached: str | None = None
+            _cache_source = ""
+            if not privacy.is_private(contact, d.category):
+                _safe_in, _ = privacy.pseudonymize(text_in)
+                _cached = _hub.exact_cache_get(_hub._exact_cache, _hub.exact_cache_key("chat", _safe_in))
+                _cache_source = "exact"
+                if not _cached:
+                    _cached = _hub.semantic_cache_lookup(_hub._semantic_cache, _safe_in,
+                                                         person=str(contact.id), topic=d.kind)
+                    _cache_source = "semantic"
+            if _cached:
+                _checked = brain.guard_text(_cached, " ".join(notes) + " " + (d.reply or ""), limit=450)
+                if _checked and _gate_for_proposal["action"] != "hold":
+                    d.reply, d.source = _checked, "cache:" + _cache_source
+            else:
+                thread_msgs = list(reversed((await db.execute(
+                    select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.status != "draft")
+                    .order_by(WaMessage.created_at.desc()).limit(10)
+                )).scalars().all()))
+                open_t = (await db.execute(select(WaTask.title).where(WaTask.contact_id == contact.id, WaTask.is_done == False).limit(5))).scalars().all()  # noqa: E712
+                better = await wa_ai.smart_auto_reply(db, contact, cfg, thread_msgs, notes, list(open_t))
+                if better:
+                    # Brain approval: the proposal must pass guard_text AND
+                    # the confidence gate must not be holding this reply.
+                    _checked = brain.guard_text(better, " ".join(notes) + " " + (d.reply or ""), limit=450)
+                    if _checked and _gate_for_proposal["action"] != "hold":
+                        d.reply = _checked
+                    else:
+                        d.note = (d.note + " · " if d.note else "") + "AI প্রস্তাব ব্রেইন যাচাইয়ে টেকেনি — ব্রেইনের উত্তর রাখা হয়েছে"
+                else:
+                    _ai_leg_failed = True
         except Exception:  # noqa: BLE001 - safe fallback to brain.decide reply
+            _ai_leg_failed = True
+    if _ai_leg_failed and d.reply:
+        d.note = (d.note + " · " if d.note else "") + "AI এখন ব্যস্ত — ব্রেইন নিজে উত্তর দিচ্ছে"
+    # Phase 4 — decision gate (confidence + style gate + orchestrator risk).
+    # A hold forces a draft + owner notice below (mode override); a validated
+    # send must also pass style_engine.gate().
+    gate_decision = brain.confidence_gate(d, text_in, cfg)
+    gate_hold = gate_decision["action"] == "hold" and bool(d.reply)
+    if gate_hold:
+        try:
+            from app.assistant import brain_orchestrator as _orc
+
+            _risk = _orc.assess_reply(text_in, contact=contact, cfg=cfg)
+            if _risk["blocked"]:
+                d.note = (d.note + " · " if d.note else "") + "ঝুঁকি বেশি — পাঠানো হয়নি, মালিক দেখবেন"
+            elif _risk["approval_required"]:
+                d.note = (d.note + " · " if d.note else "") + "অনুমোদন লাগবে — মালিকের কাছে ধরা হলো"
+        except Exception:  # noqa: BLE001 — risk layer must never break the flow
+            pass
+        d.handoff, d.notify = True, True
+    elif gate_decision["action"] == "validated_send" and d.reply:
+        try:
+            from app.assistant.master_plan import style_engine as _se
+
+            if _se.gate(d.reply, d.confidence, threshold=0.70)["action"] == "draft":
+                gate_hold = True
+                d.handoff, d.notify = True, True
+        except Exception:  # noqa: BLE001
             pass
     try:  # Master Plan §13 (Round 2): after the conversation, remember what this person needs —
         # the same key's older fact is expired at the new one's start, never deleted (bi-temporal).
@@ -840,6 +1175,12 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     await abo_lead(db, cfg, contact, d)
 
     if not d.reply:
+        # Phase 7: staying silent is itself a logged decision (metadata only).
+        if d.reason not in ("spam", "blocked"):
+            try:
+                await log_silence(db, contact, d.reason)
+            except Exception:  # noqa: BLE001
+                pass
         if d.reason == "one_way_sms":
             for old_d in (await db.execute(select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.status == "draft",
                                                                    or_(WaMessage.reason.is_(None), WaMessage.reason.notin_(("owner", "manual")))))).scalars().all():
@@ -872,6 +1213,13 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     if contact.profile and d.reason not in brain.PROTECTED and not d.reason.startswith("urgent") and engine in ("combined", "ai"):
         reply = await brain.polish(db, cfg, reply, contact.profile)
     mode, mode_rule = explain_mode(cfg, contact)
+    # Phase 4: mode-vs-engine precedence lives in ONE place (brain).
+    mode, engine, _prec_reason = brain.resolve_mode_engine(cfg, contact, mode, engine)
+    if _prec_reason and mode == "draft":
+        mode_rule = _prec_reason
+    # Phase 4: the confidence gate holds this reply for the owner.
+    if gate_hold and mode == "auto":
+        mode, mode_rule = "draft", f"আস্থা কম / ঝুঁকি ({gate_decision.get('reason') or 'যাচাই লাগবে'}) — মালিকের অনুমোদন লাগবে"
     unanswered = 1
     for m in recent:  # newest first: how many messages from this person are still unanswered (this one included)
         if m["direction"] == "out" and m["status"] in ("sent", "queued", "sending"):
@@ -901,6 +1249,13 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         delay = min(delay, 6)  # keep WhatsApp replies snappy while typing indicator is visible
     if d.priority == 1:
         delay = min(delay, 3 if (contact.channel or "whatsapp") == "whatsapp" else 5)  # fast reply for urgent messages
+    # Phase 7: per-person reply timing — greetings fast, important messages
+    # never faster than the owner's own median reply delay.
+    try:
+        _median = median_delay_from_recent(recent)
+        delay = timing_delay_for(d.reason, d.priority, _median, delay)
+    except Exception:  # noqa: BLE001 — timing must never break sending
+        pass
     out = WaMessage(contact_id=contact.id, direction="out", kind="text", body=stored_reply, reason=d.reason,
                     status="queued" if mode == "auto" else "draft", send_after=now + timedelta(seconds=delay) if mode == "auto" else None,
                     meta={"source": d.source, "ai": d.ai_used, "mode": mode, "note": why, "rule": mode_rule})
@@ -1272,6 +1627,17 @@ async def send_digest(db: AsyncSession, cfg: dict[str, Any]) -> None:
             })
             lines = _bluf["lines"] + lines
     except Exception:  # noqa: BLE001 — BLUF composition must never break the digest
+        pass
+    # Phase 7 (server parts): digest cost accounting + the window-saving list
+    # as REGULAR digest parts (not only behind the chief_briefing switch).
+    try:
+        _cost = await meta_cost_summary(db)
+        lines += _cost["lines"]
+        _rescue = window_rescue_list(waiting, now)
+        if _rescue:
+            lines.append("WhatsApp ফ্রি সময় শেষের পথে: " + ", ".join(
+                f"{r['name']} ({brain.bn_digits(r['remaining_min'])} মিনিট বাকি)" for r in _rescue[:5]))
+    except Exception:  # noqa: BLE001 — cost/window lines must never break the digest
         pass
     await create_notification(db, type="wa_digest", severity="info", title="সকালের WhatsApp সারাংশ",
                               body="\n".join(lines), link="/sumon/whatsapp")

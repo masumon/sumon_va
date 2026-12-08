@@ -439,6 +439,43 @@ class VaBridgeModule : Module() {
       val i = if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName)) else Intent(Settings.ACTION_SETTINGS)
       open(i); true
     }
+    /** Phase 5 — ফোনের তাপমাত্রা (Android PowerManager thermal status, API 29+): 0=none, 1=light,
+        2=moderate, 3=severe, 4=critical, 5=emergency, 6=shutdown. -1 = এই ফোনে মাপা যায় না।
+        ৩+ হলে ফোনের ছোট মডেল থামে (onDevice.ts HEAT_THERMAL_STOP)। */
+    Function("thermalStatus") {
+      if (Build.VERSION.SDK_INT < 29) -1
+      else try {
+        (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).currentThermalStatus
+      } catch (_: Exception) { -1 }
+    }
+    /** Phase 5 — llama.rn নেটিভ মডিউল এই বিল্ডে আছে কি না (best-effort: ক্লাসের নামে ধরা হয়)।
+        না থাকলে ফোনের ছোট মডেলের সব পথ "এই ফোনে নেই" বলে — কখনো ভান করে না। */
+    Function("isLlamaAvailable") {
+      try {
+        Class.forName("com.rnllama.RNLlamaModule")
+        true
+      } catch (_: Exception) {
+        try { Class.forName("com.rnllama.LlamaModule"); true } catch (_: Exception) { false }
+      }
+    }
+    /** Phase 10 — FCM জাগানো: Firebase (firebase-messaging) এই বিল্ডে আছে কি না। না থাকলে সুইচ কিছু করে না। */
+    Function("isFcmWakeAvailable") {
+      try { Class.forName("com.google.firebase.messaging.FirebaseMessagingService"); true } catch (_: Exception) { false }
+    }
+    /** Phase 10 — FcmWakeReceiver চালু/বন্ধ। Firebase না থাকলে সবসময় বন্ধ থাকে — সুইচ যতই চালু থাকুক, কিছু বদলায় না। */
+    Function("setFcmWake") { on: Boolean ->
+      try {
+        val available = try { Class.forName("com.google.firebase.messaging.FirebaseMessagingService"); true } catch (_: Exception) { false }
+        val enable = on && available
+        val comp = android.content.ComponentName(ctx, FcmWakeReceiver::class.java)
+        ctx.packageManager.setComponentEnabledSetting(
+          comp,
+          if (enable) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+          PackageManager.DONT_KILL_APP,
+        )
+        enable
+      } catch (_: Exception) { false }
+    }
     Function("openExactAlarmSettings") {
       val i = if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName)) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))
       open(i); true

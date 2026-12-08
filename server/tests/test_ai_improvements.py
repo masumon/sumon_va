@@ -48,6 +48,11 @@ def hub_state(monkeypatch):
     monkeypatch.setattr(ai_hub, "_load", no_load)
     monkeypatch.setattr(ai_hub, "_flush_stats", no_flush)
     ai_hub._rest.clear()
+    ai_hub._quota.clear()
+    ai_hub._exact_cache.clear()
+    ai_hub._semantic_cache.clear()
+    ai_hub._media_cache.clear()
+    ai_hub._audit_mem.clear()
     conn = {"id": "c1", "provider": "groq", "label": "c1", "key": "k" * 20, "base_url": "", "auth": "header",
             "enabled": True, "tier": "free", "status": "ok", "note": "",
             "models": [{"id": "m1", "vision": False, "score": 2, "ms": 500}]}

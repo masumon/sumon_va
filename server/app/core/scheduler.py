@@ -24,6 +24,25 @@ async def tick() -> None:
         except Exception:  # noqa: BLE001 — bookkeeping must never block the work
             await db.rollback()
         await flow.run_cron(db)
+        # Phase 10a: phone offline >3 days → alert the owner (Telegram + notification row).
+        # Cloud-API WhatsApp replies keep working in-window while the phone is off.
+        try:
+            from app.assistant import wa_config as wcfg
+            from app.assistant.channels import dispatch as _dispatch
+
+            await _dispatch.check_phone_offline_alert(db, await wcfg.load_config(db, scope="app"))
+        except Exception:  # noqa: BLE001 — an alert check must never break the tick
+            logger.exception("phone-offline check failed")
+            await db.rollback()
+        # Phase 8: start the LiveKit secretary worker only when the owner entered the
+        # SIP/LiveKit details and flipped the live_call switch on (otherwise a no-op).
+        try:
+            from app.assistant.master_plan import livekit_worker as _lk
+
+            await _lk.maybe_start_worker(db)
+        except Exception:  # noqa: BLE001 — a worker check must never break the tick
+            logger.exception("livekit worker check failed")
+            await db.rollback()
     await _ai_daily()
 
 

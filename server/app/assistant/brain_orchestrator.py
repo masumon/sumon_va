@@ -290,3 +290,25 @@ async def set_emergency_stop(db: AsyncSession, stop: bool) -> dict[str, Any]:
 
 def plan_to_dict(plan: OrchestrationPlan) -> dict[str, Any]:
     return asdict(plan)
+
+
+# ── Phase 4 — wired into the reply pipeline as the planning/risk layer ───────
+# Choice (recorded): the orchestrator is NOT consolidated into wa_brain —
+# that would be a big rewrite of two engines. Instead wa_flow calls
+# assess_reply() on the hold path (low confidence, or money/OTP/call text):
+# the 9-step plan (identity → intent → role → permission → risk → approval
+# → execution → verification → audit) decides whether the reply may go, must
+# wait for the owner, or is blocked outright. Pure except for the cfg read.
+
+def assess_reply(text: str, *, contact: Any = None, cfg: dict[str, Any] | None = None,
+                 channel: str = "whatsapp") -> dict[str, Any]:
+    """Risk assessment for one outbound reply. Returns {blocked, approval_required,
+    risk_level, priority, agent_id, reason} — the pipeline holds the reply
+    when blocked or approval_required."""
+    is_family = bool(getattr(contact, "is_family", False)) if contact is not None else False
+    plan = plan_execution(text or "", actor="assistant", role="super_admin",
+                          source="assistant_pipeline", channel=channel,
+                          is_family=is_family, cfg=cfg)
+    return {"blocked": plan.blocked, "approval_required": plan.approval_required,
+            "risk_level": plan.risk_level, "priority": plan.priority,
+            "agent_id": plan.agent_id, "reason": plan.block_reason or ""}

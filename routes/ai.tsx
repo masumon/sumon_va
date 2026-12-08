@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import { useSQLiteContext } from 'expo-sqlite';
+import { File, Paths } from 'expo-file-system';
 import { AppText as Text, AppTextInput } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
@@ -12,6 +14,9 @@ import { Hero, HeroStat } from '../src/va/Hero';
 import { Page, Status } from '../src/va/Page';
 import { num } from '../src/va/bd';
 import { guideOf } from '../src/va/aiGuides';
+import { isLlamaAvailable, thermalStatus } from '../modules/va-bridge';
+import { PREF_ONDEVICE_ENABLED, readBoolPref, writeBoolPref } from '../src/va/localPrefs';
+import { HEAT_THERMAL_STOP, NARROW_TASK_BN, ON_DEVICE_MODEL, describeOnDeviceState, downloadProgressBn, onDeviceState } from '../src/va/onDevice';
 
 const PROVIDERS = ['auto', 'gemini', 'groq', 'cerebras', 'sambanova', 'openrouter', 'zai', 'llm7', 'siliconflow', 'ovh', 'opencode', 'chutes', 'huggingface', 'github', 'mistral', 'nvidia', 'cloudflare', 'cohere', 'vercel', 'openai', 'anthropic', 'deepseek', 'xai', 'local', 'custom'] as const;
 const PROVIDER_NAME: Record<(typeof PROVIDERS)[number], { bn: string; en: string }> = {
@@ -118,6 +123,7 @@ export default function AiScreen() {
           ) : null}
 
           {h.connections.length === 0 ? <EmptyNote icon="key-outline" text={bn ? 'এখনও কোনো AI কী নেই। নিচে যোগ করুন। Gemini বা Groq-এর ফ্রি কী দিয়ে শুরু করতে পারেন।' : 'No AI key yet. Add one below (a free Gemini or Groq key is a good start).'} /> : null}
+          <OnDeviceCard />
           {h.connections.length > 1 ? <Text style={{ opacity: 0.75, fontSize: 12 }}>{bn ? '↑ ওপরে তুললে আগে ব্যবহার হবে, ↓ নামালে পরে।' : '↑ moves a connection earlier in the order, ↓ later.'}</Text> : null}
           {h.connections.map((c, i) => {
             const st = STATUS[c.status];
@@ -207,5 +213,107 @@ export default function AiScreen() {
       <AppConfirmDialog visible={!!drop} danger icon="trash-can-outline" title={bn ? 'এই সংযোগ সরাবেন?' : 'Remove this connection?'} description={drop ? `${drop.label || drop.provider}` : ''}
         cancelLabel={bn ? 'না' : 'No'} confirmLabel={bn ? 'সরান' : 'Remove'} onCancel={() => setDrop(null)} onConfirm={() => { const c = drop; setDrop(null); if (c) void act(c.id, () => va.aiRemove(c.id), bn ? 'সরানো হয়েছে' : 'Removed'); }} />
     </Page>
+  );
+}
+
+/**
+ * Phase 5 — ফোনের ছোট মডেল (পরীক্ষামূলক)। মডেল APK-তে নেই — প্রথম চালুতে ডাউনলোড
+ * (প্রায় ৪৮৪ MB), সুইচের পেছনে, ডিফল্টে বন্ধ। শুধু সংকীর্ণ কাজ (বিষয় বাছাই,
+ * তারিখ/টাকা বের করা, ছোট সারাংশ) — চূড়ান্ত উত্তর কখনো লেখে না। বাংলা/সিলেটি
+ * মান যাচাই হয়নি — তাই সবসময় "পরীক্ষামূলক" লেখা থাকে।
+ *
+ * llama.rn নেটিভ মডিউল এই বিল্ডে নেই (isLlamaAvailable() false) — ডাউনলোড বোতাম
+ * তাই বন্ধ থাকে; মডিউল বসলে (PC বিল্ডে npm i llama.rn + prebuild) তখনই চালু হবে।
+ */
+function OnDeviceCard() {
+  const { bn, colors } = useKit();
+  const db = useSQLiteContext();
+  const { showSnackbar } = useAppFeedback();
+  const [enabled, setEnabled] = useState(false);
+  const [fileExists, setFileExists] = useState(() => { try { return new File(Paths.document, ON_DEVICE_MODEL.fileName).exists; } catch { return false; } });
+  const [downloading, setDownloading] = useState(false);
+  const [progress, setProgress] = useState('');
+  const [thermal] = useState(() => thermalStatus());
+  const [failed, setFailed] = useState(false);
+  const llama = isLlamaAvailable();
+
+  useEffect(() => {
+    let alive = true;
+    void readBoolPref(db, PREF_ONDEVICE_ENABLED, false).then((v) => { if (alive) setEnabled(v); }).catch(() => {});
+    return () => { alive = false; };
+  }, [db]);
+
+  const state = onDeviceState({ llamaAvailable: llama, enabled, fileExists, downloading, hot: thermal >= HEAT_THERMAL_STOP, error: failed });
+
+  const toggle = async (on: boolean) => {
+    if (on && !llama) {
+      showSnackbar(bn ? 'এই ফোনের অ্যাপে ছোট মডেলের অংশ নেই — কম্পিউটারে বিল্ডে বসাতে হবে' : 'Small model is not in this build — it must be added in a computer build', 'info');
+      return;
+    }
+    setEnabled(on);
+    await writeBoolPref(db, PREF_ONDEVICE_ENABLED, on);
+  };
+
+  const download = async () => {
+    if (!llama || downloading) return;
+    setDownloading(true);
+    setFailed(false);
+    setProgress('');
+    try {
+      await File.downloadFileAsync(ON_DEVICE_MODEL.url, new File(Paths.document, ON_DEVICE_MODEL.fileName), {
+        idempotent: true,
+        onProgress: ({ bytesWritten, totalBytes }) => setProgress(downloadProgressBn(bytesWritten, totalBytes > 0 ? totalBytes : ON_DEVICE_MODEL.bytes)),
+      });
+      setFileExists(true);
+      showSnackbar(bn ? '✓ ফোনের ছোট মডেল নামানো হয়েছে' : '✓ On-phone model downloaded', 'success');
+    } catch (e) {
+      setFailed(true);
+      showSnackbar(e instanceof Error ? e.message : (bn ? 'মডেল নামানো যায়নি — ইন্টারনেট দেখে আবার চেষ্টা করুন' : 'Download failed — check internet and retry'), 'danger');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <Card icon="cellphone" title={bn ? 'ফোনের ছোট মডেল (পরীক্ষামূলক)' : 'On-phone small model (experimental)'}>
+      <Text style={{ fontSize: 13, lineHeight: 20, color: colors.textPrimary }}>
+        {bn
+          ? 'ইন্টারনেট বা ক্লাউড AI ছাড়াই ফোনে ছোট কাজ করবে — শুধু বিষয় বাছাই, তারিখ/টাকার অঙ্ক বের করা আর ছোট সারাংশ। চূড়ান্ত উত্তর কখনো লেখে না। বাংলা/সিলেটি কতটা ভালো বুঝবে, তা এখনো পরীক্ষা হয়নি।'
+          : 'Works on the phone without internet or cloud AI — only topic sorting, date/money extraction and short summaries. It never writes the final reply. Bangla/Sylheti quality is unverified.'}
+      </Text>
+      <Text style={{ fontSize: 13, fontWeight: '700', marginTop: 8, color: state === 'ready' ? colors.success : state === 'hot' ? colors.warning : colors.textPrimary }}>
+        {describeOnDeviceState(state, bn)}
+      </Text>
+      {Object.entries(NARROW_TASK_BN).map(([k, label]) => (
+        <Text key={k} style={{ fontSize: 12.5, color: colors.textSecondary }}>• {label}</Text>
+      ))}
+      <View style={{ marginTop: 10 }}>
+        <ToggleRow
+          label={bn ? 'ফোনের ছোট মডেল চালু' : 'On-phone model on'}
+          hint={llama ? (bn ? 'বন্ধ থাকলে সব কাজ ক্লাউড AI-ই করবে।' : 'Off = cloud AI does everything.') : (bn ? 'এই বিল্ডে ছোট মডেলের অংশ নেই — কম্পিউটারে বিল্ডে llama.rn বসাতে হবে।' : 'Small model is not in this build — llama.rn must be added in a computer build.')}
+          value={enabled}
+          onChange={(v) => void toggle(v)}
+        />
+      </View>
+      {llama && enabled && !fileExists ? (
+        <View style={{ marginTop: 8 }}>
+          <AppButton
+            icon="download"
+            label={downloading ? (bn ? `নামছে… ${progress}` : `Downloading… ${progress}`) : (bn ? `মডেল নামান (${ON_DEVICE_MODEL.sizeBn})` : `Download model (${ON_DEVICE_MODEL.sizeBn})`)}
+            loading={downloading}
+            disabled={downloading}
+            onPress={() => void download()}
+          />
+          <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 6 }}>
+            {bn ? 'ওয়াই-ফাইয়ে নামানো ভালো। মডেল ফোনেই থাকবে, APK বড় হবে না।' : 'Wi-Fi is best. The model stays on the phone; the APK does not grow.'}
+          </Text>
+        </View>
+      ) : null}
+      {thermal >= HEAT_THERMAL_STOP ? (
+        <Text style={{ fontSize: 12.5, color: colors.warning, marginTop: 6 }}>
+          {bn ? 'ফোন গরম — ছোট মডেল আপাতত থেমে আছে, ঠান্ডা হলে আবার চলবে।' : 'Phone is hot — the small model is paused until it cools down.'}
+        </Text>
+      ) : null}
+    </Card>
   );
 }
