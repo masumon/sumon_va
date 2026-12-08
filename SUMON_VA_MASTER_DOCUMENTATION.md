@@ -74,7 +74,7 @@
 - **অ্যাপ কোড:** `routes/`, `src/`, `modules/va-bridge/`, `android/`, `assets/`, `tools/`
 - **সার্ভার কোড:** `server/` (১৩৭টি FastAPI রুট, সব কোর pytest পাস)
 - **সর্বশেষ APK:** `dist/sumon-va-arm64.apk`
-- **প্রজেক্ট নিয়ম ও ডিজাইন:** `CLAUDE.md`, `DESIGN.md`, `SUMON_VA_MASTER_DOCUMENTATION.md`
+- **প্রজেক্ট নিয়ম ও ডিজাইন:** `DESIGN.md`, `SUMON_VA_MASTER_DOCUMENTATION.md`
 
 ---
 
