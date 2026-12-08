@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="bn"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark"><link rel="icon" href="data:,">
+<title>সুমন সহকারী — ডেমো</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font-family:"Noto Sans Bengali","Hind Siliguri",system-ui,-apple-system,"Segoe UI",sans-serif;background:#dfe9dc;color:#10231c}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:48px}
+button:active{transform:scale(.97)}
+.stage{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:18px;background:radial-gradient(700px 500px at 20% 0%,#f4f8ef,transparent),radial-gradient(700px 500px at 90% 100%,#cfe3c8,transparent),#dfe9dc}
+.phone{--bg:#EEF3EC;--surface:#fff;--surface2:#f6f9f3;--ink:#10231c;--muted:#68766d;--line:#e3eadf;--green:#073B2E;--green2:#07503C;--lime:#C8F169;--lime-ink:#173d08;--mint:#DDF2DF;--blue:#DCEBFF;--peach:#FFE7D3;--lav:#E9E2FF;--pink:#FFE0E8;--yel:#FFF0BF;--red:#c93b3b;--shadow:0 10px 30px rgba(7,59,46,.09);
+position:relative;width:390px;height:min(844px,calc(100dvh - 36px));min-height:560px;background:var(--bg);color:var(--ink);border-radius:42px;overflow:hidden;box-shadow:0 30px 80px rgba(7,59,46,.28),0 0 0 10px #10231c,0 0 0 12px #3a4a42;display:flex;flex-direction:column}
+.phone.dark{--bg:#0c1a15;--surface:#16261f;--surface2:#1b2f26;--ink:#eef6ec;--muted:#a7b8ab;--line:#284035;--mint:#1d3d2c;--blue:#1d3350;--peach:#45301e;--lav:#322a52;--pink:#472633;--yel:#4a3d16;--shadow:0 10px 30px rgba(0,0,0,.35)}
+@media(max-width:430px){.stage{padding:0}.phone{width:100%;height:100dvh;min-height:0;border-radius:0;box-shadow:none}}
+.scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:14px 16px 118px;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.scroll.nonnav{padding-bottom:28px}
+.topbar{display:flex;align-items:center;gap:10px;padding:16px 16px 8px;background:var(--bg);z-index:5}
+.tilebtn{width:48px;height:48px;min-height:48px;border-radius:16px;background:var(--surface);display:grid;place-items:center;box-shadow:var(--shadow);position:relative;flex:none}
+.tilebtn.green{background:var(--green);color:var(--lime)}
+.brand{flex:1;min-width:0}.brand b{font-size:20px;display:block;line-height:1.25}
+.status{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:#39b56a;box-shadow:0 0 0 3px rgba(57,181,106,.18);flex:none}
+.dot.off{background:#d99a26;box-shadow:0 0 0 3px rgba(217,154,38,.18)}
+.badge{position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:#e5484d;color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center}
+.innerhead{display:flex;align-items:center;gap:10px;padding:16px 16px 8px;background:var(--bg);z-index:5}
+.innerhead .tt{flex:1;min-width:0}.innerhead h1{font-size:22px;margin:0;line-height:1.3}
+.innerhead p{margin:2px 0 0;font-size:13.5px;line-height:1.45;color:var(--muted)}
+h2.sec{font-size:17px;margin:22px 2px 11px;display:flex;justify-content:space-between;align-items:center}
+h2.sec button{color:var(--green2);font-size:13px;font-weight:700;min-height:36px;padding:6px}
+.phone.dark h2.sec button{color:var(--lime)}
+.hero{background:linear-gradient(145deg,#07503C,#052E25);color:#fff;border-radius:32px;padding:22px;box-shadow:0 18px 36px rgba(7,59,46,.25);position:relative;overflow:hidden}
+.hero:after{content:"";position:absolute;width:190px;height:190px;border-radius:50%;background:rgba(200,241,105,.14);right:-70px;top:-80px}
+.hero h2{margin:5px 0 7px;font-size:25px;line-height:1.35;position:relative;z-index:1}
+.hero p{margin:0;color:#d7ecdd;font-size:14.5px;line-height:1.65;position:relative;z-index:1}
+.hero .kicker{color:var(--lime);font-size:12.5px;font-weight:700;position:relative;z-index:1}
+.stats{display:flex;gap:10px;margin-top:16px;position:relative;z-index:1}
+.stat{flex:1;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);border-radius:20px;padding:12px 8px;text-align:center}
+.stat b{font-size:24px;display:block;color:#fff}.stat span{font-size:12.5px;color:#cfe5d8}
+.btnrow{display:flex;gap:10px;margin-top:16px;position:relative;z-index:1}
+.btn{border-radius:99px;padding:14px 19px;font-weight:800;font-size:15.5px;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:54px;text-align:center}
+.btn.lime{background:var(--lime);color:var(--lime-ink);flex:1.2}
+.btn.glass{background:rgba(255,255,255,.16);color:#fff;flex:1;border:1px solid rgba(255,255,255,.2)}
+.btn.green{background:var(--green);color:#fff}
+.btn.soft{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+.btn.wide{width:100%}
+.btn.danger{background:#fdecec;color:var(--red)}
+.phone.dark .btn.danger{background:#472326}
+.card{background:var(--surface);border-radius:28px;padding:18px;box-shadow:var(--shadow)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.qa{background:var(--surface);border-radius:24px;padding:15px 5px 12px;text-align:center;box-shadow:var(--shadow);font-size:13px;font-weight:700;line-height:1.35}
+.ic{width:46px;height:46px;border-radius:16px;display:grid;place-items:center;margin:0 auto 7px;flex:none}
+.ic.mint{background:var(--mint);color:#177245}.ic.blue{background:var(--blue);color:#2563b8}.ic.peach{background:var(--peach);color:#b45f16}.ic.lav{background:var(--lav);color:#6346c4}.ic.pink{background:var(--pink);color:#c23a63}.ic.yel{background:var(--yel);color:#8a6d00}
+.phone.dark .ic{color:var(--lime)}
+.pastel{border-radius:28px;padding:18px;min-height:128px;text-align:left;width:100%}
+.pastel.mint{background:var(--mint)}.pastel.blue{background:var(--blue)}.pastel.peach{background:var(--peach)}.pastel.lav{background:var(--lav)}.pastel.pink{background:var(--pink)}.pastel.yel{background:var(--yel)}
+.pastel .ic{margin:0 0 10px;background:rgba(255,255,255,.55)}
+.phone.dark .pastel .ic{background:rgba(255,255,255,.1)}
+.pastel b{font-size:21px;display:block}.pastel span{font-size:13.5px;color:var(--muted);display:block;line-height:1.45}
+.list{background:var(--surface);border-radius:28px;box-shadow:var(--shadow);overflow:hidden}
+.row{display:flex;align-items:center;gap:13px;width:100%;padding:15px;text-align:left;border-bottom:1px solid var(--line);min-height:74px}
+.row:last-child{border-bottom:0}
+.row .grow{flex:1;min-width:0}.row b{font-size:16px;display:block;line-height:1.4;overflow-wrap:anywhere}
+.row small{color:var(--muted);font-size:13.5px;display:block;line-height:1.5;overflow-wrap:anywhere}
+.row .meta{text-align:right;flex:none;font-size:11.5px;color:var(--muted)}
+.av{width:50px;height:50px;border-radius:18px;display:grid;place-items:center;font-weight:800;font-size:17px;flex:none;position:relative}
+.av .ch{position:absolute;right:-3px;bottom:-3px;width:20px;height:20px;border-radius:50%;background:var(--green);color:var(--lime);display:grid;place-items:center;border:2px solid var(--surface)}
+.pill{display:inline-flex;align-items:center;gap:4px;border-radius:99px;padding:3px 9px;font-size:11px;font-weight:800;background:var(--mint);color:#177245}
+.pill.red{background:#fdecec;color:var(--red)}.pill.amber{background:var(--yel);color:#8a6d00}.pill.blue{background:var(--blue);color:#2563b8}.pill.grey{background:var(--surface2);color:var(--muted)}
+.phone.dark .pill{color:var(--lime)}.phone.dark .pill.red{color:#ff9a9a}
+.count{min-width:22px;height:22px;border-radius:99px;background:var(--lime);color:var(--lime-ink);font-size:11.5px;font-weight:800;display:inline-grid;place-items:center;padding:0 6px;margin-top:4px}
+.search{display:flex;align-items:center;gap:9px;background:var(--surface);border-radius:99px;padding:5px 8px 5px 16px;box-shadow:var(--shadow);margin:12px 0}
+.search input{flex:1;border:0;outline:0;background:none;min-height:48px;font-size:16px;min-width:0}
+.search input::placeholder{color:var(--muted)}
+.filters{display:flex;gap:8px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:none}
+.filters::-webkit-scrollbar{display:none}
+.fchip{flex:none;border-radius:99px;padding:11px 17px;background:var(--surface);font-weight:700;font-size:14.5px;box-shadow:var(--shadow);min-height:48px}
+.fchip.on{background:var(--green);color:var(--lime)}
+.quick2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.quick2 button{border-radius:26px;padding:17px;text-align:left;font-weight:800;font-size:16px;min-height:82px}
+.quick2 small{display:block;font-weight:500;font-size:13px;opacity:.75;margin-top:3px;line-height:1.4}
+.switch{width:60px;height:34px;min-height:34px;border-radius:99px;background:#cfd8cc;position:relative;flex:none;transition:.2s;padding:0}
+.switch:after{content:"";position:absolute;top:4px;left:4px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:.2s}
+.switch.on{background:var(--green2)}.switch.on:after{left:30px;background:var(--lime)}
+.seg{display:flex;background:var(--surface2);border-radius:99px;padding:4px;gap:4px}
+.seg button{flex:1;border-radius:99px;font-weight:700;font-size:14px;min-height:48px;padding:8px 4px}
+.seg button.on{background:var(--green);color:var(--lime)}
+.bottomnav{position:absolute;left:14px;right:14px;bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:linear-gradient(145deg,#07503C,#052E25);border-radius:32px;display:flex;align-items:flex-end;padding:10px 12px;box-shadow:0 18px 40px rgba(5,46,37,.4);z-index:20}
+.navbtn{flex:1;color:#c4ddcd;font-size:12.5px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:3px;min-height:56px;justify-content:center;position:relative;border-radius:22px}
+.navbtn.on{color:var(--lime)}
+.navbtn .badge{top:0;right:calc(50% - 24px)}
+.centre{width:68px;height:68px;min-height:68px;border-radius:50%;background:var(--lime);color:var(--lime-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:11px;font-weight:800;margin:-32px 4px 0;box-shadow:0 12px 24px rgba(0,0,0,.3);border:5px solid var(--bg);flex:none}
+.drawerwrap{position:absolute;inset:0;z-index:40;display:none}
+.drawerwrap.open{display:block}
+.scrim{position:absolute;inset:0;background:rgba(5,35,27,.5);opacity:0;transition:.25s}
+.drawerwrap.open .scrim{opacity:1}
+.drawer{position:absolute;top:0;bottom:0;left:0;width:84%;max-width:330px;background:var(--bg);transform:translateX(-105%);transition:.28s;overflow-y:auto;padding:16px 14px 30px;scrollbar-width:none}
+.drawer::-webkit-scrollbar{display:none}
+.drawerwrap.open .drawer{transform:none}
+.dgroup{font-size:12.5px;font-weight:800;color:var(--muted);margin:18px 6px 8px}
+.drow{display:flex;align-items:center;gap:12px;width:100%;padding:11px;border-radius:22px;text-align:left;min-height:64px}
+.drow.on{background:var(--mint)}
+.drow .ic{width:42px;height:42px;margin:0;border-radius:14px}
+.drow b{font-size:15.5px;display:block}.drow small{color:var(--muted);font-size:12.5px;display:block;line-height:1.4}
+.sheetwrap{position:absolute;inset:0;z-index:50;display:none}
+.sheetwrap.open{display:block}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--surface);border-radius:30px 30px 0 0;padding:14px 18px calc(20px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));max-height:86%;overflow-y:auto;box-shadow:0 -16px 40px rgba(0,0,0,.25)}
+.grab{width:44px;height:5px;border-radius:99px;background:var(--line);margin:0 auto 14px}
+.sheet h3{margin:0 0 7px;font-size:20px}.sheet p{color:var(--muted);font-size:14.5px;line-height:1.6}
+.field{margin:12px 0}.field label{font-size:14px;font-weight:700;display:block;margin-bottom:6px}
+.field input,.field textarea,.field select{width:100%;border:1.5px solid var(--line);background:var(--surface2);border-radius:18px;padding:14px 15px;outline:0;min-height:54px;font-size:16px}
+.snack{position:absolute;left:18px;right:18px;bottom:116px;background:var(--green);color:#fff;border-radius:22px;padding:15px 17px;font-size:14.5px;font-weight:600;box-shadow:0 14px 30px rgba(0,0,0,.3);z-index:90;opacity:0;transform:translateY(10px);pointer-events:none;transition:.25s;line-height:1.5}
+.snack.show{opacity:1;transform:none}
+.snack.low{bottom:24px}
+.empty{text-align:center;padding:36px 20px;color:var(--muted)}
+.empty .ic{width:64px;height:64px;border-radius:22px}
+.empty b{color:var(--ink);font-size:17px;display:block;margin-bottom:5px}
+.progress{height:10px;background:var(--surface2);border-radius:99px;overflow:hidden}
+.progress i{display:block;height:100%;background:linear-gradient(90deg,var(--green2),#7fc24a);border-radius:99px;transition:.3s}
+.check{width:30px;height:30px;min-height:30px;border-radius:10px;border:2px solid #b9c8b4;display:grid;place-items:center;flex:none;color:transparent;background:var(--surface)}
+.check.on{background:var(--green2);border-color:var(--green2);color:var(--lime)}
+.done b{text-decoration:line-through;color:var(--muted)}
+.chathead{display:flex;align-items:center;gap:8px;padding:14px 12px 10px;background:var(--surface);box-shadow:0 4px 18px rgba(7,59,46,.07);z-index:5}
+.chathead .av{width:46px;height:46px;border-radius:50%}
+.chatbg{flex:1;overflow-y:auto;padding:16px 14px 14px;background:radial-gradient(300px 200px at 90% 0%,rgba(200,241,105,.16),transparent),var(--bg);scrollbar-width:none}
+.chatbg::-webkit-scrollbar{display:none}
+.datepill{width:max-content;margin:0 auto 14px;background:var(--surface);color:var(--muted);font-size:11.5px;font-weight:700;border-radius:99px;padding:6px 13px;box-shadow:var(--shadow)}
+.bub{max-width:82%;padding:12px 14px;border-radius:22px;font-size:15.5px;line-height:1.6;margin:7px 0;box-shadow:0 3px 10px rgba(7,59,46,.07);overflow-wrap:anywhere}
+.bub.in{background:var(--surface);border-bottom-left-radius:6px}
+.bub.out{background:#dcf3c8;color:#17300f;margin-left:auto;border-bottom-right-radius:6px}
+.phone.dark .bub.out{background:#24513c;color:#eef6ec}
+.bub time{display:block;text-align:right;font-size:10.5px;opacity:.6;margin-top:4px}
+.voice{display:flex;align-items:center;gap:10px;min-width:210px}
+.playbtn{width:44px;height:44px;min-height:44px;border-radius:50%;background:var(--green);color:var(--lime);display:grid;place-items:center;flex:none}
+.wave{flex:1}.wave .bars{display:flex;gap:2.5px;align-items:center;height:26px}
+.wave .bars i{flex:1;background:#9db8a4;border-radius:99px;min-height:5px}
+.wave .bars i.heard{background:var(--green2)}
+.transcript{font-size:12.5px;color:var(--muted);border-top:1px dashed var(--line);margin-top:8px;padding-top:8px;line-height:1.6}
+.draftcard{background:var(--yel);border-radius:22px;padding:14px;margin:12px 0}
+.draftcard b{font-size:13px}.draftcard p{margin:6px 0 12px;font-size:14px;line-height:1.6}
+.composer{display:flex;align-items:flex-end;gap:8px;padding:10px 12px calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));background:var(--bg)}
+.composer .box{flex:1;display:flex;align-items:center;gap:6px;background:var(--surface);border-radius:26px;padding:4px 6px 4px 16px;box-shadow:var(--shadow)}
+.composer textarea{flex:1;border:0;outline:0;background:none;resize:none;max-height:90px;padding:12px 0;font-size:16px;min-width:0}
+.roundbtn{width:52px;height:52px;min-height:52px;border-radius:50%;background:var(--green);color:var(--lime);display:grid;place-items:center;flex:none}
+.roundbtn.lime{background:var(--lime);color:var(--lime-ink)}
+.micbig{width:112px;height:112px;min-height:112px;border-radius:50%;background:var(--lime);color:var(--lime-ink);display:grid;place-items:center;margin:22px auto 12px;box-shadow:0 18px 36px rgba(127,194,74,.4)}
+.micbig.listening{animation:pulse 1.1s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(200,241,105,.7)}100%{box-shadow:0 0 0 34px rgba(200,241,105,0)}}
+@media(prefers-reduced-motion:reduce){.micbig.listening{animation:none}*{transition:none!important}}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border-radius:99px;background:var(--surface);box-shadow:var(--shadow);padding:12px 16px;font-size:14px;font-weight:700;min-height:50px}
+.auth{flex:1;overflow-y:auto;padding:44px 24px 30px;text-align:center}
+.logo{width:92px;height:92px;border-radius:30px;background:linear-gradient(145deg,#07503C,#052E25);color:var(--lime);display:grid;place-items:center;margin:0 auto 20px;box-shadow:0 20px 40px rgba(7,59,46,.3)}
+.auth h1{font-size:26px;margin:0 0 8px;line-height:1.4}.auth>p{color:var(--muted);line-height:1.65;font-size:14.5px}
+.pin{display:flex;gap:12px;justify-content:center;margin:22px 0}
+.pin i{width:16px;height:16px;border-radius:50%;border:2px solid #a9bda6}
+.pin i.on{background:var(--green2);border-color:var(--green2)}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;max-width:280px;margin:0 auto}
+.keys button{background:var(--surface);border-radius:20px;font-size:20px;font-weight:800;min-height:58px;box-shadow:var(--shadow)}
+.codeboxes{display:flex;gap:8px;justify-content:center;margin:20px 0}
+.codeboxes input{width:46px;height:58px;text-align:center;font-size:22px;font-weight:800;border:1.5px solid var(--line);border-radius:16px;background:var(--surface);outline:0}
+.spin{width:34px;height:34px;border-radius:50%;border:4px solid var(--mint);border-top-color:var(--green2);margin:14px auto;animation:sp 0.8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.kv{display:flex;justify-content:space-between;gap:14px;padding:11px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.kv:last-child{border:0}.kv span{color:var(--muted)}.kv b{text-align:right}
+.fab{position:absolute;right:18px;bottom:112px;background:var(--lime);color:var(--lime-ink);border-radius:99px;padding:14px 20px;font-weight:800;box-shadow:0 14px 28px rgba(0,0,0,.22);z-index:15;display:flex;gap:7px;align-items:center}
+.scrollbtn{position:absolute;right:16px;bottom:96px;width:48px;height:48px;min-height:48px;border-radius:50%;background:var(--surface);box-shadow:var(--shadow);display:none;place-items:center;z-index:15}
+.splash{position:absolute;inset:0;z-index:80;background:linear-gradient(160deg,#07503C,#052E25);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:30px}
+.splash .logo{background:rgba(255,255,255,.12);margin:0}
+.lockgate{position:absolute;inset:0;z-index:75;background:var(--bg);display:none;overflow-y:auto}
+.lockgate.open{display:block}
+.hbanner{display:flex;gap:10px;align-items:center;background:var(--yel);border-radius:22px;padding:13px 14px;margin-bottom:14px;width:100%;text-align:left}
+.menu{position:absolute;top:74px;right:12px;background:var(--surface);border-radius:20px;box-shadow:0 18px 40px rgba(0,0,0,.22);padding:6px;z-index:30;width:220px;display:none}
+.menu.open{display:block}.menu button{display:flex;gap:10px;align-items:center;width:100%;padding:12px;border-radius:14px;font-size:14px;font-weight:600;text-align:left}
+svg{flex:none}
+
+.hint{display:flex;gap:12px;align-items:flex-start;background:var(--mint);border-radius:24px;padding:15px 16px;margin:14px 0;line-height:1.6}
+.hint .ic{margin:0;width:42px;height:42px;background:rgba(255,255,255,.55)}
+.hint b{display:block;font-size:15.5px}.hint span{color:var(--muted);font-size:13.5px;display:block}
+.phone.dark .hint .ic{background:rgba(255,255,255,.1)}
+.morebox{background:var(--surface);border-radius:26px;box-shadow:var(--shadow);padding:4px 16px 16px;margin-top:16px}
+.morebox summary{min-height:54px;display:flex;align-items:center;justify-content:space-between;font-weight:800;font-size:15.5px;cursor:pointer;list-style:none}
+.morebox summary::-webkit-details-marker{display:none}
+.morebox summary:after{content:"⌄";font-size:22px;color:var(--green2)}
+.phone.dark .morebox summary:after{color:var(--lime)}
+.phone.bigtext .row b{font-size:17.5px}.phone.bigtext .row small,.phone.bigtext .hero p,.phone.bigtext .hint span{font-size:15px}.phone.bigtext .btn{font-size:16.5px}.phone.bigtext .bub{font-size:17px}
+.phone.reducemotion *{transition:none!important;animation:none!important}
+.voicecall{position:absolute;inset:0;z-index:72;display:none;flex-direction:column;background:radial-gradient(420px 320px at 50% 8%,rgba(200,241,105,.28),transparent),linear-gradient(165deg,#07503C,#04271e 72%);color:#fff;padding:calc(16px + env(safe-area-inset-top,0px)) 18px calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));overflow:hidden}
+.voicecall.open{display:flex}
+.vctop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.vcdemo{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.18);border-radius:99px;padding:8px 12px;font-size:12.5px;font-weight:700;color:#dff2e4}
+.vcorbwrap{position:relative;width:154px;height:154px;margin:18px auto 8px;display:grid;place-items:center;flex:none}
+.vcring{position:absolute;inset:0;border-radius:50%;border:2px solid rgba(200,241,105,.35)}
+.vcring.r2{inset:16px;border-color:rgba(200,241,105,.22)}
+.voicecall.listening .vcring,.voicecall.speaking .vcring{animation:vcpulse 1.6s ease-out infinite}
+.voicecall.listening .vcring.r2,.voicecall.speaking .vcring.r2{animation-delay:.45s}
+@keyframes vcpulse{0%{transform:scale(.86);opacity:.9}100%{transform:scale(1.14);opacity:0}}
+.vcorb{width:112px;height:112px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#f4ffd2,var(--lime) 48%,#8fd14f);color:var(--lime-ink);display:grid;place-items:center;box-shadow:0 22px 44px rgba(0,0,0,.32),inset 0 -12px 24px rgba(23,61,8,.18);position:relative;z-index:1}
+.vcname{text-align:center;font-size:24px;font-weight:800;line-height:1.35}
+.vcstatus{text-align:center;color:#d7ecdd;font-size:15.5px;margin-top:3px;min-height:24px}
+.vcwave{height:42px;display:flex;align-items:center;justify-content:center;gap:4px;margin:8px 8px 4px;flex:none}
+.vcwave i{width:5px;height:10px;border-radius:99px;background:rgba(200,241,105,.55)}
+.voicecall.listening .vcwave i,.voicecall.speaking .vcwave i{animation:vcwave .9s ease-in-out infinite alternate;background:var(--lime)}
+.voicecall.thinking .vcwave i{animation:vcwave 1.4s ease-in-out infinite alternate}
+@keyframes vcwave{from{height:8px}to{height:36px}}
+.vctranscript{flex:1;min-height:92px;overflow-y:auto;padding:8px 2px 12px;scrollbar-width:none}
+.vctranscript::-webkit-scrollbar{display:none}
+.vcbub{max-width:86%;padding:12px 14px;border-radius:22px;line-height:1.65;font-size:15.5px;margin:8px 0;overflow-wrap:anywhere}
+.vcbub.me{background:var(--lime);color:var(--lime-ink);margin-left:auto;border-bottom-right-radius:7px}
+.vcbub.ai{background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.14);border-bottom-left-radius:7px}
+.vcbub small{display:block;font-size:11.5px;font-weight:800;opacity:.72;margin-bottom:3px}
+.vcchips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px;scrollbar-width:none;flex:none}
+.vcchips::-webkit-scrollbar{display:none}
+.vcchip{flex:none;min-height:48px;border-radius:99px;background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.18);color:#fff;padding:11px 15px;font-weight:700;font-size:13.5px}
+.vctyping{display:none;gap:8px;margin:0 0 12px;flex:none}
+.vctyping.open{display:flex}
+.vctyping input{flex:1;min-width:0;min-height:54px;border-radius:99px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.13);color:#fff;padding:0 17px;outline:0;font-size:16px}
+.vctyping input::placeholder{color:#cfe5d8}
+.vccontrols{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;flex:none}
+.vcbtn{min-height:76px;border-radius:24px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.15);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:12.5px;font-weight:800;padding:9px 4px}
+.vcbtn.on{background:var(--lime);color:var(--lime-ink)}
+.vcbtn.end{background:#e5484d;color:#fff}
+.vcnote{text-align:center;color:#cfe5d8;font-size:12.5px;line-height:1.55;margin-top:10px;flex:none}
+@media(max-height:700px){.vcorbwrap{width:118px;height:118px;margin-top:8px}.vcorb{width:88px;height:88px}.vcwave{height:30px}.vcbtn{min-height:68px}}
+</style></head>
+<body><div class="stage"><div class="phone" id="phone">
+<div id="head"></div><div id="view" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
+<nav class="bottomnav" id="bottomnav"></nav>
+<div class="drawerwrap" id="drawerwrap"><div class="scrim" onclick="closeDrawer()"></div><aside class="drawer" id="drawer"></aside></div>
+<div class="sheetwrap" id="sheetwrap"><div class="scrim" style="opacity:1" onclick="closeSheet()"></div><div class="sheet" id="sheet"></div></div>
+<div class="lockgate" id="lockgate"></div>
+<div class="voicecall" id="voicecall" aria-hidden="true"></div>
+<div class="splash" id="splash" onclick="hideSplash()"><div class="logo" id="splashlogo"></div><h1 style="margin:0;font-size:28px">সুমন সহকারী</h1><p style="color:#cfe5d8;margin:0;line-height:1.6">বার্তা, কল আর কাজ — সব নজরে আছে</p><div class="spin"></div><button class="btn lime" style="flex:none;height:52px;padding:0 34px" onclick="hideSplash()">এড়িয়ে যান</button></div>
+<div class="snack" id="snack"></div>
+</div></div>
+<script>
+"use strict";
+var bn=function(n){return String(n).replace(/\d/g,function(d){return "০১২৩৪৫৬৭৮৯"[d]})};
+var I={
+menu:'<path d="M4 7h16M4 12h16M4 17h10"/>',bell:'<path d="M18 9a6 6 0 10-12 0c0 6-2 7-2 7h16s-2-1-2-7M10 20a2 2 0 004 0"/>',
+spark:'<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/>',
+home:'<path d="M4 11l8-7 8 7v9a1 1 0 01-1 1h-5v-6h-4v6H5a1 1 0 01-1-1z"/>',
+inbox:'<path d="M4 5h16v11h-5l-2 3h-2l-2-3H4zM4 13h5l1.5 2h3L15 13h5"/>',
+task:'<path d="M9 6h11M9 12h11M9 18h11M4 5l1 1 2-2M4 11l1 1 2-2M4 17l1 1 2-2"/>',
+more:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/>',
+back:'<path d="M15 5l-7 7 7 7"/>',chev:'<path d="M9 5l7 7-7 7"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',
+search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+phone:'<path d="M5 4h4l2 5-2.5 1.5a12 12 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2"/>',
+info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+send:'<path d="M21 3L10 14M21 3l-7 18-4-7-7-4z"/>',
+play:'<path d="M8 5v14l11-7z"/>',pause:'<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>',
+check:'<path d="M5 12l5 5 9-11"/>',plus:'<path d="M12 5v14M5 12h14"/>',
+chat:'<path d="M21 12a8 8 0 01-8 8H4l2-3a8 8 0 1115-5z"/>',
+users:'<circle cx="9" cy="8" r="3.5"/><path d="M3 20a6 6 0 0112 0M16 5a3.5 3.5 0 010 7M21 20a6 6 0 00-4-5.6"/>',
+shop:'<path d="M4 7l1-3h14l1 3M4 7v13h16V7M4 7a3 3 0 006 0 3 3 0 004 0 3 3 0 006 0M9 20v-6h6v6"/>',
+wallet:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 15h.01"/>',
+gear:'<circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>',
+shield:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+key:'<circle cx="8" cy="15" r="4.5"/><path d="M11.5 11.5L20 3M16 7l3 3M13.5 9.5l2.5 2.5"/>',
+heart:'<path d="M12 20s-7-4.5-9-9a5 5 0 019-3 5 5 0 019 3c-2 4.5-9 9-9 9z"/>',
+sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/>',
+moon:'<path d="M20 14A8 8 0 1110 4a6.5 6.5 0 0010 10z"/>',
+clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+mail:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 7l9 6 9-6"/>',
+video:'<rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10l5-3v10l-5-3"/>',
+doc:'<path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/>',
+chart:'<path d="M4 20V10M10 20V4M16 20v-8M21 20H3"/>',
+place:'<path d="M12 21s-7-6-7-11a7 7 0 0114 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.6"/>',
+lock:'<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+eye:'<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+refresh:'<path d="M20 12a8 8 0 11-2.3-5.6M20 3v5h-5"/>',
+alert:'<path d="M12 3L2 20h20zM12 10v4M12 17.5h.01"/>',
+logout:'<path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/>',
+cal:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+star:'<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/>',
+down:'<path d="M12 4v12M6 11l6 6 6-6"/>',
+speaker:'<path d="M4 10v4h4l5 4V6l-5 4zM16 9a4 4 0 010 6M18.5 6.5a8 8 0 010 11"/>',
+micoff:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3M4 4l16 16"/>',
+keyboard:'<rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>',
+stop:'<rect x="7" y="7" width="10" height="10" rx="2.5"/>'};
+function ic(n,s){s=s||22;return '<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(I[n]||I.spark)+'</svg>'}
+var S={page:"home",stack:[],master:true,mode:"ব্যস্ত",dark:false,chatId:1,inboxFilter:"সব",taskFilter:"আজ",shopFilter:"সব",drawer:false,voiceOn:false,voicePct:0,pin:"",tour:0,health:"ok",assistantResult:false,checks:{},switches:{},draft:true,healthBanner:true,lens:"ব্যক্তিগত",lockPin:""};
+var CONTACTS=[
+{id:1,name:"রহিম উদ্দিন চৌধুরী",ch:"WhatsApp",cat:"ব্যবসা",st:"জরুরি",msg:"ভাই, আজকের ডেলিভারিটা কি সন্ধ্যার আগেই পৌঁছাবে?",time:"সকাল ৯:৪২",un:3,col:"mint",rel:"ব্যবসায়িক ক্রেতা"},
+{id:2,name:"মা",ch:"WhatsApp",cat:"পরিবার",st:"অপেক্ষমাণ",msg:"বাবা, দুপুরে খেয়েছিস তো? ফোন দিস একবার।",time:"সকাল ৯:১৫",un:2,col:"pink",rel:"মা"},
+{id:3,name:"করিম ভাই",ch:"Messenger",cat:"ব্যবসা",st:"খসড়া",msg:"দামটা একটু কমালে আমি নিয়মিত নেব ইনশাআল্লাহ।",time:"সকাল ৮:৫০",un:1,col:"blue",rel:"পাইকারি ক্রেতা"},
+{id:4,name:"ফাতেমা বেগম",ch:"SMS",cat:"পরিবার",st:"জরুরি",msg:"বাসায় ফেরার পথে ওষুধটা নিয়ে এসো, শেষ হয়ে গেছে।",time:"সকাল ৮:৩০",un:2,col:"peach",rel:"পরিবার"},
+{id:5,name:"দোকানের হিসাবরক্ষক মো. শাহজাহান আলী",ch:"Email",cat:"ব্যবসা",st:"অপেক্ষমাণ",msg:"গত সপ্তাহের হিসাবের ফাইলটা পাঠিয়ে দিয়েছি।",time:"গতকাল",un:1,col:"lav",rel:"কর্মচারী"},
+{id:6,name:"সাকিব হাসান",ch:"Telegram",cat:"বন্ধু",st:"অপেক্ষমাণ",msg:"আগামী শুক্রবার গ্রামের বাড়ি যাবি নাকি?",time:"গতকাল",un:1,col:"blue",rel:"বন্ধু"},
+{id:7,name:"নুসরাত জাহান",ch:"Instagram",cat:"ব্যবসা",st:"খসড়া",msg:"আপনাদের নতুন কালেকশনটা খুব সুন্দর লেগেছে।",time:"গতকাল",un:1,col:"pink",rel:"ক্রেতা"},
+{id:8,name:"আব্দুল্লাহ আল মামুন",ch:"IMO",cat:"পরিবার",st:"জরুরি",msg:"জরুরি একটা কথা আছে, সময় হলে কল দিও।",time:"রবিবার",un:4,col:"yel",rel:"ভাই"},
+{id:9,name:"হাসান মাহমুদ",ch:"Facebook",cat:"ব্যবসা",st:"অপেক্ষমাণ",msg:"অর্ডারটা কনফার্ম হয়েছে কি না জানাবেন।",time:"রবিবার",un:1,col:"mint",rel:"ক্রেতা"},
+{id:10,name:"রুমানা আক্তার",ch:"WhatsApp",cat:"পরিবার",st:"অপেক্ষমাণ",msg:"ছবিগুলো পাঠিয়ে দিয়েছি, দেখে জানিও।",time:"শনিবার",un:1,col:"peach",rel:"বোন"}];
+var TASKS=[
+{id:1,t:"রহিম ভাইকে ডেলিভারির সময় জানানো",when:"আজ · সকাল ১১টা",f:"আজ",done:false,col:"mint"},
+{id:2,t:"মাকে ফোন করা",when:"আজ · দুপুর ১টা",f:"আজ",done:false,col:"pink"},
+{id:3,t:"দোকানের সাপ্তাহিক হিসাব মেলানো",when:"আজ · বিকাল ৫টা",f:"আজ",done:false,col:"blue"},
+{id:4,t:"ওষুধ কিনে বাসায় পৌঁছে দেওয়া",when:"আজ · সন্ধ্যা ৭টা",f:"আজ",done:false,col:"peach"},
+{id:5,t:"সরবরাহকারীকে বকেয়া পরিশোধ",when:"গতকাল ছিল",f:"দেরি",done:false,col:"yel"},
+{id:6,t:"নতুন পণ্যের ছবি তোলা",when:"ক্রেতার উত্তরের অপেক্ষায়",f:"অপেক্ষমাণ",done:false,col:"lav"},
+{id:7,t:"সকালের বার্তাগুলো দেখা",when:"আজ · সকাল ৮টা",f:"শেষ",done:true,col:"mint"},
+{id:8,t:"কল লগ যাচাই করা",when:"আজ · সকাল ৮:৩০",f:"শেষ",done:true,col:"blue"}];
+var NOTIFS=[
+{g:"জরুরি",id:1,t:"আব্দুল্লাহ আল মামুন জরুরি বার্তা পাঠিয়েছেন",s:"IMO · ৪টি বার্তা অপেক্ষা করছে",time:"৯:৪০",read:false,col:"pink",go:"chat",cid:8},
+{g:"জরুরি",id:2,t:"রহিম উদ্দিন চৌধুরীর ডেলিভারি প্রশ্ন",s:"WhatsApp · উত্তর অপেক্ষমাণ",time:"৯:৪২",read:false,col:"peach",go:"chat",cid:1},
+{g:"জরুরি",id:3,t:"ফাতেমা বেগম ওষুধের কথা মনে করিয়েছেন",s:"SMS · আজ সন্ধ্যার মধ্যে",time:"৮:৩০",read:false,col:"yel",go:"chat",cid:4},
+{g:"অপেক্ষমাণ",id:4,t:"২টি খসড়া উত্তরে আপনার অনুমোদন লাগবে",s:"Messenger ও Instagram",time:"৮:৫০",read:false,col:"lav",go:"inbox"},
+{g:"অপেক্ষমাণ",id:5,t:"সরবরাহকারীর বকেয়া পরিশোধ দেরি হয়েছে",s:"কাজের তালিকায় আছে",time:"গতকাল",read:false,col:"blue",go:"tasks"},
+{g:"সাধারণ",id:6,t:"সকালের সারাংশ তৈরি",s:"আজকের ৪টি কাজ ও ৩টি জরুরি বার্তা",time:"৭:০০",read:true,col:"mint",go:"digest"},
+{g:"সাধারণ",id:7,t:"সহকারী ৬টি বার্তার উত্তর নিজে দিয়েছে",s:"পাঠানো বার্তার হিসাব দেখুন",time:"গতকাল",read:true,col:"mint",go:"sentAudit"}];
+var MODULES=[
+["whatsapp","WhatsApp","হোয়াটসঅ্যাপ","সচল",4,"mint","chat"],["messenger","Messenger","মেসেঞ্জার","সচল",1,"blue","chat"],
+["instagram","Instagram","ইনস্টাগ্রাম","সচল",1,"pink","camera"],["linkedin","LinkedIn","লিংকডইন","যুক্ত নয়",0,"blue","users"],
+["tiktok","TikTok","টিকটক","যুক্ত নয়",0,"lav","video"],["facebook","Facebook","ফেসবুক","সচল",1,"blue","users"],
+["telegram","Telegram","টেলিগ্রাম","সচল",1,"blue","send"],["smscalls","SMS ও কল","এসএমএস ও কল","সচল",2,"peach","phone"],
+["email","Email","ইমেইল","সচল",1,"yel","mail"],["imo","IMO","ইমো","সচল",4,"mint","video"],
+["viber","Viber","ভাইবার","বন্ধ",0,"lav","phone"],["line","LINE","লাইন","যুক্ত নয়",0,"mint","chat"],
+["wechat","WeChat","উইচ্যাট","যুক্ত নয়",0,"mint","chat"],["signal","Signal","সিগন্যাল","বন্ধ",0,"blue","shield"],["customapp","আমার দোকানের অ্যাপ","নিজের যোগ করা অ্যাপ","সচল",2,"peach","shop"]];
+var TITLES={home:["হোম",""],inbox:["ইনবক্স","সব মাধ্যমের বার্তা এক জায়গায়"],hub:["যোগাযোগ কেন্দ্র","কোন মাধ্যম কেমন চলছে"],assistant:["কথা বলুন","মুখে বলুন বা লিখুন — সহকারী বুঝে নেবে"],tasks:["কাজ","আজকের কাজ ও মনে করিয়ে দেওয়া"],digest:["সকালের সারাংশ","আজকের দিন এক নজরে"],shop:["দোকান ও পেমেন্ট","পণ্য, অর্ডার ও টাকা-পয়সা"],rules:["নিয়ম ও অবস্থা","সহকারী কখন কী করবে"],settings:["সেটিংস","অ্যাপের পছন্দ ও সুরক্ষা"],more:["আরও","সব পেজ এক জায়গায়"],alerts:["বিজ্ঞপ্তি","জরুরি থেকে সাধারণ — সব খবর"],chat:["চ্যাট",""],profile:["ব্যক্তির প্রোফাইল","সম্পর্ক ও নিয়ম"],channels:["মাধ্যম ও অ্যাপ","সংযোগ চালু বা বন্ধ করুন"],
+aiKeys:["AI সংযোগ (চাবি)","সহকারীর বুদ্ধির সংযোগ — চাবি লুকানো থাকে"],aiAudit:["সহকারী কী করেছে","কোন সিদ্ধান্ত কেন নিয়েছে"],masterPlan:["সব ব্যবস্থা (মাস্টার প্ল্যান)","বার্তা, কল, কাজ — সব এক নজরে"],health:["কিছু ঠিক নেই?","সমস্যা খুঁজে ঠিক করা"],permissions:["অনুমতি","ফোনের যেসব অনুমতি লাগবে"],vivo:["ফোনের সেটআপ (Vivo)","অ্যাপ যাতে বন্ধ না হয়"],routine:["সময়সূচি ও জায়গা","কখন কোন মোড চলবে"],report:["রিপোর্ট","সপ্তাহের হিসাব"],sentAudit:["যা পাঠানো হয়েছে","সহকারীর পাঠানো বার্তা"],callLog:["কলের হিসাব","আসা, যাওয়া ও মিসড কল"],about:["অ্যাপ সম্পর্কে","সুমন সহকারী"],scripts:["তৈরি উত্তর","বারবার লাগে এমন উত্তর"],simulate:["উত্তর পরীক্ষা","পাঠানোর আগে দেখে নিন"],lock:["অ্যাপের তালা","PIN দিয়ে সুরক্ষা"],login:["লগইন",""],pair:["কোড দিয়ে যুক্ত করুন",""],tour:["এক নজরে দেখুন",""]};
+MODULES.forEach(function(m){TITLES[m[0]]=[m[2]+" ("+m[1]+")","অবস্থা, কথোপকথন ও সেটিংস"]});
+var MAINPAGES=["home","inbox","tasks","more","hub"];
+var NONAV=["chat","login","pair","lock","tour","profile"];
+function urgentCount(){return NOTIFS.filter(function(n){return n.g==="জরুরি"&&!n.read}).length}
+function waitingCount(){return unreadCount()}
+function unreadCount(){return CONTACTS.reduce(function(a,c){return a+c.un},0)}
+function todayTasks(){return TASKS.filter(function(t){return t.f==="আজ"&&!t.done}).length}
+function esc(s){return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;")}
+function pillFor(st){var c=st==="জরুরি"?"red":st==="খসড়া"?"amber":st==="অপেক্ষমাণ"?"blue":"";return '<span class="pill '+c+'">'+st+'</span>'}
+function av(c,sz){return '<div class="av" style="background:var(--'+c.col+')"'+(sz?'':'')+'>'+esc(c.name.trim()[0])+'<span class="ch">'+ic("chat",11)+'</span></div>'}
+function sw(key,on){var v=S.switches[key]!==undefined?S.switches[key]:on;return '<button class="switch '+(v?"on":"")+'" aria-label="সুইচ" onclick="toggleSw(\''+key+'\',this,'+(on?1:0)+')"></button>'}
+function rowBtn(icon,col,title,sub,right,onclick){return '<button class="row" onclick="'+onclick+'"><span class="ic '+col+'" style="margin:0">'+ic(icon)+'</span><span class="grow"><b>'+title+'</b><small>'+sub+'</small></span>'+(right||ic("chev",18))+'</button>'}
+function go(p,cid){if(cid)S.chatId=cid;if(p!==S.page)S.stack.push(S.page);S.page=p;closeDrawer();render()}
+function back(){S.page=S.stack.pop()||"home";render()}
+function snack(msg){var el=document.getElementById("snack");el.textContent=msg;el.className="snack show"+(NONAV.indexOf(S.page)>-1?" low":"");clearTimeout(snack._t);snack._t=setTimeout(function(){el.className="snack"},3200)}
+function toggleSw(key,el,def){var cur=S.switches[key]!==undefined?S.switches[key]:!!def;S.switches[key]=!cur;el.classList.toggle("on",!cur);if(key==="bigtext")document.getElementById("phone").classList.toggle("bigtext",!cur);if(key==="motion")document.getElementById("phone").classList.toggle("reducemotion",!cur);snack(!cur?"চালু করা হয়েছে":"বন্ধ করা হয়েছে")}
+function openSheet(html){document.getElementById("sheet").innerHTML='<div class="grab"></div>'+html;document.getElementById("sheetwrap").classList.add("open")}
+function closeSheet(){document.getElementById("sheetwrap").classList.remove("open")}
+function openDrawer(){renderDrawer();document.getElementById("drawerwrap").classList.add("open")}
+function closeDrawer(){document.getElementById("drawerwrap").classList.remove("open")}
+function confirmSheet(title,body,btn,fn){openSheet('<h3>'+title+'</h3><p>'+body+'</p><div class="btnrow"><button class="btn soft" style="flex:1" onclick="closeSheet()">বাতিল</button><button class="btn lime" onclick="'+fn+'">'+btn+'</button></div>')}
+function contactRow(c){return '<button class="row" onclick="go(\'chat\','+c.id+')">'+av(c)+'<span class="grow"><b>'+esc(c.name)+'</b><small>'+esc(c.msg)+'</small><small>'+c.ch+' · '+c.cat+'</small></span><span class="meta">'+c.time+'<br>'+pillFor(c.st)+(c.un?'<br><span class="count">'+bn(c.un)+'</span>':'')+'</span></button>'}
+function pHome(){var u=urgentCount();
+return '<section class="hero"><div class="kicker">'+(S.master?"সহকারী সচল · "+S.mode+" মোড":"সহকারী বন্ধ আছে")+'</div><h2>আসসালামু আলাইকুম</h2><p><b style="color:#fff">এখন কী করবেন?</b><br>'+(S.master?bn(u)+"টি জরুরি বার্তা আগে দেখুন। বাকিগুলো আমি সামলে নিচ্ছি।":"মাস্টার সুইচ বন্ধ — কোনো বার্তার উত্তর যাবে না। নিয়ম পেজ থেকে চালু করুন।")+'</p>'
++'<div class="stats"><div class="stat"><b>'+bn(waitingCount())+'</b><span>অপেক্ষমাণ</span></div><div class="stat"><b>'+bn(u)+'</b><span>জরুরি</span></div><div class="stat"><b>'+bn(todayTasks())+'</b><span>আজকের কাজ</span></div></div>'
++'<div class="btnrow"><button class="btn lime" onclick="openVoiceCall()">'+ic("mic",20)+' কথা বলুন</button><button class="btn glass" onclick="go(\'alerts\')">জরুরি দেখুন</button></div></section>'
++'<div class="hint"><span class="ic mint">'+ic("spark")+'</span><span><b>কী করবেন?</b><span>সবুজ “কথা বলুন” বোতামে চাপ দিয়ে মুখে বলুন। নিচের মাঝখানের বোতামটাও একই কাজ করবে।</span></span></div>'
++'<h2 class="sec">দ্রুত কাজ</h2><div class="grid4">'
++[["voice","কথা বলুন","mint","mic"],["inbox","ইনবক্স","blue","inbox"],["tasks","কাজ","peach","task"],["digest","সারাংশ","lav","sun"]].map(function(q){return '<button class="qa" onclick="'+(q[0]==="voice"?"openVoiceCall()":"go('"+q[0]+"')")+'"><span class="ic '+q[2]+'">'+ic(q[3])+'</span>'+q[1]+'</button>'}).join("")+'</div>'
++'<h2 class="sec">এখনকার অবস্থা <button onclick="go(\'rules\')">নিয়ম বদলান</button></h2><div class="grid2">'
++'<button class="pastel mint" onclick="go(\'inbox\')"><span class="ic mint">'+ic("chat")+'</span><b>'+bn(unreadCount())+'টি বার্তা</b><span>সব মাধ্যমে মিলিয়ে অপেক্ষা করছে</span></button>'
++'<button class="pastel pink" onclick="go(\'alerts\')"><span class="ic pink">'+ic("bell")+'</span><b>'+bn(u)+'টি জরুরি</b><span>আগে এগুলো দেখা দরকার</span></button>'
++'<button class="pastel blue" onclick="go(\'tasks\')"><span class="ic blue">'+ic("task")+'</span><b>'+bn(todayTasks())+'টি কাজ</b><span>আজ শেষ করার মতো</span></button>'
++'<button class="pastel yel" onclick="go(\'shop\')"><span class="ic yel">'+ic("shop")+'</span><b>৳'+bn("12,450")+'</b><span>আজকের দোকানের বিক্রি (ডেমো)</span></button></div>'
++'<h2 class="sec">সাম্প্রতিক গুরুত্বপূর্ণ <button onclick="go(\'inbox\')">সব দেখুন</button></h2><div class="list">'
++CONTACTS.filter(function(c){return c.st==="জরুরি"}).map(contactRow).join("")+'</div>'}
+function inboxList(q){var f=S.inboxFilter;var list=CONTACTS.filter(function(c){
+var ok=f==="সব"||c.st===f||c.cat===f;var qok=!q||(c.name+c.msg+c.ch).indexOf(q)>-1;return ok&&qok});
+if(!list.length)return '<div class="empty"><span class="ic mint">'+ic("search",28)+'</span><b>কিছু পাওয়া যায়নি</b>অন্য নাম বা শব্দ দিয়ে খুঁজে দেখুন।<br><br><button class="btn green" onclick="resetInbox()">সব বার্তা দেখুন</button></div>';
+return list.map(contactRow).join("")}
+function resetInbox(){S.inboxFilter="সব";render()}
+function pInbox(){var fs=["সব","জরুরি","অপেক্ষমাণ","খসড়া","পরিবার","ব্যবসা"];
+return '<div class="quick2"><button style="background:var(--mint)" onclick="openVoiceCall()">'+ic("mic",21)+' কথা বলুন<small>মুখে বললেই সহকারী বুঝবে</small></button>'
++'<button style="background:var(--peach)" onclick="go(\'alerts\')">'+ic("bell",20)+' জরুরি '+bn(urgentCount())+'টি<small>আগে এগুলো দেখুন</small></button></div>'
++'<div class="search">'+ic("search",20)+'<input id="inq" placeholder="নাম বা বার্তা খুঁজুন…" oninput="document.getElementById(\'inlist\').innerHTML=inboxList(this.value)"></div>'
++'<div class="filters">'+fs.map(function(f){return '<button class="fchip '+(S.inboxFilter===f?"on":"")+'" onclick="S.inboxFilter=\''+f+'\';render()">'+f+'</button>'}).join("")+'</div>'
++'<div class="list" id="inlist">'+inboxList("")+'</div>'}
+function pHub(){return '<section class="hero"><div class="kicker">যোগাযোগ কেন্দ্র</div><h2>'+bn(unreadCount())+'টি বার্তা অপেক্ষা করছে</h2><p>সব মাধ্যমের অবস্থা এক নজরে। যেকোনোটিতে চাপ দিলে তার পেজ খুলবে।</p><div class="btnrow"><button class="btn lime" onclick="go(\'inbox\')">ইনবক্স খুলুন</button><button class="btn glass" onclick="go(\'channels\')">সংযোগ সেটিংস</button></div></section>'
++'<h2 class="sec">মাধ্যমগুলো</h2><div class="grid2">'+MODULES.map(function(m){return '<button class="pastel '+m[5]+'" onclick="go(\''+m[0]+'\')"><span class="ic '+m[5]+'">'+ic(m[6]==="camera"?"eye":m[6])+'</span><b style="font-size:16px">'+m[2]+'</b><span>'+m[1]+' · '+m[3]+(m[4]?' · '+bn(m[4])+'টি অপেক্ষমাণ':'')+'</span></button>'}).join("")+'</div>'}
+function pAssistant(){var res=S.assistantResult?'<div class="card" style="margin-top:16px"><span class="pill">উত্তর তৈরি</span><p style="line-height:1.65;margin:12px 0">রহিম ভাইকে পাঠানো হবে:<br><b>“আসসালামু আলাইকুম ভাই, আজকের ডেলিভারি সন্ধ্যা ৬টার আগেই পৌঁছে যাবে ইনশাআল্লাহ।”</b></p><div class="btnrow"><button class="btn lime" onclick="S.assistantResult=false;render();snack(\'ডেমো: বার্তা পাঠানো হয়েছে বলে ধরা হলো\')">'+ic("send",17)+' পাঠান</button><button class="btn soft" style="flex:1" onclick="document.getElementById(\'asq\').focus();snack(\'নিচে লিখে বদলে নিন\')">বদলান</button></div></div>':"";
+return '<div class="card" style="text-align:center;padding:22px 18px"><div class="vcorb" style="width:96px;height:96px;margin:0 auto 14px">'+ic("spark",42)+'</div><b style="font-size:21px;display:block">সহকারীর সঙ্গে কথা বলুন</b><p style="color:var(--muted);font-size:14.5px;line-height:1.65;margin:8px 0 16px">ফোনে কথা বলার মতোই — আপনি বলবেন, সহকারী শুনে উত্তর দেবে।<br>এটি ডেমো: মাইকের অনুমতি লাগবে না, কিছু রেকর্ডও হবে না।</p><button class="btn lime wide" onclick="openVoiceCall()">'+ic("mic",21)+' কথা বলুন</button><p style="color:var(--muted);font-size:13px;line-height:1.6;margin:12px 0 0">যেমন বলতে পারেন: “আজকের জরুরি কী?”</p></div>'
++'<div class="chips" style="justify-content:center;margin:14px 0">'
++["আজকের জরুরি কী?","কে অপেক্ষা করছে?","আমার কাজগুলো বলো","একটা বার্তা পাঠাতে সাহায্য করো"].map(function(c){return '<button class="chip" onclick="openVoiceCall(\''+c+'\')">'+c+'</button>'}).join("")+'</div>'
++'<div class="hint"><span class="ic peach">'+ic("info")+'</span><span><b>কী করবেন?</b><span>উপরের বড় বোতামে চাপ দিন, তারপর একটি প্রশ্ন বেছে নিন বা মাইকে চাপ দিন। লিখতে চাইলে নিচের ঘরে লিখুন।</span></span></div>'
++res+'<div class="search" style="margin-top:18px"><input id="asq" placeholder="অথবা এখানে লিখুন…" onkeydown="if(event.key===\'Enter\')askAssistant()"><button class="roundbtn lime" style="width:46px;height:46px;min-height:46px" onclick="askAssistant()" aria-label="পাঠান">'+ic("send",19)+'</button></div>'}
+function suggest(t){document.getElementById("asq").value=t;askAssistant()}
+function askAssistant(){var v=document.getElementById("asq").value.trim();if(!v){snack("আগে কিছু লিখুন বা বলুন");return}S.assistantResult=true;render();snack("সহকারী খসড়া তৈরি করেছে")}
+function listenDemo(){openVoiceCall()}
+function taskList(){var list=TASKS.filter(function(t){return t.f===S.taskFilter});
+if(!list.length)return '<div class="empty"><span class="ic mint">'+ic("check",28)+'</span><b>এখানে কোনো কাজ নেই</b>ভালো খবর — এই ভাগটা ফাঁকা।</div>';
+return list.map(function(t){return '<div class="row '+(t.done?"done":"")+'"><button class="check '+(t.done?"on":"")+'" onclick="toggleTask('+t.id+')" aria-label="শেষ হয়েছে">'+ic("check",16)+'</button><span class="grow"><b>'+esc(t.t)+'</b><small>'+t.when+'</small></span><span class="ic '+t.col+'" style="margin:0;width:40px;height:40px">'+ic("clock",19)+'</span></div>'}).join("")}
+function toggleTask(id){var t=TASKS.filter(function(x){return x.id===id})[0];t.done=!t.done;if(t.done&&t.f!=="শেষ"){t._f=t.f;t.f="শেষ"}else if(!t.done&&t._f){t.f=t._f}render();snack(t.done?"কাজ শেষ হিসেবে রাখা হলো":"কাজ আবার খোলা হলো")}
+function addTaskSheet(){openSheet('<h3>নতুন কাজ</h3><p>কাজটা লিখুন, সহকারী সময়মতো মনে করিয়ে দেবে।</p><div class="field"><label>কাজের নাম</label><input id="nt" placeholder="যেমন: ব্যাংকে টাকা জমা দেওয়া"></div><div class="field"><label>কখন</label><select id="nw"><option>আজ · বিকাল ৫টা</option><option>আজ · সন্ধ্যা ৭টা</option><option>কাল · সকাল ১০টা</option></select></div><button class="btn lime wide" onclick="saveTask()">কাজ যোগ করুন</button>')}
+function saveTask(){var v=document.getElementById("nt").value.trim();if(!v){snack("কাজের নাম লিখুন");return}TASKS.unshift({id:Date.now(),t:v,when:document.getElementById("nw").value,f:"আজ",done:false,col:"mint"});S.taskFilter="আজ";closeSheet();render();snack("কাজ যোগ হয়েছে")}
+function pTasks(){var fs=["আজ","দেরি","অপেক্ষমাণ","শেষ"];
+return '<section class="hero"><div class="kicker">আজকের কাজ</div><h2>'+bn(todayTasks())+'টি কাজ বাকি</h2><p>দেরি হয়েছে '+bn(TASKS.filter(function(t){return t.f==="দেরি"&&!t.done}).length)+'টি · শেষ হয়েছে '+bn(TASKS.filter(function(t){return t.done}).length)+'টি</p><div class="btnrow"><button class="btn lime" onclick="addTaskSheet()">'+ic("plus",18)+' নতুন কাজ</button><button class="btn glass" onclick="go(\'digest\')">সকালের সারাংশ</button></div></section>'
++'<div class="filters" style="margin-top:16px">'+fs.map(function(f){return '<button class="fchip '+(S.taskFilter===f?"on":"")+'" onclick="S.taskFilter=\''+f+'\';render()">'+f+'</button>'}).join("")+'</div>'
++'<div class="list">'+taskList()+'</div><button class="fab" onclick="addTaskSheet()">'+ic("plus",18)+' কাজ</button>'}
+function pDigest(){return '<section class="hero"><div class="kicker">সকালের সারাংশ · আজ</div><h2>শুভ সকাল</h2><p>'+bn(urgentCount())+'টি জরুরি বার্তা, '+bn(todayTasks())+'টি কাজ আর '+bn(waitingCount())+'টি অপেক্ষমাণ বার্তা নিয়ে দিন শুরু।</p></section>'
++'<div class="grid2" style="margin-top:14px"><button class="pastel pink" onclick="go(\'alerts\')"><span class="ic pink">'+ic("bell")+'</span><b>'+bn(urgentCount())+' জরুরি</b><span>আগে দেখুন</span></button>'
++'<button class="pastel blue" onclick="go(\'tasks\')"><span class="ic blue">'+ic("task")+'</span><b>'+bn(todayTasks())+' কাজ</b><span>আজকের তালিকা</span></button>'
++'<button class="pastel mint" onclick="go(\'inbox\')"><span class="ic mint">'+ic("chat")+'</span><b>'+bn(unreadCount())+' বার্তা</b><span>সব মাধ্যমে</span></button>'
++'<button class="pastel yel" onclick="go(\'shop\')"><span class="ic yel">'+ic("wallet")+'</span><b>৳'+bn("12,450")+'</b><span>গতকালের বিক্রি (ডেমো)</span></button></div>'
++'<h2 class="sec">আজ আগে যা করবেন</h2><div class="list">'+TASKS.filter(function(t){return t.f==="আজ"&&!t.done}).slice(0,3).map(function(t){return '<div class="row"><span class="ic '+t.col+'" style="margin:0">'+ic("clock")+'</span><span class="grow"><b>'+esc(t.t)+'</b><small>'+t.when+'</small></span></div>'}).join("")+'</div>'
++'<button class="btn green wide" style="margin-top:16px" onclick="go(\'assistant\')">'+ic("mic",18)+' সহকারীকে দিনের পরিকল্পনা বলুন</button>'}
+var SHOP=[["সুতি পাঞ্জাবি (সাদা)","পোশাক","৳১,২৫০","মজুত আছে","mint"],["চামড়ার মানিব্যাগ","অন্যান্য","৳৬৫০","মজুত আছে","peach"],["বাসমতি চাল ৫ কেজি","মুদি","৳৫৪০","কম আছে","yel"],["সরিষার তেল ১ লিটার","মুদি","৳৩২০","মজুত আছে","mint"],["মোবাইল চার্জার","ইলেকট্রনিক্স","৳৪৫০","শেষ","pink"],["খেজুর ৫০০ গ্রাম","মুদি","৳৩৮০","মজুত আছে","lav"]];
+function shopList(q){var list=SHOP.filter(function(p){return (S.shopFilter==="সব"||p[1]===S.shopFilter)&&(!q||p[0].indexOf(q)>-1)});
+if(!list.length)return '<div class="empty"><span class="ic peach">'+ic("search",28)+'</span><b>পণ্য পাওয়া যায়নি</b>অন্য নামে খুঁজে দেখুন।</div>';
+return list.map(function(p){return '<div class="row"><span class="ic '+p[4]+'" style="margin:0">'+ic("shop")+'</span><span class="grow"><b>'+p[0]+'</b><small>'+p[1]+'</small></span><span class="meta"><b style="color:var(--ink);font-size:14px">'+p[2]+'</b><br><span class="pill '+(p[3]==="শেষ"?"red":p[3]==="কম আছে"?"amber":"")+'">'+p[3]+'</span></span></div>'}).join("")}
+function pShop(){var fs=["সব","মুদি","পোশাক","ইলেকট্রনিক্স","অন্যান্য"];
+return '<section class="hero"><div class="kicker">দোকান ও পেমেন্ট · ডেমো হিসাব</div><h2>আজকের বিক্রি ৳'+bn("12,450")+'</h2><p>নগদ ৳'+bn("8,200")+' · বিকাশ ৳'+bn("4,250")+' · বকেয়া ৳'+bn("1,800")+'</p><div class="btnrow"><button class="btn lime" onclick="snack(\'ডেমো: নতুন বিক্রির ফর্ম খুলবে\')">'+ic("plus",18)+' বিক্রি যোগ</button><button class="btn glass" onclick="go(\'report\')">রিপোর্ট দেখুন</button></div></section>'
++'<div class="grid4" style="margin-top:14px">'+[["shop","পণ্য","mint"],["wallet","পেমেন্ট","blue"],["doc","অর্ডার","peach"],["chart","হিসাব","lav"]].map(function(q){return '<button class="qa" onclick="snack(\'ডেমো: '+q[1]+' অংশে আছেন\')"><span class="ic '+q[2]+'">'+ic(q[0])+'</span>'+q[1]+'</button>'}).join("")+'</div>'
++'<div class="search">'+ic("search",20)+'<input placeholder="পণ্য খুঁজুন…" oninput="document.getElementById(\'shoplist\').innerHTML=shopList(this.value)"></div>'
++'<div class="filters">'+fs.map(function(f){return '<button class="fchip '+(S.shopFilter===f?"on":"")+'" onclick="S.shopFilter=\''+f+'\';render()">'+f+'</button>'}).join("")+'</div>'
++'<div class="list" id="shoplist">'+shopList("")+'</div>'
++'<h2 class="sec">সাম্প্রতিক পেমেন্ট</h2><div class="list">'
++[["রহিম উদ্দিন চৌধুরী","বিকাশ · আজ ৯:২০","৳২,৫০০","পরিশোধিত"],["করিম ভাই","নগদ · গতকাল","৳১,৮০০","বকেয়া"],["নুসরাত জাহান","বিকাশ · গতকাল","৳৯৫০","পরিশোধিত"]].map(function(p){return '<div class="row"><span class="ic blue" style="margin:0">'+ic("wallet")+'</span><span class="grow"><b>'+p[0]+'</b><small>'+p[1]+'</small></span><span class="meta"><b style="color:var(--ink)">'+p[2]+'</b><br><span class="pill '+(p[3]==="বকেয়া"?"amber":"")+'">'+p[3]+'</span></span></div>'}).join("")+'</div>'}
+function switchRow(icon,col,t,s,key,on){return '<div class="row"><span class="ic '+col+'" style="margin:0">'+ic(icon)+'</span><span class="grow"><b>'+t+'</b><small>'+s+'</small></span>'+sw(key,on)+'</div>'}
+function setMode(m){S.mode=m;render();snack("মোড বদলে "+m+" করা হয়েছে")}
+function pRules(){var modes=["ফ্রি","ব্যস্ত","নামাজ","ঘুম"];
+return '<section class="hero"><div class="kicker">মাস্টার সুইচ</div><h2>'+(S.master?"সহকারী সচল আছে":"সহকারী বন্ধ আছে")+'</h2><p>'+(S.master?"সব মাধ্যমের বার্তায় নিয়ম অনুযায়ী উত্তর যাবে।":"কোনো উত্তর যাবে না, শুধু বার্তা জমা হবে।")+'</p><div class="btnrow" style="align-items:center"><span style="flex:1;font-weight:800">'+(S.master?"চালু":"বন্ধ")+'</span><button class="switch '+(S.master?"on":"")+'" aria-label="মাস্টার সুইচ" onclick="S.master=!S.master;render();snack(S.master?\'সহকারী চালু করা হয়েছে\':\'সহকারী বন্ধ করা হয়েছে\')"></button></div></section>'
++'<h2 class="sec">এখনকার মোড</h2><div class="seg">'+modes.map(function(m){return '<button class="'+(S.mode===m?"on":"")+'" onclick="setMode(\''+m+'\')">'+m+'</button>'}).join("")+'</div>'
++'<h2 class="sec">কাদের উত্তর যাবে</h2><div class="list">'
++switchRow("users","pink","পরিবার","মা, বাবা, ভাই-বোনসহ সবাই","r_fam",true)
++switchRow("shop","mint","ব্যবসা","ক্রেতা ও সরবরাহকারী","r_biz",true)
++switchRow("chat","blue","বন্ধু ও অন্যান্য","পরিচিত সবার জন্য","r_friend",true)
++switchRow("users","lav","গ্রুপ চ্যাট","গ্রুপে কখনো নিজে উত্তর দেবে না","r_group",false)+'</div>'
++'<h2 class="sec">কীভাবে উত্তর যাবে</h2><div class="list">'
++switchRow("mic","peach","ভয়েস বার্তা বুঝে উত্তর","সিলেটি ও বাংলা দুটোই","r_voice",true)
++switchRow("eye","blue","ছবি দেখে উত্তর","ছবির বিষয় বুঝে জবাব","r_photo",true)
++switchRow("phone","mint","কল ধরে কথা বলা","জরুরি হলে আপনাকে জানাবে","r_call",true)
++switchRow("bell","yel","শুধু জরুরিতে অ্যালার্ম","বাকি সব নীরবে সামলাবে","r_alarm",true)+'</div>'
++'<button class="btn soft wide" style="margin-top:16px" onclick="go(\'routine\')">'+ic("clock",18)+' সময়সূচি অনুযায়ী মোড বদল</button>'}
+function pSettings(){return '<div class="list">'
++switchRow("moon","lav","ডার্ক মোড","গাঢ় সবুজ-চারকোল রঙ","dark",S.dark).replace('toggleSw(\'dark\',this,0)','toggleDark(this)').replace('toggleSw(\'dark\',this,1)','toggleDark(this)')
++switchRow("bell","pink","বিজ্ঞপ্তি","জরুরি খবর সঙ্গে সঙ্গে","s_notif",true)
++switchRow("mic","mint","ভয়েস উত্তর","যেখানে মানায় সেখানে ভয়েসে","s_voice",true)
++switchRow("shield","blue","গোপনীয়তা","ব্যক্তিগত তথ্য বাইরে যাবে না","s_priv",true)+'</div>'
++'<h2 class="sec">সুরক্ষা ও অ্যাকাউন্ট</h2><div class="list">'
++rowBtn("lock","peach","লক সেটআপ","PIN দিয়ে অ্যাপ সুরক্ষিত করুন","","go('lock')")
++rowBtn("key","yel","কোড দিয়ে যুক্ত করুন","নতুন ফোন যুক্ত করা","","go('pair')")
++rowBtn("shield","mint","অনুমতি","ফোনের অনুমতিগুলো দেখুন","","go('permissions')")
++rowBtn("info","blue","অ্যাপ সম্পর্কে","সংস্করণ ও তথ্য","","go('about')")+'</div>'
++'<h2 class="sec">ভাষা</h2><div class="seg"><button class="on" onclick="snack(\'বাংলা ভাষা চালু আছে\')">বাংলা</button><button onclick="snack(\'ডেমোতে বাংলা-ই থাকবে\')">সিলেটি ঢঙ</button><button onclick="snack(\'ডেমোতে বাংলা-ই থাকবে\')">English</button></div>'
++'<button class="btn danger wide" style="margin-top:20px" onclick="signOut()">'+ic("logout",18)+' সাইন আউট</button>'}
+function toggleDark(el){S.dark=!S.dark;document.getElementById("phone").classList.toggle("dark",S.dark);el.classList.toggle("on",S.dark);snack(S.dark?"ডার্ক মোড চালু":"লাইট মোড চালু")}
+function signOut(){confirmSheet("সাইন আউট করবেন?","সাইন আউট করলে সহকারী বার্তার উত্তর দেওয়া বন্ধ করে দেবে।","হ্যাঁ, সাইন আউট","closeSheet();S.stack=[];go('login')")}
+var MOREGROUPS=[["প্রতিদিনের",[["home","হোম","আজকের অবস্থা","mint","home"],["inbox","ইনবক্স","সব বার্তা","blue","inbox"],["assistant","কথা বলুন","মুখে বলুন বা লিখুন","peach","mic"],["tasks","কাজ","আজকের তালিকা","lav","task"],["digest","সকালের সারাংশ","দিন এক নজরে","yel","sun"],["alerts","বিজ্ঞপ্তি","জরুরি খবর","pink","bell"],["shop","দোকান ও পেমেন্ট","হিসাব ও পণ্য","mint","shop"],["rules","নিয়ম ও অবস্থা","মাস্টার সুইচ ও মোড","blue","shield"]]],
+["মাধ্যম ও অ্যাপ",[["hub","যোগাযোগ কেন্দ্র","সব মাধ্যম","mint","users"],["channels","মাধ্যম ও অ্যাপ","সংযোগ সেটিংস","blue","chat"]].concat(MODULES.map(function(m){return [m[0],m[2],m[1]+" · "+m[3],m[5],m[6]==="camera"?"eye":m[6]]}))],
+["সেটিং ও হিসাব",[["settings","সেটিংস","পছন্দ ও সুরক্ষা","lav","gear"],["aiKeys","AI সংযোগ (চাবি)","বুদ্ধির সংযোগ","yel","key"],["aiAudit","সহকারী কী করেছে","সিদ্ধান্তের হিসাব","blue","eye"],["masterPlan","সব ব্যবস্থা","মাস্টার প্ল্যান","mint","doc"],["health","কিছু ঠিক নেই?","সমস্যা ঠিক করা","pink","heart"],["permissions","অনুমতি","ফোনের অনুমতি","peach","shield"],["vivo","ফোনের সেটআপ","Vivo ধাপে ধাপে","blue","phone"],["routine","সময়সূচি ও জায়গা","মোড বদলের নিয়ম","lav","clock"],["report","রিপোর্ট","সপ্তাহের হিসাব","mint","chart"],["sentAudit","যা পাঠানো হয়েছে","পাঠানো বার্তা","peach","send"],["callLog","কলের হিসাব","কল লগ","blue","phone"],["scripts","তৈরি উত্তর","বারবার লাগে","yel","doc"],["simulate","উত্তর পরীক্ষা","আগেই দেখুন","pink","spark"],["lock","অ্যাপের তালা","PIN সুরক্ষা","lav","lock"],["login","লগইন","অ্যাকাউন্টে ঢুকুন","mint","key"],["pair","কোড দিয়ে যুক্ত করুন","নতুন ফোন","blue","plus"],["tour","এক নজরে দেখুন","ছোট্ট পরিচিতি","peach","star"],["about","অ্যাপ সম্পর্কে","তথ্য","mint","info"]]]];
+function moreHTML(groups){return groups.map(function(g){return '<h2 class="sec">'+g[0]+'</h2><div class="list">'+g[1].map(function(m){var badge=m[0]==="inbox"?'<span class="count">'+bn(unreadCount())+'</span>':m[0]==="alerts"&&urgentCount()?'<span class="count">'+bn(urgentCount())+'</span>':m[0]==="tasks"?'<span class="count">'+bn(todayTasks())+'</span>':ic("chev",18);
+return rowBtn(m[4],m[3],m[1],m[2],badge,"go('"+m[0]+"')")}).join("")+'</div>'}).join("")}
+function pMore(){return '<section class="hero"><div class="kicker">সব পেজ</div><h2>যা খুঁজছেন, এখানেই আছে</h2><p>প্রতিদিনের কাজ, মাধ্যম আর সেটিং — তিন ভাগে সাজানো।</p></section>'+moreHTML(MOREGROUPS)}
+function pAlerts(){var groups=["জরুরি","অপেক্ষমাণ","সাধারণ"];
+var html='<div class="btnrow" style="margin:0 0 6px"><button class="btn green" style="flex:1" onclick="markAllRead()">সব পড়া হয়েছে</button><button class="btn soft" style="flex:1" onclick="clearRead()">পড়াগুলো সরান</button></div>';
+groups.forEach(function(g){var list=NOTIFS.filter(function(n){return n.g===g});if(!list.length)return;
+html+='<h2 class="sec">'+g+' <span class="pill '+(g==="জরুরি"?"red":g==="অপেক্ষমাণ"?"amber":"grey")+'">'+bn(list.filter(function(n){return !n.read}).length)+'টি নতুন</span></h2><div class="list">'
++list.map(function(n){return '<button class="row" style="'+(n.read?"opacity:.55":"")+'" onclick="openNotif('+n.id+')"><span class="ic '+n.col+'" style="margin:0">'+ic(n.g==="জরুরি"?"alert":"bell")+'</span><span class="grow"><b>'+n.t+'</b><small>'+n.s+'</small></span><span class="meta">'+n.time+(n.read?"":"<br><span class='dot' style='display:inline-block'></span>")+'</span></button>'}).join("")+'</div>'});
+if(!NOTIFS.length)html+='<div class="empty"><span class="ic mint">'+ic("check",28)+'</span><b>সব পরিষ্কার</b>নতুন কোনো বিজ্ঞপ্তি নেই।</div>';
+return html}
+function openNotif(id){var n=NOTIFS.filter(function(x){return x.id===id})[0];n.read=true;go(n.go,n.cid)}
+function markAllRead(){NOTIFS.forEach(function(n){n.read=true});render();snack("সব বিজ্ঞপ্তি পড়া হিসেবে রাখা হলো")}
+function clearRead(){NOTIFS=NOTIFS.filter(function(n){return !n.read});render();snack("পড়া বিজ্ঞপ্তিগুলো সরানো হলো")}
+function cur(){return CONTACTS.filter(function(c){return c.id===S.chatId})[0]||CONTACTS[0]}
+function pChat(){var c=cur();var bars="";for(var i=0;i<22;i++){var h=6+((i*7)%18);bars+='<i style="height:'+h+'px" class="'+(S.voicePct>i/22*100?"heard":"")+'"></i>'}
+var draft=S.draft?'<div class="draftcard"><b>সহকারীর তৈরি উত্তর — পাঠানোর আগে দেখুন</b><p>আসসালামু আলাইকুম, আজকের ডেলিভারি সন্ধ্যা ৬টার আগেই পৌঁছে যাবে ইনশাআল্লাহ। পৌঁছালে জানিয়ে দেব।</p><button class="btn soft wide" style="margin-bottom:10px;min-height:50px" onclick="speakTextDemo(\'আসসালামু আলাইকুম, আজকের ডেলিভারি সন্ধ্যা ৬টার আগেই পৌঁছে যাবে ইনশাআল্লাহ। পৌঁছালে জানিয়ে দেব।\')">'+ic("speaker",18)+' উত্তরটা শুনুন</button><div class="btnrow" style="margin:0"><button class="btn lime" onclick="approveDraft()">ঠিক আছে, পাঠান</button><button class="btn soft" style="flex:1" onclick="editDraft()">বদলান</button><button class="btn danger" style="flex:1" onclick="S.draft=false;render();snack(\'খসড়া ফেলে দেওয়া হলো\')">ফেলুন</button></div></div>':"";
+return '<div class="chatbg" id="chatbg" onscroll="chatScroll(this)"><div class="datepill">আজ</div>'
++'<div class="bub in">আসসালামু আলাইকুম, কেমন আছেন?<time>সকাল ৯:৩০</time></div>'
++'<div class="bub in"><div class="voice"><button class="playbtn" onclick="toggleVoice()" aria-label="'+(S.voiceOn?"ভয়েস থামান":"ভয়েস শুনুন")+'">'+ic(S.voiceOn?"pause":"play",19)+'</button><div class="wave"><div class="bars">'+bars+'</div><small style="color:var(--muted)"><b>'+(S.voiceOn?"থামাতে চাপ দিন":"শুনতে চাপ দিন")+'</b> · ভয়েস বার্তা · ০:২৪'+(S.voicePct?' · '+bn(Math.round(S.voicePct))+'% শোনা হয়েছে':'')+'</small></div></div><div class="transcript"><b>কথাটা লেখা আকারে:</b> “ভাই, আজকের ডেলিভারিটা সন্ধ্যার আগে পৌঁছালে খুব উপকার হয়, ক্রেতা অপেক্ষা করছে।”</div><button class="btn soft wide" style="margin-top:10px;min-height:50px" onclick="speakTextDemo(\'ভাই, আজকের ডেলিভারিটা সন্ধ্যার আগে পৌঁছালে খুব উপকার হয়, ক্রেতা অপেক্ষা করছে।\')">'+ic("speaker",18)+' ভয়েসে শুনুন</button></div>'
++'<div class="bub in">'+esc(c.msg)+'<time>'+c.time+'</time></div>'
++'<div class="bub out">ওয়ালাইকুম আসসালাম। আমি দেখে জানাচ্ছি, একটু অপেক্ষা করুন।<time>সকাল ৯:৪৫ ✓✓</time></div>'
++draft+'<div class="bub in">📷 ছবি পাঠানো হয়েছে<small style="display:block;color:var(--muted)">ছবি বোঝা হয়েছে: পণ্যের ছবি</small><time>৯:৪৭</time></div><div style="margin:2px 0 8px"><span class="pill">❤️ প্রতিক্রিয়া</span> <span class="pill grey">পড়া যায়নি এমন বার্তা</span></div><div class="bub out" style="background:#fdecec">বার্তাটি পাঠানো যায়নি <button class="pill red" style="min-height:32px" onclick="snack(\'ডেমো: আবার পাঠানো হচ্ছে\')">আবার চেষ্টা</button></div><div class="chips" style="margin:10px 0">'+["তৈরি উত্তর","AI লেখক","পণ্যের দাম","ভয়েস উত্তর"].map(function(q){return '<button class="chip" onclick="quickTool(\''+q+'\')">'+q+'</button>'}).join("")+'</div><div id="chatend"></div></div>'
++'<button class="scrollbtn" id="scrollbtn" onclick="scrollChatEnd()" aria-label="নিচে যান">'+ic("down",20)+'</button>'
++'<div class="composer"><div class="box"><textarea id="chatin" rows="1" placeholder="বার্তা লিখুন…" oninput="chatInput()"></textarea><button class="tilebtn" style="box-shadow:none;width:44px;height:44px" onclick="snack(\'ডেমো: ছবি যোগ করা যাবে\')" aria-label="ছবি যোগ">'+ic("plus")+'</button></div><button class="roundbtn" id="chatbtn" onclick="chatSend()" aria-label="ভয়েস বা পাঠান">'+ic("mic",23)+'</button></div>'}
+function chatInput(){var v=document.getElementById("chatin").value.trim();var b=document.getElementById("chatbtn");b.className="roundbtn"+(v?" lime":"");b.innerHTML=ic(v?"send":"mic",23)}
+function chatSend(){var ta=document.getElementById("chatin");var v=ta.value.trim();
+if(!v){openVoiceCall();return}
+var d=document.createElement("div");d.className="bub out";d.innerHTML=esc(v)+"<time>এখনই ✓</time>";
+document.getElementById("chatend").appendChild(d);ta.value="";chatInput();scrollChatEnd();snack("বার্তা পাঠানো হয়েছে (ডেমো)")}
+function scrollChatEnd(){var b=document.getElementById("chatbg");if(b)b.scrollTop=b.scrollHeight}
+function chatScroll(el){var btn=document.getElementById("scrollbtn");if(btn)btn.style.display=(el.scrollHeight-el.scrollTop-el.clientHeight>160)?"grid":"none"}
+function toggleVoice(){S.voiceOn=!S.voiceOn;render();if(S.voiceOn){clearInterval(toggleVoice._t);toggleVoice._t=setInterval(function(){S.voicePct+=6;if(S.voicePct>=100){S.voicePct=100;S.voiceOn=false;clearInterval(toggleVoice._t)}render()},350)}else clearInterval(toggleVoice._t)}
+function approveDraft(){S.draft=false;render();var d=document.createElement("div");d.className="bub out";d.innerHTML="আসসালামু আলাইকুম, আজকের ডেলিভারি সন্ধ্যা ৬টার আগেই পৌঁছে যাবে ইনশাআল্লাহ।<time>এখনই ✓✓</time>";document.getElementById("chatend").appendChild(d);scrollChatEnd();snack("খসড়া পাঠানো হয়েছে")}
+function editDraft(){var ta=document.getElementById("chatin");ta.value="আসসালামু আলাইকুম, আজকের ডেলিভারি সন্ধ্যা ৬টার আগেই পৌঁছে যাবে ইনশাআল্লাহ।";chatInput();ta.focus()}
+function chatInfo(){var c=cur();openSheet('<div style="text-align:center">'+av(c)+'<h3 style="margin-top:10px">'+esc(c.name)+'</h3><p>'+c.rel+' · '+c.cat+' · '+c.ch+'</p></div>'
++'<div class="kv"><span>সম্পর্ক</span><b>'+c.rel+'</b></div><div class="kv"><span>ভাগ</span><b>'+c.cat+'</b></div><div class="kv"><span>নিয়ম</span><b>নিজে উত্তর দেবে, জরুরিতে জানাবে</b></div><div class="kv"><span>উত্তরের ধরন</span><b>ভদ্র ও সংক্ষিপ্ত, বাংলায়</b></div>'
++'<div class="kv"><span>স্মৃতি</span><b>আগের কথার সারাংশ রাখা আছে</b></div><div class="kv"><span>ট্যাগ</span><b>নিয়মিত ক্রেতা</b></div><div class="btnrow"><button class="btn soft" style="flex:1" onclick="snack(\'ডেমো: কথোপকথন রপ্তানি হবে\')">রপ্তানি</button><button class="btn soft" style="flex:1" onclick="snack(\'ডেমো: আমদানি করা যাবে\')">আমদানি</button></div><div class="btnrow"><button class="btn lime" onclick="closeSheet();go(\'profile\')">প্রোফাইল দেখুন</button><button class="btn soft" style="flex:1" onclick="closeSheet();go(\'rules\')">নিয়ম বদলান</button></div>')}
+function chatMenu(){var m=document.getElementById("chatmenu");m.classList.toggle("open")}
+function pProfile(){var c=cur();return '<div style="text-align:center;padding:10px 0 4px"><div class="av" style="background:var(--'+c.col+');width:84px;height:84px;border-radius:28px;font-size:32px;margin:0 auto">'+esc(c.name.trim()[0])+'</div><h2 style="margin:14px 0 4px;font-size:21px;line-height:1.4">'+esc(c.name)+'</h2><p style="color:var(--muted);margin:0">'+c.rel+' · '+c.cat+'</p><div class="btnrow" style="max-width:300px;margin:16px auto 0"><button class="btn lime" onclick="go(\'chat\','+c.id+')">'+ic("chat",18)+' বার্তা</button><button class="btn soft" style="flex:1" onclick="snack(\'ডেমো: কল শুরু হবে\')">'+ic("phone",18)+' কল</button></div></div>'
++'<h2 class="sec">সম্পর্ক ও নিয়ম</h2><div class="card"><div class="kv"><span>সম্পর্ক</span><b>'+c.rel+'</b></div><div class="kv"><span>ভাগ</span><b>'+c.cat+'</b></div><div class="kv"><span>মাধ্যম</span><b>'+c.ch+'</b></div><div class="kv"><span>কথা বলার ঢঙ</span><b>ভদ্র, সংক্ষিপ্ত</b></div></div>'
++'<h2 class="sec">এই ব্যক্তির জন্য</h2><div class="list">'
++switchRow("spark","mint","নিজে উত্তর দেবে","আপনি না থাকলেও","p_auto_"+c.id,true)
++switchRow("bell","pink","জরুরি হলে জানাবে","অ্যালার্মসহ","p_alarm_"+c.id,true)
++switchRow("mic","peach","ভয়েসে উত্তর চলবে","মানানসই হলে","p_voice_"+c.id,false)+'</div>'
++'<h2 class="sec">সাম্প্রতিক কথা</h2><div class="list">'+contactRow(c)+'</div>'}
+function pChannels(){return '<section class="hero"><div class="kicker">মাধ্যম ও অ্যাপ</div><h2>'+bn(MODULES.filter(function(m){return m[3]==="সচল"}).length)+'টি মাধ্যম সচল</h2><p>যেটা বন্ধ, সেটার বার্তায় সহকারী উত্তর দেবে না।</p></section>'
++'<h2 class="sec">সব মাধ্যম</h2><div class="list">'+MODULES.map(function(m){return '<div class="row"><span class="ic '+m[5]+'" style="margin:0">'+ic(m[6]==="camera"?"eye":m[6])+'</span><button class="grow" style="text-align:left;padding:0;min-height:48px" onclick="go(\''+m[0]+'\')"><b>'+m[2]+'</b><small>'+m[1]+' · '+m[3]+(m[4]?' · '+bn(m[4])+'টি অপেক্ষমাণ':'')+'</small></button>'+sw("ch_"+m[0],m[3]==="সচল")+'</div>'}).join("")+'</div>'}
+function pModule(id){var m=MODULES.filter(function(x){return x[0]===id})[0];var convs=CONTACTS.filter(function(c){return c.ch===m[1]||(id==="smscalls"&&c.ch==="SMS")});
+if(!convs.length)convs=CONTACTS.slice(0,2);
+return '<section class="hero"><div class="kicker">'+m[1]+'</div><h2>'+m[2]+' · '+m[3]+'</h2><p>'+(m[3]==="সচল"?"এই মাধ্যমের বার্তা সহকারী দেখছে ও নিয়ম অনুযায়ী উত্তর দিচ্ছে।":m[3]==="বন্ধ"?"এই মাধ্যম এখন বন্ধ আছে। চালু করলে সহকারী বার্তা দেখবে।":"এই মাধ্যম এখনো যুক্ত হয়নি। যুক্ত করলে এখানকার বার্তাও সহকারী সামলাবে।")+'</p>'
++'<div class="stats"><div class="stat"><b>'+bn(m[4])+'</b><span>অপেক্ষমাণ</span></div><div class="stat"><b>'+bn(m[4]+3)+'</b><span>আজকের বার্তা</span></div><div class="stat"><b>'+(m[3]==="সচল"?"চালু":"বন্ধ")+'</b><span>অবস্থা</span></div></div>'
++'<div class="btnrow"><button class="btn lime" onclick="snack(\'ডেমো: সংযোগ পরীক্ষা সফল\')">'+ic("refresh",17)+' সংযোগ পরীক্ষা</button><button class="btn glass" onclick="go(\'inbox\')">ইনবক্সে দেখুন</button></div></section>'
++'<h2 class="sec">সাম্প্রতিক কথোপকথন</h2><div class="list">'+convs.map(contactRow).join("")+'</div>'
++'<h2 class="sec">'+m[2]+' সেটিংস</h2><div class="list">'
++switchRow("spark","mint","নিজে উত্তর দেবে","নিয়ম অনুযায়ী","m_auto_"+id,m[3]==="সচল")
++switchRow("mic","peach","ভয়েস বার্তা বুঝবে","লেখা রূপসহ","m_voice_"+id,true)
++switchRow("bell","pink","জরুরি হলে জানাবে","অ্যালার্মসহ","m_alarm_"+id,true)+'</div>'}
+function checklist(id,steps){var done=steps.filter(function(s,i){return S.checks[id+i]!==undefined?S.checks[id+i]:s[2]}).length;
+return '<div class="card"><div style="display:flex;justify-content:space-between;font-weight:800"><span>অগ্রগতি</span><span>'+bn(done)+'/'+bn(steps.length)+'</span></div><div class="progress" style="margin-top:10px"><i style="width:'+Math.round(done/steps.length*100)+'%"></i></div></div>'
++'<div class="list" style="margin-top:14px">'+steps.map(function(s,i){var on=S.checks[id+i]!==undefined?S.checks[id+i]:s[2];
+return '<div class="row '+(on?"done":"")+'"><button class="check '+(on?"on":"")+'" onclick="S.checks[\''+id+i+'\']='+(!on)+';render()" aria-label="ধাপ শেষ">'+ic("check",16)+'</button><span class="grow"><b>'+s[0]+'</b><small>'+s[1]+'</small></span><span class="pill '+(on?"":"grey")+'">'+(on?"হয়েছে":"বাকি")+'</span></div>'}).join("")+'</div>'}
+function pAiKeys(){var prov=[["Gemini","ভয়েস ও ছবি বোঝায় সেরা","সচল","mint"],["Mistral","বাংলা লেখায় ভালো","সচল","blue"],["OpenRouter","বিকল্প হিসেবে রাখা","সচল","lav"],["Z.AI GLM","ছবি বোঝার বিকল্প","পরীক্ষা বাকি","peach"],["SiliconFlow","অতিরিক্ত বিকল্প","পরীক্ষা বাকি","pink"]];
+return '<section class="hero"><div class="kicker">AI সংযোগ</div><h2>৩টি AI সচল আছে</h2><p>একটা ব্যস্ত হলে সহকারী নিজে অন্যটায় চলে যাবে। চাবি এখানে দেখানো হয় না।</p></section>'
++'<h2 class="sec">সংযোগগুলো</h2><div class="list">'+prov.map(function(p,i){return '<div class="row"><span class="ic '+p[3]+'" style="margin:0">'+ic("key")+'</span><span class="grow"><b>'+p[0]+'</b><small>'+p[1]+'</small></span><span class="pill '+(p[2]==="সচল"?"":"amber")+'" id="aik'+i+'">'+p[2]+'</span></div>'}).join("")+'</div>'
++'<h2 class="sec">নতুন চাবি যোগ (ডেমো)</h2><div class="card"><div class="field"><label>কোন AI</label><select id="aiprov"><option>Gemini</option><option>Mistral</option><option>OpenRouter</option></select></div><div class="field"><label>চাবি (লুকানো থাকবে)</label><input type="password" id="aikey" placeholder="••••••••••••" autocomplete="off"></div><button class="btn lime wide" onclick="testAiKey()">পরীক্ষা করে যোগ করুন</button><p style="color:var(--muted);font-size:12.5px;line-height:1.6;margin:10px 0 0">ডেমোতে আসল চাবি দেবেন না — এখানে কিছুই সংরক্ষণ হয় না।</p></div>'}
+function testAiKey(){var v=document.getElementById("aikey").value;if(!v){snack("আগে চাবির ঘরে কিছু লিখুন (ডেমো)");return}snack("পরীক্ষা চলছে…");setTimeout(function(){document.getElementById("aikey").value="";snack("ডেমো: সংযোগ ঠিক আছে")},900)}
+function simpleList(items){return '<div class="list">'+items.map(function(x){return '<div class="row"><span class="ic '+x[3]+'" style="margin:0">'+ic(x[4])+'</span><span class="grow"><b>'+x[0]+'</b><small>'+x[1]+'</small></span><span class="meta">'+x[2]+'</span></div>'}).join("")+'</div>'}
+function pAiAudit(){return '<section class="hero"><div class="kicker">আজকের হিসাব</div><h2>সহকারী ৬টি উত্তর নিজে দিয়েছে</h2><p>প্রতিটি সিদ্ধান্তের কারণ এখানে দেখতে পাবেন।</p></section><h2 class="sec">সাম্প্রতিক সিদ্ধান্ত</h2>'
++simpleList([["করিম ভাইকে দামের উত্তর","ব্যবসা নিয়ম অনুযায়ী · Messenger","৮:৫২","blue","chat"],["মায়ের বার্তায় সাড়া","পরিবার নিয়ম · WhatsApp","৯:১৬","pink","chat"],["ভয়েস বার্তা লেখায় রূপান্তর","সিলেটি ঢঙ বোঝা হয়েছে","৯:৩১","peach","mic"],["গ্রুপে উত্তর দেওয়া হয়নি","গ্রুপ নিয়ম বন্ধ আছে","৯:০৫","lav","users"]])
++'<button class="btn soft wide" style="margin-top:16px" onclick="go(\'sentAudit\')">পাঠানো বার্তার পুরো হিসাব</button>'}
+function pMasterPlan(){return '<section class="hero"><div class="kicker">মাস্টার প্ল্যান</div><h2>পুরো ব্যবস্থা এক নজরে</h2><p>বার্তা, কল, কাজ আর দোকান — সব একসাথে চলছে।</p></section><div style="height:14px"></div>'
++checklist("mp",[["সব মাধ্যম যুক্ত","WhatsApp থেকে ইমেইল পর্যন্ত",true],["নিজে উত্তর দেওয়া","পরিবার ও ব্যবসাসহ সবাই",true],["ভয়েস ও ছবি বোঝা","সিলেটি ও বাংলা",true],["কল ধরে কথা বলা","লাইন যুক্ত হলেই চালু হবে",false],["দোকানের হিসাব","বিক্রি ও পেমেন্ট",true]])}
+function pHealth(){var body;
+if(S.health==="loading")body='<div class="card empty"><div class="spin"></div><b>পরীক্ষা চলছে…</b>সব সংযোগ দেখে নিচ্ছি।</div>';
+else if(S.health==="error")body='<div class="card empty"><span class="ic pink">'+ic("alert",28)+'</span><b>একটা সংযোগে সমস্যা</b>Telegram-এর উত্তর আসছে না। আবার চেষ্টা করুন।<br><br><button class="btn green" onclick="healthCheck()">আবার চেষ্টা করুন</button></div>';
+else body=simpleList([["সার্ভার","ঠিকমতো চলছে","সচল","mint","check"],["WhatsApp সংযোগ","বার্তা আসছে-যাচ্ছে","সচল","mint","chat"],["AI সংযোগ","৩টির মধ্যে ৩টিই ঠিক","সচল","blue","spark"],["বিজ্ঞপ্তি","জরুরি অ্যালার্ম চালু","সচল","peach","bell"]])
++'<button class="btn green wide" style="margin-top:16px" onclick="healthCheck()">'+ic("refresh",18)+' আবার পরীক্ষা করুন</button>';
+return '<section class="hero"><div class="kicker">স্বাস্থ্য পরীক্ষা</div><h2>'+(S.health==="error"?"একটা সমস্যা পাওয়া গেছে":"সব ঠিক আছে")+'</h2><p>কিছু ঠিক না লাগলে এখান থেকে পরীক্ষা চালান।</p></section><div style="height:14px"></div>'+body}
+function healthCheck(){S.health="loading";render();setTimeout(function(){S.health=(S.health==="loading"&&healthCheck._n)?"ok":"error";healthCheck._n=true;if(S.page==="health")render();snack(S.health==="ok"?"সব সংযোগ ঠিক আছে":"একটা সংযোগে সমস্যা পাওয়া গেছে")},1100)}
+function pPermissions(){return '<p style="color:var(--muted);line-height:1.65;margin:4px 2px 14px">সহকারী ঠিকমতো কাজ করতে এই অনুমতিগুলো লাগবে। প্রতিটা ধাপে চাপ দিয়ে শেষ করুন।</p>'
++checklist("pm",[["বিজ্ঞপ্তি পড়া","সব অ্যাপের বার্তা জানতে",true],["মাইক্রোফোন","ভয়েস বার্তা ও কল বুঝতে",true],["যোগাযোগের তালিকা","নাম ধরে চিনতে",true],["ক্যামেরা ও ছবি","ছবি বুঝে উত্তর দিতে",false],["ব্যাটারি সাশ্রয় থেকে ছাড়","পেছনে চলতে থাকতে",false]])}
+function pVivo(){return '<p style="color:var(--muted);line-height:1.65;margin:4px 2px 14px">Vivo ফোনে অ্যাপ যাতে বন্ধ না হয়ে যায়, এই ধাপগুলো একবার করে নিন।</p>'
++checklist("vv",[["অটো-স্টার্ট চালু করুন","সেটিংস → অ্যাপ → সুমন সহকারী",true],["ব্যাটারি: সীমাহীন করুন","পেছনে চলার অনুমতি",false],["বিজ্ঞপ্তি চালু রাখুন","জরুরি খবর পেতে",true],["লক স্ক্রিনে দেখান","অ্যালার্ম দেখাতে",false]])}
+function pRoutine(){return '<h2 class="sec" style="margin-top:4px">সময় অনুযায়ী মোড</h2><div class="list">'
++switchRow("sun","yel","সকাল ৭টা — ফ্রি মোড","দিনের শুরুতে","rt1",true)
++switchRow("shop","mint","সকাল ৯টা — ব্যস্ত মোড","দোকানের সময়","rt2",true)
++switchRow("moon","lav","রাত ১১টা — ঘুম মোড","শুধু জরুরি জানাবে","rt3",true)+'</div>'
++'<h2 class="sec">জায়গা অনুযায়ী</h2><div class="list">'
++switchRow("place","blue","দোকানে পৌঁছালে ব্যস্ত","জায়গা চিনে মোড বদল","rt4",false)
++switchRow("home","peach","বাসায় ফিরলে ফ্রি","পরিবারের সময়","rt5",true)+'</div>'
++'<button class="btn soft wide" style="margin-top:16px" onclick="go(\'rules\')">নিয়ম পেজে যান</button>'}
+function pReport(){return '<section class="hero"><div class="kicker">এই সপ্তাহের রিপোর্ট · ডেমো</div><h2>সহকারী ১২৪টি বার্তা সামলেছে</h2><p>জরুরি ছিল '+bn(urgentCount())+'টি · আজকের কাজ '+bn(todayTasks())+'টি · অপেক্ষমাণ '+bn(waitingCount())+'টি</p></section>'
++'<div class="grid2" style="margin-top:14px"><div class="pastel mint"><span class="ic mint">'+ic("chat")+'</span><b>'+bn(124)+'</b><span>মোট বার্তা</span></div>'
++'<div class="pastel blue"><span class="ic blue">'+ic("send")+'</span><b>'+bn(86)+'</b><span>নিজে দেওয়া উত্তর</span></div>'
++'<div class="pastel peach"><span class="ic peach">'+ic("phone")+'</span><b>'+bn(19)+'</b><span>কল সামলানো</span></div>'
++'<div class="pastel yel"><span class="ic yel">'+ic("wallet")+'</span><b>৳'+bn("68,900")+'</b><span>সপ্তাহের বিক্রি</span></div></div>'
++'<h2 class="sec">বিস্তারিত</h2><div class="list">'
++rowBtn("send","mint","পাঠানো বার্তার হিসাব","কে কী পেয়েছে","","go('sentAudit')")
++rowBtn("phone","blue","কল লগ","কলের বিস্তারিত","","go('callLog')")
++rowBtn("shop","peach","দোকান ও পেমেন্ট","বিক্রির হিসাব","","go('shop')")+'</div>'}
+function pSentAudit(){return '<div class="search" style="margin-top:4px">'+ic("search",20)+'<input placeholder="কার কাছে পাঠানো হয়েছে খুঁজুন…" oninput="filterRows(this)"></div><div class="list" id="rows">'
++[["করিম ভাই","“দামটা আগের মতোই থাকবে ভাই…” · Messenger","৮:৫২","blue","send"],["মা","“খেয়েছি মা, চিন্তা করো না” · WhatsApp","৯:১৬","pink","send"],["হাসান মাহমুদ","“অর্ডার কনফার্ম হয়েছে” · Facebook","গতকাল","mint","send"],["সাকিব হাসান","“শুক্রবার যাওয়া হবে ইনশাআল্লাহ” · Telegram","গতকাল","lav","send"]].map(function(x){return '<div class="row" data-t="'+x[0]+x[1]+'"><span class="ic '+x[3]+'" style="margin:0">'+ic(x[4])+'</span><span class="grow"><b>'+x[0]+'</b><small>'+x[1]+'</small></span><span class="meta">'+x[2]+'</span></div>'}).join("")+'</div><div class="empty" id="rowempty" style="display:none"><b>কিছু পাওয়া যায়নি</b>অন্য নামে খুঁজুন।</div>'}
+function filterRows(inp){var q=inp.value,any=false;document.querySelectorAll("#rows .row").forEach(function(r){var ok=r.getAttribute("data-t").indexOf(q)>-1;r.style.display=ok?"flex":"none";if(ok)any=true});document.getElementById("rowempty").style.display=any?"none":"block"}
+function pCallLog(){return '<div class="list">'
++[["আব্দুল্লাহ আল মামুন","আসা কল · ৩ মিনিট ২০ সেকেন্ড · সহকারী কথা বলেছে","৯:১০","pink"],["রহিম উদ্দিন চৌধুরী","আসা কল · ডেলিভারির কথা","গতকাল","mint"],["মা","যাওয়া কল · ৫ মিনিট","গতকাল","peach"],["অপরিচিত নম্বর","মিসড কল · সহকারী বার্তা পাঠিয়েছে","রবিবার","blue"]].map(function(x){return '<div class="row"><span class="ic '+x[3]+'" style="margin:0">'+ic("phone")+'</span><span class="grow"><b>'+x[0]+'</b><small>'+x[1]+'</small></span><span class="meta">'+x[2]+'<br><button class="pill" style="min-height:32px" onclick="snack(\'ডেমো: কল ফেরত যাবে\')">কল করুন</button></span></div>'}).join("")+'</div>'}
+function pAbout(){return '<div class="auth" style="padding-top:26px"><div class="logo">'+ic("spark",44)+'</div><h1>সুমন সহকারী</h1><p>আপনার ব্যক্তিগত ভার্চুয়াল সহকারী — বার্তা, কল আর কাজ সামলায়, জরুরি হলেই শুধু আপনাকে জানায়।</p>'
++'<div class="card" style="text-align:left;margin:20px 0"><div class="kv"><span>সংস্করণ</span><b>ডেমো ১.০</b></div><div class="kv"><span>ভাষা</span><b>বাংলা ও সিলেটি</b></div><div class="kv"><span>অবস্থা</span><b>'+(S.master?"সচল · "+S.mode:"বন্ধ")+'</b></div></div>'
++'<button class="btn lime wide" onclick="go(\'tour\')">এক নজরে দেখুন</button><button class="btn soft wide" style="margin-top:10px" onclick="back()">ফিরে যান</button></div>'}
+function pScripts(){var items=[["দামের উত্তর","“ভাই, দামটা আগের মতোই থাকবে…”","mint"],["ডেলিভারির খবর","“সন্ধ্যার আগেই পৌঁছে যাবে ইনশাআল্লাহ…”","blue"],["ব্যস্ত থাকলে","“এখন একটু ব্যস্ত আছি, পরে জানাচ্ছি…”","peach"],["ধন্যবাদ জানানো","“জাযাকাল্লাহু খাইরান, আবার আসবেন…”","pink"]];
+return '<div class="list">'+items.map(function(x,i){return '<div class="row"><span class="ic '+x[2]+'" style="margin:0">'+ic("doc")+'</span><span class="grow"><b>'+x[0]+'</b><small>'+x[1]+'</small></span>'+sw("sc"+i,true)+'</div>'}).join("")+'</div>'
++'<button class="btn green wide" style="margin-top:16px" onclick="openSheet(\'<h3>নতুন বাঁধা উত্তর</h3><div class=field><label>নাম</label><input id=scn placeholder=নাম></div><div class=field><label>উত্তর</label><textarea id=sct rows=3 placeholder=উত্তর-লিখুন></textarea></div><button class=&quot;btn lime wide&quot; onclick=&quot;closeSheet();snack(\\\'ডেমো: বাঁধা উত্তর যোগ হয়েছে\\\')&quot;>যোগ করুন</button>\')">'+ic("plus",18)+' নতুন বাঁধা উত্তর</button>'}
+function pSimulate(){return '<div class="card"><b>কেউ এমন বার্তা পাঠালে…</b><div class="field"><label>বার্তা</label><textarea id="simq" rows="3">ভাই, পণ্যটার দাম কত? আজই নিতে চাই।</textarea></div><div class="field"><label>কে পাঠিয়েছেন</label><select id="simwho"><option>ব্যবসায়িক ক্রেতা</option><option>পরিবার</option><option>বন্ধু</option></select></div><button class="btn lime wide" onclick="runSim()">সহকারীর উত্তর দেখুন</button></div><div id="simout"></div>'}
+function runSim(){var who=document.getElementById("simwho").value;var ans=who==="পরিবার"?"আসসালামু আলাইকুম, আমি এখন একটু ব্যস্ত আছি। ফ্রি হয়েই ফোন দিচ্ছি ইনশাআল্লাহ।":"আসসালামু আলাইকুম ভাই, দামটা ১,২৫০ টাকা। আজ নিলে সন্ধ্যার আগেই ডেলিভারি পেয়ে যাবেন ইনশাআল্লাহ।";
+document.getElementById("simout").innerHTML='<div class="card" style="margin-top:14px"><span class="pill">সহকারী এমন উত্তর দেবে</span><p style="line-height:1.7;margin:12px 0">'+ans+'</p><small style="color:var(--muted)">এটা শুধু পরীক্ষা — কারো কাছে কিছু পাঠানো হয়নি।</small></div>'}
+function pinHTML(){var dots="";for(var i=0;i<4;i++)dots+='<i class="'+(S.pin.length>i?"on":"")+'"></i>';
+var keys=[1,2,3,4,5,6,7,8,9,"",0,"⌫"];
+return '<div class="pin">'+dots+'</div><div class="keys">'+keys.map(function(k){return k===""?'<span></span>':'<button onclick="pinKey(\''+k+'\')">'+(k==="⌫"?"⌫":bn(k))+'</button>'}).join("")+'</div>'}
+function pinKey(k){if(k==="⌫")S.pin=S.pin.slice(0,-1);else if(S.pin.length<4)S.pin+=k;
+if(S.pin.length===4){var p=S.page;S.pin="";render();snack(p==="lock"?"ডেমো: PIN সেট হয়ে গেছে":"ডেমো: লক খুলে গেছে");if(p!=="lock"){S.stack=[];go("home")}return}render()}
+function pLock(){return '<div class="auth" style="padding-top:20px"><div class="logo">'+ic("lock",42)+'</div><h1>লক সেটআপ</h1><p>৪ সংখ্যার PIN দিন। অ্যাপ খুলতে এই PIN লাগবে।</p>'+pinHTML()
++'<div class="list" style="text-align:left;margin-top:24px">'+switchRow("eye","blue","ফিঙ্গারপ্রিন্টে খুলুন","PIN-এর বদলে আঙুলের ছাপ","lk_fp",true)+'</div></div>'}
+function pLogin(){return '<div class="auth"><div class="logo">'+ic("spark",44)+'</div><h1>সুমন সহকারীতে<br>স্বাগতম</h1><p>আপনার অ্যাকাউন্ট দিয়ে ঢুকুন। সহকারী আপনার বার্তা আর কাজ সামলে রাখবে।</p>'
++'<div style="text-align:left;margin-top:22px"><div class="field"><label>মোবাইল নম্বর বা ইমেইল</label><input id="lid" placeholder="নম্বর বা ইমেইল লিখুন" autocomplete="off"></div><div class="field"><label>পাসওয়ার্ড</label><input type="password" id="lpw" placeholder="••••••••"></div></div>'
++'<button class="btn lime wide" onclick="doLogin()">লগইন করুন</button>'
++'<button class="btn soft wide" style="margin-top:10px" onclick="go(\'pair\')">কোড দিয়ে যুক্ত করুন</button>'
++'<button style="color:var(--muted);font-weight:700;margin-top:8px" onclick="snack(\'ডেমো: পাসওয়ার্ড ফেরত পাওয়ার ধাপ খুলবে\')">পাসওয়ার্ড ভুলে গেছেন?</button></div>'}
+function doLogin(){if(!document.getElementById("lid").value.trim()){snack("মোবাইল নম্বর বা ইমেইল লিখুন");return}S.stack=[];go("home");snack("স্বাগতম! সহকারী সচল আছে")}
+function pPair(){return '<div class="auth"><div class="logo">'+ic("key",42)+'</div><h1>কোড দিয়ে যুক্ত করুন</h1><p>অন্য ফোনে দেখানো ৬ সংখ্যার কোডটা এখানে লিখুন।</p>'
++'<div class="codeboxes">'+[0,1,2,3,4,5].map(function(i){return '<input maxlength="1" inputmode="numeric" id="pc'+i+'" oninput="pairNext('+i+')" aria-label="কোডের সংখ্যা">'}).join("")+'</div>'
++'<button class="btn lime wide" onclick="doPair()">যুক্ত করুন</button><button class="btn soft wide" style="margin-top:10px" onclick="back()">ফিরে যান</button></div>'}
+function pairNext(i){var el=document.getElementById("pc"+i);el.value=el.value.replace(/[^0-9]/g,"");if(el.value&&i<5)document.getElementById("pc"+(i+1)).focus()}
+function doPair(){var code="";for(var i=0;i<6;i++)code+=document.getElementById("pc"+i).value;if(code.length<6){snack("৬ সংখ্যার পুরো কোডটা লিখুন");return}S.stack=[];go("home");snack("ডেমো: ফোন যুক্ত হয়ে গেছে")}
+function pTour(){var slides=[["spark","সহকারী সব বার্তা দেখে","WhatsApp, Messenger, SMSসহ সব মাধ্যমের বার্তা এক জায়গায় আসে।","mint"],["mic","বললেই কাজ হবে","বাংলা বা সিলেটিতে বলুন — উত্তর তৈরি করে পাঠানোর আগে দেখাবে।","peach"],["bell","শুধু জরুরিতে জানাবে","বাকি সব নীরবে সামলাবে, যাতে আপনি নিশ্চিন্ত থাকেন।","pink"],["task","কাজ মনে করিয়ে দেবে","আজকের কাজ আর দেরি হওয়া কাজ এক নজরে।","blue"],["shield","নিয়ম আপনার হাতে","মাস্টার সুইচ দিয়ে যেকোনো সময় সব বন্ধ করা যাবে।","lav"]];
+var s=slides[S.tour];
+return '<div class="auth"><div class="logo" style="background:var(--'+s[3]+');color:var(--green)">'+ic(s[0],44)+'</div><h1>'+s[1]+'</h1><p>'+s[2]+'</p>'
++'<div class="pin" style="margin:26px 0">'+slides.map(function(_,i){return '<i class="'+(i===S.tour?"on":"")+'"></i>'}).join("")+'</div>'
++(S.tour<4?'<button class="btn lime wide" onclick="S.tour++;render()">পরেরটা দেখুন</button><button style="color:var(--muted);font-weight:700;margin-top:8px" onclick="S.tour=0;S.stack=[];go(\'home\')">এড়িয়ে যান</button>'
+:'<button class="btn lime wide" onclick="S.tour=0;S.stack=[];go(\'home\')">শুরু করুন</button>')+'</div>'}
+var PAGES={home:pHome,inbox:pInbox,hub:pHub,assistant:pAssistant,tasks:pTasks,digest:pDigest,shop:pShop,rules:pRules,settings:pSettings,more:pMore,alerts:pAlerts,chat:pChat,profile:pProfile,channels:pChannels,
+aiKeys:pAiKeys,aiAudit:pAiAudit,masterPlan:pMasterPlan,health:pHealth,permissions:pPermissions,vivo:pVivo,routine:pRoutine,report:pReport,sentAudit:pSentAudit,callLog:pCallLog,about:pAbout,scripts:pScripts,simulate:pSimulate,lock:pLock,login:pLogin,pair:pPair,tour:pTour};
+MODULES.forEach(function(m){PAGES[m[0]]=(function(id){return function(){return pModule(id)}})(m[0])});
+
+function hideSplash(){var el=document.getElementById("splash");if(el)el.style.display="none"}
+function quickTool(q){if(q==="ভয়েস উত্তর"){openVoiceCall("একটা বার্তা পাঠাতে সাহায্য করো");return}var ta=document.getElementById("chatin");if(ta){ta.value=q==="পণ্যের দাম"?"সুতি পাঞ্জাবি ১,২৫০ টাকা, মানিব্যাগ ৬৫০ টাকা।":"আসসালামু আলাইকুম, ধন্যবাদ। আমি দেখে জানাচ্ছি।";chatInput();ta.focus()}}
+function inboxView(v){var map={"উত্তর বাকি":"অপেক্ষমাণ","VIP":"জরুরি","ব্যবসায়িক":"ব্যবসা","ব্যক্তিগত":"পরিবার","সামাজিক":"বন্ধু"};S.inboxFilter=map[v]||v;render();snack(v+" ভিউ দেখানো হচ্ছে")}
+function openLockGate(){S.lockPin="";var g=document.getElementById("lockgate");g.className="lockgate open";g.innerHTML='<div class="auth"><div class="logo">'+ic("lock",42)+'</div><h1>লক খুলুন</h1><p>PIN দিন (ডেমোতে যেকোনো ৪ সংখ্যা)</p><div class="pin">'+[0,1,2,3].map(function(){return "<i></i>"}).join("")+'</div><div class="keys">'+[1,2,3,4,5,6,7,8,9,"",0,"⌫"].map(function(k){return k===""?"<span></span>":'<button onclick="lockKey(\''+k+'\')">'+(k==="⌫"?"⌫":bn(k))+"</button>"}).join("")+'</div><button style="color:var(--muted);font-weight:700;margin-top:14px" onclick="closeLockGate()">বাতিল</button></div>'}
+function lockKey(k){if(k==="⌫")S.lockPin=S.lockPin.slice(0,-1);else if(S.lockPin.length<4)S.lockPin+=k;
+document.querySelectorAll("#lockgate .pin i").forEach(function(el,i){el.className=S.lockPin.length>i?"on":""});
+if(S.lockPin.length===4){closeLockGate();snack("লক খুলে গেছে (ডেমো)")}}
+function closeLockGate(){document.getElementById("lockgate").className="lockgate"}
+function healthBanner(){if(!S.healthBanner)return "";return '<div class="hbanner"><span class="ic yel" style="margin:0">'+ic("heart")+'</span><button style="flex:1;text-align:left;padding:0;min-height:48px" onclick="go(\'health\')"><b>সংযোগ পরীক্ষা বাকি</b><br><small style="color:var(--muted)">সব মাধ্যম ঠিক আছে কি না দেখে নিন</small></button><button class="tilebtn" style="box-shadow:none" onclick="S.healthBanner=false;render()" aria-label="ব্যানার সরান">'+ic("x",18)+'</button></div>'}
+function segRow(opts,cur,fn){return '<div class="seg" style="flex-wrap:wrap">'+opts.map(function(o){return '<button class="'+(o===cur?"on":"")+'" onclick="'+fn+'(\''+o+'\')">'+o+'</button>'}).join("")+'</div>'}
+function extraHTML(pg){
+if(pg==="home")return '<h2 class="sec">কার চোখে দেখবেন</h2>'+segRow(["ব্যক্তিগত","ব্যবসা"],S.lens,"setLens")
++'<h2 class="sec">আটকে রাখা জরুরি খবর</h2><div class="list">'+rowBtn("bell","pink","৩টি জরুরি বার্তা আটকে আছে","আপনি ফ্রি হলেই দেখানো হবে","<span class=count>"+bn(urgentCount())+"</span>","go('alerts')")
++rowBtn("doc","lav","২টি খসড়া অনুমোদনের অপেক্ষায়","Messenger ও Instagram","","go('inbox')")
++rowBtn("spark","mint","AI-এর প্রস্তাবিত কাজ","সরবরাহকারীকে ফোন করা","","go('tasks')")+'</div>'
++'<h2 class="sec">যুক্ত অ্যাপ</h2><div class="grid4">'+MODULES.filter(function(m){return m[3]==="সচল"}).slice(0,8).map(function(m){return '<button class="qa" onclick="go(\''+m[0]+'\')"><span class="ic '+m[5]+'">'+ic(m[6]==="camera"?"eye":m[6])+'</span>'+m[2]+'</button>'}).join("")+'</div>';
+if(pg==="inbox")return '<h2 class="sec">সব ভিউ</h2><div class="chips">'+["উত্তর বাকি","জরুরি","খসড়া","VIP","পরিবার","ব্যবসায়িক","ব্যক্তিগত","সামাজিক","পাঠানো যায়নি","স্প্যাম","শেষ","সব"].map(function(v){return '<button class="chip" onclick="inboxView(\''+v+'\')">'+v+'</button>'}).join("")+'</div>'
++'<div class="btnrow"><button class="btn green" style="flex:1" onclick="snack(\'ডেমো: AI বার্তাগুলো সাজিয়ে দিয়েছে\')">'+ic("spark",17)+' AI দিয়ে সাজান</button><button class="btn soft" style="flex:1" onclick="confirmSheet(\'সব খসড়া পাঠাবেন?\',\'২টি খসড়া পাঠানো হবে (ডেমো)।\',\'পাঠান\',\'closeSheet();snack(\\\\\'ডেমো: খসড়া পাঠানো হয়েছে\\\\\')\')">সব খসড়া পাঠান</button></div>'
++'<button class="btn soft wide" style="margin-top:10px" onclick="snack(\'ডেমো: একসাথে বেছে কাজ করা যাবে\')">একসাথে বেছে কাজ (বাল্ক)</button>';
+if(pg==="hub")return '<h2 class="sec">মাধ্যমের ট্যাব</h2><div class="chips">'+[["WhatsApp","whatsapp"],["Email","email"],["Facebook","facebook"],["Messenger","messenger"],["কল","smscalls"],["SMS","smscalls"]].map(function(t){return '<button class="chip" onclick="go(\''+t[1]+'\')">'+t[0]+'</button>'}).join("")+'</div>';
+if(pg==="assistant")return '<h2 class="sec">ছবি ও ভিডিও</h2><div class="grid2"><button class="pastel blue" onclick="snack(\'ডেমো: ছবি বেছে নেওয়া যাবে\')"><span class="ic blue">'+ic("eye")+'</span><b style="font-size:16px">ছবি পাঠান</b><span>ছবি বুঝে উত্তর</span></button><button class="pastel pink" onclick="snack(\'ডেমো: ভিডিও বেছে নেওয়া যাবে\')"><span class="ic pink">'+ic("video")+'</span><b style="font-size:16px">ভিডিও পাঠান</b><span>ভিডিও বুঝে সারাংশ</span></button></div>'
++'<h2 class="sec">পাঠানোর ধরন</h2>'+segRow(["আগে দেখে পাঠান","নিজে পাঠিয়ে দেবে"],"আগে দেখে পাঠান","snackMode");
+if(pg==="tasks")return '<h2 class="sec">কাজের ধরন</h2><div class="list">'
++rowBtn("check","mint","নিশ্চিত কাজ",bn(todayTasks())+"টি আজকের","","S.taskFilter='আজ';render()")
++rowBtn("spark","lav","AI-এর প্রস্তাবিত","সরবরাহকারীকে ফোন করা","","snack('ডেমো: প্রস্তাব গ্রহণ করা যাবে')")
++rowBtn("check","blue","শেষ হওয়া কাজ",bn(TASKS.filter(function(t){return t.done}).length)+"টি","","S.taskFilter='শেষ';render()")+'</div>'
++'<h2 class="sec">অগ্রগতি বদলান</h2><div class="card"><b>দোকানের হিসাব মেলানো</b><div class="progress" style="margin:12px 0"><i id="taskprog" style="width:60%"></i></div><input type="range" min="0" max="100" value="60" style="width:100%;min-height:44px" oninput="document.getElementById(\'taskprog\').style.width=this.value+\'%\'" aria-label="অগ্রগতি"></div>';
+if(pg==="digest")return '<h2 class="sec">WhatsApp খরচ</h2><div class="card"><div class="kv"><span>এই মাসের খরচ (ডেমো)</span><b>৳০</b></div><div class="kv"><span>বিনামূল্যে বাকি বার্তা</span><b>'+bn(742)+'টি</b></div><div class="kv"><span>নিজে দেওয়া উত্তর</span><b>'+bn(86)+'টি</b></div></div>';
+if(pg==="shop")return '<h2 class="sec">পণ্য চালু/বন্ধ</h2><div class="list">'+SHOP.slice(0,3).map(function(x,i){return switchRow("shop",x[4],x[0],x[2]+" · "+x[3],"shop"+i,x[3]!=="শেষ")}).join("")+'</div>'
++'<h2 class="sec">পেমেন্ট যাচাইয়ের খাতা</h2><div class="list">'
++[["রহিম উদ্দিন চৌধুরী","বিকাশ যাচাই হয়েছে","যাচাইকৃত","mint"],["করিম ভাই","নগদ বকেয়া","অপেক্ষমাণ","yel"],["নুসরাত জাহান","বিকাশ মিলেছে","যাচাইকৃত","blue"]].map(function(x){return '<div class="row"><span class="ic '+x[3]+'" style="margin:0">'+ic("wallet")+'</span><span class="grow"><b>'+x[0]+'</b><small>'+x[1]+'</small></span><span class="pill '+(x[2]==="অপেক্ষমাণ"?"amber":"")+'">'+x[2]+'</span></div>'}).join("")+'</div>';
+if(pg==="rules"){var cats=["পরিবার","ব্যবসা","বন্ধু","ক্রেতা","সরবরাহকারী","কর্মচারী","প্রতিবেশী","আত্মীয়","শিক্ষক","চিকিৎসক","ব্যাংক","ডেলিভারি","অপরিচিত","VIP","স্প্যাম"];
+return '<h2 class="sec">নিয়মের ভাগ</h2><div class="chips">'+["মূল/কল","শেখানো","ভয়েস/সময়","স্প্যাম"].map(function(t){return '<button class="chip" onclick="snack(\''+t+' অংশে আছেন\')">'+t+'</button>'}).join("")+'</div>'
++'<h2 class="sec">১৫টি ভাগের নিয়ম</h2><div class="list">'+cats.map(function(c,i){return '<div class="row"><span class="grow"><b>'+c+'</b><small>কীভাবে উত্তর যাবে বেছে নিন</small></span><select style="min-height:48px;border-radius:14px;border:1.5px solid var(--line);background:var(--surface2);padding:8px" onchange="snack(\''+c+': \'+this.value)" aria-label="'+c+' নিয়ম"><option '+(i<2?"selected":"")+'>নিজে উত্তর</option><option '+(i>=2&&i<5?"selected":"")+'>খসড়া দেখাবে</option><option '+(i>=5?"selected":"")+'>শুধু জানাবে</option></select></div>'}).join("")+'</div>'
++'<h2 class="sec">শেখানো ও ভাষা</h2><div class="list">'
++rowBtn("doc","lav","নিজের ভূমিকা বানান","যেমন: দোকানের সহকারী","","snack('ডেমো: ভূমিকা যোগ করা যাবে')")
++rowBtn("chat","mint","সিলেটি শব্দের তালিকা","“কিতা”, “বালা” জাতীয় শব্দ","","snack('ডেমো: শব্দ যোগ করা যাবে')")
++rowBtn("mic","peach","বাংলা ভয়েসের ঢঙ","গতি ও স্বর বেছে নিন","","snack('ডেমো: ভয়েস পরীক্ষা হবে')")
++switchRow("shield","pink","স্প্যাম আটকানো","অপরিচিত প্রচারণা বার্তা","spam",true)+'</div>'}
+if(pg==="settings")return '<h2 class="sec">চেহারা ও ব্যবহার</h2><div class="list">'
++switchRow("eye","blue","লেখা বড় করা","পড়তে সহজ হবে","bigtext",false)
++switchRow("refresh","mint","নড়াচড়া কমানো","অ্যানিমেশন কমবে","motion",false)
++switchRow("bell","pink","জরুরি অ্যালার্ম","শব্দসহ জানাবে","alarm",true)
++switchRow("eye","lav","স্ক্রিনশট লুকানো","গোপনীয়তার জন্য","shot",false)
++switchRow("moon","peach","নীরব সময়","রাত ১১টা–সকাল ৭টা","quiet",true)+'</div>'
++'<h2 class="sec">অ্যাকাউন্ট ও ফোন</h2><div class="list">'
++rowBtn("lock","peach","লক পরীক্ষা করুন","PIN গেট দেখুন","","openLockGate()")
++rowBtn("key","yel","পাসকি","আঙুলের ছাপে লগইন","","snack('ডেমো: পাসকি সেটআপ খুলবে')")
++rowBtn("phone","mint","ফোন নম্বরে লগইন","কোড আসবে SMS-এ","","go('login')")
++rowBtn("mail","blue","পুরনো SMS আমদানি","আগের বার্তা আনা","","snack('ডেমো: আমদানি শুরু হবে')")
++rowBtn("x","pink","ফোনের সংযোগ ছিন্ন করুন","এই ফোন আর যুক্ত থাকবে না","","confirmSheet('সংযোগ ছিন্ন করবেন?','ডেমোতে আসলে কিছু হবে না।','ছিন্ন করুন','closeSheet();snack(\\'ডেমো: সংযোগ ছিন্ন হয়েছে\\')')")
++'</div><p style="color:var(--muted);text-align:center;font-size:12.5px">সংস্করণ: ডেমো ১.০</p>';
+if(pg==="channels")return '<button class="btn lime wide" style="margin-top:16px" onclick="openSheet(\'<h3>নিজের অ্যাপ যোগ করুন</h3><p>নিজের বানানো বা দোকানের অ্যাপ এখানে যোগ করা যায়।</p><div class=field><label>অ্যাপের নাম</label><input id=cap placeholder=নাম></div><button class=&quot;btn lime wide&quot; onclick=&quot;closeSheet();go(\\\'customapp\\\')&quot;>যোগ করুন</button>\')">'+ic("plus",18)+' নিজের অ্যাপ যোগ করুন</button><p style="color:var(--muted);font-size:12.5px;line-height:1.6">বন্ধ বা যুক্ত-না-হওয়া মাধ্যমও এখানে ও “আরও” পেজে সবসময় দেখা যাবে।</p>';
+if(pg==="aiKeys")return '<div class="btnrow"><button class="btn green" style="flex:1" onclick="snack(\'ডেমো: সব সংযোগ পরীক্ষা সফল\')">সব পরীক্ষা করুন</button><button class="btn soft" style="flex:1" onclick="snack(\'ডেমো: এখনই চেষ্টা করে দেখা যাবে\')">এখনই চেষ্টা</button></div>'
++'<h2 class="sec">খরচের সীমা ও ফোনের মডেল</h2><div class="card"><div class="kv"><span>পেইড ব্যবহারের মাসিক সীমা</span><b>৳০ (বিনামূল্যে চলছে)</b></div><div class="kv"><span>ফোনের ভেতরের মডেল</span><b>বন্ধ</b></div></div>'
++'<div class="list" style="margin-top:12px">'+switchRow("phone","mint","ফোনের মডেল ব্যবহার","ইন্টারনেট ছাড়াও চলবে","onphone",false)+'</div>';
+if(pg==="aiAudit")return '<h2 class="sec">গোপনীয়তার হিসাব</h2><div class="card"><div class="kv"><span>লুকানো ব্যক্তিগত তথ্য</span><b>'+bn(23)+'টি</b></div><div class="kv"><span>বাইরে পাঠানো হয়নি</span><b>সবকিছু</b></div><div class="kv"><span>আপনার অনুমোদন লেগেছে</span><b>'+bn(2)+'বার</b></div></div>';
+if(pg==="masterPlan")return '<button class="btn danger wide" style="margin-top:16px" onclick="confirmSheet(\'জরুরি বন্ধ করবেন?\',\'সব স্বয়ংক্রিয় উত্তর সঙ্গে সঙ্গে বন্ধ হবে।\',\'জরুরি বন্ধ\',\'closeSheet();S.master=false;render();snack(\\\\\'সহকারী জরুরি বন্ধ করা হয়েছে\\\\\')\')">'+ic("alert",18)+' জরুরি বন্ধ</button>'
++'<h2 class="sec">১৬টি সহায়ক এজেন্ট</h2><div class="grid4">'+Array.from({length:16},function(_,i){return '<button class="qa" onclick="snack(\'এজেন্ট '+bn(i+1)+' সচল আছে\')"><span class="ic '+["mint","blue","peach","lav"][i%4]+'">'+ic("spark",19)+'</span>এজেন্ট '+bn(i+1)+'</button>'}).join("")+'</div>'
++'<h2 class="sec">কল ও সংযোগ (লুকানো তথ্য)</h2><div class="card"><div class="kv"><span>Brilliant SIP</span><b>••••••••</b></div><div class="kv"><span>LiveKit</span><b>••••••••</b></div><div class="kv"><span>ABO সংযোগ</span><b>যুক্ত · ••••</b></div><div class="kv"><span>নামাজের সময়</span><b>স্বয়ংক্রিয়</b></div><div class="kv"><span>নির্ধারিত কল</span><b>'+bn(1)+'টি</b></div><div class="kv"><span>ওয়েব সুরক্ষা</span><b>চালু</b></div></div>';
+if(pg==="health")return '<h2 class="sec">সংযোগের বিস্তারিত</h2><div class="card"><div class="kv"><span>সার্ভার</span><b>সচল</b></div><div class="kv"><span>শেষ পরীক্ষা</span><b>আজ সকাল ৯টা</b></div><div class="kv"><span>বিজ্ঞপ্তি (FCM)</span><b>চালু</b></div></div>';
+if(pg==="permissions")return '<h2 class="sec">আরও অনুমতি</h2><div class="list">'
++switchRow("phone","mint","কল করা ও ধরা","সহকারী কথা বলতে পারবে","pm_call",true)
++switchRow("mail","blue","SMS পড়া ও পাঠানো","বার্তা সামলাতে","pm_sms",true)
++switchRow("place","peach","জায়গা জানা","মোড বদলাতে","pm_loc",false)+'</div>';
+if(pg==="vivo")return '<div class="card" style="margin-top:14px"><b>বিজ্ঞপ্তি (FCM) অবস্থা</b><p style="color:var(--muted);line-height:1.65;margin:8px 0 0">সত্যি কথা হলো: Vivo-তে মাঝে মাঝে বিজ্ঞপ্তি দেরিতে আসতে পারে। উপরের ধাপগুলো করলে এই সমস্যা অনেকটাই কমে।</p></div>';
+if(pg==="routine")return '<h2 class="sec">সাপ্তাহিক সূচি</h2><div class="card">'+["শনি–বৃহস্পতি: দোকানের সময় ব্যস্ত","শুক্রবার: দুপুরে ফ্রি","প্রতিদিন রাত ১১টা: ঘুম মোড"].map(function(x){return '<div class="kv"><span>'+x.split(":")[0]+'</span><b>'+x.split(":")[1]+'</b></div>'}).join("")+'</div>'
++'<h2 class="sec">জায়গা</h2><div class="list">'+rowBtn("place","mint","দোকান","পৌঁছালে ব্যস্ত মোড","","snack('ডেমো: জায়গা বদলানো যাবে')")+rowBtn("home","peach","বাসা","ফিরলে ফ্রি মোড","","snack('ডেমো: জায়গা বদলানো যাবে')")+'</div>';
+if(pg==="report")return '<h2 class="sec">সময় বেছে নিন</h2>'+segRow(["আজ","৭ দিন","৩০ দিন"],"৭ দিন","snackMode")
++'<h2 class="sec">ভাগ অনুযায়ী</h2><div class="card"><div class="kv"><span>পরিবার</span><b>'+bn(31)+'টি বার্তা</b></div><div class="kv"><span>ব্যবসা</span><b>'+bn(68)+'টি বার্তা</b></div><div class="kv"><span>অন্যান্য</span><b>'+bn(25)+'টি বার্তা</b></div></div>';
+if(pg==="scripts")return '<div class="card" style="margin-top:14px"><b>নাম বসানোর জায়গা</b><p style="color:var(--muted);line-height:1.65;margin:8px 0 0">উত্তরে {নাম} লিখলে সহকারী নিজে ব্যক্তির নাম বসিয়ে দেবে। যেমন: “আসসালামু আলাইকুম {নাম} ভাই…”</p></div>';
+if(pg==="simulate")return '<div class="card" style="margin-top:14px"><b>সিদ্ধান্তের কারণ</b><p style="color:var(--muted);line-height:1.65;margin:8px 0 0">ভাগ, নিয়ম আর আগের কথা দেখে সহকারী ঠিক করে নিজে উত্তর দেবে, খসড়া দেখাবে, নাকি শুধু আপনাকে জানাবে।</p></div>';
+if(pg==="profile"){var c=cur();return '<h2 class="sec">কথা বলার ধরন</h2><div class="card"><div class="kv"><span>ভাষা</span><b>বাংলা</b></div><div class="kv"><span>ঢঙ</span><b>ভদ্র ও আন্তরিক</b></div><div class="kv"><span>উত্তরের দৈর্ঘ্য</span><b>সংক্ষিপ্ত</b></div><div class="kv"><span>সময়</span><b>সকাল ৭টা–রাত ১১টা</b></div><div class="kv"><span>সম্বোধন</span><b>'+(c.cat==="পরিবার"?"আপনি":"ভাই/আপা")+'</b></div><div class="kv"><span>সংবেদনশীল বিষয়</span><b>টাকা-পয়সায় অনুমোদন লাগবে</b></div></div>'
++'<h2 class="sec">শেখা তথ্য</h2><div class="list">'+rowBtn("spark","lav","পছন্দ ও অভ্যাস","আগের কথা থেকে শেখা","","snack('ডেমো: শেখা তথ্য দেখা যাবে')")+'</div>'}
+if(pg==="lock")return '<button class="btn green wide" style="margin-top:16px" onclick="openLockGate()">লক গেট পরীক্ষা করুন</button>';
+if(pg==="login")return '<div style="text-align:center;margin-top:6px"><button class="btn soft wide" onclick="snack(\'ডেমো: ফোন নম্বরে কোড যাবে\')">ফোন নম্বরে কোড পাঠান</button><button class="btn soft wide" style="margin-top:10px" onclick="snack(\'ডেমো: পাসকি দিয়ে ঢোকা যাবে\')">পাসকি দিয়ে ঢুকুন</button></div>';
+return ""}
+function setLens(v){S.lens=v;render();snack(v+" ভিউ দেখানো হচ্ছে")}
+function snackMode(v){snack(v+" বেছে নেওয়া হয়েছে")}
+
+
+function hintHTML(title,text){return '<div class="hint"><span class="ic mint">'+ic("spark")+'</span><span><b>'+title+'</b><span>'+text+'</span></span></div>'}
+function pageHint(pg){
+var h={inbox:["কী করবেন?","জরুরি বার্তা আগে দেখুন। কারও নামে চাপ দিলে তার সঙ্গে কথা খুলবে।"],
+tasks:["কী করবেন?","কাজ শেষ হলে বাম পাশের বাক্সে চাপ দিন। নতুন কাজ নিচের বড় বোতামে যোগ করুন।"],
+rules:["সহজ কথা","উপরের বড় সুইচটাই প্রধান। বন্ধ করলে সহকারী কোনো উত্তর পাঠাবে না।"],
+settings:["কী করবেন?","যেটা বদলাতে চান, তার পাশের সুইচে চাপ দিন। না বুঝলে আগের মতোই রেখে দিন।"],
+aiKeys:["সহজ কথা","এখানে সাধারণত কিছু করতে হয় না। সহকারী নিজে ভালো সংযোগ বেছে নেয়।"],
+masterPlan:["সহজ কথা","সব ঠিক আছে কি না এক নজরে দেখুন। বিস্তারিত নিচে খুলে দেখা যাবে।"],
+channels:["কী করবেন?","যে মাধ্যম চালু রাখতে চান, তার সুইচ চালু রাখুন।"],
+permissions:["কী করবেন?","একটা একটা ধাপ শেষ করে বাক্সে চাপ দিন।"],
+alerts:["কী করবেন?","লাল “জরুরি” খবর আগে দেখুন। পড়া হলে “সব পড়া হয়েছে” চাপুন।"]};
+return h[pg]?hintHTML(h[pg][0],h[pg][1]):""}
+function extraWrapped(pg){var x=extraHTML(pg);if(!x)return "";
+if(["rules","settings","aiKeys","masterPlan"].indexOf(pg)>-1)return '<details class="morebox"><summary>আরও বিস্তারিত দেখুন</summary>'+x+'</details>';
+return x}
+function speakTextDemo(text){try{if(!("speechSynthesis" in window)||typeof SpeechSynthesisUtterance==="undefined"){snack("এই ডেমোতে শব্দ শোনা যাচ্ছে না — লেখাটা পড়ে নিন");return}
+window.speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(text);u.lang="bn-BD";u.rate=.95;window.speechSynthesis.speak(u);snack("শোনানো হচ্ছে…")}catch(e){snack("এই ডেমোতে শব্দ শোনা যাচ্ছে না — লেখাটা পড়ে নিন")}}
+var VC={open:false,state:"idle",micOn:true,speaker:true,typing:false,turns:[],timers:[]};
+function vcClearTimers(){VC.timers.forEach(function(t){clearTimeout(t)});VC.timers=[]}
+function vcLater(fn,ms){VC.timers.push(setTimeout(fn,ms))}
+function vcReply(text){
+if(text.indexOf("জরুরি")>-1)return "আজ "+bn(urgentCount())+"টি জরুরি বার্তা আছে। রহিম ভাইয়ের ডেলিভারি, ফাতেমা বেগমের ওষুধ আর আব্দুল্লাহর বার্তা আগে দেখা দরকার।";
+if(text.indexOf("অপেক্ষা")>-1||text.indexOf("কে")>-1)return bn(waitingCount())+"টি বার্তা অপেক্ষা করছে। মা, করিম ভাই আর রহিম ভাইয়ের বার্তা সবার আগে আছে।";
+if(text.indexOf("কাজ")>-1)return "আজ "+bn(todayTasks())+"টি কাজ বাকি: রহিম ভাইকে ডেলিভারির সময় জানানো, মাকে ফোন করা, দোকানের হিসাব মেলানো আর ওষুধ কেনা।";
+if(text.indexOf("বার্তা")>-1||text.indexOf("পাঠা")>-1)return "অবশ্যই। কাকে পাঠাবেন আর কী বলতে চান, শুধু সেটা বলুন। আমি লিখে তৈরি করে পাঠানোর আগে আপনাকে দেখাব।";
+if(text.indexOf("হিসাব")>-1||text.indexOf("দোকান")>-1)return "আজ দোকানে ১২ হাজার ৪৫০ টাকার বিক্রি হয়েছে। বকেয়া আছে ১ হাজার ৮০০ টাকা।";
+return "বুঝেছি। আমি দেখে নিচ্ছি। চাইলে বলুন: আজকের জরুরি কী, কে অপেক্ষা করছে, অথবা আমার কাজগুলো বলো।"}
+function renderVoice(){var el=document.getElementById("voicecall");if(!el)return;
+el.className="voicecall"+(VC.open?" open":"")+" "+VC.state;el.setAttribute("aria-hidden",VC.open?"false":"true");
+if(!VC.open){el.innerHTML="";return}
+var status=VC.state==="listening"?"শুনছি… বলুন":VC.state==="thinking"?"ভাবছি…":VC.state==="speaking"?"বলছি… থামাতে মাইকে চাপ দিন":VC.micOn?"বলতে মাইকে চাপ দিন":"মাইক বন্ধ আছে";
+var bars="";for(var i=0;i<28;i++)bars+='<i style="animation-delay:'+(i*0.045)+'s"></i>';
+var turns=VC.turns.length?VC.turns.map(function(t){return '<div class="vcbub '+(t.who==="me"?"me":"ai")+'"><small>'+(t.who==="me"?"আপনি":"সহকারী")+'</small>'+esc(t.text)+'</div>'}).join("")
+:'<div class="vcbub ai"><small>সহকারী</small>আসসালামু আলাইকুম। আমি শুনছি — আজকের জরুরি, অপেক্ষমাণ বার্তা বা কাজের কথা জিজ্ঞেস করুন।</div>';
+el.innerHTML='<div class="vctop"><span class="vcdemo">ডেমো কথা · রেকর্ড হয় না</span><button class="tilebtn" style="background:rgba(255,255,255,.13);color:#fff;box-shadow:none" onclick="endVoiceCall()" aria-label="কথা শেষ করুন">'+ic("x")+'</button></div>'
++'<div class="vcorbwrap"><span class="vcring"></span><span class="vcring r2"></span><div class="vcorb">'+ic("spark",52)+'</div></div>'
++'<div class="vcname">সুমন সহকারী</div><div class="vcstatus" role="status">'+status+'</div>'
++'<div class="vcwave" aria-hidden="true">'+bars+'</div>'
++'<div class="vctranscript" id="vctranscript">'+turns+'</div>'
++'<div class="vcchips">'+["আজকের জরুরি কী?","কে অপেক্ষা করছে?","আমার কাজগুলো বলো","একটা বার্তা পাঠাতে সাহায্য করো"].map(function(c){return '<button class="vcchip" onclick="simulateVoiceTurn(\''+c+'\')">'+c+'</button>'}).join("")+'</div>'
++'<div class="vctyping '+(VC.typing?"open":"")+'"><input id="vcinput" placeholder="এখানে লিখুন…" onkeydown="if(event.key===\'Enter\')sendVoiceText()"><button class="roundbtn lime" onclick="sendVoiceText()" aria-label="পাঠান">'+ic("send",20)+'</button></div>'
++'<div class="vccontrols">'
++'<button class="vcbtn '+(VC.micOn?"on":"")+'" onclick="toggleVoiceMic()" aria-label="মাইক">'+ic(VC.state==="speaking"?"stop":VC.micOn?"mic":"micoff",25)+(VC.state==="speaking"?"থামান":VC.micOn?"মাইক চালু":"মাইক বন্ধ")+'</button>'
++'<button class="vcbtn '+(VC.speaker?"on":"")+'" onclick="toggleVoiceSpeaker()" aria-label="শব্দ">'+ic("speaker",25)+(VC.speaker?"শব্দ চালু":"শব্দ বন্ধ")+'</button>'
++'<button class="vcbtn '+(VC.typing?"on":"")+'" onclick="toggleVoiceTyping()" aria-label="লিখে বলুন">'+ic("keyboard",25)+'লিখে বলুন</button>'
++'<button class="vcbtn end" onclick="endVoiceCall()" aria-label="শেষ করুন">'+ic("phone",25)+'শেষ করুন</button></div>'
++'<div class="vcnote">এটি ডেমো ভয়েস কথা। মাইকের অনুমতি লাগবে না, কোনো শব্দ রেকর্ড বা পাঠানো হবে না।</div>';
+var tr=document.getElementById("vctranscript");if(tr)tr.scrollTop=tr.scrollHeight;
+if(VC.typing){var inp=document.getElementById("vcinput");if(inp)inp.focus()}}
+function openVoiceCall(prompt){closeDrawer();closeSheet();vcClearTimers();
+VC.open=true;VC.state="listening";VC.micOn=true;VC.typing=false;renderVoice();
+if(prompt)vcLater(function(){simulateVoiceTurn(prompt)},550)}
+function simulateVoiceTurn(text){if(!VC.open)return;text=String(text||"").trim();if(!text)return;
+vcClearTimers();try{if("speechSynthesis" in window)window.speechSynthesis.cancel()}catch(e){}
+VC.micOn=true;VC.turns.push({who:"me",text:text});VC.state="thinking";renderVoice();
+vcLater(function(){if(!VC.open)return;var reply=vcReply(text);VC.turns.push({who:"ai",text:reply});VC.state="speaking";renderVoice();
+if(VC.speaker)speakTextDemo(reply);
+vcLater(function(){if(VC.open&&VC.state==="speaking"){VC.state="listening";renderVoice()}},Math.max(2400,reply.length*55))},950)}
+function toggleVoiceMic(){
+if(VC.state==="speaking"||VC.state==="thinking"){vcClearTimers();try{if("speechSynthesis" in window)window.speechSynthesis.cancel()}catch(e){}VC.state="listening";VC.micOn=true;renderVoice();snack("থামানো হয়েছে — এখন আপনি বলুন");return}
+VC.micOn=!VC.micOn;VC.state=VC.micOn?"listening":"idle";renderVoice();
+if(VC.micOn)vcLater(function(){if(VC.open&&VC.state==="listening")simulateVoiceTurn("আজকের জরুরি কী?")},900)}
+function toggleVoiceSpeaker(){VC.speaker=!VC.speaker;if(!VC.speaker){try{if("speechSynthesis" in window)window.speechSynthesis.cancel()}catch(e){}}renderVoice();snack(VC.speaker?"শব্দ চালু":"শব্দ বন্ধ — লেখা দেখা যাবে")}
+function toggleVoiceTyping(){VC.typing=!VC.typing;renderVoice()}
+function sendVoiceText(){var inp=document.getElementById("vcinput");if(!inp||!inp.value.trim()){snack("আগে কিছু লিখুন");return}var v=inp.value;VC.typing=false;simulateVoiceTurn(v)}
+function endVoiceCall(){vcClearTimers();try{if("speechSynthesis" in window)window.speechSynthesis.cancel()}catch(e){}
+VC.open=false;VC.state="idle";VC.typing=false;renderVoice();snack("কথা শেষ হয়েছে")}
+
+function renderDrawer(){var html='<section class="hero" style="padding:18px"><div style="display:flex;justify-content:space-between;align-items:flex-start;position:relative;z-index:1"><div><div class="kicker">সুমন সহকারী</div><h2 style="font-size:20px;margin:4px 0">আসসালামু আলাইকুম</h2><p>'+(S.master?"সচল · "+S.mode+" মোড":"বন্ধ আছে")+' · জরুরি '+bn(urgentCount())+'টি</p></div><button class="tilebtn" style="background:rgba(255,255,255,.16);color:#fff;box-shadow:none" onclick="closeDrawer()" aria-label="বন্ধ করুন">'+ic("x")+'</button></div></section>';
+MOREGROUPS.forEach(function(g){html+='<div class="dgroup">'+g[0]+'</div>'+g[1].map(function(m){
+var badge=m[0]==="inbox"?'<span class="count">'+bn(unreadCount())+'</span>':m[0]==="alerts"&&urgentCount()?'<span class="count">'+bn(urgentCount())+'</span>':m[0]==="tasks"?'<span class="count">'+bn(todayTasks())+'</span>':"";
+return '<button class="drow '+(S.page===m[0]?"on":"")+'" onclick="go(\''+m[0]+'\')"><span class="ic '+m[3]+'">'+ic(m[4])+'</span><span style="flex:1"><b>'+m[1]+'</b><small>'+m[2]+'</small></span>'+badge+'</button>'}).join("")});
+html+='<div class="dgroup">অ্যাকাউন্ট</div><button class="drow" onclick="closeDrawer();signOut()"><span class="ic pink">'+ic("logout")+'</span><span style="flex:1"><b>সাইন আউট</b><small>সহকারী বন্ধ হয়ে যাবে</small></span></button>';
+document.getElementById("drawer").innerHTML=html}
+function render(){var p=S.page,head=document.getElementById("head"),view=document.getElementById("view"),nav=document.getElementById("bottomnav");
+var noNav=NONAV.indexOf(p)>-1||p==="about";
+if(p==="chat"){var c=cur();
+head.innerHTML='<div class="chathead"><button class="tilebtn" style="box-shadow:none" onclick="back()" aria-label="পেছনে">'+ic("back")+'</button>'+av(c)
++'<button style="flex:1;text-align:left;padding:4px;min-height:48px" onclick="chatInfo()"><b style="display:block;font-size:15.5px;line-height:1.35">'+esc(c.name)+'</b><small style="color:var(--muted)">'+c.ch+' · সহকারী নজরে রেখেছে</small></button>'
++'<button class="tilebtn" style="box-shadow:none" onclick="snack(\'ডেমো: কল শুরু হবে\')" aria-label="কল">'+ic("phone")+'</button>'
++'<button class="tilebtn" style="box-shadow:none" onclick="chatInfo()" aria-label="তথ্য">'+ic("info")+'</button>'
++'<button class="tilebtn" style="box-shadow:none" onclick="chatMenu()" aria-label="আরও">'+ic("more")+'</button></div>'
++'<div class="menu" id="chatmenu"><button onclick="chatMenu();chatInfo()">'+ic("info",18)+' ব্যক্তির তথ্য</button><button onclick="chatMenu();go(\'profile\')">'+ic("users",18)+' প্রোফাইল</button><button onclick="chatMenu();snack(\'ডেমো: বার্তা খোঁজা যাবে\')">'+ic("search",18)+' বার্তা খুঁজুন</button><button onclick="chatMenu();confirmSheet(\'কথোপকথন মুছবেন?\',\'ডেমোতে আসলে কিছু মুছবে না।\',\'মুছুন\',\'closeSheet();snack(\\\'ডেমো: মুছে ফেলা হয়েছে\\\')\')">'+ic("x",18)+' কথোপকথন মুছুন</button></div>';
+view.innerHTML=PAGES[p]();setTimeout(scrollChatEnd,30)}
+else if(p==="login"||p==="pair"||p==="tour"||p==="lock"||p==="about"){head.innerHTML="";view.innerHTML='<div class="scroll nonnav" style="padding:0">'+pageHint(p)+PAGES[p]()+extraWrapped(p)+'</div>'}
+else if(MAINPAGES.indexOf(p)>-1){
+head.innerHTML='<div class="topbar"><button class="tilebtn" onclick="openDrawer()" aria-label="মেনু">'+ic("menu")+'</button>'
++'<div class="brand"><b>সুমন সহকারী</b><span class="status"><span class="dot '+(S.master?"":"off")+'"></span>'+(S.master?"সচল · "+S.mode:"বন্ধ আছে")+'</span></div>'
++'<button class="tilebtn green" onclick="openVoiceCall()" aria-label="কথা বলুন">'+ic("mic")+'</button>'
++'<button class="tilebtn" onclick="go(\'alerts\')" aria-label="বিজ্ঞপ্তি">'+ic("bell")+(urgentCount()?'<span class="badge">'+bn(urgentCount())+'</span>':"")+'</button></div>';
+view.innerHTML='<div class="scroll">'+((p==='home'||p==='inbox')?healthBanner():'')+pageHint(p)+PAGES[p]()+extraWrapped(p)+'</div>'}
+else{var t=TITLES[p]||[p,""];
+head.innerHTML='<div class="innerhead"><button class="tilebtn" onclick="back()" aria-label="পেছনে">'+ic("back")+'</button><div class="tt"><h1>'+t[0]+'</h1><p>'+t[1]+'</p></div>'
++(p==="alerts"?'<button class="tilebtn" onclick="markAllRead()" aria-label="সব পড়া হয়েছে">'+ic("check")+'</button>':p==="settings"?'<button class="tilebtn" onclick="go(\'about\')" aria-label="অ্যাপ সম্পর্কে">'+ic("info")+'</button>':"")+'</div>';
+view.innerHTML='<div class="scroll'+(noNav?" nonnav":"")+'">'+pageHint(p)+PAGES[p]()+extraWrapped(p)+'</div>'}
+nav.style.display=noNav?"none":"flex";
+if(!noNav){var tabs=[["home","হোম","home"],["inbox","ইনবক্স","inbox",unreadCount()],null,["tasks","কাজ","task",todayTasks()],["more","আরও","more"]];
+nav.innerHTML=tabs.map(function(t){if(!t)return '<button class="centre" onclick="openVoiceCall()" aria-label="কথা বলুন">'+ic("mic",25)+'কথা বলুন</button>';
+return '<button class="navbtn '+(S.page===t[0]?"on":"")+'" onclick="go(\''+t[0]+'\')">'+ic(t[2],23)+t[1]+(t[3]?'<span class="badge">'+bn(t[3])+'</span>':"")+'</button>'}).join("")}
+var sc=view.querySelector(".scroll");if(sc&&p!=="chat")sc.scrollTop=0}
+var touchX=null;
+document.getElementById("phone").addEventListener("touchstart",function(e){touchX=e.touches[0].clientX},{passive:true});
+document.getElementById("phone").addEventListener("touchend",function(e){if(touchX!==null&&touchX<24&&e.changedTouches[0].clientX-touchX>60&&NONAV.indexOf(S.page)<0)openDrawer();touchX=null},{passive:true});
+document.getElementById("splashlogo").innerHTML=ic("spark",44);render();setTimeout(hideSplash,1500);
+</script></body></html>
