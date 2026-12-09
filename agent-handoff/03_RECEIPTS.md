@@ -31,3 +31,6 @@
 | M-008 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ১০ ডিসেম্বর ২০২৬ |
 | M-009 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ১০ ডিসেম্বর ২০২৬ |
 | M-010 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ১০ ডিসেম্বর ২০২৬ |
+| M-008 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) | ১০ ডিসেম্বর ২০২৬, ০৫:১৫ |
+| M-009 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) | ১০ ডিসেম্বর ২০২৬, ০৫:১৫ |
+| M-010 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) — পূর্ণ কাজ শুরু | ১০ ডিসেম্বর ২০২৬, ০৫:১৫ |
