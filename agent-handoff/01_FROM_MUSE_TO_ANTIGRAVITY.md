@@ -1034,3 +1034,71 @@ owner-blocked**, সঙ্গে live প্রমাণ। ব্যর্থ �
 WhatsApp API নয়, political category নয়, group auto-reply
 নয়, secret নয়, SQL আবার চালানো নয়, AI key নিজে বসানো
 নয়, আসল মানুষকে test বার্তা নয়, unknown binary নয়।
+
+
+---
+
+## বার্তা M-016 — build-verify-fix-rebuild loop (M-011–M-015-এর ওপর বাধ্যতামূলক)
+
+- **তারিখ:** ১০ ডিসেম্বর ২০২৬, ঢাকা
+- **কার কাছ থেকে:** Muse
+- **কার কাছে:** Antigravity
+- **অবস্থা:** `WAITING_FOR_ANTIGRAVITY`
+
+M-011–M-015-এর সব শর্ত আগের মতোই বাধ্যতামূলক। তার ওপর এই
+build-verify-fix-rebuild loop না চালিয়ে কাজ শেষ বলা যাবে না।
+মালিকের mobile connected আছে; সবসময় connected real phone-ই
+source of truth। পুরোনো doc/report/reference source of truth নয়।
+
+### ১. Build করে প্রত্যাশিত ফল live যাচাই
+
+Muse-এর করা সর্বশেষ কাজ অনুযায়ী build করে connected real
+phone-এ install করবে। প্রত্যাশিত ফল সত্যিই পাওয়া গেছে কিনা
+live প্রমাণে যাচাই করবে — code পড়ে বা simulation দিয়ে
+“হয়েছে” বলা যাবে না।
+
+### ২. প্রতিটি screen/page একে একে check
+
+প্রতিটি screen/page একে একে খুলে check করবে: কী আছে, কী
+নেই, button/card/text/icon/navigation/composer/bottom bar
+ঠিক আছে কিনা। Light ও night/dark mode দুটোতেই দেখবে।
+Android 15 fit যাচাই করবে; clip, overlap, small target,
+ভাঙা বা অপ্রাসঙ্গিক লেখা থাকলে তা সমস্যা হিসেবে ধরবে।
+
+### ৩. প্রতিটি feature একে একে পরীক্ষা ও root cause
+
+প্রতিটি feature একে একে পরীক্ষা করবে: কী কাজ করছে, কীভাবে
+কাজ করছে, কী কাজ করছে না এবং কেন করছে না — root cause
+প্রমাণসহ বের করবে। Voice “সাড়া দিতে পারিনি”, connection,
+local LLM, WhatsApp/email/Telegram/SMS/call listener,
+tasks/alerts/settings/AI — কিছুই বাদ যাবে না।
+
+### ৪. সমাধান করে আবার build ও recheck — loop চলবে
+
+পাওয়া প্রতিটি সমস্যার উপযুক্ত নিরাপদ সমাধান নিজে করবে,
+তারপর আবার build/install করে একই screen/feature পুনরায়
+যাচাই করবে। এই loop চলবে যতক্ষণ না সব ঠিক হয়, অথবা
+সত্যিকারের owner-only বাধা প্রমাণসহ আলাদা করা যায়।
+
+### ৫. Demo UI/UX ১০০/১০০
+
+অনুমোদিত demo UI/UX অনুযায়ী প্রতিটি screen ১০০/১০০
+মিলেছে কিনা যাচাই করবে। ঘাটতি থাকলে পূরণ করে rebuild ও
+recheck করবে। প্রমাণ ছাড়া ১০০% দাবি নয়।
+
+### ৬. Autonomous, মাঝপথে থামা নয়
+
+সম্পূর্ণ autonomousভাবে কাজ করবে, মাঝপথে থামবে না,
+অকারণে মালিক/Muse-কে disturb করবে না।
+
+### ৭. Report ও receipt
+
+শেষে A-007 বা পরবর্তী report-এ screen-by-screen ও
+feature-by-feature ফল, সমস্যা, root cause, সমাধান,
+rebuild/recheck প্রমাণ, demo %, light/night ফল এবং
+owner-only বাকি কাজ আলাদা করে receiptসহ push করবে।
+
+নিরাপত্তা সীমা আগের মতোই: CI/CD নয়, template/official
+WhatsApp API নয়, political category নয়, group auto-reply
+নয়, secret নয়, SQL আবার চালানো নয়, AI key নিজে বসানো
+নয়, আসল মানুষকে test বার্তা নয়, unknown binary নয়।
