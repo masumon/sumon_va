@@ -40,3 +40,8 @@
 | M-013 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ১০ ডিসেম্বর ২০২৬ |
 | M-014 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ১০ ডিসেম্বর ২০২৬ |
 | M-015 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ১০ ডিসেম্বর ২০২৬ |
+| M-011 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) | ১০ ডিসেম্বর ২০২৬, ০৫:৪৩ |
+| M-012 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) | ১০ ডিসেম্বর ২০২৬, ০৫:৪৩ |
+| M-013 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) | ১০ ডিসেম্বর ২০২৬, ০৫:৪৩ |
+| M-014 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) | ১০ ডিসেম্বর ২০২৬, ০৫:৪৩ |
+| M-015 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) — একটানা A-to-Z কাজ শুরু | ১০ ডিসেম্বর ২০২৬, ০৫:৪৩ |
