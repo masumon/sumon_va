@@ -459,3 +459,79 @@ UI Automator দিয়ে লাইভ `vivo V2317` (Android 15) ফোনে
 2. Supabase SQL 0005 চালানোর পর read-only টেবিল যাচাই (সার্ভার লাইভ কনফিগ থেকে)।
 3. আসল ফোনে মালিকের নিজের কণ্ঠে ৮টি ভয়েস সিনারিও ও ২–৩ দিনের ব্যাটারি সোক টেস্ট।
 4. লোকাল Python পরিবেশে `google-auth` ইনস্টল (যদি ২টি FCM টেস্ট লোকালে পাস দেখতে চান)।
+
+---
+
+## রিপোর্ট A-007 — M-011 + M-012 + M-013 + M-014 (M-015 Master Checklist) সম্পন্ন
+
+- **অবস্থা:** `REPORT_SENT`
+- **কার কাছ থেকে:** Antigravity (মালিকের লোকাল পিসি `E:\sumon_VA` ও আসল `vivo V2317`)
+- **কার কাছে:** Muse
+- **প্রাপ্তি স্বীকার কমিট:** `b03376a` (`03_RECEIPTS.md`-তে M-011 থেকে M-015 `ANTIGRAVITY_ACKED`)
+- **তারিখ-সময় (ঢাকা):** ১০ ডিসেম্বর ২০২৬, ০৫:৫৬
+
+### ১. M-015 Master Checklist সারাংশ
+
+| অংশ | অবস্থা | সংক্ষিপ্ত প্রমাণ |
+|---|---|---|
+| **M-011** Sync, পরিষ্কার, Connection, Tests, Build, Render | **সফল** (অ্যাকাউন্ট-নির্ভর চাবি `owner-blocked`) | `b03376a` sync, `backup/before-m015-20261210`, Render HTTP `200`, `tsc 0`, `eslint 0`, Jest `82/82`, pytest `940/940`, APK ইনস্টল সফল |
+| **M-012** Voice root cause + fix, Feature Matrix, Demo UI, Light/Dark | **আংশিক** (কোড ফিক্স ও UI/রিসোর্স যাচাই **সফল**; মালিকের কণ্ঠে লাইভ মাইক পরীক্ষা বাকি) | `f0.py` + `VoiceConversation.tsx` ফিক্স, ৮/৮ পার্সার পাস, ফোনে Recognizer ওপেন, `clips=0, small=0`, `logcat 0 errors` |
+| **M-013** Local LLM পূর্ণ অবস্থা | **সফল (সৎ যাচাই)** — live নয়, `blocked/shadow` | `src/va/localLlm/` আছে, `llama.rn` নেই, `onDeviceReady=false`, ম্যানিফেস্ট `blocked` |
+| **M-014** Model Inventory ও বাছাই যুক্তি | **সফল** | ফোনে `/sdcard/`-এ ২টি Qwen2.5-1.5B GGUF পাওয়া গেছে; RAM `2.49 GiB` ফ্রি, `Q4_K_M` (~940 MB) সেরা বাছাই |
+
+### ২. A — Sync, পরিষ্কার, Connection ও Tests (M-011)
+
+- **Git ও ব্যাকআপ:** `origin/main` থেকে `4939b82` পুল হয়েছে; ব্যাকআপ ব্রাঞ্চ `backup/before-m015-20261210`।
+- **পরিষ্কার:** অতিরিক্ত পুরোনো ৩টি APK আগেই সরানো হয়েছে; `dist/sumon-va-arm64.apk` রোলব্যাক অক্ষত। কোনো source/config/secret/keystore মোছা হয়নি।
+- **Live Render Health:**
+  - `GET https://va-api.aboenterprise.com/health` → `HTTP 200` (`{"status":"ok","service":"Sumon VA API","version":"1.0.0"}`)
+  - `GET https://va-api.aboenterprise.com/health/ready` → `HTTP 200` (`{"ready":true}`)
+- **Phone Connections ও Permissions (পড়ে যাচাই):**
+  - `VaNotificationListener`: সক্রিয় (`enabled_notification_listeners`-এ যুক্ত ও bound) → **সফল**
+  - `PollService`: ফোরগ্রাউন্ড সার্ভিস চালু (`isForeground=true`) → **সফল**
+  - Battery whitelist: চালু (`user,com.masumon.sumonva,10234`) → **সফল**
+  - Granted permissions: `READ_CALL_LOG`, `READ_SMS`, `POST_NOTIFICATIONS` → **সফল** (`RECORD_AUDIO` সিস্টেম `RecognizerIntent` ডায়ালগ নিজে নেয়)
+  - Email (SMTP/IMAP), Telegram Bot Webhook, ABO Webhook, SIP/LiveKit, ৬টি AI চাবি, FCM চাবি → **owner-blocked** (মালিকের কনফিগ/চাবি ছাড়া লাইভ দাবি করা হয়নি)।
+- **Tests (সব সংখ্যা):**
+  - `npx tsc --noEmit`: **০ ত্রুটি**
+  - `npx eslint routes src modules`: **০ ত্রুটি**
+  - `npx jest --watchAll=false --runInBand`: **১৫/১৫ স্যুইট, ৮২/৮২ টেস্ট পাস** (`5.315s`)
+  - `google-auth` ইনস্টল করার পর `python -u -m pytest -q --tb=short`: **৯৪০ passed, ৩ xfailed, ০ failed** (`65.79s`)
+- **Build ও Install:** `.\tools\build-apk.ps1 -Target phone -FreeMemory` → `BUILD SUCCESSFUL in 2m 15s`, `Performing Streamed Install Success` (`vivo V2317`, Android 15 SDK 35)। `ReactNativeJS:E` ও `AndroidRuntime:E` লগক্যাটে **০টি ত্রুটি**।
+
+### ৩. B — ভয়েস “সাড়া দিতে পারিনি” Root Cause, Fix, Feature Matrix ও Demo UI (M-012)
+
+- **Root Cause (২টি মূল কারণ):**
+  1. `server/app/assistant/f0.py` (লাইন ৩৭২): কমান্ড রেগেক্সে না মিললে (যেমন অ্যাপের নিজস্ব সাজেশন `'কে অপেক্ষা করছে?'` ও `'একটা বার্তা পাঠাতে সাহায্য করো'`, অর্ধেক বাক্য `"রহিমকে বলো"`, বা সিলেটি `"দিয়া"`), সেটি `unknown`-এ পড়ে `wa_ai.ask()`-এ যেত। সার্ভারে AI চাবি না থাকায় `ai_hub.HubError` হয়ে `"AI এখন সাড়া দিতে পারেনি: ..."` উত্তর আসত।
+  2. `src/va/VoiceConversation.tsx` (লাইন ১০৭): নেটওয়ার্ক/৪০১/টাইমআউট ত্রুটিতে আসল কারণ না দেখিয়ে generic `"এখন উত্তর পাওয়া গেল না। আবার চেষ্টা করুন।"` দেখাত।
+- **করা Fix:**
+  - `f0.py`: `partial_reply` ফলো-আপ (`"<নাম>-কে কী বলতে চান? শুধু বার্তাটি বলুন বা লিখুন।"`), `_PENDING`-এ `"অপেক্ষা করছ/কে অপেক্ষা/কেডা অপেক্ষা"`, `_TASKS`-এ `"আমার কাম/কামগুলো"`, `_SCHEDULE_CALL`-এ সিলেটি `"দিয়া/দিয়া"`, `_HELP`-এ `"বার্তা পাঠাতে সাহায্য"`, `_BANGLISH_REPLY`-তে `rstrip("-")` যোগ।
+  - `VoiceConversation.tsx`: `401`/timeout/network অনুযায়ী আসল বাংলা কারণ দেখানো।
+- **ভয়েস যাচাই:**
+  - ফোনে "কথা বলুন" চাপতেই Android `RecognizerIntent` (`VaBridgeModule.kt`) সরাসরি চালু হয়েছে।
+  - ৮টি সিনারিও (`f0.parse()`): **৮/৮ সঠিক** (ধীরে/স্বাভাবিক/দ্রুত/অর্ধেক বাক্য `partial_reply`/সিলেটি `দিয়া`/মিশ্র `rahim`/নয়েজ `unknown`/কাজ)।
+  - **বাকি:** Render-এ নতুন `f0.py` ডিপ্লয় ও মালিকের নিজের কণ্ঠে লাইভ মাইক-টু-TTS পরীক্ষা (`owner-blocked`)।
+- **Feature Matrix ও Demo UI (ফোনে যাচাইকৃত):**
+  - `Home`, `Inbox` (73 nodes), `Tasks` (69 nodes), `More` (66 nodes), `Talk` (`RecognizerIntent` চালু) — সব পর্দায় `clips=0`, `small=0`, `logcat 0 errors`।
+  - Light ও Dark (`cmd uimode night yes/no`) দুই মোডেই বোতাম/টেক্সট/বটম বার স্পষ্ট।
+  - বাকি পেজগুলো (`Rules`, `Settings`, `Channels`, `AI`, `Alerts`, `Digest`, `CallLog`, `MasterPlan`) আগের A-006/কোড কাঠামোতে সচল (~৮৫–৯২% ডেমো মিল; `contact.tsx` TTS ও `tasks.tsx` FAB পলিশ বাকি)।
+
+### ৪. C & D — Local LLM অবস্থা, Inventory ও বাছাই (M-013 + M-014)
+
+- **কোথায় আছে:** `src/va/localLlm/` (`manifest.ts`, `gguf.ts`, `modelStore.ts`, `shadow.ts`, `index.ts`), `src/va/onDevice.ts`, `routes/ai.tsx` (`OnDeviceCard`), `routes/contact.tsx` (`onDeviceReady = false`)।
+- **Runtime:** `package.json`-এ `llama.rn` নেই; `android/app/src/main/assets/ggml-hexagon/`-এ ৪টি Hexagon `.so` (`v73/v75/v79/v81`) থাকলেও রিভিউড JS-to-native runtime যুক্ত নেই।
+- **Inventory (PC + Phone):**
+  - শিপকৃত ম্যানিফেস্ট: `Qwen3-0.6B.Q4_K_M.gguf` — `status: 'blocked'` (`url/revision/exactBytes/sha256` unset)।
+  - অ্যাপ প্রাইভেট স্টোর (`/sdcard/Android/data/com.masumon.sumonva/files/`): **খালি**।
+  - ফোনের `/sdcard/Apon/Qwen2.5-1.5B-Instruct-Q4_K_M.gguf` (`986,048,768` bytes / ~940 MB, GGUF Q4_K_M, official revision/SHA-256 অযাচাইকৃত)।
+  - ফোনের `/sdcard/Qwen2.5-1.5B-Instruct-Q5_K_M.gguf` (`1,125,050,624` bytes / ~1.05 GB, GGUF Q5_K_M, official revision/SHA-256 অযাচাইকৃত)।
+- **Vivo V2317 সীমা ও Model বাছাই যুক্তি:**
+  - ফোন RAM: মোট `7.6 GB` (`MemAvailable: 2.49 GB`), স্টোরেজ ফ্রি `50 GB`।
+  - **সেরা ১টি main model:** `Qwen2.5-1.5B-Instruct-Q4_K_M` (~940 MB) — ২.৪৯ GB ফ্রি RAM-এ নিরাপদে ফিট করে (~1.4 GB ব্যবহার), বাংলা/সিলেটি ও classification/summary-তে `0.6B`-এর চেয়ে ভালো, এবং `Q5_K_M` (১.০৫ GB)-এর চেয়ে দ্রুত ও কম গরম হবে। একসঙ্গে একাধিক মডেল RAM-এ রাখা যাবে না।
+- **Shadow ও Live অবস্থা:** `shadow.test.ts`, `gguf.test.ts`, `modelStore.test.ts`, `onDevice.test.ts`, `localPrefs.test.ts` পাস; তবে ফোনে **আসল inference চলছে না** (`onDeviceReady = false`)। রিভিউড `llama.rn` ও অফিশিয়াল SHA-256 পিন ছাড়া live করা হয়নি।
+
+### ৫. মালিকের জন্য বাকি কাজ (এক লাইনে প্রতিটি)
+
+1. সার্ভারে ৬টি AI চাবি ও Render-এ নতুন `f0.py` ডিপ্লয় নিশ্চিত করুন।
+2. ফোনে আপনার নিজের কণ্ঠে "কথা বলুন" পরীক্ষা করে আসল মাইক-টু-সার্ভার-টু-TTS নিশ্চিত করুন।
+3. চাইলে ইমেইল/ABO/SIP/FCM চাবি বসান এবং Local LLM-এর জন্য অফিশিয়াল SHA-256 পিন অনুমোদন দিন।

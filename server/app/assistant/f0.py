@@ -58,8 +58,8 @@ _HAS_TIME = re.compile(
 _BN_STATUS = re.compile(r"^\s*(?P<name>\S+?(?:\s\S+?)??)(?:ে?র|\s+এর)\s+কাজ(?:ের)?\s*(?:কী|কি)\s*হলো", re.S)  # "রহিমের" / "রহিম এর" / "ফজলুর"
 _EN_STATUS = re.compile(r"(?:status|update)\s+(?:of|on|for)\s+(?P<name>\w+)(?:'s)?\s*(?:work|task)?|what\s+happened\s+to\s+(?P<name2>\w+)(?:'s)?\s+work", re.I)
 _CALLS = re.compile(r"মিসড\s*কল|missed\s+calls?", re.I)
-_PENDING = re.compile(r"উত্তর\s*বাকি|কার\s*উত্তর|কাদের\s*উত্তর|unanswered|pending\s+repl|kar\s+uttor|uttor\s+baki|reply\s+baki", re.I)
-_TASKS = re.compile(r"আমার\s*(?:কাজ|টাস্ক)|কাজের\s*তালিকা|টাস্ক\s*(?:দেখাও|তালিকা)|my\s+tasks|open\s+tasks|amar\s+kaj|kajer\s+talika", re.I)
+_PENDING = re.compile(r"উত্তর\s*বাকি|কার\s*উত্তর|কাদের\s*উত্তর|অপেক্ষা\s*করছ|কে\s*অপেক্ষা|কেডা\s*অপেক্ষা|unanswered|pending\s+repl|waiting|kar\s+uttor|uttor\s+baki|reply\s+baki", re.I)
+_TASKS = re.compile(r"আমার\s*(?:কাজ|টাস্ক|কাম)|কামগুলো|কাজের\s*তালিকা|টাস্ক\s*(?:দেখাও|তালিকা)|my\s+tasks|open\s+tasks|amar\s+kaj|kajer\s+talika", re.I)
 _MEMORY = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*(?:সম্পর্কে|বিষয়ে)\s*(?:কী|কি)\s*(?:জানো|মনে\s*আছে)|what\s+do\s+you\s+know\s+about\s+(?P<name2>\w+)", re.I)
 _PERSON = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*কে\s*\??\s*$|who\s+is\s+(?P<name2>\w+)", re.I)
 _SEARCH_NAME = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*(?:কী|কি)\s*(?:বলেছে|বলেছিল|চেয়েছে|চেয়েছিল|লিখেছে|লিখেছিল)|what\s+did\s+(?P<name2>\w+)\s+(?:say|ask|want)", re.I)
@@ -79,11 +79,15 @@ _TOGGLE_AUTO = re.compile(r"অটো\s*(?:উত্তর|মোড)\s*(?P<stat
 _SYNC_CATALOG = re.compile(r"(?:দোকানের\s*)?(?:ক্যাটালগ|ক্যাশ|পণ্যের\s*তালিকা)\s*(?:সিঙ্ক|আপডেট|হালনাগাদ|রিফ্রেশ)|sync\s+(?:abo|catalog|store|cache)", re.I)
 _SCHEDULED_LIST = re.compile(r"(?:কী\s*কী|নির্ধারিত|বাকি)\s*(?:কল|শিডিউল)|scheduled\s+calls?", re.I)
 _SCHEDULE_CALL = re.compile(
-    r"^\s*(?:(?P<when>.+?)\s+)?(?P<name>[^\d\s,]+(?:\s[^\d\s,]+)?)\s*-?(?:কে|রে)\s+(?:(?P<chan>কল|ফোন|হোয়াটসঅ্যাপ|ওয়াটসআপ|whatsapp)\s*(?:দিয়ে|দিয়ে|করে)\s+)?(?:জানাও|জানাবেন|জানাইবা|বলো|বলবেন)\s*(?:যে)?\s*(?P<msg>.+)$"
+    r"^\s*(?:(?P<when>.+?)\s+)?(?P<name>[^\d\s,]+(?:\s[^\d\s,]+)?)\s*-?(?:কে|রে)\s+(?:(?P<chan>কল|ফোন|হোয়াটসঅ্যাপ|ওয়াটসআপ|whatsapp)\s*(?:দিয়ে|দিয়ে|দিয়া|দিয়া|করে)\s+)?(?:জানাও|জানাবেন|জানাইবা|বলো|বলবেন)\s*(?:যে)?\s*(?P<msg>.+)$"
     r"|^\s*(?:call|whatsapp|phone)\s+(?P<name2>\w+)\s+(?P<when2>today|tomorrow|tmrw|at\s+\d+(?::\d+)?\s*(?:am|pm)?)\s+(?:and\s+)?(?:tell|inform|say)\s*(?:him|her|them)?\s*(?P<msg2>.+)$",
     re.I | re.S,
 )
-_HELP = re.compile(r"^\s*(?:হ্যালো|হাই|সালাম|আসসালামু\s*আলাইকুম|কেমন\s*আছো?|সাহায্য|কী\s*কী?\s*করতে\s*পারো?|hello|hi|hey|help)\s*[!?.।]*\s*$", re.I)
+_PARTIAL_REPLY = re.compile(
+    r"^\s*(?P<name>\S+(?:\s\S+)?)\s*-?(?:কে|রে|ke)\s+(?:বলো|বল|বলুন|জানাও|জানিয়ে\s*দাও|জানাইবা|লিখো|লিখে\s*দাও|পাঠাও|bolo|bol|bolun|janao|pathao)\s*[!?.।]*\s*$",
+    re.I,
+)
+_HELP = re.compile(r"^\s*(?:হ্যালো|হাই|সালাম|আসসালামু\s*আলাইকুম|কেমন\s*আছো?|সাহায্য|কী\s*কী?\s*করতে\s*পারো?|hello|hi|hey|help)\s*[!?.।]*\s*$|একটা\s*(?:বার্তা|মেসেজ)\s*পাঠাতে\s*সাহায্য", re.I)
 _CONF_BN = {"high": "নিশ্চিত", "medium": "মাঝারি", "low": "কম"}
 UNKNOWN_HELP = "বুঝতে পারিনি। যেমন লিখতে পারেন: “রহিমকে বলো কাল জানাব”, “রহিম সম্পর্কে মনে রাখো সে মিরপুরে থাকে”, “কাজ যোগ করো কাল রহিমকে ফোন দিতে হবে”, “রহিমের কাজের কী হলো”, “মিসড কল”, “কার উত্তর বাকি”, “আমার কাজ”, “রহিম সম্পর্কে কী জানো”, “রহিম কী বলেছে”, “খুঁজো দাম”, “জরুরি”, “খসড়া”, “কী কী পাঠানো হয়েছে”, “সহকারীর অবস্থা”, “নিয়ম”"
 FRIENDLY_HELP = "আসসালামু আলাইকুম! আমি আপনার ব্যক্তিগত সহকারী। নিচের যেকোনোভাবে আমাকে বলতে পারেন:\n• কাউকে বার্তা দিতে: “রহিমকে বলো কাল আসব”\n• তথ্য মনে রাখতে: “রহিম সম্পর্কে মনে রাখো সে মিরপুরে থাকে”\n• কাজ লিখে রাখতে: “কাজ যোগ করো কাল রহিমকে ফোন দিতে হবে”\n• খোঁজ নিতে: “মিসড কল”, “কার উত্তর বাকি”, “জরুরি”\n• কাজের হিসাব: “আমার কাজ”, “রহিমের কাজের কী হলো”\n• পুরোনো কথা খুঁজতে: “খুঁজো দাম” বা “রহিম কী বলেছে”"
@@ -102,7 +106,7 @@ def parse(text: str) -> dict[str, Any]:
             # If the message explicitly asks to schedule at a future time with "কল/ফোন/হোয়াটসঅ্যাপ" or tomorrow/time, prefer scheduled outbound!
             if _HAS_TIME.search(t) and re.search(r"কল|ফোন|হোয়াটসঅ্যাপ|ওয়াটসআপ|whatsapp", t, re.I):
                 break
-            return {"intent": intent, "name": mm.group("name").strip(), "msg": mm.group("msg").strip(), "contact_id": cid}
+            return {"intent": intent, "name": mm.group("name").strip().rstrip("-"), "msg": mm.group("msg").strip(), "contact_id": cid}
     sc = _SCHEDULE_CALL.match(t)
     if sc and _HAS_TIME.search(t):
         raw_when = (sc.group("when") or sc.group("when2") or t).strip()
@@ -118,6 +122,9 @@ def parse(text: str) -> dict[str, Any]:
         }
     if _SCHEDULED_LIST.search(t):
         return {"intent": "scheduled_list", "name": "", "msg": "", "contact_id": cid}
+    pr = _PARTIAL_REPLY.match(t)
+    if pr:
+        return {"intent": "partial_reply", "name": pr.group("name").strip().rstrip("-"), "msg": "", "contact_id": cid}
     rm = _REMEMBER.match(t)
     if rm:
         return {"intent": "remember", "name": (rm.group("name") or rm.group("name2")).strip(), "msg": (rm.group("fact") or rm.group("fact2")).strip(), "contact_id": cid}
@@ -375,6 +382,8 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
         return _reply("unknown", UNKNOWN_HELP)
     if intent == "help":
         return _reply("help", FRIENDLY_HELP)
+    if intent == "partial_reply":
+        return _reply("partial_reply", f"{p['name']}-কে কী বলতে চান? শুধু বার্তাটি বলুন বা লিখুন।")
     if intent == "missed_calls":
         rows = (await db.execute(select(WaMessage, WaContact).join(WaContact, WaContact.id == WaMessage.contact_id)
                                  .where(WaMessage.direction == "in", WaMessage.created_at >= now - timedelta(hours=24)).order_by(WaMessage.created_at.desc()).limit(200))).all()

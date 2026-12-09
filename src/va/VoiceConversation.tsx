@@ -101,10 +101,20 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
         setTurns((t) => [...t, { who: 'ai', text: fallback }]);
         say(fallback);
       }
-    } catch {
+    } catch (err) {
       if (!alive.current) return;
       setState('idle');
-      setNote(bn ? 'এখন উত্তর পাওয়া গেল না। আবার চেষ্টা করুন।' : 'No answer just now. Please try again.');
+      const msg = err instanceof Error ? err.message : '';
+      const low = msg.toLowerCase();
+      if (low.includes('401') || low.includes('unauth') || low.includes('token')) {
+        setNote(bn ? 'লগইন সেশন শেষ হয়েছে — আবার লগইন করে চেষ্টা করুন।' : 'Session expired. Please log in again.');
+      } else if (low.includes('timeout') || low.includes('abort')) {
+        setNote(bn ? 'সার্ভার থেকে উত্তর আসতে দেরি হচ্ছে। একটু পরে আবার বলুন।' : 'Server timed out. Please try again.');
+      } else if (low.includes('network') || low.includes('fetch') || low.includes('failed')) {
+        setNote(bn ? 'সার্ভারে সংযোগ পাওয়া যাচ্ছে না। ইন্টারনেট দেখুন।' : 'Cannot reach server. Check internet connection.');
+      } else {
+        setNote(bn ? `উত্তর পাওয়া যায়নি${msg ? `: ${msg.slice(0, 80)}` : '। আবার চেষ্টা করুন।'}` : `No answer${msg ? `: ${msg.slice(0, 80)}` : '. Please try again.'}`);
+      }
     }
   }, [bn, say]);
 
