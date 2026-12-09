@@ -2,7 +2,7 @@
  * Phase 5 — ফোনের ছোট মডেল (on-device small model), সংকীর্ণ কাজে শুধু।
  *
  * নীতিগুলো (গবেষণা প্রতিবেদন §3.6, ফেজ ৫):
- * - মডেল কখনো APK-তে বান্ডল হয় না (৪৮৪ MB) — প্রথম চালুতে ডাউনলোড, সুইচের পেছনে, ডিফল্টে বন্ধ।
+ * - মডেল কখনো APK-তে বান্ডল হয় না — pinned manifest যাচাই হলে তবেই ডাউনলোড, সুইচের পেছনে, ডিফল্টে বন্ধ।
  * - শুধু সংকীর্ণ কাজ: বিষয় বাছাই, তারিখ/টাকার অঙ্ক বের করা, ছোট সারাংশ। চূড়ান্ত উত্তর কখনো লেখে না।
  * - ফোন গরম হলে থামে (heat throttling): ডিউটি-সাইকেল + নেটিভ thermal status।
  * - বাংলা/সিলেটি মান যাচাই হয়নি — UI-তে সবসময় "পরীক্ষামূলক" লেখা থাকে।
@@ -11,20 +11,23 @@
  * সরাসরি পরীক্ষা করা যায়। আসল llama.rn বাইন্ডিং এখনো বসানো হয়নি (প্যাকেজ ইনস্টল নেই,
  * এই VM-এ নেটিভ বিল্ড যাচাই করা যায় না) — `llamaAvailable=false` হলে সব পথই
  * "এই ফোনে নেই" বলে, কখনো ভান করে না।
+ *
+ * Slice 6A: ফাইল থাকলেই আর "ready" নয়। Ready মানে pinned manifest-এর
+ * exact size + GGUF + SHA-256 যাচাই পাস (localLlm/modelStore) এবং shadow
+ * scoring পাস। যাচাইহীন ফাইল = `verifying`, মিল না খেলে `corrupt`,
+ * যাচাই পাস কিন্তু shadow চলছে = `shadow`, pin বসানো না থাকলে `blocked`।
  */
 
-// গবেষণায় লেখা "Qwen 3.5 0.8B" নামে কোনো প্রকাশিত GGUF পাওয়া যায়নি (2026-12-08 যাচাই) —
-// সবচেয়ে কাছের বাস্তব ছোট মডেল Qwen3-0.6B। কোয়ান্ট: Q4_K_M, ~৪৮৪ MB।
-export const ON_DEVICE_MODEL = {
-  id: 'qwen3-0.6b-q4_k_m',
-  labelBn: 'ফোনের ছোট মডেল (Qwen3 0.6B)',
-  labelEn: 'On-phone small model (Qwen3 0.6B)',
-  fileName: 'Qwen3-0.6B.Q4_K_M.gguf',
-  bytes: 484 * 1024 * 1024,
-  sizeBn: 'প্রায় ৪৮৪ MB',
-  // Hugging Face — QuantFactory/Qwen3-0.6B-GGUF (যাচাই করা রিপো + ফাইল নাম)।
-  url: 'https://huggingface.co/QuantFactory/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B.Q4_K_M.gguf',
-} as const;
+import { ON_DEVICE_MODEL_MANIFEST, type PinnedModelManifest } from './localLlm/manifest';
+
+export type { PinnedModelManifest };
+
+// আগের এন্ট্রিতে আনুমানিক আকারকে exact bytes বলে চালানো হয়েছিল আর unpinned
+// `/main/` URL ছিল, hash ছিলই না — ওটা দিয়ে কিছুই যাচাই হয় না। এখন manifest
+// pinned-type-এর, official মানগুলো unset (null) বলে status `blocked`:
+// revision/exact bytes/SHA-256 অফিসিয়াল সূত্র থেকে যাচাই করে না বসানো পর্যন্ত
+// ডাউনলোড/ইনস্টল/ready — কোনোটাই হবে না। মান অনুমান করে বসানো নিষেধ।
+export const ON_DEVICE_MODEL: PinnedModelManifest = ON_DEVICE_MODEL_MANIFEST;
 
 /** llama.rn নেটিভ মডিউল এই বিল্ডে আছে কি না — রানটাইমে ধরা হয়, এখানে শুধু টাইপ। */
 export type OnDeviceRuntime = {
@@ -49,18 +52,31 @@ export function isNarrowTask(t: string): t is NarrowTask {
 export type OnDeviceState =
   | 'unavailable' // llama.rn নেটিভ মডিউল এই বিল্ডে নেই
   | 'off' // সুইচ বন্ধ
+  | 'blocked' // pinned manifest-এর official মান বসানো হয়নি — ডাউনলোডই হবে না
   | 'not-downloaded' // সুইচ চালু, মডেল ফাইল এখনো নামানো হয়নি
   | 'downloading' // মডেল নামছে
-  | 'ready' // চালু, ব্যবহার করা যাবে
+  | 'verifying' // ফাইল আছে কিন্তু exact size/GGUF/SHA-256 যাচাই শেষ হয়নি
+  | 'corrupt' // যাচাই মেলেনি — এই ফাইল ব্যবহার করা যাবে না
+  | 'shadow' // যাচাই পাস, কিন্তু শুধু shadow মূল্যায়ন — পাঠানো যাবে না
+  | 'ready' // যাচাই + shadow scoring দুটোই পাস
   | 'hot' // ফোন গরম — আপাতত থেমে আছে
   | 'error'; // ডাউনলোড/চালু করতে সমস্যা
+
+/** শুধু এই অবস্থাতেই মডেলের কাজ মানুষের কাছে পৌঁছাতে পারে। */
+export function isVerifiedReady(state: OnDeviceState): boolean {
+  return state === 'ready';
+}
 
 export function describeOnDeviceState(state: OnDeviceState, bn: boolean): string {
   const map: Record<OnDeviceState, [string, string]> = {
     unavailable: ['এই ফোনের অ্যাপে ছোট মডেলের অংশ নেই', 'Small model is not in this build'],
     off: ['ফোনের ছোট মডেল বন্ধ আছে', 'On-phone model is off'],
-    'not-downloaded': ['মডেল এখনো নামানো হয়নি (প্রায় ৪৮৪ MB)', 'Model not downloaded yet (~484 MB)'],
+    blocked: ['ছোট মডেল এখনো চালু করা যায়নি — যাচাই করা তথ্য বসানো বাকি', 'Small model is blocked until its verified details are set'],
+    'not-downloaded': ['মডেল এখনো নামানো হয়নি', 'Model not downloaded yet'],
     downloading: ['মডেল নামছে…', 'Downloading model…'],
+    verifying: ['মডেল যাচাই হচ্ছে…', 'Verifying model…'],
+    corrupt: ['মডেল ফাইল ঠিক নেই — আবার নামাতে হবে', 'Model file is corrupt — download it again'],
+    shadow: ['ছোট মডেল পরীক্ষামূলকভাবে চলছে — এখনো উত্তর পাঠায় না', 'Small model is in shadow testing — it does not send replies yet'],
     ready: ['ফোনের ছোট মডেল তৈরি ✓', 'On-phone model ready ✓'],
     hot: ['ফোন গরম হয়ে গেছে — ঠান্ডা হলে আবার চলবে', 'Phone is hot — resumes when cool'],
     error: ['ছোট মডেল চালু হয়নি — আবার চেষ্টা করুন', 'Small model failed to start — try again'],
@@ -68,7 +84,11 @@ export function describeOnDeviceState(state: OnDeviceState, bn: boolean): string
   return bn ? map[state][0] : map[state][1];
 }
 
-/** সুইচ + ফাইল + তাপ — এই তিনটা থেকে বর্তমান অবস্থা। */
+/** সুইচ + ফাইল + যাচাই + তাপ — এইসব থেকে বর্তমান অবস্থা।
+ * `fileExists` একা কখনো ready দেয় না: `verified` (exact size+GGUF+SHA-256
+ * পাস) ছাড়া ফাইল থাকলে `verifying`, আর shadow scoring পাসের প্রমাণ
+ * (`shadowPassed`) ছাড়া সর্বোচ্চ `shadow`। পুরনো caller-রা নতুন field না
+ * দিলে নিরাপদ দিকেই পড়ে (verifying/shadow), ready-তে নয়। */
 export function onDeviceState(args: {
   llamaAvailable: boolean;
   enabled: boolean;
@@ -76,13 +96,29 @@ export function onDeviceState(args: {
   downloading: boolean;
   hot: boolean;
   error: boolean;
+  /** Pinned manifest সম্পূর্ণ বসানো আছে কি না। না দিলে shipped manifest ধরা হয়। */
+  manifestPinned?: boolean;
+  /** exact size + GGUF + SHA-256 যাচাই চলছে। */
+  verifying?: boolean;
+  /** যাচাই পাস করেছে (modelStore-এর record মিলসহ)। */
+  verified?: boolean;
+  /** যাচাই মেলেনি / ফাইল নষ্ট। */
+  corrupt?: boolean;
+  /** Shadow মূল্যায়ন পাসের প্রমাণ (fixture counts + thresholds)। */
+  shadowPassed?: boolean;
 }): OnDeviceState {
   if (!args.llamaAvailable) return 'unavailable';
   if (!args.enabled) return 'off';
+  const pinned = args.manifestPinned ?? (ON_DEVICE_MODEL.status === 'pinned');
+  if (!pinned) return 'blocked';
+  if (args.corrupt) return 'corrupt';
   if (args.hot) return 'hot';
   if (args.error) return 'error';
   if (args.downloading) return 'downloading';
+  if (args.verifying) return 'verifying';
   if (!args.fileExists) return 'not-downloaded';
+  if (!args.verified) return 'verifying';
+  if (!args.shadowPassed) return 'shadow';
   return 'ready';
 }
 
@@ -127,6 +163,7 @@ export function narrowTaskGate(args: {
   if (!args.runtime) {
     return { ok: false, reasonBn: 'এই ফোনের অ্যাপে ছোট মডেলের অংশ নেই', reasonEn: 'Small model is not in this build' };
   }
+  // shadow/verifying/corrupt/blocked — কোনোটাই production কাজের জন্য নয়।
   if (args.state !== 'ready') {
     return { ok: false, reasonBn: describeOnDeviceState(args.state, true), reasonEn: describeOnDeviceState(args.state, false) };
   }
@@ -140,6 +177,7 @@ export type MediaRoute = 'on-phone' | 'cloud' | 'cloud-private-blocked';
 
 export function mediaRoute(args: {
   kind: 'voice' | 'photo';
+  /** শুধু `isVerifiedReady(state)` — ফাইল থাকা বা shadow অবস্থা নয়। */
   onDeviceReady: boolean;
   isPrivate: boolean;
   familyAiOn: boolean;

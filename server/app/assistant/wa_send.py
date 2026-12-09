@@ -9,6 +9,7 @@ import httpx
 
 GRAPH = "https://graph.facebook.com"
 MAX_MEDIA = 18 * 1024 * 1024  # allow WhatsApp voice notes, photos, PDFs, and short videos up to 18 MB
+_MEDIA_CHUNK = 64 * 1024  # fetch_media streams in chunks so an oversize body is aborted, not buffered whole
 
 
 class SendError(Exception):
@@ -141,12 +142,23 @@ async def upload_media(creds: dict[str, str], data: bytes, mime: str, filename: 
     return str(r.json().get("id") or "")
 
 
-async def send_audio(creds: dict[str, str], to: str, media_id: str) -> str:
-    """Send a WhatsApp voice note / audio message by uploaded media_id."""
+async def send_audio(creds: dict[str, str], to: str, media_id: str, *, voice: bool = False) -> str:
+    """Send a WhatsApp audio message by uploaded media_id.
+
+    ``voice=True`` adds Meta's ``"voice": true`` flag so the message renders
+    as a native voice-note bubble. Pass it ONLY for a true voice note
+    (mono Ogg/Opus); a regular audio file / MP3 fallback must leave it off,
+    otherwise Meta can reject the message or misrender it. The default
+    omits the flag entirely, preserving the exact payload existing callers
+    have always sent (backward compatible).
+    """
     if not (ready(creds) and to and media_id):
         raise SendError("অডিও পাঠানো যায়নি")
     url = f"{GRAPH}/{_ver(creds)}/{creds['phone_number_id']}/messages"
-    payload = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to, "type": "audio", "audio": {"id": media_id}}
+    audio: dict[str, Any] = {"id": media_id}
+    if voice:
+        audio["voice"] = True
+    payload = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to, "type": "audio", "audio": audio}
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(15.0, connect=6.0)) as client:
             r = await client.post(url, json=payload, headers={"Authorization": f"Bearer {creds['token']}"})
@@ -227,25 +239,61 @@ def _media_why(r: httpx.Response) -> str:
 
 
 async def fetch_media(creds: dict[str, str], media_id: str) -> tuple[str, bytes]:
-    """Download a voice note/photo. Capped at 18 MB (MAX_MEDIA)."""
+    """Download a voice note/photo. Capped at 18 MB (MAX_MEDIA).
+
+    The body is streamed and the cap is enforced as bytes arrive (plus the
+    declared ``file_size``/``Content-Length`` up front), so a missing or
+    lying size header can never make the server buffer an unbounded file
+    before the check runs.
+    """
     if not ready(creds):
         raise SendError("Meta সংযোগ নেই")
     headers = {"Authorization": f"Bearer {creds['token']}"}
+    info: dict[str, Any] = {}
+    data = b""
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(25.0, connect=6.0)) as client:
             meta = await client.get(f"{GRAPH}/{_ver(creds)}/{media_id}", headers=headers)
             if meta.status_code != 200:
-                raise SendError(_media_why(meta))
-            info = meta.json()
-            if int(info.get("file_size") or 0) > MAX_MEDIA:
+                raise SendError(_media_why(meta), retryable=meta.status_code == 429 or meta.status_code >= 500)
+            try:
+                parsed = meta.json()
+            except Exception:  # noqa: BLE001 — a non-JSON meta body is a download failure, not a crash
+                parsed = None
+            if not isinstance(parsed, dict) or not parsed.get("url"):
+                raise SendError("মিডিয়া ডাউনলোড হয়নি")
+            info = parsed
+            try:
+                declared = int(info.get("file_size") or 0)
+            except (TypeError, ValueError):
+                declared = 0
+            if declared > MAX_MEDIA:
                 raise SendError("ফাইল অনেক বড়")
-            r = await client.get(info["url"], headers=headers)
+            async with client.stream("GET", str(info["url"]), headers=headers) as r:
+                if r.status_code != 200:
+                    raise SendError(_media_why(r), retryable=r.status_code == 429 or r.status_code >= 500)
+                try:
+                    content_length = int(r.headers.get("content-length") or 0)
+                except (TypeError, ValueError):
+                    content_length = 0
+                if content_length > MAX_MEDIA:
+                    raise SendError("ফাইল অনেক বড়")
+                chunks: list[bytes] = []
+                total = 0
+                async for chunk in r.aiter_bytes(_MEDIA_CHUNK):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > MAX_MEDIA:
+                        # Abort mid-stream: leaving the stream context closes
+                        # the response instead of downloading the rest.
+                        raise SendError("ফাইল অনেক বড়")
+                    chunks.append(chunk)
+                data = b"".join(chunks)
     except httpx.HTTPError as exc:
-        raise SendError(f"নেটওয়ার্ক ত্রুটি: {type(exc).__name__}") from exc
-    if r.status_code != 200 or len(r.content) > MAX_MEDIA:
-        raise SendError(_media_why(r))
-    mime = (info.get("mime_type") or "audio/ogg").split(";")[0]
-    return mime, r.content
+        raise SendError(f"নেটওয়ার্ক ত্রুটি: {type(exc).__name__}", retryable=True) from exc
+    mime = str(info.get("mime_type") or "audio/ogg").split(";")[0]
+    return mime, data
 
 
 async def check(creds: dict[str, str]) -> dict[str, Any]:

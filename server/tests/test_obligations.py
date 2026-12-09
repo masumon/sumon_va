@@ -209,7 +209,8 @@ async def test_ai_daily_check_tells_the_owner_on_the_phone_when_a_key_breaks(Ses
     async def fake_load(db, force=False):
         ai_hub._state["conns"] = [{"id": "g1", "label": "Gemini", "provider": "gemini", "status": "ok", "enabled": True, "checked_at": ""}]
 
-    async def fake_test_all(db, full=True):
+    async def fake_test_all(db, full=True, *, automatic=False):
+        assert automatic is True  # daily check must not burn quota re-probing resting/bad keys
         return [{"id": "g1", "label": "Gemini", "provider": "gemini", "status": "bad", "enabled": True}]
 
     monkeypatch.setattr(ai_hub, "_load", fake_load)

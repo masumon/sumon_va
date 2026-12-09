@@ -3,7 +3,6 @@ import { FlatList, Image, KeyboardAvoidingView, Linking, Modal, Pressable, Refre
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { useSQLiteContext } from 'expo-sqlite';
-import { File, Paths } from 'expo-file-system';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
@@ -27,7 +26,6 @@ import {
   callDirect,
   hasReplyBox,
   isAccessibilityEnabled,
-  isLlamaAvailable,
   onAudioState,
   openAccessibilitySettings,
   openChat,
@@ -38,7 +36,7 @@ import {
   startVoiceInput,
   stopAudio,
 } from '../modules/va-bridge';
-import { ON_DEVICE_MODEL, mediaRoute } from '../src/va/onDevice';
+import { mediaRoute } from '../src/va/onDevice';
 import { editedDraftTeachingNote, teachPayload } from '../src/va/profileCard';
 import { dedupeThreadMessages } from '../src/va/chatFreshness';
 import { menuAnchor, shouldAutoScrollToBottom, shouldShowScrollDown } from '../src/va/chatScroll';
@@ -683,15 +681,11 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   const [infoOpen, setInfoOpen] = useState(initialInfo);
   const [teachFormOpen, setTeachFormOpen] = useState(false);
   const [teachText, setTeachText] = useState('');
-  // ফোনের ছোট মডেল তৈরি কি না (ফাইল + নেটিভ অংশ) — ভয়েস/ছবি কোথায় যাচ্ছে, সেই নোটের জন্য।
-  const [onDeviceReady] = useState(() => {
-    try {
-      const f = new File(Paths.document, ON_DEVICE_MODEL.fileName);
-      return isLlamaAvailable() && f.exists && (f.size ?? 0) >= ON_DEVICE_MODEL.bytes * 0.9;
-    } catch {
-      return false;
-    }
-  });
+  // ফোনে মডেল ফাইল থাকা মানেই ভয়েস/ছবি ফোনে বোঝা হচ্ছে না। ছোট মডেল
+  // যাচাই + shadow মূল্যায়ন পাস করে "ready" হওয়ার কোনো প্রমাণ এই পর্দায়
+  // নেই (manifest-ও এখনো blocked), তাই on-phone দাবি কখনো করা হয় না —
+  // নোটে সৎভাবে ক্লাউড / ব্যক্তিগত-বন্ধ পথই দেখায়।
+  const onDeviceReady = false;
   const a11yOn = useMemo(() => (appActive ? isAccessibilityEnabled() : isAccessibilityEnabled()), [appActive]);
   const aliases = useLoad(() => (cid ? va.aliases(cid) : Promise.resolve({ contact_id: '', aliases: [] })), `aliases:${cid}`, 60000);
 

@@ -14,6 +14,58 @@ import android.service.notification.StatusBarNotification
 import android.telephony.TelephonyManager
 
 /**
+ * Listener health bookkeeping: when the system bound/unbound the notification listener and when it last
+ * delivered an event, persisted in the same encrypted prefs as everything else so the facts survive a
+ * process restart. Only a timestamp and an event kind are stored — never notification content or the
+ * posting app. Bookkeeping must never break the listener, so every write is best-effort.
+ */
+object ListenerHealth {
+  const val K_CONNECTED = "listener_connected"
+  const val K_CONNECTED_AT = "listener_connected_at"
+  const val K_DISCONNECTED_AT = "listener_disconnected_at"
+  const val K_LAST_EVENT_AT = "listener_last_event_at"
+  const val K_LAST_EVENT = "listener_last_event"
+  // Posted/removed can fire many times a minute; persisting each one would churn encrypted storage for
+  // no extra truth. One write a minute still proves the listener is alive; connect/disconnect always write.
+  private const val EVENT_PERSIST_MIN_MS = 60_000L
+  @Volatile private var lastEventPersistedAt = 0L
+
+  fun connected(ctx: Context) {
+    val now = System.currentTimeMillis()
+    lastEventPersistedAt = now
+    persist(ctx) {
+      it.putBoolean(K_CONNECTED, true).putLong(K_CONNECTED_AT, now)
+        .putLong(K_LAST_EVENT_AT, now).putString(K_LAST_EVENT, "connected")
+    }
+  }
+
+  fun disconnected(ctx: Context) {
+    val now = System.currentTimeMillis()
+    lastEventPersistedAt = now
+    persist(ctx) {
+      it.putBoolean(K_CONNECTED, false).putLong(K_DISCONNECTED_AT, now)
+        .putLong(K_LAST_EVENT_AT, now).putString(K_LAST_EVENT, "disconnected")
+    }
+  }
+
+  /** A notification was posted/removed: proof the listener is receiving, whatever the filters later decide. */
+  fun event(ctx: Context, kind: String) {
+    val now = System.currentTimeMillis()
+    if (now - lastEventPersistedAt < EVENT_PERSIST_MIN_MS) return
+    lastEventPersistedAt = now
+    persist(ctx) { it.putLong(K_LAST_EVENT_AT, now).putString(K_LAST_EVENT, kind) }
+  }
+
+  private fun persist(ctx: Context, edit: (android.content.SharedPreferences.Editor) -> Unit) {
+    try {
+      val e = Store.prefs(ctx.applicationContext).edit()
+      edit(e)
+      e.apply()
+    } catch (_: Exception) {}
+  }
+}
+
+/**
  * Reads the notifications of the chosen chat apps. Read-only: nothing here answers anybody.
  * The one thing it remembers is each chat's reply box, so that a reply the OWNER approves in the app can be sent through
  * it with one tap — the assistant never uses it on its own.
@@ -21,7 +73,7 @@ import android.telephony.TelephonyManager
 class VaNotificationListener : NotificationListenerService() {
   // The reply boxes live only in memory. When the phone restarts the app, rebuild them from the chats still in the shade,
   // so an approved reply can still go out instead of "no reply box".
-  override fun onListenerConnected() { instance = this; ensureSync(); rescan() }
+  override fun onListenerConnected() { instance = this; ListenerHealth.connected(applicationContext); ensureSync(); rescan() }
 
   // vivo (and other brands) silently drop BOOT_COMPLETED for apps without "auto-start", so after a restart sync never began
   // until the app was opened. The system itself binds this listener at boot, so it starts the sync service instead.
@@ -31,6 +83,7 @@ class VaNotificationListener : NotificationListenerService() {
   // Android sometimes unbinds the listener on its own; ask to be bound again at once instead of silently missing messages.
   override fun onListenerDisconnected() {
     if (instance === this) instance = null
+    ListenerHealth.disconnected(applicationContext)
     // Turned off in Settings (not just a restart): chat messages stop arriving, so the owner is told.
     try { if (!androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(applicationContext).contains(applicationContext.packageName)) Guard.report(applicationContext, "listener_off") } catch (_: Exception) {}
     try { NotificationListenerService.requestRebind(android.content.ComponentName(this, VaNotificationListener::class.java)) } catch (_: Exception) {}
@@ -49,6 +102,7 @@ class VaNotificationListener : NotificationListenerService() {
   }
 
   override fun onNotificationPosted(sbn: StatusBarNotification) {
+    ListenerHealth.event(applicationContext, "posted")
     val ctx = applicationContext
     try {
       if (!Store.paired(ctx) || sbn.packageName == ctx.packageName || sbn.packageName !in Store.packages(ctx)) return
@@ -133,6 +187,7 @@ class VaNotificationListener : NotificationListenerService() {
    * only a hint, so the server gets a "seen" item and decides what it means. Same filters as onNotificationPosted.
    */
   override fun onNotificationRemoved(sbn: StatusBarNotification) {
+    ListenerHealth.event(applicationContext, "removed")
     val ctx = applicationContext
     try {
       if (!Store.paired(ctx) || sbn.packageName == ctx.packageName || sbn.packageName !in Store.packages(ctx)) return

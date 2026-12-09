@@ -69,3 +69,73 @@ def test_broken_input_never_raises():
 def test_long_body_snippet_is_capped():
     m = imap_mail.parse_raw(_raw("From: A <a@example.com>\nSubject: Long", "x" * 900))
     assert len(m["snippet"]) == 400
+
+
+def test_parse_raw_collects_attachment_filenames_and_reply_to():
+    raw = (
+        "From: Shop <shop@example.com>\nReply-To: Help <help@other.example.net>\nSubject: Invoice\n"
+        "Authentication-Results: mx; spf=fail smtp.mailfrom=example.com\nMIME-Version: 1.0\n"
+        "Content-Type: multipart/mixed; boundary=\"BB\"\n\n"
+        "--BB\nContent-Type: text/plain; charset=\"utf-8\"\n\nSee attached.\n"
+        "--BB\nContent-Type: application/octet-stream; name=\"run.exe\"\n"
+        "Content-Disposition: attachment; filename=\"run.exe\"\nContent-Transfer-Encoding: base64\n\nTVo=\n"
+        "--BB--\n"
+    ).encode("utf-8")
+    m = imap_mail.parse_raw(raw)
+    assert m["attachments"] == ["run.exe"]
+    assert m["reply_to"] == "help@other.example.net"
+    flags = imap_mail.mail_flags(m)
+    assert "risky_attachment" in flags and "reply_to_mismatch" in flags and "auth_fail" in flags
+
+
+def test_mail_flags_otp_no_reply_phishing():
+    otp = {"addr": "no-reply@bank.example.com", "subject": "Your verification code is 123456", "snippet": "", "attachments": []}
+    assert set(imap_mail.mail_flags(otp)) >= {"otp", "no_reply"}
+    phish = {"addr": "support@bank.example.com", "subject": "Urgent action required",
+             "snippet": "Verify your password now at https://evil.example.net/login", "attachments": []}
+    assert "phishing_suspect" in imap_mail.mail_flags(phish)
+    plain = {"addr": "rahim@example.com", "subject": "Order question", "snippet": "Is it in stock?", "attachments": ["photo.jpg"]}
+    assert imap_mail.mail_flags(plain) == []
+
+
+def test_masked_subject_hides_code_using_snippet_context():
+    assert "123456" not in imap_mail._masked_subject("123456", "your verification code")
+    assert imap_mail._masked_subject("Order 123456 confirmed", "thanks") == "Order 123456 confirmed"
+
+
+def test_accept_masks_subject_meta_and_flags_otp(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+
+    captured = {}
+
+    async def fake_ingest(db, **kw):
+        captured.update(kw)
+        return "mid-1"
+
+    class FakeDB:
+        async def execute(self, _q):
+            return SimpleNamespace(scalar_one_or_none=lambda: None)
+
+    monkeypatch.setattr(imap_mail, "ingest", fake_ingest)
+    m = {"name": "Bank", "addr": "no-reply@bank.example.com", "to": "owner@example.com",
+         "subject": "Your verification code is 123456", "snippet": "Do not share it.",
+         "id": "<otp1@bank.example.com>", "attachments": []}
+    mid, dropped = asyncio.run(imap_mail.accept(FakeDB(), {}, m))
+    assert (mid, dropped) == ("mid-1", False)
+    assert captured["key"] == "mail:no-reply@bank.example.com"
+    assert "123456" not in captured["meta"]["subject"] and "123456" not in captured["body"]
+    assert captured["meta"]["message_id"] == "<otp1@bank.example.com>"
+    assert set(captured["meta"]["flags"]) >= {"otp", "no_reply"}
+    assert captured["meta"]["attachments"] == []
+
+
+def test_accept_drops_unparseable_sender(monkeypatch):
+    import asyncio
+
+    async def fake_ingest(db, **kw):  # pragma: no cover - must not be reached
+        raise AssertionError("ingest called for invalid sender")
+
+    monkeypatch.setattr(imap_mail, "ingest", fake_ingest)
+    m = {"name": "X", "addr": "not-an-address", "subject": "Hi", "snippet": "", "id": ""}
+    assert asyncio.run(imap_mail.accept(object(), {}, m)) == (None, True)

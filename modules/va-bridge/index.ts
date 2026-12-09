@@ -38,7 +38,26 @@ export type BridgeStatus = {
   deviceAdmin?: boolean;
   biometricStrong?: boolean;
   strongBox?: boolean;
+  /**
+   * Notification listener health. Optional because an older native build does not report them
+   * (undefined = unknown, not "disconnected"). `listenerConnected` is live truth for the current
+   * process; the timestamps/kind are persisted natively and survive restarts (0/null = never).
+   * `listenerLastEventAt` is throttled natively to about one write a minute for posted/removed,
+   * so it proves recent activity, not the exact last notification.
+   */
+  listenerConnected?: boolean;
+  /** Epoch ms the listener last connected. */
+  listenerConnectedAt?: number;
+  /** Epoch ms the listener last disconnected. */
+  listenerDisconnectedAt?: number;
+  /** Epoch ms of the last recorded listener event. */
+  listenerLastEventAt?: number;
+  listenerLastEvent?: 'connected' | 'disconnected' | 'posted' | 'removed' | null;
 };
+
+/** Result of the native streaming file hash. On failure `error` is a stable code
+ *  ('empty-path' | 'unsupported-path' | 'file-not-found' | 'open-failed' | 'read-failed:<class>'). */
+export type FileHashResult = { ok: boolean; sha256?: string; bytes?: number; error?: string };
 
 type Native = {
   getStatus(): BridgeStatus;
@@ -59,7 +78,7 @@ type Native = {
   loginTelegramRequest(base: string, name: string): Promise<{ ok: boolean; requestId?: string; code?: string; expiresIn?: number; error?: string }>;
   loginTelegramPoll(base: string, requestId: string): Promise<{ ok: boolean; status: 'pending' | 'approved' | 'denied' | 'expired' | 'used' | 'error'; name?: string }>;
   loginVerify(base: string, email: string, code: string, totp: string | null, name: string): Promise<{ ok: boolean; needTotp?: boolean; name?: string; error?: string }>;
-  addListener(event: 'inboxChanged', listener: () => void): { remove(): void };
+  addListener(event: 'inboxChanged', listener: (ev: { at: number }) => void): { remove(): void };
   addListener(event: 'audioState', listener: (ev: { playing?: boolean; at?: number }) => void): { remove(): void };
   request(method: string, path: string, body: string | null): Promise<{ status: number; body: string }>;
   flush(): Promise<boolean>;
@@ -87,6 +106,18 @@ type Native = {
   isFcmWakeAvailable(): boolean;
   isLlamaAvailable(): boolean;
   setFcmWake(on: boolean): boolean;
+  // Optional: present in current native builds, absent in older ones. Wrappers below check before calling.
+  passkeyLogin?(base: string, name: string): Promise<PasskeyResult>;
+  passkeyRegister?(base: string): Promise<PasskeyResult>;
+  alertHistory?(): AlertHistoryItem[];
+  clearAlertHistory?(): boolean;
+  readSharedMedia?(): Promise<SharedMediaResult | null>;
+  readMediaUri?(uri: string, mimeHint: string): Promise<SharedMediaResult>;
+  readChatFile?(uri: string): Promise<{ ok: boolean; text?: string; error?: string }>;
+  speakBriefing?(text: string, preferBluetooth: boolean): Promise<boolean>;
+  playAudioBase64?(dataB64: string, mime: string): Promise<{ ok: boolean; durationMs?: number; error?: string }>;
+  stopAudio?(): boolean;
+  hashFileSha256?(path: string): Promise<FileHashResult>;
 };
 
 // Optional, like device-state: null in tests and in any build without the native side.
@@ -98,6 +129,7 @@ export const emptyStatus: BridgeStatus = {
   paired: false, notificationAccess: false, smsReceive: false, smsSend: false, phoneState: false, callLog: false,
   postNotifications: false, batteryExempt: false, dndAccess: false, serviceAlive: false, queued: 0, lastOk: 0,
   lastError: null, pollSeconds: 20, packages: [], accountName: null, accountEmail: null, activity: false, alertUrgent: 3, alertImportant: 2, alertNormal: 1, alertVolume: 3, location: false, contacts: false, storage: false, exactAlarm: false, fullScreen: false,
+  listenerConnected: false, listenerConnectedAt: 0, listenerDisconnectedAt: 0, listenerLastEventAt: 0, listenerLastEvent: null,
 };
 
 export const getStatus = (() => {
@@ -168,7 +200,7 @@ export async function request<T = unknown>(method: 'GET' | 'POST' | 'PUT' | 'PAT
   return { status: r.status, data, reason: r.status === 0 ? r.body : undefined };
 }
 
-const call = <K extends keyof Native>(name: K) => (...args: Parameters<Native[K]>) => {
+const call = <K extends keyof Native>(name: K) => (...args: Parameters<Extract<Native[K], (...a: never[]) => unknown>>) => {
   try { return (native?.[name] as (...a: unknown[]) => unknown)?.(...args); } catch { return undefined; }
 };
 
@@ -255,31 +287,25 @@ export const installedApps = (): { pkg: string; label: string }[] => {
 };
 
 /** One entry of the phone's alert history (what rang or buzzed, newest first). `target` is where tapping it should lead. */
-export type AlertHistoryItem = { id: string; title: string; text: string; sub: string; target: string; open?: string; at: number };
-type AlertNative = { alertHistory?: () => AlertHistoryItem[]; clearAlertHistory?: () => boolean };
+export type AlertHistoryItem = { id: string; title: string; text: string; sub: string; target: string; open?: string; zone?: string; at: number };
 
 /** The alert history kept by the phone service. An empty list when the native side does not have it. */
 export const alertHistory = (): AlertHistoryItem[] => {
-  try { const r = (native as unknown as AlertNative | null)?.alertHistory?.(); return Array.isArray(r) ? r : []; } catch { return []; }
+  try { const r = native?.alertHistory?.(); return Array.isArray(r) ? r : []; } catch { return []; }
 };
 /** Forget the whole alert history. False when nothing could be cleared. */
 export const clearAlertHistory = (): boolean => {
-  try { return !!(native as unknown as AlertNative | null)?.clearAlertHistory?.(); } catch { return false; }
+  try { return !!native?.clearAlertHistory?.(); } catch { return false; }
 };
 
 /** Passkey (Google Credential Manager / fingerprint) sign-in and registration. Never throws: a failure comes back as { ok: false, error }. */
 export type PasskeyResult = { ok: boolean; name?: string; error?: string; cancelled?: boolean };
-type PasskeyNative = {
-  passkeyLogin?: (base: string, name: string) => Promise<PasskeyResult>;
-  passkeyRegister?: (base: string) => Promise<PasskeyResult>;
-};
 const NO_PASSKEY = 'এই ফোনে পাসকির অংশ নেই / Passkey is not available in this build';
 
 export const passkeyLogin = async (base: string, name: string): Promise<PasskeyResult> => {
   try {
-    const fn = (native as unknown as PasskeyNative | null)?.passkeyLogin;
-    if (!fn) return { ok: false, error: NO_PASSKEY };
-    const r = await (native as unknown as PasskeyNative).passkeyLogin!(base, name);
+    if (!native?.passkeyLogin) return { ok: false, error: NO_PASSKEY };
+    const r = await native.passkeyLogin(base, name);
     return r && typeof r === 'object' ? r : { ok: false, error: NO_PASSKEY };
   } catch (e) {
     return { ok: false, error: `পাসকি দিয়ে ঢোকা যায়নি / Passkey sign-in failed${e instanceof Error && e.message ? `: ${e.message}` : ''}` };
@@ -288,9 +314,8 @@ export const passkeyLogin = async (base: string, name: string): Promise<PasskeyR
 
 export const passkeyRegister = async (base: string): Promise<PasskeyResult> => {
   try {
-    const fn = (native as unknown as PasskeyNative | null)?.passkeyRegister;
-    if (!fn) return { ok: false, error: NO_PASSKEY };
-    const r = await (native as unknown as PasskeyNative).passkeyRegister!(base);
+    if (!native?.passkeyRegister) return { ok: false, error: NO_PASSKEY };
+    const r = await native.passkeyRegister(base);
     return r && typeof r === 'object' ? r : { ok: false, error: NO_PASSKEY };
   } catch (e) {
     return { ok: false, error: `পাসকি বানানো যায়নি / Could not create the passkey${e instanceof Error && e.message ? `: ${e.message}` : ''}` };
@@ -298,27 +323,21 @@ export const passkeyRegister = async (base: string): Promise<PasskeyResult> => {
 };
 
 export type SharedMediaResult = { ok: boolean; mime?: string; name?: string; dataB64?: string; error?: string };
-type MediaNative = {
-  readSharedMedia?: () => Promise<SharedMediaResult | null>;
-  readMediaUri?: (uri: string, mimeHint: string) => Promise<SharedMediaResult>;
-};
 export const readSharedMedia = async (): Promise<SharedMediaResult | null> => {
-  try { return (await (native as unknown as MediaNative | null)?.readSharedMedia?.()) ?? null; } catch { return null; }
+  try { return (await native?.readSharedMedia?.()) ?? null; } catch { return null; }
 };
 export const readMediaUri = async (uri: string, mimeHint = ''): Promise<SharedMediaResult> => {
   try {
-    const fn = (native as unknown as MediaNative | null)?.readMediaUri;
-    if (!fn) return { ok: false, error: 'এই বিল্ডে মিডিয়া পড়ার অংশ নেই' };
-    return await fn(uri, mimeHint);
+    if (!native?.readMediaUri) return { ok: false, error: 'এই বিল্ডে মিডিয়া পড়ার অংশ নেই' };
+    return await native.readMediaUri(uri, mimeHint);
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'ফাইল পড়া যায়নি' };
   }
 };
 export const readChatFile = async (uri: string): Promise<{ ok: boolean; text?: string; error?: string }> => {
   try {
-    const fn = (native as unknown as { readChatFile?: (u: string) => Promise<{ ok: boolean; text?: string; error?: string }> } | null)?.readChatFile;
-    if (!fn) return { ok: false, error: 'এই বিল্ডে ZIP পড়ার অংশ নেই' };
-    return await fn(uri);
+    if (!native?.readChatFile) return { ok: false, error: 'এই বিল্ডে ZIP পড়ার অংশ নেই' };
+    return await native.readChatFile(uri);
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'ফাইল পড়া যায়নি' };
   }
@@ -326,16 +345,14 @@ export const readChatFile = async (uri: string): Promise<{ ok: boolean; text?: s
 
 export const speakBriefing = async (text: string, preferBluetooth = true): Promise<boolean> => {
   try {
-    const fn = (native as unknown as { speakBriefing?: (t: string, b: boolean) => Promise<boolean> } | null)?.speakBriefing;
-    return fn ? await fn(text, preferBluetooth) : false;
+    return native?.speakBriefing ? await native.speakBriefing(text, preferBluetooth) : false;
   } catch { return false; }
 };
 
 export const playAudioBase64 = async (dataB64: string, mime = 'audio/ogg'): Promise<{ ok: boolean; durationMs?: number; error?: string }> => {
   try {
-    const fn = (native as unknown as { playAudioBase64?: (b: string, m: string) => Promise<{ ok: boolean; durationMs?: number; error?: string }> } | null)?.playAudioBase64;
-    if (!fn) return { ok: false, error: 'এই বিল্ডে অডিও প্লেয়ার নেই' };
-    return await fn(dataB64, mime);
+    if (!native?.playAudioBase64) return { ok: false, error: 'এই বিল্ডে অডিও প্লেয়ার নেই' };
+    return await native.playAudioBase64(dataB64, mime);
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : 'অডিও চালানো যায়নি' };
   }
@@ -343,7 +360,22 @@ export const playAudioBase64 = async (dataB64: string, mime = 'audio/ogg'): Prom
 
 export const stopAudio = (): boolean => {
   try {
-    const fn = (native as unknown as { stopAudio?: () => boolean } | null)?.stopAudio;
-    return fn ? !!fn() : false;
+    return native?.stopAudio ? !!native.stopAudio() : false;
   } catch { return false; }
+};
+
+/**
+ * Streaming SHA-256 of a whole file, lower-case hex. The native side reads in chunks on a worker
+ * thread (constant memory, safe for a several-hundred-MB model file). Accepts a content:// URI, a
+ * file:// URI, or a bare absolute path inside the app's own private/cache/external-app directories;
+ * anything else is refused natively. Throws on unsupported build, refusal, or read failure — it
+ * never returns a digest it did not compute. Shape matches an injected `(path) => Promise<string>`
+ * hasher (e.g. localLlm modelStore's ModelHasher).
+ */
+export const hashFileSha256 = async (path: string): Promise<string> => {
+  if (!native?.hashFileSha256) throw new Error('hash-unsupported');
+  const r = await native.hashFileSha256(path);
+  const digest = r?.ok && typeof r.sha256 === 'string' ? r.sha256.trim().toLowerCase() : '';
+  if (!/^[0-9a-f]{64}$/.test(digest)) throw new Error(r?.error ?? 'hash-failed');
+  return digest;
 };

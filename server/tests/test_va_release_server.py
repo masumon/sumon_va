@@ -86,6 +86,10 @@ async def seed_sending(s, dev, age_min, phone="sms:+8801700000001"):
 @pytest.mark.asyncio
 async def test_poll_hides_commands_of_dead_messages_but_keeps_alerts(Session):
     async with Session() as s:
+        # Live auto config: with master/shadow defaults the poll kill-recheck
+        # now withholds assistant SMS commands (covered in test_deliver_safety).
+        await wcfg.save_config(s, {"enabled": True, "mode": "auto"}, scope="app")
+        wcfg.use_scope("app")  # what current_device does for a real phone poll
         dev = await make_device(s)
         m, cmd = await seed_sending(s, dev, 1)
         alert = InboxCommand(device_id=None, msg_id=None, kind="alert", target="x", body="y")

@@ -25,10 +25,10 @@ DEFAULT: dict[str, Any] = {"enabled": True, "auto_for": "all", "alerts": "all", 
 
 
 def default_block() -> dict[str, dict[str, Any]]:
-    out = {k: dict(DEFAULT) for k in KEYS}
-    for k in ("whatsapp", "messenger", "telegram"):
-        out[k]["phone_auto"] = True
-    return out
+    # phone_auto defaults OFF on every platform: answering through the phone's own
+    # apps is opt-in per platform, never a factory default (safety slice 2026-12-10).
+    # An explicit stored True from the owner is still honoured by settings_for.
+    return {k: dict(DEFAULT) for k in KEYS}
 
 
 _KEY = re.compile(r"^[a-z0-9_]{2,40}$")

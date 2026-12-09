@@ -164,6 +164,7 @@ def _message(m: WaMessage) -> dict[str, Any]:
     return {"id": str(m.id), "wa_id": m.wa_id, "direction": m.direction, "kind": m.kind, "body": privacy.unseal(m.body), "transcript": privacy.unseal(m.transcript), "status": m.status,
             "reason": m.reason, "delivery": m.delivery, "error": m.error, "feedback": m.feedback, "created_at": _iso(m.created_at),
             "send_after": _iso(m.send_after), "note": meta.get("note"), "ai": meta.get("ai"), "tag": _tag(m),
+            "held_reason": meta.get("held_reason"), "decision": meta.get("decision"),
             "media_id": meta.get("media_id"), "reaction": meta.get("reaction"),
             "voice_duration_sec": meta.get("voice_duration_sec")}
 
@@ -284,9 +285,31 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
         WaContact.unread > 0, WaContact.state != "done", WaContact.last_inbound_at != None,  # noqa: E711
         WaContact.last_inbound_at < now - timedelta(hours=20), WaContact.last_inbound_at > now - timedelta(hours=24)).limit(10))).scalars().all()
     creds = await wcfg.get_secrets(db)
+    # sent today (Dhaka day), AI status, and why drafts are held — counts and
+    # rule labels only, never message text.
+    day_start = now.astimezone(brain.DHAKA).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    sent_today = (await db.execute(select(func.count()).select_from(WaMessage).where(
+        WaMessage.direction == "out", WaMessage.status == "sent", WaMessage.sent_at >= day_start))).scalar_one()
+    held_reasons: dict[str, int] = {}
+    for (meta,) in (await db.execute(select(WaMessage.meta).where(
+            WaMessage.direction == "out", WaMessage.status == "draft").limit(200))).all():
+        reason = str((meta or {}).get("held_reason") or (meta or {}).get("rule") or "").strip()
+        if reason:
+            held_reasons[reason] = held_reasons.get(reason, 0) + 1
+    ai_cfg = cfg.get("ai") or {}
+    ai_connected = False
+    try:
+        from app.assistant import ai_hub
+
+        ai_connected = bool(await ai_hub.has_connections(db))
+    except Exception:  # noqa: BLE001 — status must never break the overview
+        ai_connected = False
     return ApiResponse(data={
         "enabled": cfg["enabled"], "mode": cfg["mode"], "status_now": brain.current_status(cfg), "connected": wa_send.ready(creds),
         "waiting": waiting, "urgent": urgent, "drafts": drafts, "queued": queued, "failed_24h": failed,
+        "sent_today": sent_today,
+        "ai": {"enabled": bool(ai_cfg.get("enabled")), "connected": ai_connected, "voice": bool(ai_cfg.get("voice"))},
+        "held": {"count": drafts, "reasons": held_reasons},
         "tasks_open": tasks_open, "tasks_late": tasks_late, "window_closing": [_contact(c) for c in closing],
         "presence": await presence.summary(db),
         "alerts_held": (lambda h: {"count": len(h), "items": h[-5:]})(await alerts_mod.held_alerts(db)),
@@ -578,12 +601,25 @@ async def approve(mid: uuid.UUID, body: TextIn | None = None, db: AsyncSession =
     if not m or m.direction != "out" or m.status not in ("draft", "failed"):  # failed = "আবার পাঠান"
         raise HTTPException(status_code=404, detail="এই বার্তা আর পাঠানোর অপেক্ষায় নেই")
     c = await db.get(WaContact, m.contact_id)
+    if c and (c.channel or "whatsapp") == "whatsapp" and not (c.phone or "").isdigit():
+        # BSUID/username-only: approving cannot send anywhere — keep the held
+        # draft (with any edit applied) instead of queueing a doomed send.
+        if body and body.text.strip():
+            m.body = privacy.seal(body.text.strip()) if privacy.is_private(c) else body.text.strip()
+        held = "এই ব্যক্তি WhatsApp username ব্যবহার করছেন, ফোন নম্বর পাওয়া যায়নি — খসড়া ধরে রাখা হলো, সরাসরি WhatsApp-এ উত্তর দিন"
+        m.status, m.error = "draft", held
+        m.meta = {k: v for k, v in (m.meta or {}).items() if k != "tg_mid"}
+        m.meta = {**m.meta, "held_reason": held, "bsuid_only": True}
+        await db.commit()
+        return ApiResponse(data=_message(m), message=held)
     is_priv = bool(c and privacy.is_private(c))
     old_draft = privacy.unseal(m.body) or ""
     edited = bool(body and body.text.strip() and body.text.strip() != old_draft.strip())
     m.error = None
     if body and body.text.strip():
-        m.meta = {**(m.meta or {}), "edited": True}
+        # Edited words are not the words on the Telegram card: drop the card id.
+        m.meta = {k: v for k, v in (m.meta or {}).items() if k != "tg_mid"}
+        m.meta = {**m.meta, "edited": True}
         raw_text = body.text.strip()
         m.body = privacy.seal(raw_text) if is_priv else raw_text
     elif is_priv and m.body:
@@ -604,6 +640,9 @@ async def approve(mid: uuid.UUID, body: TextIn | None = None, db: AsyncSession =
                     )
         except Exception:  # noqa: BLE001 — learning must never block approval
             pass
+    # Owner-approved marker: deliver's mode/platform/channel kill recheck must
+    # not second-guess this approval (master/emergency switch still applies).
+    m.meta = {**(m.meta or {}), "owner_approved": True, "owner_approved_at": _now().isoformat(timespec="seconds")}
     m.status, m.send_after = "queued", _now()
     await _promise_task(db, c, privacy.unseal(m.body))
     if c:
@@ -1278,6 +1317,9 @@ async def bulk_inbox_action(body: BulkInboxIn, db: AsyncSession = Depends(get_db
             sc_cfg = web_cfg if (c and (c.channel or "whatsapp") == "whatsapp") else app_cfg
             if not wcfg.is_active(sc_cfg):
                 continue
+            if c and (c.channel or "whatsapp") == "whatsapp" and not (c.phone or "").isdigit():
+                continue  # BSUID-only: stays a held draft, bulk approval cannot send it
+            m.meta = {**(m.meta or {}), "owner_approved": True, "owner_approved_at": _now().isoformat(timespec="seconds")}
             m.status, m.send_after = "queued", _now()
             if c:
                 c.unread = 0

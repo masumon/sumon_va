@@ -158,3 +158,36 @@ async def test_all_ai_down_brain_answers_with_honest_note(Session, monkeypatch):
         assert len(outs) == 1
         assert outs[0].status == "draft"
         assert "AI এখন ব্যস্ত — ব্রেইন নিজে উত্তর দিচ্ছে" in (outs[0].meta or {}).get("note", "")
+
+
+def test_quota_profiles_cover_new_free_providers():
+    for prov in ("zai", "siliconflow", "opencode", "llm7", "ovh"):
+        prof = hub.QUOTA_PROFILES[prov]
+        assert prof["window"] in ("daily", "monthly", "minute", "credit") and prof["bn"] and prof["reset"]
+    now = datetime(2026, 12, 8, 10, 30, tzinfo=timezone.utc)
+    assert hub.quota_reset_at("zai", now) == datetime(2026, 12, 9, 0, 0, tzinfo=timezone.utc)
+    assert hub.quota_reset_at("llm7", now) == now + timedelta(seconds=60)
+    assert hub.quota_reset_at("ovh", now) == now + timedelta(seconds=60)
+    assert hub.quota_reset_at("siliconflow", now) is None  # credit: no auto reset
+    assert hub.quota_reset_at("opencode", now) is None
+
+
+def test_run_429_retry_after_is_persisted_reset_aware(monkeypatch):
+    import time as _t
+
+    hub._state["conns"] = [_conn("a", "gemini")]
+    req = httpx.Request("POST", "https://x")
+    err = httpx.HTTPStatusError("e", request=req, response=httpx.Response(
+        429, request=req, text='{"error": {"message": "quota exceeded"}}',
+        headers={"Retry-After": "7200"}))
+
+    async def fake_call(conn, model, *a, **k):
+        raise err
+
+    monkeypatch.setattr(hub, "_call", fake_call)
+    with pytest.raises(hub.HubError):
+        asyncio.run(hub.run(None, "json", "s", "u"))
+    q = hub._quota["a"]
+    assert q["kind"] == "quota" and q["reset_at"]
+    assert 7100 < hub.next_retry_at("a") - _t.time() <= 7200  # provider's wait, not midnight, not 15 min
+    assert "120 মিনিট" in hub._state["conns"][0]["note"]

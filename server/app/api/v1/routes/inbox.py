@@ -344,6 +344,26 @@ async def device_poll(wait: int = Query(default=0, ge=0, le=25), dev: InboxDevic
         await db.commit()  # hand the connection back before waiting
         changed = await wake.wait(wait)
         rows = await pending()
+    # Kill recheck at hand-off time: a queued SMS/reply command must not reach
+    # the phone after the owner killed auto replies (master/emergency off,
+    # drafts-only mode, or the device channel disabled). Withheld commands
+    # stay pending — they go out if he turns it back on. The owner's own
+    # sends and drafts he explicitly approved are not the assistant's to stop;
+    # alerts always pass.
+    killed = (not wcfg.is_active(cfg)) or cfg.get("mode") != "auto" or \
+        ((cfg.get("channels") or {}).get("device") or {}).get("enabled") is False
+    if killed and any(c.kind in ("sms", "reply") for c in rows):
+        msg_ids = [c.msg_id for c in rows if c.kind in ("sms", "reply") and c.msg_id]
+        msgs = {m.id: m for m in (await db.execute(select(WaMessage).where(WaMessage.id.in_(msg_ids)))).scalars().all()} if msg_ids else {}
+        kept = []
+        for c in rows:
+            if c.kind in ("sms", "reply"):
+                m = msgs.get(c.msg_id) if c.msg_id else None
+                owner_side = bool(m and ((m.meta or {}).get("owner_approved") or (m.reason or "") in ("owner", "manual")))
+                if not owner_side:
+                    continue  # withheld: stays pending, not fetched, not sent
+            kept.append(c)
+        rows = kept
     for c in rows:
         if c.kind in ("sms", "reply", "owner_wa"):  # at most once: never risk double-sending on overlapping polls
             c.status = "fetched"

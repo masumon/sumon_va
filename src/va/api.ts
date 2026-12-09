@@ -103,11 +103,31 @@ export type Message = {
   media_id?: string | null; reaction?: string | null; voice_duration_sec?: number | null;
 };
 
+/** AI summary on the overview — every field optional; older servers send none of it. */
+export type OverviewAiStatus = {
+  enabled?: boolean;
+  /** How many AI connections are working right now (absent = server did not say). */
+  working?: number;
+  total?: number;
+  /** Plain-language note from the server (e.g. why AI is resting), shown as-is. */
+  note?: string | null;
+};
+
 export type Overview = {
   enabled: boolean; mode: 'auto' | 'shadow'; waiting: number; urgent: number; drafts: number; queued: number; failed_24h: number;
   tasks_open: number; tasks_late: number;
+  /** Messages sent today. Optional/backward-compatible: absent on older servers — Home hides it, never guesses 0. */
+  sent_today?: number;
+  /** AI state summary. Optional/backward-compatible; `ai` accepted as an alias of `ai_status`. */
+  ai_status?: OverviewAiStatus | null;
+  ai?: OverviewAiStatus | null;
   status_now?: { key: string; label: string; say?: string; source?: string };
-  alerts_held?: { count: number; items: { who: string; p: number; why: string; ts: string }[] };
+  alerts_held?: {
+    count: number;
+    /** Why alerts were held (plain Bangla from the server). Optional: older servers only carry it per item in `why`. */
+    reason?: string | null;
+    items: { who: string; p: number; why: string; ts: string }[];
+  };
   presence?: { state: 'active' | 'idle' | 'still' | 'moving' | 'unknown'; seen_at: string | null };
 };
 

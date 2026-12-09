@@ -1,8 +1,10 @@
+import re
 import smtplib
 import asyncio
 import logging
 import ssl
 from email.mime.multipart import MIMEMultipart
+from email.utils import parseaddr
 from email.mime.text import MIMEText
 from email.mime.base import MIMEBase
 from email import encoders
@@ -14,6 +16,45 @@ from app.models.models import EmailTemplate
 
 logger = logging.getLogger(__name__)
 
+_ADDR_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$")
+_THREAD_HEADERS = ("In-Reply-To", "References")
+
+
+def valid_email_address(value: object) -> str | None:
+    """Normalised bare address from `a@b.com` / `Name <a@b.com>`, else None.
+
+    parseaddr alone happily extracts an address out of surrounding garbage, so the
+    input must be exactly the bare address or one angle-bracketed address; CRLF
+    (header injection), spaces, a dotless domain and malformed labels are refused.
+    """
+    if not isinstance(value, str):
+        return None
+    raw = value.strip()
+    if not raw or len(raw) > 254 or any(c in raw for c in "\r\n\t "):
+        # A display name may contain spaces; only the bracketed form may.
+        if "<" not in raw or any(c in raw for c in "\r\n\t"):
+            return None
+    _name, addr = parseaddr(raw)
+    addr = (addr or "").strip().lower()
+    if "<" in raw or ">" in raw:
+        if not re.fullmatch(r"[^<>]*<[^<>]+>", raw):
+            return None
+    elif raw.lower() != addr:
+        return None
+    if not _ADDR_RE.match(addr):
+        return None
+    local, _, domain = addr.partition("@")
+    if local.startswith(".") or local.endswith(".") or ".." in local:
+        return None
+    if any(not label or label.startswith("-") or label.endswith("-") for label in domain.split(".")):
+        return None
+    return addr
+
+
+def _clean_header(value: object) -> str:
+    """One header line: no CRLF injection, bounded length."""
+    return re.sub(r"\s+", " ", str(value or "")).strip()[:300]
+
 
 def _send_sync(
     cfg: dict,
@@ -21,16 +62,22 @@ def _send_sync(
     subject: str,
     html: str,
     attachments: Optional[list] = None,
+    headers: Optional[dict] = None,
 ) -> None:
-    """Send email synchronously using a resolved config (DB → env)."""
+    """Send email synchronously using a resolved config (DB → env). Raises on failure."""
     if not cfg.get("host") or not cfg.get("user"):
-        logger.warning("SMTP not configured, skipping email send")
-        return
+        # Raise, never silently "succeed": callers report sent/failed from this.
+        raise RuntimeError("SMTP not configured")
 
     msg = MIMEMultipart("alternative")
-    msg["Subject"] = subject
-    msg["From"] = f"{cfg['from_name']} <{cfg['from_addr']}>"
+    msg["Subject"] = _clean_header(subject)
+    msg["From"] = f"{_clean_header(cfg.get('from_name'))} <{cfg['from_addr']}>"
     msg["To"] = to
+    for name in _THREAD_HEADERS:  # allowlist only; values must look like <message-id> lists
+        value = _clean_header((headers or {}).get(name))
+        ids = [i for i in value.split() if re.fullmatch(r"<[^<>\s]+>", i)]
+        if ids:
+            msg[name] = " ".join(ids[:10])
     msg.attach(MIMEText(html, "html", "utf-8"))
 
     if attachments:
@@ -40,7 +87,8 @@ def _send_sync(
             encoders.encode_base64(part)
             part.add_header(
                 "Content-Disposition",
-                f'attachment; filename= {attachment["filename"]}',
+                "attachment",
+                filename=_clean_header(attachment.get("filename")).replace('"', "")[:150] or "attachment",
             )
             msg.attach(part)
 
@@ -78,16 +126,27 @@ async def send_email(
     attachments: Optional[list] = None,
     *,
     retries: int = 2,
-) -> None:
+    headers: Optional[dict] = None,
+) -> bool:
     """Send email asynchronously with bounded exponential-backoff retries.
 
-    SMTP failures (network blip, temp reject) shouldn't lose a customer
-    notification; retry twice with 2s / 5s spacing before giving up. Runs
-    inside a FastAPI BackgroundTask, so retries don't extend the API response.
+    Returns True only when the provider accepted the message; False for an
+    invalid recipient, an unconfigured provider, or failure after retries.
+    (It used to return None either way, so dispatch reported every e-mail —
+    including delivered ones — as failed.) Callers that ignore the result
+    keep working unchanged.
 
-    Uses configured EMAIL_PROVIDER (resend, smtp, etc).
+    `headers` may carry In-Reply-To/References for threading; honoured on the
+    SMTP path (the provider interface has no header slot, so other providers
+    thread by the Re: subject alone).
     """
     from app.core.email_factory import get_email_provider
+
+    recipient = valid_email_address(to)
+    if recipient is None:
+        logger.warning("Refusing e-mail to invalid recipient %r", str(to)[:80])
+        return False
+    subject = _clean_header(subject)
 
     delays = [2.0, 5.0]
     provider = None
@@ -96,24 +155,35 @@ async def send_email(
         try:
             if provider is None:
                 provider = await get_email_provider()
+                validate = getattr(provider, "validate", None)
+                if callable(validate) and not validate():
+                    logger.warning("E-mail provider not configured; not sending to %s", recipient)
+                    return False
 
-            await provider.send(to, subject, html, attachments)
+            cfg = getattr(provider, "cfg", None)
+            if headers and isinstance(cfg, dict):
+                await asyncio.get_running_loop().run_in_executor(
+                    None, lambda: _send_sync(cfg, recipient, subject, html, attachments, headers)
+                )
+            else:
+                await provider.send(recipient, subject, html, attachments)
             if attempt:
-                logger.info("Email to %s delivered on retry %d", to, attempt)
-            return
+                logger.info("Email to %s delivered on retry %d", recipient, attempt)
+            return True
         except Exception as e:
             if attempt >= retries:
                 logger.error(
-                    "Email to %s failed after %d attempts: %s", to, attempt + 1, e
+                    "Email to %s failed after %d attempts: %s", recipient, attempt + 1, e
                 )
                 from app.core.ops_events import record_failed_email
-                record_failed_email(to, subject, str(e))
-                return
+                record_failed_email(recipient, subject, str(e))
+                return False
             logger.warning(
                 "Email to %s failed on attempt %d (%s); retrying in %.0fs",
-                to, attempt + 1, e, delays[attempt],
+                recipient, attempt + 1, e, delays[min(attempt, len(delays) - 1)],
             )
-            await asyncio.sleep(delays[attempt])
+            await asyncio.sleep(delays[min(attempt, len(delays) - 1)])
+    return False
 
 
 from app.core import email_layout as L

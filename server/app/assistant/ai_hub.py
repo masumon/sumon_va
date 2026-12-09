@@ -75,6 +75,48 @@ def _limit_kind(exc: httpx.HTTPStatusError) -> str:
         return "rate"
     return "rate"  # no quota wording: assume a transient burst limit
 
+
+def parse_retry_after(exc: httpx.HTTPStatusError, now: float | None = None) -> float | None:
+    """Seconds the provider itself asked us to wait, or None. Reads the
+    Retry-After header (delta-seconds or HTTP-date) first, then common body
+    shapes ("retry_after": 30, "try again in 2m"). Clamped to [1 s, 7 days]
+    so a bogus value can neither spin a hot retry loop nor rest forever."""
+    now_ts = now if now is not None else time.time()
+    try:
+        header = exc.response.headers.get("retry-after") or exc.response.headers.get("Retry-After") or ""
+    except Exception:  # noqa: BLE001
+        header = ""
+    secs: float | None = None
+    if header.strip().isdigit():
+        secs = float(header.strip())
+    elif header.strip():
+        try:
+            from email.utils import parsedate_to_datetime
+
+            when = parsedate_to_datetime(header.strip())
+            if when is not None:
+                if when.tzinfo is None:
+                    when = when.replace(tzinfo=timezone.utc)
+                secs = when.timestamp() - now_ts
+        except (TypeError, ValueError):
+            secs = None
+    if secs is None:
+        try:
+            body = exc.response.text or ""
+        except Exception:  # noqa: BLE001
+            body = ""
+        m = re.search(r'retry[_ -]?after["\']?\s*[:=]\s*"?(\d+(?:\.\d+)?)', body, re.I)
+        if m:
+            secs = float(m.group(1))
+        else:
+            m = re.search(r"(?:try again|retry|wait) in (\d+(?:\.\d+)?)\s*(s|sec|seconds?|m|min|minutes?|h|hours?)\b", body, re.I)
+            if m:
+                mult = {"s": 1, "m": 60, "h": 3600}[m.group(2).lower()[0]]
+                secs = float(m.group(1)) * mult
+    if secs is None or secs != secs:  # absent or NaN
+        return None
+    return min(max(secs, 1.0), 7 * 86400.0)
+
 _VISION = re.compile(r"gemini|gpt-4o|gpt-4\.1|gpt-5|claude|llama-4|maverick|scout|vision|gemma-?[34]|qwen.*vl|-vl|pixtral|grok-4|nemotron.*vl|glm-[\d.]+v", re.I)
 _NOT_CHAT = re.compile(r"embed|whisper|tts|audio|image-gen|dall|moderation|realtime|transcri|guard|rerank|bge|sdxl|flux|stable-diff|speech|ocr-only", re.I)
 _GOOD = re.compile(r"gemini|gpt|claude|llama-3\.3-70b|llama-4|qwen|gemma|deepseek|mistral|nemotron|kimi|glm|grok|gpt-oss", re.I)
@@ -114,15 +156,20 @@ def quota_reset_at(provider: str, now: datetime | None = None) -> datetime | Non
     return None  # "credit": only billing/top-up brings it back
 
 
-def rest_until_for(kind: str, provider: str, now: float | None = None) -> float:
-    """Epoch seconds until this failure kind may be retried (reset-aware)."""
+def rest_until_for(kind: str, provider: str, now: float | None = None,
+                   retry_after: float | None = None) -> float:
+    """Epoch seconds until this failure kind may be retried (reset-aware).
+    A provider-supplied Retry-After is authoritative: it replaces the
+    profile guess, so we neither retry early (burn) nor rest past recovery."""
     now_ts = now if now is not None else time.time()
+    if retry_after is not None:
+        return now_ts + min(max(float(retry_after), 1.0), 7 * 86400.0)
     if kind == "quota":
         reset = quota_reset_at(provider, datetime.fromtimestamp(now_ts, tz=timezone.utc))
         return reset.timestamp() if reset is not None else now_ts + REST_LIMIT
     if kind == "rate":
         return now_ts + REST_RATE
-    if kind == "bad_key":
+    if kind in ("bad_key", "credits"):
         return now_ts + REST_BAD_KEY
     return now_ts + REST_ERROR
 
@@ -136,14 +183,58 @@ def next_retry_at(conn_id: str, now: float | None = None) -> float | None:
     return until if until > (now if now is not None else time.time()) else None
 
 
-def _set_quota(conn: dict[str, Any], kind: str) -> None:
-    """Record one failure in the persisted quota state (and the in-memory rest)."""
-    until = rest_until_for(kind, str(conn.get("provider") or ""))
+def _set_quota(conn: dict[str, Any], kind: str, retry_after: float | None = None) -> float:
+    """Record one failure in the persisted quota state (and the in-memory
+    rest). Returns the rest-until epoch. Persistence happens on the next
+    _flush_stats (run()/test_all()/keep_alive flush; check() forces one)."""
+    until = rest_until_for(kind, str(conn.get("provider") or ""), retry_after=retry_after)
     _rest[conn["id"]] = until
-    reset = quota_reset_at(str(conn.get("provider") or "")) if kind == "quota" else None
+    if retry_after is not None:
+        reset = datetime.fromtimestamp(until, timezone.utc)
+    else:
+        reset = quota_reset_at(str(conn.get("provider") or "")) if kind == "quota" else None
     _quota[conn["id"]] = {"rest_until": until,
                           "reset_at": reset.isoformat(timespec="seconds") if reset else None,
                           "kind": kind, "provider": str(conn.get("provider") or "")}
+    return until
+
+
+def _cleanup_expired(now: float | None = None) -> int:
+    """Drop expired rest/quota entries (keep-alive + daily housekeeping, so
+    stale rests never accumulate or resurrect after a restart)."""
+    now_ts = now if now is not None else time.time()
+    gone = 0
+    for key in [k for k, until in list(_rest.items()) if until <= now_ts]:
+        _rest.pop(key, None)
+        gone += 1
+    for cid in [c for c, q in list(_quota.items()) if float(q.get("rest_until") or 0) <= now_ts]:
+        _quota.pop(cid, None)
+        gone += 1
+    return gone
+
+
+def _probe_skip_reason(conn: dict[str, Any], now: float | None = None) -> str | None:
+    """Why an AUTOMATIC probe (keep-alive/daily/test-all-auto) must not burn a
+    request on this connection, or None if probing is worthwhile. Manual
+    retest/add still probe — the owner asked, and a fixed key must recover."""
+    if not conn.get("enabled"):
+        return "disabled"
+    now_ts = now if now is not None else time.time()
+    if _rest.get(conn["id"], 0) > now_ts or (next_retry_at(conn["id"], now_ts) or 0) > now_ts:
+        return "resting"
+    if conn.get("status") == "bad":
+        return "bad_key"
+    q = _quota.get(conn["id"]) or {}
+    if q.get("kind") in ("credits", "bad_key") or str(conn.get("last_error") or "").startswith("402"):
+        return "credits"  # 402: probing cannot mint credit; owner tops up / retests
+    if conn.get("status") == "limit" and q.get("kind") == "quota":
+        try:
+            reset_ts = datetime.fromisoformat(str(q.get("reset_at") or "")).timestamp()
+        except ValueError:
+            reset_ts = 0.0
+        if reset_ts > now_ts:
+            return "quota"  # reset not reached yet: never re-burn the same window
+    return None
 
 
 def _clear_quota(conn_id: str) -> None:
@@ -345,7 +436,7 @@ async def _load(db: AsyncSession, force: bool = False) -> None:
         try:
             conns = json.loads(decrypt_totp_secret(enc)) or []
         except Exception as exc:  # noqa: BLE001
-            logger.warning("AI hub: could not read connections: %s", exc)
+            logger.warning("AI hub: could not read connections: %s", type(exc).__name__)
     try:
         prefs = {**DEFAULT_PREFS, **json.loads(rows[PREFS_SETTING].value)} if PREFS_SETTING in rows else dict(DEFAULT_PREFS)
     except ValueError:
@@ -384,7 +475,7 @@ async def _migrate_legacy(db: AsyncSession) -> list[dict[str, Any]]:
             await _put(s, CONN_SETTING, encrypt_totp_secret(json.dumps([conn], ensure_ascii=False)), True)
             await s.commit()
     except Exception as exc:  # noqa: BLE001 — still usable from memory this time
-        logger.warning("AI hub: legacy migration save failed: %s", exc)
+        logger.warning("AI hub: legacy migration save failed: %s", type(exc).__name__)
     return [conn]
 
 
@@ -400,7 +491,7 @@ async def _flush_stats(force: bool = False) -> None:
     if not force and time.monotonic() - _state["dirty_at"] < 30:
         return
     _state["dirty_at"] = time.monotonic()
-    snapshot = json.dumps(_state["stats"], ensure_ascii=False)
+    snapshot = json.dumps(_state["stats"] or _fresh_stats(), ensure_ascii=False)
     quota_snapshot = json.dumps(_quota, ensure_ascii=False)
     exact_snapshot = json.dumps(_exact_cache, ensure_ascii=False)
     semantic_snapshot = json.dumps(_semantic_cache, ensure_ascii=False)
@@ -425,7 +516,7 @@ async def _flush_stats(force: bool = False) -> None:
                     await s.commit()
                     await privacy.save_ai_audit(s, audit_snapshot)
             except Exception as exc:  # noqa: BLE001
-                logger.warning("AI hub: stats save failed: %s", exc)
+                logger.warning("AI hub: stats save failed: %s", type(exc).__name__)
 
     if force:
         await _persist()
@@ -594,10 +685,39 @@ async def _call(conn: dict[str, Any], model: str, system: str, user: str, *, ima
                              max_tokens=max_tokens, json_mode=json_mode, images=images, timeout=timeout)
 
 
-def _why(exc: Exception) -> str:
+_SECRETISH = re.compile(r"(?i)(bearer\s+)[A-Za-z0-9._\-]+|((?:api[_ -]?key|access[_ -]?token|secret)\s*[:=]\s*)[^\s,;\"']+"
+                        r"|\b(?:sk|gsk|nvapi|vck|xai|AIza|AQ\.)[-_A-Za-z0-9]{8,}")
+
+
+def _redact(text: str, secret: str = "") -> str:
+    """Provider error text is stored (last_error) and logged: strip anything
+    key-shaped first — a provider must never echo the owner's key into our
+    logs, the admin screen, or a Telegram notice."""
+    out = text or ""
+    if secret and len(secret) >= 8:
+        out = out.replace(secret, "••••••")
+    return _SECRETISH.sub(lambda m: (m.group(1) or m.group(2) or "") + "••••••", out)
+
+
+def _why(exc: Exception, conn: dict[str, Any] | None = None) -> str:
     if isinstance(exc, httpx.HTTPStatusError):
-        return f"{exc.response.status_code} {ap.reason(exc) or ag._reason(exc)}".strip()
+        return _redact(f"{exc.response.status_code} {ap.reason(exc) or ag._reason(exc)}".strip(),
+                       str((conn or {}).get("key") or ""))
     return type(exc).__name__
+
+
+def _limit_note(kind: str, provider: str, retry_after: float | None = None, *, key_ok: bool = False) -> str:
+    """Honest Bangla wording for a 429 rest: the actual wait, never a guess."""
+    tail = ", তবে কী ঠিক আছে" if key_ok else ""
+    if retry_after is not None:
+        mins = max(1, round(retry_after / 60))
+        return f"সীমা শেষ — প্রায় {mins} মিনিট পর আবার চেষ্টা করা হবে{tail}"
+    if kind == "quota":
+        reset = quota_reset_at(provider)
+        if reset is not None:
+            return f"ফ্রি সীমা শেষ — রিসেটের সময় ({reset.strftime('%H:%M UTC')}) আবার চেষ্টা করা হবে{tail}"
+        return f"ফ্রি সীমা শেষ — ১৫ মিনিট পর আবার চেষ্টা করুন{tail}"
+    return f"একটু বেশি চাপ — ১ মিনিট পরে আবার{tail}"
 
 
 async def run(db: AsyncSession, task: str, system: str, user: str, *, images=None, json_mode: bool = False,
@@ -690,26 +810,25 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
             return privacy.restore(text, _mapping)
         except Exception as exc:  # noqa: BLE001 — every failure just moves on to the next option
             _record(conn["id"], model["id"], task, False, 0, False)
-            last = f"{conn.get('label')}: {_why(exc)}"
+            last = f"{conn.get('label')}: {_why(exc, conn)}"
             code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
             if code in (401, 403):
                 _set_quota(conn, "bad_key")
                 conn["status"], conn["note"] = "bad", "কী কাজ করছে না — নতুন কী দিন"
                 conn["last_error"] = last
             elif code == 402:
-                _set_quota(conn, "bad_key")
+                _set_quota(conn, "credits", retry_after=parse_retry_after(exc) if isinstance(exc, httpx.HTTPStatusError) else None)
                 conn["status"], conn["note"] = "limit", "পেমেন্ট/বিলিং প্রয়োজন — অন্য ফ্রি AI চলছে"
                 conn["last_error"] = last
             elif code == 429:
-                if _limit_kind(exc) == "quota":
-                    # Reset-aware retry (Phase 2): rest until the provider's
-                    # reset time, not a fixed 15 minutes.
-                    _set_quota(conn, "quota")
-                    reset = quota_reset_at(str(conn.get("provider") or ""))
-                    conn["status"], conn["note"] = "limit", ("ফ্রি সীমা শেষ — রিসেটের সময় (" + reset.strftime("%H:%M UTC") + ") আবার চেষ্টা করা হবে" if reset else "ফ্রি সীমা শেষ — ১৫ মিনিট পর আবার চেষ্টা করুন")
-                else:  # pure rate limit: a short burst, back in a minute
-                    _set_quota(conn, "rate")
-                    conn["status"], conn["note"] = "limit", "একটু বেশি চাপ — ১ মিনিট পরে আবার"
+                # Reset-aware retry: provider Retry-After first, else the
+                # profile reset time — never a fixed 15 minutes, and the
+                # rest is persisted (flush below) so a restart keeps it.
+                kind = _limit_kind(exc)
+                retry_after = parse_retry_after(exc)
+                _set_quota(conn, kind, retry_after=retry_after)
+                conn["status"] = "limit"
+                conn["note"] = _limit_note(kind, str(conn.get("provider") or ""), retry_after)
                 conn["last_error"] = last
             elif code == 404:
                 _rest[f"{conn['id']}|{model['id']}"] = time.time() + REST_BAD_KEY
@@ -721,7 +840,7 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
                 _rest[f"{conn['id']}|{model['id']}"] = time.time() + REST_ERROR
                 conn["last_error"] = last
             _audit(str(conn.get("provider") or ""), gate["tier"], bool(_mapping), message_id, event="ai_fail")
-            logger.info("AI hub: %s/%s failed for %s: %s", conn.get("provider"), model["id"], task, _why(exc))
+            logger.info("AI hub: %s/%s failed for %s: %s", conn.get("provider"), model["id"], task, _why(exc, conn))
     await _flush_stats()
     ag._note_error(last or "সব AI সংযোগ ব্যর্থ")
     raise HubError("এই মুহূর্তে কোনো AI উত্তর দিতে পারেনি — একটু পরে আবার চেষ্টা করুন।",
@@ -776,14 +895,28 @@ async def check(conn: dict[str, Any], probe_limit: int = 4) -> dict[str, Any]:
         return conn
     auths = ["header", "bearer"] if conn["provider"] == "gemini" and conn["key"].startswith("AQ.") else [conn.get("auth") or "header"]
     good: list[dict[str, Any]] = []
-    bad_key = limited = credits = quota = False
+    bad_key = limited = credits = False
+    limit_kind, retry_after = "rate", None
     last = ""
     for auth in auths:
         conn["auth"] = auth
+        discover_blocked = False
         try:
             names = await _discover(conn)
         except Exception as exc:  # noqa: BLE001
-            names, last = [], _why(exc)
+            names, last = [], _why(exc, conn)
+            code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
+            if code in (401, 403, 402, 429):
+                # Discovery itself was refused: probing seed models would only
+                # burn more quota against the same wall.
+                discover_blocked = True
+                bad_key, credits, limited = code in (401, 403), code == 402, code == 429
+                if limited:
+                    limit_kind, retry_after = _limit_kind(exc), parse_retry_after(exc)
+                if credits:
+                    retry_after = parse_retry_after(exc)
+        if discover_blocked:
+            break
         if not names:
             # Discovery failed: probe the known seed models instead of giving
             # up. Gemini used to get NO fallback here, so a discovery hiccup
@@ -799,23 +932,24 @@ async def check(conn: dict[str, Any], probe_limit: int = 4) -> dict[str, Any]:
                 good.append({"id": name, "vision": bool(_VISION.search(name)), "score": _score(text),
                              "ms": round((time.monotonic() - t0) * 1000)})
             except httpx.HTTPStatusError as exc:
-                code, last = exc.response.status_code, _why(exc)
+                code, last = exc.response.status_code, _why(exc, conn)
                 if code in (401, 403):
                     bad_key = True
                     break
                 if code == 402:  # out of credits / billing needed — the key is fine, money is not
-                    credits = True
+                    credits, retry_after = True, parse_retry_after(exc)
                     break
                 if code == 429:  # exists, just limited right now
                     limited = True
-                    if _limit_kind(exc) == "quota":
-                        quota = True
-                        _rest[conn["id"]] = time.time() + REST_LIMIT
-                    else:  # pure rate limit: back in a minute
-                        _rest[conn["id"]] = time.time() + REST_RATE
-                    good.append({"id": name, "vision": bool(_VISION.search(name)), "score": 1, "ms": 0})
+                    limit_kind, retry_after = _limit_kind(exc), parse_retry_after(exc)
+                    if not any(m["ms"] for m in good):
+                        good.append({"id": name, "vision": bool(_VISION.search(name)), "score": 1, "ms": 0})
+                    else:  # another model already answered: rest only this model, not the connection
+                        _rest[f"{conn['id']}|{name}"] = rest_until_for(limit_kind, str(conn.get("provider") or ""),
+                                                                       retry_after=retry_after)
+                    break  # never probe the next model into the same 429 wall
             except Exception as exc:  # noqa: BLE001
-                last = _why(exc)
+                last = _why(exc, conn)
         if good or bad_key or credits:
             break
     good.sort(key=lambda m: (-m["score"], m["ms"] or 99999))
@@ -825,20 +959,32 @@ async def check(conn: dict[str, Any], probe_limit: int = 4) -> dict[str, Any]:
         conn["status"] = "limit" if limited and all(m["ms"] == 0 for m in good) else "ok"
         best = good[0]
         if conn["status"] == "limit":
-            conn["note"] = ("ফ্রি সীমা শেষ — ১৫ মিনিট পর আবার চেষ্টা করুন, তবে কী ঠিক আছে" if quota
-                            else "একটু বেশি চাপ — ১ মিনিট পরে আবার, তবে কী ঠিক আছে")
+            # Reset-aware + persisted: a restart must not forget this rest
+            # and immediately re-probe into the same quota wall.
+            _set_quota(conn, limit_kind, retry_after=retry_after)
+            conn["note"] = _limit_note(limit_kind, str(conn.get("provider") or ""), retry_after, key_ok=True)
+            await _flush_stats(force=True)
         else:
             conn["note"] = (f"{bn_digits(len(good))}টি মডেল কাজ করছে · সেরা: {best['id']}"
                             + (" · বাংলায় ভালো" if best["score"] >= 3 else ""))
             conn["last_error"] = ""
-            _rest.pop(conn["id"], None)  # healthy again: no rest (a "limit" result keeps its rest)
-    elif credits:  # 402 on every model: never "bad key" — the key works, the credit ran out
+            _clear_quota(conn["id"])  # healthy again: no rest (a "limit" result keeps its rest)
+    elif credits:  # 402: never "bad key" — the key works, the credit ran out
         conn["status"] = "limit"
         conn["note"] = "পেমেন্ট/বিলিং প্রয়োজন — ক্রেডিট/ফ্রি সীমা শেষ; অন্য ফ্রি AI চলছে"
-        _rest[conn["id"]] = time.time() + REST_BAD_KEY
+        _set_quota(conn, "credits", retry_after=retry_after)
+        await _flush_stats(force=True)
+    elif limited:  # discovery 429 with no model list to keep
+        conn["status"] = "limit"
+        conn["note"] = _limit_note(limit_kind, str(conn.get("provider") or ""), retry_after, key_ok=True)
+        _set_quota(conn, limit_kind, retry_after=retry_after)
+        await _flush_stats(force=True)
     else:
         conn["status"] = "bad"
         conn["note"] = "কী সঠিক নয় বা অনুমতি নেই" if bad_key else f"কোনো মডেল কাজ করেনি ({last[:80]})" if last else "কোনো মডেল পাওয়া যায়নি"
+        if bad_key:
+            _set_quota(conn, "bad_key")
+            await _flush_stats(force=True)
     return conn
 
 
@@ -853,6 +999,11 @@ QUOTA_PROFILES: dict[str, dict[str, str]] = {
     "mistral": {"window": "monthly", "reset": "মাসিক / পরীক্ষামূলক সীমা", "bn": "পরীক্ষামূলক ফ্রি সীমা"},
     "sambanova": {"window": "credit", "reset": "ফ্রি ক্রেডিট শেষ হলে পেইড", "bn": "সীমিত ফ্রি ক্রেডিট"},
     "chutes": {"window": "daily", "reset": "দৈনিক ফ্রি সীমা", "bn": "দৈনিক ওপেন-ওয়েট সীমা"},
+    "zai": {"window": "daily", "reset": "দৈনিক ফ্রি GLM সীমা / রেট রিসেট", "bn": "ফ্রি GLM সীমা"},
+    "siliconflow": {"window": "credit", "reset": "ফ্রি ক্রেডিট শেষ হলে টপ-আপ", "bn": "সীমিত ফ্রি ক্রেডিট"},
+    "opencode": {"window": "credit", "reset": "ব্যালান্স/ফ্রি মডেলের সীমা শেষ হলে টপ-আপ", "bn": "ব্যালান্স-ভিত্তিক সীমা"},
+    "llm7": {"window": "minute", "reset": "প্রতি মিনিটের রেট রিসেট", "bn": "মিনিটভিত্তিক ফ্রি রেট সীমা"},
+    "ovh": {"window": "minute", "reset": "প্রতি মিনিটের রেট রিসেট", "bn": "মিনিটভিত্তিক ফ্রি রেট সীমা"},
 }
 
 
@@ -901,10 +1052,23 @@ async def summary(db: AsyncSession) -> dict[str, Any]:
         enabled = bool(cfg.get("enabled"))
     except Exception:  # noqa: BLE001
         enabled = True
+    # One honest line for the owner: ok = answering now, backup = limited/
+    # resting but will return on its own, down = bad key / no model / off.
+    now_ts = time.time()
+    health = {"ok": 0, "backup": 0, "down": 0}
+    for c in conns:
+        if not c.get("enabled") or c.get("status") == "bad" or not c.get("models"):
+            health["down"] += 1
+        elif c.get("status") == "limit" or _rest.get(c["id"], 0) > now_ts:
+            health["backup"] += 1
+        else:
+            health["ok"] += 1
+    one_line = (f"AI: {health['ok']}টি ঠিক আছে · {health['backup']}টি ব্যাকআপ/বিশ্রামে · "
+                f"{health['down']}টি বন্ধ/খারাপ") if conns else "AI: কোনো সংযোগ নেই"
     return {
         "enabled": enabled, "connections": [_public(c) for c in conns], "prefs": _state["prefs"],
         "today": {"count": st["count"], "paid": st["paid"]}, "best": best, "last_error": ag.last_error(),
-        "quota": quota_status(),
+        "quota": quota_status(), "health": health, "one_line": one_line,
         "working": sum(1 for c in conns if c.get("enabled") and c.get("status") in ("ok", "limit") and c.get("models")),
     }
 
@@ -1018,12 +1182,17 @@ async def set_prefs(db: AsyncSession, prefs: dict[str, Any]) -> dict[str, Any]:
     return cur
 
 
-async def test_all(db: AsyncSession, full: bool = True) -> list[dict[str, Any]]:
-    """Re-check every enabled connection (full = rediscover models)."""
+async def test_all(db: AsyncSession, full: bool = True, *, automatic: bool = False) -> list[dict[str, Any]]:
+    """Re-check enabled connections (full = rediscover models). Automatic
+    runs (daily/keep-alive) skip resting / bad-key / 402-credit connections —
+    probing those only burns quota; a manual test-all still checks everything."""
     await _load(db, force=True)
+    _cleanup_expired()
     conns = _state["conns"] or []
-    targets = [c for c in conns if c.get("enabled")]
-    await asyncio.gather(*(check(c, probe_limit=4 if full else 1) for c in targets))
+    targets = [c for c in conns if c.get("enabled")
+               and not (automatic and _probe_skip_reason(c))]
+    if targets:
+        await asyncio.gather(*(check(c, probe_limit=4 if full else 1) for c in targets))
     await _save_conns(db, conns)
     await _flush_stats(force=True)
     return [_public(c) for c in conns]
@@ -1039,10 +1208,11 @@ async def daily_check(db: AsyncSession) -> dict[str, Any]:
     """Daily health check (in-process scheduler; the old cron URL still works). Full rediscovery once a week;
     tells the owner (Telegram + phone) when a connection stops working."""
     await _load(db, force=True)
+    cleaned = _cleanup_expired()  # daily housekeeping: expired rests/quota never linger
     before = {c["id"]: c.get("status") for c in _state["conns"] or []}
     oldest = min((c.get("checked_at") or "" for c in _state["conns"] or []), default="")
     full = not oldest or (datetime.now(timezone.utc) - datetime.fromisoformat(oldest)).days >= 7
-    result = await test_all(db, full=full)
+    result = await test_all(db, full=full, automatic=True)
     broken = [c for c in result if c["enabled"] and c["status"] == "bad" and before.get(c["id"]) != "bad"]
     if broken:  # this server sends no e-mail: the owner hears it on Telegram and in the phone's alert list
         try:
@@ -1057,16 +1227,20 @@ async def daily_check(db: AsyncSession) -> dict[str, Any]:
             db.add(InboxCommand(device_id=None, kind="alert", target="p3", body=text[:400]))
             await db.commit()
             wake.notify()
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("AI hub: broken-connection notice failed: %s", exc)
-    return {"checked": len(result), "broken": len(broken), "full": full}
+        except Exception as exc:  # noqa: BLE001 — type only: notice text/URLs must not reach logs
+            logger.warning("AI hub: broken-connection notice failed: %s", type(exc).__name__)
+    return {"checked": len(result), "broken": len(broken), "full": full, "cleaned": cleaned}
 
 
 _KEEPALIVE_KEY = "ai_hub_keepalive_at"
 
 
 async def keep_alive(db: AsyncSession, every_minutes: int = 20) -> dict[str, Any]:
-    """Periodic background keep-alive called by cron: wakes up idle/resting AI connections and keeps model rankings fresh."""
+    """Periodic background keep-alive. It must NOT burn quota: healthy
+    connections are never probed here (the daily check covers them), and
+    resting / bad-key / 402 connections are skipped. Its only jobs are
+    cleaning expired rests and re-checking a connection whose rest has just
+    expired, so a recovered provider rejoins the rotation promptly."""
     await _load(db)
     conns = _state["conns"] or []
     if not conns:
@@ -1082,10 +1256,16 @@ async def keep_alive(db: AsyncSession, every_minutes: int = 20) -> dict[str, Any
             pass
     await _put(db, _KEEPALIVE_KEY, now.isoformat(timespec="seconds"), False)
     await db.commit()
-    # Self-healing: clear expired rest windows so previously rate-limited or transiently failed free providers auto-recover.
     now_ts = time.time()
-    for rk in [k for k, until in list(_rest.items()) if until <= now_ts]:
-        _rest.pop(rk, None)
-    result = await test_all(db, full=False)
-    working = sum(1 for c in result if c.get("enabled") and c.get("status") == "ok")
-    return {"checked": len(result), "working": working}
+    due_ids = {cid for cid, q in _quota.items()
+               if float(q.get("rest_until") or 0) <= now_ts and q.get("kind") in ("rate", "quota")}
+    cleaned = _cleanup_expired(now_ts)
+    due = [c for c in conns if c["id"] in due_ids and not _probe_skip_reason(c, now_ts)]
+    if due:
+        await asyncio.gather(*(check(c, probe_limit=1) for c in due))
+        await _save_conns(db, conns)
+    if cleaned or due:
+        await _flush_stats(force=True)  # persist the cleaned quota state
+    working = sum(1 for c in conns if c.get("enabled") and c.get("status") == "ok")
+    return {"checked": len(due), "working": working, "cleaned": cleaned,
+            "skipped_probes": len(conns) - len(due)}

@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant import privacy
@@ -19,6 +21,7 @@ logger = logging.getLogger(__name__)
 ONLINE = timedelta(days=3)  # a phone not seen for this long is not a place to queue an SMS
 PHONE_OFFLINE_ALERT_DAYS = 3  # Phase 10: offline longer than this → the owner is alerted
 PHONE_OFFLINE_ALERT_KEY = "va_phone_offline_alerted_on"  # date stamp: at most one alert per day
+SMS_DAILY_CAP = 50  # hard ceiling on device-queued SMS per Dhaka day (carrier anti-spam / runaway-loop guard); env SMS_DAILY_CAP overrides
 
 
 def _aware(dt: datetime | None) -> datetime | None:
@@ -92,6 +95,22 @@ def is_normal_phone(target: str) -> bool:
     return bool(_PHONE_RE.match(re.sub(r"[\s\-]", "", target or "")))
 
 
+def _sms_daily_cap() -> int:
+    try:
+        return max(1, min(500, int(os.environ.get("SMS_DAILY_CAP") or SMS_DAILY_CAP)))
+    except ValueError:
+        return SMS_DAILY_CAP
+
+
+async def _sms_sent_today(db: AsyncSession) -> int:
+    """SMS commands queued since Dhaka midnight (failed/cancelled never went out, so they don't count)."""
+    start = datetime.now(ZoneInfo("Asia/Dhaka")).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    n = (await db.execute(select(func.count()).select_from(InboxCommand).where(
+        InboxCommand.kind == "sms", InboxCommand.created_at >= start,
+        InboxCommand.status.notin_(("failed", "cancelled"))))).scalar()
+    return int(n or 0)
+
+
 async def queue_for_device(db: AsyncSession, *, kind: str, target: str, body: str, msg_id: uuid.UUID | None = None) -> InboxCommand:
     if kind == "sms" and not is_normal_phone(target):  # short-codes and names cannot receive a normal SMS
         raise SendError("এই প্রেরক সাধারণ ফোন নম্বর নয় (শর্ট-কোড বা নাম), তাই SMS পাঠানো হয়নি")
@@ -100,10 +119,55 @@ async def queue_for_device(db: AsyncSession, *, kind: str, target: str, body: st
         raise SendError("কোনো ফোন সংযুক্ত নেই — “সুমনের ভার্চুয়াল সহকারী” অ্যাপ জোড়া লাগান")
     if _aware(dev.last_seen_at) and datetime.now(timezone.utc) - _aware(dev.last_seen_at) > ONLINE:
         raise SendError("ফোনটি অনেকদিন সংযোগ দেয়নি — অ্যাপ খুলে ইন্টারনেট চালু করুন")
+    if kind == "sms" and await _sms_sent_today(db) >= _sms_daily_cap():
+        raise SendError(f"আজকের SMS সীমা ({_sms_daily_cap()}টি) শেষ — নিরাপত্তার জন্য আর SMS পাঠানো হয়নি, কাল আবার যাবে")
     cmd = InboxCommand(device_id=dev.id, msg_id=msg_id, kind=kind, target=target[:80], body=body)
     db.add(cmd)
     await db.flush()
     return cmd
+
+
+def email_recipient(contact_phone: str | None) -> str | None:
+    """Bare recipient from an e-mail contact key. Ingest stores `mail:<addr>`
+    (imap_mail.accept); older/manual rows may say `email:<addr>` — both strip.
+    (Dispatch used to strip only `email:`, so real mail went to `mail:a@b.com`.)"""
+    from app.core.email import valid_email_address
+
+    raw = (contact_phone or "").strip()
+    for prefix in ("mail:", "email:"):
+        if raw.lower().startswith(prefix):
+            raw = raw[len(prefix):].strip()
+            break
+    return valid_email_address(raw)
+
+
+def reply_subject(original: str | None, fallback_name: str | None) -> str:
+    """`Re: <original subject>` (single Re:, one line), else `Re: <name>`."""
+    subj = re.sub(r"\s+", " ", str(original or "")).strip()
+    while re.match(r"^(re|fw|fwd)\s*:\s*", subj, flags=re.I):
+        subj = re.sub(r"^(re|fw|fwd)\s*:\s*", "", subj, flags=re.I).strip()
+    if subj:
+        return f"Re: {subj}"[:200]
+    return f"Re: {(fallback_name or 'বার্তা').strip()[:80]}"
+
+
+async def _latest_inbound_email(db: AsyncSession, contact: WaContact) -> WaMessage | None:
+    return (await db.execute(select(WaMessage).where(
+        WaMessage.contact_id == contact.id, WaMessage.direction == "in", WaMessage.channel == "email")
+        .order_by(WaMessage.created_at.desc()))).scalars().first()
+
+
+def _thread_headers(inbound: WaMessage | None) -> dict[str, str]:
+    """In-Reply-To/References from the inbound Message-ID, when we have one:
+    meta.message_id (new ingest) or the stored wa_id `email:<id>` (older rows)."""
+    if inbound is None:
+        return {}
+    mid = str((inbound.meta or {}).get("message_id") or "").strip()
+    if not mid and (inbound.wa_id or "").startswith("email:<"):
+        mid = (inbound.wa_id or "")[len("email:"):]
+    if re.fullmatch(r"<[^<>\s]+>", mid):
+        return {"In-Reply-To": mid, "References": mid}
+    return {}
 
 
 async def deliver_other(db: AsyncSession, msg: WaMessage, contact: WaContact) -> bool:
@@ -128,15 +192,21 @@ async def deliver_other(db: AsyncSession, msg: WaMessage, contact: WaContact) ->
             import html as _html
             from app.core.email import send_email
 
-            to_addr = (contact.phone or "").removeprefix("email:").strip()
-            if "@" not in to_addr or "." not in to_addr.split("@", 1)[-1]:
+            # E-mail stays approval-only: this runs only for an already-queued
+            # (owner-approved/manual) draft; nothing here auto-acks inbound mail.
+            to_addr = email_recipient(contact.phone)
+            if not to_addr:
                 raise SendError("বৈধ ইমেইল ঠিকানা পাওয়া যায়নি — খসড়াটি কপি করে ইমেইল অ্যাপে পাঠান")
             plain = (privacy.unseal(msg.body) or "").strip()
             if not plain:
                 raise SendError("ইমেইলের লেখা খালি — পাঠানো হয়নি")
-            subject = f"Re: {(contact.name or 'বার্তা').strip()[:80]}"
+            inbound = await _latest_inbound_email(db, contact)
+            flags = set((inbound.meta or {}).get("flags") or []) if inbound else set()
+            if assistant_reply and flags & {"no_reply", "otp", "phishing_suspect"}:
+                raise SendError("এই ইমেইলে স্বয়ংক্রিয় উত্তর নিরাপদ নয় (no-reply/OTP/সন্দেহজনক) — পাঠানো হয়নি")
+            subject = reply_subject((inbound.meta or {}).get("subject") if inbound else None, contact.name)
             body_html = f"<div style='font-family:sans-serif;line-height:1.6;white-space:pre-wrap'>{_html.escape(plain)}</div>"
-            ok = await send_email(to_addr, subject, body_html, retries=1)
+            ok = await send_email(to_addr, subject, body_html, retries=1, headers=_thread_headers(inbound))
             if not ok:
                 raise SendError("ইমেইল সার্ভার এখনো যুক্ত নয় বা পাঠানো যায়নি — খসড়াটি কপি করে ইমেইল অ্যাপে পাঠান")
             msg.wa_id = f"email:out:{msg.id}"[:120]

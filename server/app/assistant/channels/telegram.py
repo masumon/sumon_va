@@ -7,8 +7,11 @@ Safety rules kept here:
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
+import json
 import logging
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -275,6 +278,67 @@ def _engine_keyboard(contact_id: uuid.UUID) -> dict[str, Any]:
                                [{"text": brain.ENGINE_LABELS[e], "callback_data": f"e:{e}:{contact_id}"} for e in ("telegram", "combined")]]}
 
 
+CARD_TTL_S = 24 * 3600  # an approval card may be acted on for 24 h only; after that the owner uses the app
+
+
+def _card_digest(contact_id: Any, incoming: WaMessage, draft: WaMessage | None, issued_at: int) -> str:
+    """HMAC over exactly what the card approves (ids + stored bodies + issue
+    time). Bodies are hashed as stored (sealed for private chats), so the
+    digest itself reveals nothing; any later edit to the incoming message or
+    the draft, or a forged/backdated timestamp, breaks it."""
+    payload = json.dumps({
+        "v": 1, "at": int(issued_at), "contact_id": str(contact_id),
+        "incoming_id": str(incoming.id), "incoming_body": incoming.body or "",
+        "incoming_transcript": incoming.transcript or "",
+        "draft_id": str(draft.id) if draft is not None else "",
+        "draft_body": (draft.body or "") if draft is not None else "",
+    }, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    key = (settings.SECRET_KEY or settings.TELEGRAM_WEBHOOK_SECRET or "").encode()
+    return hmac.new(key, payload.encode(), hashlib.sha256).hexdigest()
+
+
+def _card_meta(contact: WaContact, incoming: WaMessage, draft: WaMessage | None,
+               issued_at: int | None = None) -> dict[str, Any]:
+    at = int(issued_at if issued_at is not None else time.time())
+    return {"v": 1, "at": at, "hash": _card_digest(contact.id, incoming, draft, at),
+            "contact_id": str(contact.id), "incoming_id": str(incoming.id),
+            "draft_id": str(draft.id) if draft is not None else ""}
+
+
+async def _verify_card(db: AsyncSession, holder: WaMessage, now: float | None = None) -> str | None:
+    """None = this card may still be acted on; else the Bangla refusal.
+    `holder` is a message carrying the card meta (incoming or draft). A card
+    with a Telegram id but no hash/timestamp (sent before this check existed)
+    is refused too — it cannot be proven unmutated or fresh."""
+    meta = holder.meta or {}
+    card = meta.get("tg_card")
+    if not isinstance(card, dict):
+        return "এই কার্ডটা যাচাই করা যাচ্ছে না (পুরনো কার্ড) — অ্যাপ থেকে উত্তর দিন।" if meta.get("tg_mid") else None
+    try:
+        issued_at = int(card.get("at") or 0)
+        incoming = await db.get(WaMessage, uuid.UUID(str(card.get("incoming_id") or "")))
+        draft = await db.get(WaMessage, uuid.UUID(str(card["draft_id"]))) if card.get("draft_id") else None
+    except (ValueError, TypeError):
+        return "এই কার্ডটা যাচাই করা যাচ্ছে না — অ্যাপ থেকে উত্তর দিন।"
+    if incoming is None or (card.get("draft_id") and draft is None):
+        return "এই কার্ডের বার্তাটা আর নেই — অ্যাপ থেকে উত্তর দিন।"
+    if str(incoming.contact_id) != str(card.get("contact_id") or ""):
+        return "কার্ডের তথ্য বদলে গেছে — নিরাপত্তার জন্য পাঠানো হয়নি। অ্যাপ থেকে দেখে উত্তর দিন।"
+    expected = _card_digest(incoming.contact_id, incoming, draft, issued_at)
+    if not hmac.compare_digest(expected, str(card.get("hash") or "")):
+        return "কার্ডের তথ্য বদলে গেছে — নিরাপত্তার জন্য পাঠানো হয়নি। অ্যাপ থেকে দেখে উত্তর দিন।"
+    age = (now if now is not None else time.time()) - issued_at
+    if issued_at <= 0 or age > CARD_TTL_S or age < -300:
+        return "এই কার্ডের মেয়াদ শেষ (২৪ ঘণ্টা) — অ্যাপ থেকে উত্তর দিন।"
+    return None
+
+
+def _card_text(text: str) -> str:
+    """Non-private card text, with one-time codes and structured secrets
+    (NID / bank card / labelled account) masked before it leaves for Telegram."""
+    return privacy.tokenize_structured(privacy.mask_secrets(text or "")[0])[0]
+
+
 def _approval_keyboard(draft_id: uuid.UUID, contact_id: uuid.UUID | None = None) -> dict[str, Any]:
     rows = [[{"text": "✅ পাঠান", "callback_data": f"a:{draft_id}"},
              {"text": "✏️ ঠিক করে পাঠান", "callback_data": f"w:{draft_id}"},
@@ -289,24 +353,31 @@ async def send_approval(db: AsyncSession, contact: WaContact, incoming: WaMessag
     if not (configured() and settings.TELEGRAM_OWNER_ID):
         return
     from app.assistant.channels import label as channel_label  # local: avoids an import cycle
-    who = contact.name or contact.phone.split(":")[-1]
-    lines = [f"📩 {who} · {channel_label(contact.channel or 'whatsapp')}", (text or "(লেখা নেই)")[:1500]]
+    # Private/family chats: the words (and the draft) never leave for Telegram —
+    # the card only says who wrote; the owner reads and approves in the app.
+    # The buttons still work: they act on the stored draft, hash-checked.
+    private = privacy.is_private(contact)
+    who = contact.name or ("ব্যক্তিগত চ্যাট" if private else contact.phone.split(":")[-1])
+    shown = "(ভেতরের কথা এখানে নেই, অ্যাপে দেখুন)" if private else _card_text(text or "(লেখা নেই)")[:1500]
+    lines = [f"📩 {who} · {channel_label(contact.channel or 'whatsapp')}", shown]
     if draft is not None:
-        draft_plain = privacy.unseal(draft.body) or ""
-        lines += ["", "✍ সহকারীর খসড়া উত্তর:", draft_plain[:1500]]
+        draft_shown = "(খসড়া অ্যাপে দেখুন)" if private else _card_text(privacy.unseal(draft.body) or "")[:1500]
+        lines += ["", "✍ সহকারীর খসড়া উত্তর:", draft_shown]
     else:
         lines += ["", "⚙ এই মানুষের ইঞ্জিন বদলাতে নিচের বোতাম চাপুন — পরের বার্তা থেকে সেভাবেই উত্তর যাবে।"]
     lines += ["", "↩ এই বার্তার Reply-তে নিজে লিখলে সেটাই ওই মানুষের কাছে যাবে। ✏️ বোতাম চাপলেও Reply-তে ঠিক করা উত্তর লিখুন।"]
     try:
         mid = await send_text(settings.TELEGRAM_OWNER_ID, chr(10).join(lines),
                               reply_markup=_approval_keyboard(draft.id, contact.id) if draft is not None else _engine_keyboard(contact.id))
-    except SendError:
-        logger.warning("telegram approval card failed", exc_info=True)
+    except SendError as exc:
+        # No exc_info: the chained httpx error can carry the bot-token URL.
+        logger.warning("telegram approval card failed: %s", type(exc).__name__)
         return
     if mid:
-        incoming.meta = {**(incoming.meta or {}), "tg_mid": mid}
+        card = _card_meta(contact, incoming, draft)
+        incoming.meta = {**(incoming.meta or {}), "tg_mid": mid, "tg_card": card}
         if draft is not None:
-            draft.meta = {**(draft.meta or {}), "tg_mid": mid}
+            draft.meta = {**(draft.meta or {}), "tg_mid": mid, "tg_card": card}
         await db.commit()
 
 
@@ -326,6 +397,10 @@ async def _owner_reply_from_telegram(db: AsyncSession, chat_id: Any, reply_to: d
     if card is None:
         await _reply(chat_id, "এই বার্তাটা কোন চ্যাটের, খুঁজে পাইনি (৭ দিনের বেশি পুরনো হতে পারে)। অ্যাপ থেকে উত্তর দিন।", None)
         return
+    refusal = await _verify_card(db, card)
+    if refusal:
+        await _reply(chat_id, refusal, None)
+        return
     contact = await db.get(WaContact, card.contact_id)
     if contact is None:
         return
@@ -343,7 +418,7 @@ async def _owner_reply_from_telegram(db: AsyncSession, chat_id: Any, reply_to: d
                                            "telegram_edit", category=contact.category or "",
                                            family_ai=bool((_cfg.get("ai") or {}).get("family_ai")))
     except Exception:  # noqa: BLE001 — learning must never block the owner's reply
-        logger.warning("telegram edit recording failed", exc_info=True)
+        logger.warning("telegram edit recording failed")
         await db.rollback()
         contact = await db.get(WaContact, card.contact_id)
         if contact is None:
@@ -386,7 +461,7 @@ async def owner_f0(db: AsyncSession, chat_id: Any, text: str) -> None:
     try:
         res = await f0.run(db, text)
     except Exception:  # noqa: BLE001 - the bot must always answer something
-        logger.exception("owner F0 via Telegram failed")
+        logger.warning("owner F0 via Telegram failed")
         await send_text(chat_id, "এখন কাজটা করা গেল না, একটু পরে আবার লিখুন।")
         return
     markup = None
@@ -406,6 +481,9 @@ async def _approve_from_telegram(db: AsyncSession, draft_id: str, send: bool) ->
         return "বোঝা গেল না"
     if not m or m.direction != "out" or m.status not in ("draft", "failed"):
         return "এটা আর অপেক্ষায় নেই (আগেই পাঠানো বা বাদ দেওয়া হয়েছে)"
+    refusal = await _verify_card(db, m)  # approval cards only; an F0 draft (no card meta) is unaffected
+    if refusal:
+        return refusal
     contact = await db.get(WaContact, m.contact_id)
     # Phase 1: every approval / rejection is a learning signal — record the
     # (inbound → approved reply) pair and the draft→final diff (for ✅ the
@@ -425,7 +503,7 @@ async def _approve_from_telegram(db: AsyncSession, draft_id: str, send: bool) ->
                 "telegram_approve" if send else "telegram_reject",
                 category=contact.category or "", family_ai=bool((_cfg.get("ai") or {}).get("family_ai")))
     except Exception:  # noqa: BLE001 — learning must never block the approval
-        logger.warning("telegram approval recording failed", exc_info=True)
+        logger.warning("telegram approval recording failed")
         await db.rollback()
         m = await db.get(WaMessage, uuid.UUID(draft_id))
         if not m:
@@ -480,6 +558,10 @@ async def handle_callback(db: AsyncSession, cb: dict[str, Any]) -> None:
         return
     if kind == "e":  # the owner picked this contact's engine from an approval card (Phase 5)
         eng, _, cid = arg.partition(":")
+        # No card hash/TTL gate here: that gate protects *sending* unseen text
+        # (approve/edit/reply below). An engine pick only sets a per-contact
+        # preference, the presser is already verified as the owner above, and
+        # gating it broke legacy and >24 h cards for no safety gain.
         note = "বোঝা গেল না"
         if eng in brain.ENGINES:
             try:
@@ -501,7 +583,12 @@ async def handle_callback(db: AsyncSession, cb: dict[str, Any]) -> None:
                 pass
         return
     if kind == "w":  # ✏️ edit: the owner replies to the card with the corrected text (recorded as the approved reply)
-        note = "✏️ ঠিক করে পাঠাতে চাইলে এই কার্ডের Reply-তে ঠিক করা উত্তর লিখুন — সেটাই ওই মানুষের কাছে যাবে, আর সংশোধনটা শেখা হবে।"
+        try:
+            _draft = await db.get(WaMessage, uuid.UUID(arg))
+        except ValueError:
+            _draft = None
+        note = (await _verify_card(db, _draft)) if _draft is not None else "বোঝা গেল না"
+        note = note or "✏️ ঠিক করে পাঠাতে চাইলে এই কার্ডের Reply-তে ঠিক করা উত্তর লিখুন — সেটাই ওই মানুষের কাছে যাবে, আর সংশোধনটা শেখা হবে।"
         try:
             await answer_callback(str(cb.get("id") or ""), note[:190])
         except SendError:
@@ -589,7 +676,7 @@ async def owner_media(db: AsyncSession, chat_id: Any, kind: str, file_id: str, c
         out = f"🔍 {label} বিশ্লেষণ ({pat.label}):\n{summary}\n\n✍ প্রস্তাবিত কৌশলী উত্তর:\n{suggested}"
         await send_text(chat_id, out[:3900])
     except Exception:  # noqa: BLE001
-        logger.exception("owner media analysis via Telegram failed")
+        logger.warning("owner media analysis via Telegram failed")
         await send_text(chat_id, "এই ফাইলটি এখন বিশ্লেষণ করা গেল না, একটু পরে আবার চেষ্টা করুন।")
 
 

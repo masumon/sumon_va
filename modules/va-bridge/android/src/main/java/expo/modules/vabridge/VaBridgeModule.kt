@@ -76,6 +76,15 @@ class VaBridgeModule : Module() {
       mapOf(
         "paired" to Store.paired(c),
         "notificationAccess" to NotificationManagerCompat.getEnabledListenerPackages(c).contains(c.packageName),
+        // Listener health (see ListenerHealth in Receivers.kt). "listenerConnected" is the live truth for
+        // this process — the system binds the listener here (no android:process in the manifest), so a
+        // non-null instance means bound right now; a persisted flag alone could lie after a force-stop.
+        // The timestamps/kind are persisted, so they still tell the story after a restart. 0/null = never.
+        "listenerConnected" to (VaNotificationListener.instance != null),
+        "listenerConnectedAt" to Store.prefs(c).getLong(ListenerHealth.K_CONNECTED_AT, 0L).toDouble(),
+        "listenerDisconnectedAt" to Store.prefs(c).getLong(ListenerHealth.K_DISCONNECTED_AT, 0L).toDouble(),
+        "listenerLastEventAt" to Store.prefs(c).getLong(ListenerHealth.K_LAST_EVENT_AT, 0L).toDouble(),
+        "listenerLastEvent" to Store.prefs(c).getString(ListenerHealth.K_LAST_EVENT, null),
         "smsReceive" to granted(Manifest.permission.RECEIVE_SMS),
         "smsSend" to granted(Manifest.permission.SEND_SMS),
         "phoneState" to granted(Manifest.permission.READ_PHONE_STATE),
@@ -534,6 +543,13 @@ class VaBridgeModule : Module() {
       if (!isAllowedReadUri(c, uri)) { promise.resolve(mapOf("ok" to false, "error" to "অননুমোদিত ফাইল পথ")); return@AsyncFunction }
       io.execute { promise.resolve(readChatText(c, uri)) }
     }
+    /** Streaming SHA-256 of a whole file (e.g. verifying a downloaded model): read in chunks on a worker
+     *  thread, never loaded into memory. Accepts a content:// URI (grant-checked by Android), a file:// URI,
+     *  or a bare absolute path — file paths only inside this app's own private/cache/external-app dirs. */
+    AsyncFunction("hashFileSha256") { path: String, promise: Promise ->
+      val c = ctx
+      io.execute { promise.resolve(streamSha256(c, path)) }
+    }
     AsyncFunction("startVoiceInput") { lang: String, promise: Promise ->
       val act = appContext.currentActivity
       if (act == null) {
@@ -616,6 +632,55 @@ class VaBridgeModule : Module() {
       stopAudioPlayer()
       try { audioExec.shutdownNow() } catch (_: Exception) {}
       try { io.shutdownNow() } catch (_: Exception) {}
+    }
+  }
+
+  /**
+   * Own streaming SHA-256 (java.security.MessageDigest over 64 KiB chunks): the file is never held in
+   * memory, so a several-hundred-MB model hashes in constant space. Returns {ok, sha256 (lower-case hex),
+   * bytes} or {ok:false, error:<stable code>} — codes, not prose, because callers branch on them.
+   * File paths are confined to this app's own directories (canonicalised, so ".." and symlinks cannot
+   * escape); content:// URIs rely on Android's per-URI grant, as readMediaUri already does.
+   */
+  private fun streamSha256(c: Context, rawPath: String): Map<String, Any> {
+    val raw = rawPath.trim()
+    if (raw.isEmpty()) return mapOf("ok" to false, "error" to "empty-path")
+    return try {
+      val stream: java.io.InputStream = when {
+        raw.startsWith("content://", ignoreCase = true) ->
+          c.contentResolver.openInputStream(Uri.parse(raw)) ?: return mapOf("ok" to false, "error" to "open-failed")
+        else -> {
+          val path = if (raw.startsWith("file://", ignoreCase = true)) Uri.parse(raw).path ?: return mapOf("ok" to false, "error" to "unsupported-path") else raw
+          val file = java.io.File(path)
+          if (!file.isAbsolute) return mapOf("ok" to false, "error" to "unsupported-path")
+          val target = file.canonicalPath
+          val roots = listOfNotNull(c.filesDir, c.cacheDir, c.getExternalFilesDir(null), c.externalCacheDir)
+            .mapNotNull { try { it.canonicalPath } catch (_: Exception) { null } }
+          if (roots.none { target.startsWith(it + java.io.File.separator) }) return mapOf("ok" to false, "error" to "unsupported-path")
+          if (!file.isFile) return mapOf("ok" to false, "error" to "file-not-found")
+          java.io.FileInputStream(file)
+        }
+      }
+      val digest = java.security.MessageDigest.getInstance("SHA-256")
+      var bytes = 0L
+      stream.use { s ->
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+          val n = s.read(buf)
+          if (n < 0) break
+          if (n == 0) continue  // a 0-byte read is not EOF; stopping here would hash only a prefix and call it done
+          digest.update(buf, 0, n)
+          bytes += n
+        }
+      }
+      val hex = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+      mapOf("ok" to true, "sha256" to hex, "bytes" to bytes.toDouble())
+    } catch (e: SecurityException) {
+      mapOf("ok" to false, "error" to "unsupported-path")
+    } catch (e: java.io.FileNotFoundException) {
+      mapOf("ok" to false, "error" to "file-not-found")
+    } catch (e: Exception) {
+      mapOf("ok" to false, "error" to "read-failed:${e.javaClass.simpleName}")
     }
   }
 

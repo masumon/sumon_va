@@ -6,9 +6,10 @@ Family and personal messages never put their words in an alert: only "who" and "
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -119,13 +120,60 @@ async def fcm_enabled(db: AsyncSession) -> bool:
     return (raw or "").strip() == "1" if raw else FCM_ENABLED_DEFAULT
 
 
+async def _fcm_device_token(db: AsyncSession) -> str:
+    from sqlalchemy import select
+
+    from app.models.wa import InboxDevice
+
+    rows = (await db.execute(select(InboxDevice).where(InboxDevice.revoked_at.is_(None))
+                             .order_by(InboxDevice.last_seen_at.desc().nullslast()))).scalars().all()
+    for dev in rows:
+        token = str(((dev.meta or {}).get("fcm_token") or "")).strip()
+        if token:
+            return token
+    return ""
+
+
+async def fcm_status(db: AsyncSession) -> dict[str, Any]:
+    """Honest FCM readiness, for status screens: every missing piece is named
+    instead of a blanket "on". ``ready_to_send`` is only True when the switch,
+    the Firebase env config, a registered device token AND the google-auth
+    library are all present. Note the app does not register an fcm_token yet,
+    so today this reports has_device_token=False until that app change lands."""
+    import os
+
+    try:
+        enabled = await fcm_enabled(db)
+    except Exception:  # noqa: BLE001 — a status read must never raise
+        enabled = False
+    configured = bool(os.environ.get("FCM_PROJECT_ID", "").strip()
+                      and os.environ.get("FCM_SERVICE_ACCOUNT_JSON", "").strip())
+    has_token = False
+    if enabled and configured:
+        try:
+            has_token = bool(await _fcm_device_token(db))
+        except Exception:  # noqa: BLE001
+            has_token = False
+    try:
+        import google.auth  # noqa: F401
+
+        auth_available = True
+    except ImportError:
+        auth_available = False
+    return {"enabled": enabled, "configured": configured, "has_device_token": has_token,
+            "auth_available": auth_available,
+            "ready_to_send": bool(enabled and configured and has_token and auth_available)}
+
+
 async def send_fcm_wake(db: AsyncSession, *, title: str, body: str, data: dict[str, str] | None = None) -> dict[str, Any]:
     """Phase 10b: server-side FCM high-priority wake-up for the phone (Doze/App Standby
-    cannot stop a high-priority FCM message). OFF by default and degrades gracefully at
-    every missing piece — no credentials, no device token, or no google-auth library all
-    return a reason instead of raising or sending anything. The app-side receiver is a
-    separate (app) change; the phone's FCM token is expected in the paired device's
-    meta["fcm_token"]. Never raises."""
+    cannot stop a high-priority FCM message). Called from push_owner after a phone
+    alert is queued. OFF by default and degrades gracefully at every missing piece —
+    no credentials, no device token, or no google-auth library all return a reason
+    instead of raising or sending anything. Truth: the app does not register an FCM
+    token yet (paired device meta["fcm_token"] is where it must land), so until that
+    app change ships this returns fcm_no_device_token even when switched on.
+    Never raises."""
     if not await fcm_enabled(db):
         return {"ok": False, "reason": "fcm_off"}
     import os
@@ -134,17 +182,7 @@ async def send_fcm_wake(db: AsyncSession, *, title: str, body: str, data: dict[s
     creds_path = os.environ.get("FCM_SERVICE_ACCOUNT_JSON", "").strip()
     if not project_id or not creds_path:
         return {"ok": False, "reason": "fcm_not_configured"}
-    from sqlalchemy import select
-
-    from app.models.wa import InboxDevice
-
-    rows = (await db.execute(select(InboxDevice).where(InboxDevice.revoked_at.is_(None))
-                             .order_by(InboxDevice.last_seen_at.desc().nullslast()))).scalars().all()
-    token = ""
-    for dev in rows:
-        token = str(((dev.meta or {}).get("fcm_token") or "")).strip()
-        if token:
-            break
+    token = await _fcm_device_token(db)
     if not token:
         return {"ok": False, "reason": "fcm_no_device_token"}
     try:
@@ -179,7 +217,11 @@ async def send_fcm_wake(db: AsyncSession, *, title: str, body: str, data: dict[s
         return {"ok": False, "reason": "fcm_network_error", "detail": str(exc)[:120]}
     if r.status_code != 200:
         return {"ok": False, "reason": "fcm_send_failed", "detail": r.text[:120]}
-    return {"ok": True, "message_id": str(r.json().get("name") or "")}
+    try:
+        message_id = str(r.json().get("name") or "")
+    except ValueError:
+        message_id = ""
+    return {"ok": True, "message_id": message_id}
 
 
 def _load_held(raw: str) -> list[dict[str, Any]]:
@@ -210,7 +252,8 @@ async def _held_rows(db: AsyncSession, hours: int = 24) -> list[tuple[Any, dict[
                 select(Notification).where(Notification.type == HELD_TYPE, Notification.is_deleted == False,  # noqa: E712
                                            Notification.created_at >= cut).order_by(Notification.created_at))).scalars().all()
         out = [(r.id, {"who": r.title or "", "cid": (r.meta or {}).get("cid", ""), "p": (r.meta or {}).get("p", 3),
-                       "why": r.body or "", "ts": r.created_at.isoformat(timespec="seconds")}) for r in rows]
+                       "fam": bool((r.meta or {}).get("fam")), "why": r.body or "",
+                       "ts": r.created_at.isoformat(timespec="seconds")}) for r in rows]
     except Exception:  # noqa: BLE001 — a caller with a partial schema (or a stub) still gets the legacy blob
         logger.warning("held alerts: notifications table unreadable, using legacy blob only")
     cut_s = cut.isoformat(timespec="seconds")
@@ -226,15 +269,61 @@ async def held_alerts(db: AsyncSession, hours: int = 24) -> list[dict[str, Any]]
     return [item for _, item in await _held_rows(db, hours)]
 
 
-async def _record_held(db: AsyncSession, who: str, priority: int, reason: str, contact_id: str | None = None) -> None:
+async def _record_held(db: AsyncSession, who: str, priority: int, reason: str, contact_id: str | None = None,
+                       is_family: bool = False) -> None:
     """Held alerts are durable DB rows now (notifications table, type held_alert):
     the old 30-item settings blob silently dropped the 31st alert."""
     from app.models.models import Notification
 
     sev = "critical" if priority <= 1 else "warning" if priority == 2 else "info"
     db.add(Notification(type=HELD_TYPE, severity=sev, title=who[:60], body=reason,
-                        meta={"cid": contact_id or "", "p": priority}))
+                        meta={"cid": contact_id or "", "p": priority, "fam": bool(is_family)}))
     await db.commit()
+
+
+def digest_only_priority(priority: int, cfg: dict[str, Any] | None = None, *, is_family: bool = False) -> bool:
+    """Alarm-matrix truth (master_plan/alarm_policy): P4 is silent and P5 is
+    digest-only — neither may ring the phone. Family always may (the matrix
+    maps family to P1). An explicit owner override that lets that priority
+    break DND (cfg master_plan.alarm.<p>.break_dnd=true) re-enables the phone."""
+    if is_family or int(priority or 5) < 4:
+        return False
+    overrides = ((cfg or {}).get("master_plan") or {}).get("alarm") or {}
+    row = overrides.get(str(int(priority))) if isinstance(overrides, dict) else None
+    return not (isinstance(row, dict) and row.get("break_dnd") is True)
+
+
+async def alarm_counts(db: AsyncSession, cfg: dict[str, Any] | None = None,
+                       now: datetime | None = None) -> dict[str, Any]:
+    """Alarm budget exposure for status screens/routes: how many phone alerts
+    went out today (Dhaka date), the daily cap and what is left of it, how
+    many alerts are held for the digest, and how many phone alert commands
+    are still undelivered. Read-only; a missing table reports None, not 0."""
+    from sqlalchemy import func, select
+
+    now = now or brain.now_dhaka()
+    today = now.strftime("%Y-%m-%d")
+    cap = int(((cfg or {}).get("limits") or {}).get("urgent_per_day", NOTIFICATION_POLICY["urgent_per_day"]))
+    try:
+        sent_today = await _count_today(db, today)
+    except Exception:  # noqa: BLE001
+        sent_today = 0
+    try:
+        held = len(await held_alerts(db))
+    except Exception:  # noqa: BLE001
+        held = 0
+    pending: int | None = None
+    try:
+        async with db.begin_nested():
+            pending = int((await db.execute(
+                select(func.count()).select_from(InboxCommand)
+                .where(InboxCommand.kind == "alert", InboxCommand.done_at.is_(None)))).scalar_one())
+    except Exception:  # noqa: BLE001 — partial schema/stub: unknown, not zero
+        pending = None
+    return {"date": today, "sent_today": sent_today, "daily_cap": cap,
+            "remaining_today": max(0, cap - sent_today),
+            "priority1_extra_remaining": max(0, cap + HARD_CEILING_EXTRA - sent_today),
+            "held_for_digest": held, "pending_phone_alerts": pending}
 
 
 async def clear_held_for_contact(db: AsyncSession, contact: WaContact) -> None:
@@ -320,9 +409,81 @@ async def send_owner_report(db: AsyncSession, cfg: dict[str, Any]) -> dict[str, 
     return {"text": text, "telegram": tg_ok, "whatsapp_queued": wa_ok}
 
 
+async def yesterday_counts(db: AsyncSession, now: datetime | None = None) -> dict[str, int]:
+    """What actually happened yesterday (Dhaka calendar day), from stored rows
+    only — sent/failed replies, AI-assisted sends, stayed-silent decisions and
+    held alerts. Deleted held rows still count: they happened, the digest
+    consuming them does not un-happen them. Missing tables count as 0."""
+    from sqlalchemy import func, select
+
+    from app.models.models import Notification
+    from app.models.wa import WaMessage
+
+    local = now or brain.now_dhaka()
+    if local.tzinfo is None:
+        local = local.replace(tzinfo=brain.DHAKA)
+    start_local = (local - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    start, end = start_local.astimezone(timezone.utc), (start_local + timedelta(days=1)).astimezone(timezone.utc)
+    out = {"sent": 0, "sent_ai": 0, "failed": 0, "silence_decisions": 0, "held_alerts": 0}
+    try:
+        async with db.begin_nested():
+            metas = (await db.execute(select(WaMessage.meta).where(
+                WaMessage.direction == "out", WaMessage.status == "sent",
+                WaMessage.created_at >= start, WaMessage.created_at < end))).scalars().all()
+            out["sent"] = len(metas)
+            out["sent_ai"] = sum(1 for m in metas if isinstance(m, dict) and m.get("ai"))
+            out["failed"] = int((await db.execute(select(func.count()).select_from(WaMessage).where(
+                WaMessage.direction == "out", WaMessage.status == "failed",
+                WaMessage.created_at >= start, WaMessage.created_at < end))).scalar_one())
+    except Exception:  # noqa: BLE001 — partial schema: report zeros, never break the digest
+        logger.warning("yesterday message counts unreadable", exc_info=True)
+    try:
+        async with db.begin_nested():
+            rows = (await db.execute(select(Notification.type, func.count()).where(
+                Notification.type.in_([SILENCE_TYPE, HELD_TYPE]),
+                Notification.created_at >= start, Notification.created_at < end)
+                .group_by(Notification.type))).all()
+            for typ, n in rows:
+                out["silence_decisions" if typ == SILENCE_TYPE else "held_alerts"] = int(n)
+    except Exception:  # noqa: BLE001
+        logger.warning("yesterday decision counts unreadable", exc_info=True)
+    return out
+
+
+async def digest_truth_lines(db: AsyncSession, now: datetime | None = None) -> tuple[list[str], dict[str, int]]:
+    """Yesterday + AI-status lines for the morning digest, in plain Bangla.
+    The AI line names the real state (no connection pasted / none working /
+    X of Y working) instead of implying AI is live when it is not."""
+    counts = await yesterday_counts(db, now)
+    n = brain.bn_digits
+    lines = [f"🗓 গতকাল: উত্তর গেছে {n(counts['sent'])}টি (AI দিয়ে {n(counts['sent_ai'])}টি)"
+             + (f", ব্যর্থ {n(counts['failed'])}টি" if counts["failed"] else "")
+             + f" · চুপ থাকার সিদ্ধান্ত {n(counts['silence_decisions'])}টি"
+             + f" · আটকে থাকা অ্যালার্ট {n(counts['held_alerts'])}টি।"]
+    try:
+        from app.assistant import ai_hub
+
+        summary = await ai_hub.summary(db)
+        total = len(summary.get("connections") or [])
+        working = int(summary.get("working") or 0)
+        if not total:
+            lines.append("🤖 AI: কোনো সংযোগ বসানো নেই — AI উত্তর চলছে না।")
+        elif not working:
+            lines.append(f"🤖 AI: {n(total)}টি সংযোগের একটাও চলছে না — কীগুলো পরীক্ষা করুন।")
+        else:
+            lines.append(f"🤖 AI সংযোগ চলছে: {n(working)}/{n(total)}টি।")
+    except Exception:  # noqa: BLE001 — unknown is stated, never guessed
+        logger.warning("digest AI status unreadable", exc_info=True)
+        lines.append("🤖 AI অবস্থা জানা যায়নি।")
+    return lines, counts
+
+
 async def send_held_digest(db: AsyncSession, cfg: dict[str, Any]) -> int:
-    """Once the quiet time is over (and the daily cap has room), tell the owner ONCE what was held back.
+    """Once the quiet time is over, tell the owner ONCE what was held back.
     Skips any contact who was already answered or marked done in the meantime.
+    P4/P5 (non-family) held items are digest-only: they stay held for the
+    morning app digest instead of becoming a delayed phone alert here.
+    Returns how many items were phone-alerted.
     """
     from sqlalchemy import select
 
@@ -347,9 +508,24 @@ async def send_held_digest(db: AsyncSession, cfg: dict[str, Any]) -> int:
         for c in rows:
             if c.unread > 0 and c.state not in ("done", "owner") and not c.is_blocked:
                 still_waiting_ids.add(str(c.id))
-    active_items = [i for i in items if (not i.get("cid")) or (i["cid"] in still_waiting_ids)]
-    await flow._set_val(db, HELD_KEY, json.dumps({"items": []}))
-    consumed = [rid for rid, _ in held if rid is not None]
+    def _active(i: dict[str, Any]) -> bool:
+        return (not i.get("cid")) or (i["cid"] in still_waiting_ids)
+
+    def _digest_only(i: dict[str, Any]) -> bool:
+        try:
+            p = int(i.get("p") or 3)
+        except (TypeError, ValueError):
+            p = 3
+        return digest_only_priority(p, cfg, is_family=bool(i.get("fam")))
+
+    # Still-waiting P4/P5 items are kept for the morning digest, untouched;
+    # everything else (phone-alerted or already handled) is consumed here.
+    kept = [(rid, i) for rid, i in held if _active(i) and _digest_only(i)]
+    kept_ids = {id(i) for _, i in kept}
+    phone_items = [i for i in items if _active(i) and id(i) not in kept_ids]
+    await flow._set_val(db, HELD_KEY, json.dumps(
+        {"items": [i for rid, i in kept if rid is None]}, ensure_ascii=False))
+    consumed = [rid for rid, i in held if rid is not None and id(i) not in kept_ids]
     if consumed:  # digest ran: the held alerts are dealt with, in the DB as in the blob
         from sqlalchemy import select
 
@@ -357,11 +533,11 @@ async def send_held_digest(db: AsyncSession, cfg: dict[str, Any]) -> int:
 
         for r in (await db.execute(select(Notification).where(Notification.id.in_(consumed)))).scalars().all():
             r.is_deleted = True
-    if not active_items:
+    if not phone_items:
         await db.commit()
         return 0
-    names = ", ".join(dict.fromkeys(i["who"] for i in active_items))[:300]
-    text = f"⏸ {brain.bn_digits(len(active_items))}টি জরুরি বার্তা অপেক্ষায় ছিল ({active_items[-1].get('why', '')}): {names}। অ্যাপে দেখুন।"
+    names = ", ".join(dict.fromkeys(i["who"] for i in phone_items))[:300]
+    text = f"⏸ {brain.bn_digits(len(phone_items))}টি জরুরি বার্তা অপেক্ষায় ছিল ({phone_items[-1].get('why', '')}): {names}। অ্যাপে দেখুন।"
     if telegram.configured() and settings.TELEGRAM_OWNER_ID:
         try:
             await telegram.send_text(settings.TELEGRAM_OWNER_ID, text)
@@ -371,14 +547,17 @@ async def send_held_digest(db: AsyncSession, cfg: dict[str, Any]) -> int:
     _queue_owner_whatsapp(db, cfg, text)
     await db.commit()
     wake.notify()
-    return len(active_items)
+    return len(phone_items)
 
 
 async def send_app_digest(db: AsyncSession) -> bool:
     """The phone app's own morning summary (Settings: "প্রতিদিন সারাংশ"): who is waiting and which confirmed tasks are due.
 
     Goes to the owner only (Telegram + the phone's alert list). Family and private chats appear by name only, never with their words.
-    Returns True when something was sent (nothing waiting and nothing due = no message).
+    Includes yesterday's sent/decision counts, the real AI-connection state,
+    and any P4/P5 items held digest-only (consumed here, names only).
+    Returns True when something was sent (nothing waiting, nothing due and
+    nothing happened yesterday = no message).
     """
     from sqlalchemy import select
 
@@ -393,10 +572,23 @@ async def send_app_digest(db: AsyncSession) -> bool:
     urgent = [c for c in waiting if c.priority in (1, 2, 4)]
     tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.due_at.isnot(None), WaTask.source != assignments.PROPOSED,  # noqa: E712
                                                    WaTask.due_at <= now + timedelta(days=1)).order_by(WaTask.due_at).limit(20))).scalars().all()
-    if not waiting and not tasks:
+    truth_lines, y_counts = await digest_truth_lines(db)
+    # P4/P5 held items live here (digest-only): name them once, then consume.
+    digest_held: list[tuple[Any, dict[str, Any]]] = []
+    try:
+        digest_held = [(rid, i) for rid, i in await _held_rows(db)
+                       if digest_only_priority(int(i.get("p") or 3), None, is_family=bool(i.get("fam")))]
+    except Exception:  # noqa: BLE001 — held rows unreadable: digest still goes out
+        logger.warning("app digest held rows unreadable", exc_info=True)
+    if not waiting and not tasks and not digest_held and not any(y_counts.values()):
         return False
     n = brain.bn_digits
     lines = [f"☀ সকালের সারাংশ: {n(len(waiting))} জন উত্তরের অপেক্ষায় (জরুরি {n(len(urgent))} জন), আজকের/মেয়াদোত্তীর্ণ কাজ {n(len(tasks))}টি।"]
+    lines += truth_lines
+    if digest_held:
+        names = ", ".join(dict.fromkeys(str(i.get("who") or "") for _, i in digest_held if i.get("who")))[:200]
+        lines.append(f"⏸ ডাইজেস্টে রাখা ছিল (P4/P5, ফোনে অ্যালার্ট হয়নি): {names}।" if names
+                     else f"⏸ ডাইজেস্টে রাখা ছিল (P4/P5): {n(len(digest_held))}টি।")
     for c in urgent[:5]:
         who = c.name or c.phone.split(":", 1)[-1]
         lines.append(f"• {who}" + ("" if (c.is_family or privacy.is_private(c)) else f": {(c.need or c.summary or '')[:70]}"))
@@ -434,13 +626,27 @@ async def send_app_digest(db: AsyncSession) -> bool:
         _queue_owner_whatsapp(db, app_cfg, text)
     except Exception:  # noqa: BLE001
         pass
+    if digest_held:  # digested = consumed, in the DB as in the legacy blob
+        try:
+            from app.models.models import Notification
+
+            consumed = [rid for rid, _ in digest_held if rid is not None]
+            if consumed:
+                for r in (await db.execute(select(Notification).where(Notification.id.in_(consumed)))).scalars().all():
+                    r.is_deleted = True
+            kept_blob = [i for i in _load_held(await flow._get_val(db, HELD_KEY))
+                         if not digest_only_priority(int(i.get("p") or 3), None, is_family=bool(i.get("fam")))]
+            await flow._set_val(db, HELD_KEY, json.dumps({"items": kept_blob}, ensure_ascii=False))
+        except Exception:  # noqa: BLE001 — a consume failure must not lose the digest itself
+            logger.warning("app digest held consume failed", exc_info=True)
     await db.commit()
     wake.notify()
     return True
 
 
 async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, d: "brain.Decision", label: str | None = None) -> bool:
-    """Send the alert if the limits allow. Returns True when something was sent."""
+    """Send the alert if the limits allow. Returns True when something was sent.
+    P4/P5 (non-family) never ring the phone: held for the morning digest."""
     try:
         now = brain.now_dhaka()
         if not platforms.may_alert(platforms.settings_for(cfg, platforms.platform_key(contact, cfg.get("custom_platforms"))), d.priority, bool(contact.is_family)):
@@ -451,19 +657,26 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
                                  contact_id=str(contact.id), channel=contact.channel or "whatsapp")
             return False
         who = contact.name or contact.phone.split(":", 1)[-1]
+        if digest_only_priority(d.priority, cfg, is_family=bool(contact.is_family)):
+            # Alarm matrix: P4 silent / P5 digest-only. No phone alert, no
+            # Telegram, no daily-cap spend — held for the morning digest.
+            await _record_held(db, who, d.priority, "P4/P5 — ডাইজেস্টে যাবে", str(contact.id))
+            return False
         try:  # Master Plan §10 (Round 2): the prayer quiet window — during prayer only priority-1
             # breaks through; everything else is held and summarised afterwards, never dropped.
             from app.assistant.master_plan import prayer as _prayer
             from app.assistant.master_plan import switches as _mp_switches
 
             if _mp_switches.is_on("prayer_mode", cfg) and d.priority > 1 and _prayer.current_period(now).get("in_prayer"):
-                await _record_held(db, who, d.priority, "নামাজের সময়", str(contact.id))
+                await _record_held(db, who, d.priority, "নামাজের সময়", str(contact.id),
+                                   is_family=bool(contact.is_family))
                 return False
         except Exception:  # noqa: BLE001 — the prayer window must never break alerting
             pass
         why = await block_reason(db, cfg, d.priority, now)
         if why:
-            await _record_held(db, who, d.priority, why, str(contact.id))  # held, not lost: shown in the app and summarised once the quiet time ends
+            await _record_held(db, who, d.priority, why, str(contact.id),
+                               is_family=bool(contact.is_family))  # held, not lost: shown in the app and summarised once the quiet time ends
             return False
         label = label or flow.PRIO_LABEL.get(d.priority, "")
         if contact.is_family:
@@ -493,6 +706,13 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
         await flow._set_val(db, "inbox_alerts", f"{today}:{await _count_today(db, today) + 1}")
         await db.commit()
         wake.notify()
+        try:  # Phase 10b: opt-in FCM wake (OFF by default; generic text only —
+            # no message words ever ride the FCM payload). Never breaks alerting.
+            if await fcm_enabled(db):
+                await send_fcm_wake(db, title="জরুরি বার্তা", body="অ্যাপে দেখুন।",
+                                    data={"priority": str(d.priority), "kind": "alert"})
+        except Exception:  # noqa: BLE001
+            logger.warning("fcm wake failed", exc_info=True)
         return True
     except Exception:  # noqa: BLE001
         logger.exception("push_owner failed")

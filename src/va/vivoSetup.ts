@@ -12,7 +12,7 @@
  * সুইচও ডিফল্টে বন্ধ; Firebase না থাকলে সুইচ কিছু করে না, স্ক্রিন সেটা সৎভাবে বলে।
  */
 
-export type VivoStepKey = 'high-bg-power' | 'autostart' | 'recents-lock' | 'battery-unrestricted';
+export type VivoStepKey = 'high-bg-power' | 'battery-unrestricted' | 'autostart' | 'pause-if-unused' | 'recents-lock';
 
 export type VivoStep = {
   key: VivoStepKey;
@@ -23,20 +23,39 @@ export type VivoStep = {
   doneLabelBn: string;
 };
 
+/**
+ * ধাপের ক্রম এমনভাবে সাজানো যাতে একই সেটিংস পেজে দুবার যেতে না হয়:
+ * প্রথমে ব্যাটারির দুটি (একই পেজে), তারপর অ্যাপ-তথ্যের দুটি (একই পেজে),
+ * শেষে হাতে করা Recents তালা। প্রতিটি ধাপে সর্বোচ্চ দুই লাইন: কোথায় যাবেন, কী চালু/বন্ধ করবেন।
+ */
 export const VIVO_STEPS: VivoStep[] = [
   {
     key: 'high-bg-power',
-    titleBn: 'পেছনে বেশি বিদ্যুৎ খরচ (High background power)',
+    titleBn: 'পেছনে বেশি বিদ্যুৎ খরচ চালু (High background power)',
     howBn: ['সেটিংস → ব্যাটারি → ব্যাকগ্রাউন্ডে বেশি বিদ্যুৎ খরচ', 'এই অ্যাপটি খুঁজে চালু করুন'],
     open: 'battery',
     doneLabelBn: 'চালু আছে ✓',
   },
   {
+    key: 'battery-unrestricted',
+    titleBn: 'ব্যাটারি: কোনো বাধা নয় (Unrestricted)',
+    howBn: ['একই ব্যাটারি সেটিংসেই থাকুন — নিচের বোতামেও খোলা যায়', 'ব্যাটারি অপ্টিমাইজেশন থেকে এই অ্যাপ বাদ দিন (ছাড় পাওয়া)'],
+    open: 'battery',
+    doneLabelBn: 'ছাড় পাওয়া আছে ✓',
+  },
+  {
     key: 'autostart',
     titleBn: 'অটোস্টার্ট চালু',
-    howBn: ['সেটিংস → অ্যাপ → এই অ্যাপ → অটোস্টার্ট', 'চালু করুন — নইলে ফোন রিস্টার্টের পর সহকারী নিজে শুরু হবে না'],
+    howBn: ['সেটিংস → অ্যাপ → এই অ্যাপ → অটোস্টার্ট চালু করুন', 'নইলে ফোন রিস্টার্টের পর সহকারী নিজে শুরু হবে না'],
     open: 'app',
     doneLabelBn: 'চালু আছে ✓',
+  },
+  {
+    key: 'pause-if-unused',
+    titleBn: '“ব্যবহার না হলে থামিয়ে দিন” বন্ধ (Pause if unused)',
+    howBn: ['একই অ্যাপ-তথ্য পেজে “Pause app activity if unused” খুঁজুন', 'বন্ধ করুন — নইলে কয়েকদিন অ্যাপ না খুললে ফোন অনুমতি কেড়ে নিয়ে সহকারী থামিয়ে দেবে'],
+    open: 'app',
+    doneLabelBn: 'বন্ধ করা আছে ✓',
   },
   {
     key: 'recents-lock',
@@ -45,19 +64,12 @@ export const VIVO_STEPS: VivoStep[] = [
     open: 'manual',
     doneLabelBn: 'তালা দেওয়া আছে ✓',
   },
-  {
-    key: 'battery-unrestricted',
-    titleBn: 'ব্যাটারি: কোনো বাধা নয় (Unrestricted)',
-    howBn: ['নিচের বোতামে ব্যাটারি সেটিংস খুলুন', 'ব্যাটারি অপ্টিমাইজেশন থেকে এই অ্যাপ বাদ দিন (ছাড় পাওয়া)'],
-    open: 'battery',
-    doneLabelBn: 'ছাড় পাওয়া আছে ✓',
-  },
 ];
 
 /** ব্রিজের অবস্থা থেকে কোন ধাপগুলো নিশ্চিতভাবে হয়েছে — বাকিগুলো "জানা যায়নি", ভান করা হয় না। */
 export function vivoStepDone(key: VivoStepKey, status: { batteryExempt: boolean; serviceAlive: boolean }): boolean | null {
   if (key === 'battery-unrestricted') return status.batteryExempt;
-  // অটোস্টার্ট / Recents লক / High background power — Android API দিয়ে পড়া যায় না; মালিক নিজে টিক দেবেন।
+  // অটোস্টার্ট / Pause-if-unused / Recents লক / High background power — Android API দিয়ে পড়া যায় না; মালিক নিজে টিক দেবেন, ভান করা হয় না।
   return null;
 }
 

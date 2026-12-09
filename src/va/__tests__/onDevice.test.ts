@@ -1,13 +1,16 @@
 import { describe, expect, test } from '@jest/globals';
 import {
-  ON_DEVICE_MODEL, describeOnDeviceState, isNarrowTask, mediaRoute, mediaRouteBn,
+  ON_DEVICE_MODEL, describeOnDeviceState, isNarrowTask, isVerifiedReady, mediaRoute, mediaRouteBn,
   narrowTaskGate, onDeviceState, shouldThrottle,
 } from '../onDevice';
 
 describe('onDevice (Phase 5 — ফোনের ছোট মডেল)', () => {
-  test('মডেল APK-তে বান্ডল হয় না — ৪৮৪ MB আলাদা ডাউনলোড', () => {
-    expect(ON_DEVICE_MODEL.bytes).toBeGreaterThan(400 * 1024 * 1024);
-    expect(ON_DEVICE_MODEL.url).toMatch(/^https:\/\/huggingface\.co\//);
+  test('manifest pinned-type, official মান unset বলে blocked — অনুমান করা hash/bytes নেই', () => {
+    expect(ON_DEVICE_MODEL.status).toBe('blocked');
+    expect(ON_DEVICE_MODEL.exactBytes).toBeNull();
+    expect(ON_DEVICE_MODEL.sha256).toBeNull();
+    expect(ON_DEVICE_MODEL.revision).toBeNull();
+    expect(ON_DEVICE_MODEL.url).toBeNull();
     expect(ON_DEVICE_MODEL.fileName.endsWith('.gguf')).toBe(true);
   });
 
@@ -19,13 +22,27 @@ describe('onDevice (Phase 5 — ফোনের ছোট মডেল)', () => 
     expect(isNarrowTask('chat')).toBe(false);
   });
 
-  test('অবস্থা: নেটিভ মডিউল না থাকলে সবসময় unavailable', () => {
-    expect(onDeviceState({ llamaAvailable: false, enabled: true, fileExists: true, downloading: false, hot: false, error: false })).toBe('unavailable');
-    expect(onDeviceState({ llamaAvailable: true, enabled: false, fileExists: true, downloading: false, hot: false, error: false })).toBe('off');
-    expect(onDeviceState({ llamaAvailable: true, enabled: true, fileExists: false, downloading: false, hot: false, error: false })).toBe('not-downloaded');
-    expect(onDeviceState({ llamaAvailable: true, enabled: true, fileExists: false, downloading: true, hot: false, error: false })).toBe('downloading');
-    expect(onDeviceState({ llamaAvailable: true, enabled: true, fileExists: true, downloading: false, hot: false, error: false })).toBe('ready');
-    expect(onDeviceState({ llamaAvailable: true, enabled: true, fileExists: true, downloading: false, hot: true, error: false })).toBe('hot');
+  test('অবস্থা: ফাইল থাকলেই ready নয় — verifying/shadow পেরিয়ে তবেই ready', () => {
+    const base = { llamaAvailable: true, enabled: true, fileExists: true, downloading: false, hot: false, error: false, manifestPinned: true };
+    expect(onDeviceState({ ...base, llamaAvailable: false })).toBe('unavailable');
+    expect(onDeviceState({ ...base, enabled: false })).toBe('off');
+    expect(onDeviceState({ ...base, manifestPinned: false })).toBe('blocked');
+    // shipped manifest blocked: manifestPinned না দিলেও blocked
+    expect(onDeviceState({ llamaAvailable: true, enabled: true, fileExists: true, downloading: false, hot: false, error: false })).toBe('blocked');
+    expect(onDeviceState({ ...base, fileExists: false })).toBe('not-downloaded');
+    expect(onDeviceState({ ...base, fileExists: false, downloading: true })).toBe('downloading');
+    expect(onDeviceState(base)).toBe('verifying'); // ফাইল আছে, যাচাইয়ের প্রমাণ নেই
+    expect(onDeviceState({ ...base, verifying: true, verified: true })).toBe('verifying');
+    expect(onDeviceState({ ...base, corrupt: true, verified: true, shadowPassed: true })).toBe('corrupt');
+    expect(onDeviceState({ ...base, verified: true })).toBe('shadow'); // যাচাই পাস, shadow বাকি
+    expect(onDeviceState({ ...base, verified: true, shadowPassed: true })).toBe('ready');
+    expect(onDeviceState({ ...base, hot: true, verified: true, shadowPassed: true })).toBe('hot');
+    expect(isVerifiedReady('ready')).toBe(true);
+    expect(isVerifiedReady('shadow')).toBe(false);
+    expect(isVerifiedReady('verifying')).toBe(false);
+    expect(describeOnDeviceState('shadow', false)).toContain('shadow');
+    expect(describeOnDeviceState('corrupt', true)).toContain('ঠিক নেই');
+    expect(describeOnDeviceState('verifying', false)).toContain('Verifying');
   });
 
   test('গরম হলে থামে — তাপমাত্রা ৩+ হলেই বন্ধ', () => {
@@ -42,6 +59,10 @@ describe('onDevice (Phase 5 — ফোনের ছোট মডেল)', () => 
     expect(narrowTaskGate({ ...base, task: 'reply' }).ok).toBe(false);
     expect(narrowTaskGate({ ...base, runtime: null }).ok).toBe(false);
     expect(narrowTaskGate({ ...base, state: 'off' }).ok).toBe(false);
+    expect(narrowTaskGate({ ...base, state: 'shadow' }).ok).toBe(false);
+    expect(narrowTaskGate({ ...base, state: 'verifying' }).ok).toBe(false);
+    expect(narrowTaskGate({ ...base, state: 'corrupt' }).ok).toBe(false);
+    expect(narrowTaskGate({ ...base, state: 'blocked' }).ok).toBe(false);
     expect(narrowTaskGate({ ...base, thermalLevel: 4 }).ok).toBe(false);
   });
 

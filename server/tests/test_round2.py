@@ -495,7 +495,7 @@ async def test_deliver_131047_creates_phone_send_request(Session, monkeypatch):
     from app.assistant import wa_send, wa_voice_tts
 
     async def fake_cfg(db, force=False, scope=None):
-        return cfg(enabled=True)
+        return cfg(enabled=True, mode="auto")  # live auto: shadow mode now holds queued replies as drafts at send time
 
     async def fake_send(creds, phone, body):
         raise wa_send.SendError("Re-engagement message (#131047)")
@@ -523,7 +523,7 @@ async def test_deliver_within_window_sends_and_creates_no_phone_request(Session,
     from app.assistant import wa_send, wa_voice_tts
 
     async def fake_cfg(db, force=False, scope=None):
-        return cfg(enabled=True)
+        return cfg(enabled=True, mode="auto")  # live auto: shadow mode now holds queued replies as drafts at send time
 
     async def fake_send(creds, phone, body):
         return "wamid.123"
@@ -992,6 +992,12 @@ async def test_telegram_engine_callback_sets_contact_engine(Session, monkeypatch
     (mk, _engine) = Session
     async with mk() as s:
         c = await person(s, name="রহিম", phone="8801711000020")
+        # Engine buttons now only act on a verifiable, fresh approval card.
+        inc = WaMessage(contact_id=c.id, direction="in", channel="whatsapp", kind="text", body="হ্যালো", status="received")
+        s.add(inc)
+        await s.flush()
+        inc.meta = {"tg_mid": "7", "tg_card": tg._card_meta(c, inc, None)}
+        await s.commit()
         await tg.handle_callback(s, {"id": "cb1", "from": {"id": 999}, "message": {"chat": {"id": 111}, "message_id": 7, "text": "card"},
                                  "data": f"e:rules:{c.id}"})
         await s.refresh(c)

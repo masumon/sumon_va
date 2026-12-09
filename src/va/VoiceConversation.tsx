@@ -6,17 +6,21 @@ import { AppText as Text, AppTextInput as TextInput } from '../ui/AppText';
 import { AppIcon } from '../ui/AppIcon';
 import { useAppPreferences } from '../app/AppPreferences';
 import { va, type F0Result } from './api';
+import { consumeVoiceAutoListen, createVoiceAutoListenGuard, voiceListenHint, voiceListenPill } from './voiceSession';
 import { speakBriefing, startVoiceInput, stopAudio } from '../../modules/va-bridge';
 
 /**
  * "কথা বলুন" — a call-like conversation with the assistant, inside the app.
  *
- * Honest wiring (no fake live call): each turn is push-to-talk. Tapping the mic opens
- * the phone's own speech recogniser (startVoiceInput, bn-BD); the recognised words go
- * to the same assistant command the সহকারী screen uses (va.f0Command); the answer is
- * shown as text and, when the speaker is on, read aloud with the phone's voice
- * (speakBriefing). Nothing records or sends without a tap, and a message the assistant
- * prepares is only sent after the owner taps পাঠান here.
+ * Honest wiring (no fake live call): tapping "কথা বলুন" opens this screen AND starts
+ * listening once, by itself — no second mic tap for the first turn (voiceSession.ts
+ * guard: exactly once per open, never again until the screen is closed and reopened).
+ * Every later turn is push-to-talk. Listening opens the phone's own speech recogniser
+ * (startVoiceInput, bn-BD); the recognised words go to the same assistant command the
+ * সহকারী screen uses (va.f0Command); the answer is shown as text and, when the speaker
+ * is on, read aloud with the phone's voice (speakBriefing). Nothing listens before the
+ * opening tap or after closing, and a message the assistant prepares is only sent
+ * after the owner taps পাঠান here.
  */
 type Turn = { who: 'me' | 'ai'; text: string };
 type VoiceState = 'idle' | 'listening' | 'thinking' | 'speaking';
@@ -38,6 +42,10 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   const [note, setNote] = useState('');
   const scrollRef = useRef<ScrollView>(null);
   const alive = useRef(true);
+  // One auto-listen per open (see voiceSession.ts). The ref survives re-renders and
+  // effect re-runs, so a failed/heard first listen can never restart the mic alone.
+  const autoListenGuard = useRef(createVoiceAutoListenGuard());
+  const stateRef = useRef<VoiceState>('idle');
   const speakTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -48,6 +56,8 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     }
     return () => { alive.current = false; };
   }, [visible]);
+
+  useEffect(() => { stateRef.current = state; }, [state]);
 
   useEffect(() => {
     const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: !reduceMotion }), 60);
@@ -121,6 +131,17 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     }
   }, [ask, bn, state]);
 
+  // The opening tap already said "talk": start listening once, immediately.
+  // consumeVoiceAutoListen returns true only on a hidden → visible transition
+  // while idle; closing re-arms it for the next open, nothing else does.
+  const listenRef = useRef(listen);
+  useEffect(() => { listenRef.current = listen; }, [listen]);
+  useEffect(() => {
+    if (consumeVoiceAutoListen(autoListenGuard.current, visible, stateRef.current)) {
+      void listenRef.current();
+    }
+  }, [visible]);
+
   const decideDraft = useCallback(async (sendIt: boolean) => {
     const d = pending?.draft;
     if (!d) return;
@@ -168,7 +189,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
         >
           <View style={styles.top}>
             <View style={styles.pill}>
-              <Text style={styles.pillText}>{bn ? 'সহকারীর সঙ্গে কথা · চাপ দিয়ে বলুন' : 'Talking with assistant · push-to-talk'}</Text>
+              <Text style={styles.pillText}>{voiceListenPill(bn)}</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'কথা শেষ করুন' : 'End'} onPress={end} style={({ pressed }) => [styles.closeTile, pressed && styles.pressed]}>
               <AppIcon name="close" size={23} color="#FFFFFF" />
@@ -192,8 +213,8 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
                 <Text style={styles.bubbleWho}>{bn ? 'সহকারী' : 'Assistant'}</Text>
                 <Text style={styles.bubbleTextAi}>
                   {bn
-                    ? 'আসসালামু আলাইকুম। আজকের জরুরি, কে অপেক্ষা করছে, বা আপনার কাজের কথা জিজ্ঞেস করুন।'
-                    : 'Assalamu alaikum. Ask about what is urgent, who is waiting, or your tasks.'}
+                    ? 'আসসালামু আলাইকুম। বলুন — আজকের জরুরি, কে অপেক্ষা করছে, বা আপনার কাজের কথা জিজ্ঞেস করুন।'
+                    : 'Assalamu alaikum. Please speak — ask about what is urgent, who is waiting, or your tasks.'}
                 </Text>
               </View>
             ) : turns.map((t, i) => (
@@ -306,7 +327,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
             </Pressable>
           </View>
           <Text style={styles.footNote}>
-            {bn ? 'মাইকে চাপ দিলেই সহকারী শুনবে। বার্তা পাঠানোর আগে সবসময় দেখিয়ে নেবে।' : 'The assistant listens only when you tap the mic, and always shows a message before sending it.'}
+            {voiceListenHint(bn)}
           </Text>
         </KeyboardAvoidingView>
       </LinearGradient>

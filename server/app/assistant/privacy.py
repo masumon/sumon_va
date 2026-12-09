@@ -77,14 +77,33 @@ _CODE = re.compile(r"(?<![\d.,])(?:\d{3}[-\s]\d{3}|\d{4,8})(?![\d.,]?\d)")
 _MONEY_BEFORE = re.compile(r"(?:৳|tk\.?|bdt|rs\.?|usd|\$|taka|টাকা)\s*$", re.I)
 _MONEY_AFTER = re.compile(r"^\s*(?:tk\.?|bdt|taka|টাকা|৳|usd)", re.I)
 MASK = "••••••"
+# A message that is ONLY a code ("482913", "123 456", "৪৮২৯১৩", "A3F9K2") is
+# treated as a one-time code even with no OTP/PIN word around it: that is
+# exactly how codes get forwarded. Whole-message only, so a price, year or
+# quantity inside a sentence ("দাম 5000 টাকা", "2026 সালে") is never touched;
+# a bare number sent alone is masked on the safe side.
+_BARE_CODE = re.compile(
+    r"^(\s*)(?:\d{3}[-\s]\d{3}|\d{4,8}|(?=[A-Za-z0-9]{4,8}\s*[.!?।]?\s*$)(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9]{4,8})(\s*[.!?।]?\s*)$"
+)
+
+
+def is_bare_code(text: str | None) -> bool:
+    """True when the whole message is just a code-like token (see _BARE_CODE)."""
+    return bool(text and _BARE_CODE.match(text.translate(_BN_TO_EN)))
 
 
 def mask_secrets(text: str | None) -> tuple[str, bool]:
     """Hide one-time codes in a message that talks about OTP/verification/PIN/password. Returns (text, changed).
 
     Only runs of 4-8 digits (or 123-456) are hidden, and only when such a word is in the same message; amounts of money are left alone.
+    A bare code-only message is hidden too (is_bare_code).
     The phone may keep the original, but the server never stores, shows, alerts or sends a code to an AI."""
-    if not text or not _SECRET_WORDS.search(text):
+    if not text:
+        return text or "", False
+    bare = _BARE_CODE.match(text.translate(_BN_TO_EN))
+    if bare:
+        return bare.group(1) + MASK + bare.group(2), True
+    if not _SECRET_WORDS.search(text):
         return text or "", False
     changed = False
     out, last = [], 0

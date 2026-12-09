@@ -110,8 +110,19 @@ async def test_telegram_unseals_draft_and_seals_owner_reply(Session, monkeypatch
         await s.commit()
 
         await telegram.send_approval(s, c, inc, "কেমন আছো?", drf)
-        assert sent_texts and "আলহামদুলিল্লাহ ভালো আছি" in sent_texts[0]
+        # Family/private: neither the incoming words nor the draft leave for
+        # Telegram — only redaction placeholders; the owner reads in the app.
+        assert sent_texts and "কেমন আছো?" not in sent_texts[0]
+        assert "আলহামদুলিল্লাহ ভালো আছি" not in sent_texts[0]
         assert "enc1:" not in sent_texts[0]
+        assert "অ্যাপে দেখুন" in sent_texts[0]
+
+        # The buttons still act on the stored (sealed) draft: approval works
+        # even though its text was never shown on the card.
+        note = await telegram._approve_from_telegram(s, str(drf.id), True)
+        assert "যায়নি" not in note and "বদলে গেছে" not in note and "মেয়াদ শেষ" not in note
+        await s.refresh(drf)
+        assert drf.status == "queued"
 
         await telegram._owner_reply_from_telegram(s, "99999", {"message_id": "tg-card-101"}, "আমি আসছি আম্মু")
         out_msgs = (await s.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.reason == "owner"))).scalars().all()

@@ -22,7 +22,14 @@ def who(channel="whatsapp", phone="8801700000000", category="business", **kw):
 def test_every_platform_has_defaults():
     assert set(pf.KEYS) <= set(wc.DEFAULT_CONFIG["platforms"])
     assert pf.settings_for(wc.DEFAULT_CONFIG, "messenger") == pf.default_block()["messenger"]
-    assert pf.settings_for(wc.DEFAULT_CONFIG, "linkedin")["phone_auto"] is False  # only WA/Messenger/Telegram default on
+    assert pf.settings_for(wc.DEFAULT_CONFIG, "linkedin")["phone_auto"] is False
+
+
+def test_phone_auto_defaults_off_on_every_platform():
+    assert all(v["phone_auto"] is False for v in pf.default_block().values())
+    assert all(pf.settings_for({}, k)["phone_auto"] is False for k in pf.KEYS)
+    # ...but the owner's explicit stored opt-in is still honoured
+    assert pf.settings_for({"platforms": {"whatsapp": {"phone_auto": True}}}, "whatsapp")["phone_auto"] is True
 
 
 def test_platform_key_from_channel_and_phone_app():

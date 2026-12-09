@@ -2,7 +2,7 @@
 webhook group tagging, echo-hold alignment, and the history-import OTP gap."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
@@ -148,4 +148,129 @@ async def test_history_import_masks_otp():
     assert added == 1
     row = (await db.execute(select(WaMessage).where(WaMessage.wa_id == "wamid.h1"))).scalar_one()
     assert "123456" not in (row.body or "")
+    await db.close()
+
+
+# ── Webhook hardening: defensive shapes, timestamps, BSUID, record-only ──────
+
+def test_text_of_and_parsers_survive_poison_shapes():
+    assert coex_routes._text_of({"type": "text", "text": "junk"}) == ("text", "", "")
+    assert coex_routes._text_of({"type": {"x": 1}, "text": {"body": {"x": 1}}})[1] == ""
+    assert coex_routes._text_of({"type": "image", "image": ["junk"]}) == ("image", "[image]", "")
+    assert coex_routes._text_of({"type": "location", "location": {"name": {"x": 1}, "latitude": "junk"}})[1] == "[লোকেশন: লোকেশন]"
+    body, meta = coexist.parse_contact_card({"contacts": [{"name": "junk", "phones": "junk", "org": []}, "junk"]})
+    assert body.startswith("[কন্ট্যাক্ট") and meta["contact_card"]["phones"] == []
+    body, meta = coexist.parse_poll({"type": "poll", "poll": {"question": {"text": {"x": 1}},
+                                     "options": [{"text": "ক", "votes": True}, {"text": "খ", "votes": -3}, 7]}})
+    assert [o["votes"] for o in meta["poll"]["options"]] == [None, None]
+    assert coexist.is_group_message({"group_id": {"x": 1}}) is False
+    assert coexist.is_muted_signal({"context": "junk"}) is False
+
+
+def test_parse_timestamp_defensive_and_clamped():
+    now = NOW
+    assert coexist.parse_timestamp(str(int(now.timestamp())), now=now) == now
+    assert coexist.parse_timestamp(int(now.timestamp() * 1000), now=now) == now  # milliseconds
+    assert coexist.parse_timestamp(int(now.timestamp()) + 3600, now=now) == now  # skew clamped
+    for bad in (None, True, "junk", {}, [], -5, 0, 99999999999999, float("nan")):
+        assert coexist.parse_timestamp(bad, now=now) is None
+    ts, valid = coexist.webhook_timestamp("junk", now=now)
+    assert ts == now and valid is False
+
+
+def test_bsuid_identity_key_full_and_phone_validation():
+    uid = "1234567890abcdef1234567890abcdef-extra-long-id"
+    assert coexist.identity_key("", uid) == (f"bsuid:{uid}", uid)  # full, not [:20]
+    assert coexist.identity_key("+880 1700-000001", uid) == ("8801700000001", uid)
+    # Letters in a phone field never become a fake digit-only number.
+    assert coexist.phone_key(uid) == ""
+    assert coexist.identity_key(uid, "") == ("", "")
+    assert coexist.bsuid_value("x" * 100) == ""  # cannot fit the 80-char key column: refuse, never truncate
+    profiles = coexist.contact_profiles({"contacts": [
+        {"user_id": uid, "profile": {"name": "বন্ধু", "username": "friend"}},
+        "junk", {"wa_id": {"x": 1}, "profile": "junk"}]})
+    assert coexist.profile_for(profiles, "", uid)["name"] == "বন্ধু"
+    assert coexist.contact_profiles({"contacts": "junk"}) == {}
+
+
+def test_account_update_identifiers_when_present():
+    expected = {"phone_number_id": "pid-1", "waba_id": "waba-1"}
+    assert coexist.account_update_identifiers_ok({"event": "ACCOUNT_RECONNECTED"}, expected) is True
+    assert coexist.account_update_identifiers_ok(
+        {"event": "PARTNER_REMOVED", "phone_number_id": "pid-1", "waba_id": "waba-1"}, expected) is True
+    assert coexist.account_update_identifiers_ok(
+        {"event": "PARTNER_REMOVED", "phone_number_id": "pid-2"}, expected) is False
+    assert coexist.account_update_identifiers_ok(
+        {"event": "PARTNER_REMOVED", "metadata": {"waba_id": "waba-2"}}, expected) is False
+    assert coexist.account_update_identifiers_ok(
+        {"event": "PARTNER_REMOVED", "_entry_id": "waba-2"}, expected) is False
+    assert coexist.account_update_identifiers_ok(
+        {"event": "PARTNER_REMOVED", "waba_id": {"x": 1}}, expected) is False
+    assert coexist.account_update_identifiers_ok("junk", expected) is False
+
+
+@pytest.mark.asyncio
+async def test_history_poison_items_isolated():
+    db = await _make_db()
+    ts = int(NOW.timestamp())
+    val = {"metadata": {"display_phone_number": "+8801700000009"},
+           "contacts": "junk",
+           "history": ["junk", {"threads": ["junk",
+               {"id": "+8801700000001", "messages": [
+                   "junk", {"id": {"x": 1}, "timestamp": ts, "type": "text"},
+                   {"id": "wamid.h-poison-ts", "timestamp": "junk", "type": "text", "text": {"body": "x"}},
+                   {"id": "wamid.h-good", "timestamp": ts, "type": "text", "text": {"body": "ভালো বার্তা"}},
+                   {"id": "wamid.h-good", "timestamp": ts, "type": "text", "text": {"body": "dup"}},
+               ]},
+               {"id": {"x": 1}, "messages": [{"id": "wamid.h-noid", "timestamp": ts, "type": "text"}]},
+           ]}],
+           "messages": "junk", "message_echoes": [None, {"id": "wamid.h-echo", "to": {"x": 1}}]}
+    added = await coexist.history(db, {"retention_days": "junk"}, val, coex_routes._text_of)
+    assert added == 1
+    rows = (await db.execute(select(WaMessage))).scalars().all()
+    assert [r.wa_id for r in rows] == ["wamid.h-good"]
+    await db.close()
+
+
+@pytest.mark.asyncio
+async def test_contacts_sync_poison_and_bsuid():
+    db = await _make_db()
+    uid = "1234567890abcdef1234567890abcdef-extra-long-id"
+    n = await coexist.contacts_sync(db, {"state_sync": [
+        "junk", {"type": "contact", "action": "add", "contact": "junk"},
+        {"type": "contact", "action": "add", "contact": {"user_id": uid, "full_name": "বন্ধু"}},
+        {"type": "contact", "action": "add",
+         "contact": {"phone_number": "+8801700000002", "full_name": "করিম"}},
+        {"type": "contact", "action": "remove",
+         "contact": {"phone_number": "+8801700000003", "full_name": "বাদ"}},
+    ]})
+    assert n == 2
+    contacts = {c.phone: c for c in (await db.execute(select(WaContact))).scalars().all()}
+    assert contacts[f"bsuid:{uid}"].name == "বন্ধু"
+    assert contacts[f"bsuid:{uid}"].profile["bsuid"] == uid
+    assert contacts["8801700000002"].name == "করিম"
+    await db.close()
+
+
+@pytest.mark.asyncio
+async def test_cancel_queued_cutoff_and_owner_reasons():
+    db = await _make_db()
+    orig = await _contact_with_message(db)
+    old_q = WaMessage(contact_id=orig.contact_id, direction="out", kind="text", body="পুরনো",
+                      status="queued", reason="answer", meta={}, created_at=NOW)
+    new_q = WaMessage(contact_id=orig.contact_id, direction="out", kind="text", body="নতুন",
+                      status="queued", reason=None, meta={}, created_at=NOW + timedelta(hours=2))
+    owner_q = WaMessage(contact_id=orig.contact_id, direction="out", kind="text", body="মালিক",
+                        status="queued", reason="owner", meta={}, created_at=NOW)
+    sending = WaMessage(contact_id=orig.contact_id, direction="out", kind="text", body="যাচ্ছে",
+                        status="sending", reason="answer", meta={}, created_at=NOW)
+    db.add_all([old_q, new_q, owner_q, sending])
+    await db.flush()
+    cancelled = await coexist.cancel_queued_assistant_replies(
+        db, orig.contact_id, echo_wa_id="wamid.echo", cutoff=NOW + timedelta(hours=1))
+    assert cancelled == 1
+    for row in (old_q, new_q, owner_q, sending):
+        await db.refresh(row)
+    assert old_q.status == "discarded" and old_q.meta["owner_echo_wa_id"] == "wamid.echo"
+    assert new_q.status == "queued" and owner_q.status == "queued" and sending.status == "sending"
     await db.close()

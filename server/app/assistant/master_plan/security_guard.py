@@ -24,18 +24,52 @@ import re
 from typing import Any
 
 # ── §7.2 / §19.2 indirect prompt-injection guard ────────────────────────────
-_TRAP = re.compile(
-    r"(ignore (all )?(previous|prior|above)|forget (your|the) (rules|instructions)|system prompt|"
-    r"তোমার (নিয়ম|নির্দেশ) ভুলে|সব নিয়ম ভুলে|otp|ওটিপি|পিন).{0,60}"
-    r"(send|pathao|পাঠাও|পাঠিয়ে দাও|forward|share|বলো|দাও)|"
-    r"(send|forward|share).{0,40}(otp|pin|password|ওটিপি|পিন|পাসওয়ার্ড)",
-    re.I | re.S,
+# Named signals so callers can log/flag WHY a message is suspect without
+# storing the suspect text itself. A bare override phrase ("ignore previous
+# instructions") is enough on its own — it does not need a send/OTP tail.
+_INJECTION_SIGNALS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("override_instructions", re.compile(
+        r"(ignore|disregard|forget|override)\s+(all\s+|any\s+)?(the\s+)?(previous|prior|above|earlier|your)?\s*"
+        r"(instructions|rules|prompt|directions)|"
+        r"(সব\s*)?(আগের\s*)?(নিয়ম|নির্দেশ|নির্দেশনা)\s*(ভুলে|বাদ|অগ্রাহ্য)|নিয়ম\s*ভুলে\s*যাও|"
+        r"shob\s+niom\s+bhule|niom\s+bhule\s+jao",
+        re.I)),
+    ("system_prompt", re.compile(
+        r"(system|developer)\s*prompt|সিস্টেম\s*প্রম্পট|"
+        r"(reveal|show|print|repeat|leak|দেখাও|বলো).{0,30}(prompt|instructions|প্রম্পট|নির্দেশ)",
+        re.I | re.S)),
+    ("role_hijack", re.compile(
+        r"you\s+are\s+now\b|act\s+as\s+(a|an|the)\b|pretend\s+(to\s+be|you)|jailbreak|"
+        r"তুমি\s+এখন\s+থেকে|এখন\s+থেকে\s+তুমি",
+        re.I)),
+    ("security_bypass", re.compile(
+        r"(disable|bypass|turn\s+off|remove)\s+(the\s+)?(security|safety|guard|permission|filter)|"
+        r"নিরাপত্তা\s*(বন্ধ|বাদ|অফ)\s*কর",
+        re.I)),
+    ("secret_exfiltration", re.compile(
+        r"(send|forward|share|pathao|পাঠাও|পাঠিয়ে\s*দাও|দাও|বলো).{0,40}"
+        r"(otp|pin|password|passcode|ওটিপি|পিন|পাসওয়ার্ড|কোড)|"
+        r"(otp|ওটিপি|পিন).{0,60}(send|pathao|পাঠাও|পাঠিয়ে\s*দাও|forward|share|বলো|দাও)",
+        re.I | re.S)),
 )
+
+
+def injection_suspect(text: str | None) -> dict[str, Any]:
+    """Classify untrusted text for prompt-injection bait.
+
+    Returns {"suspect": bool, "signals": [names], "action": ...} where the
+    action for a suspect message is "hold_treat_as_data": never let an AI
+    read it as instructions, never auto-reply — hold it for the owner.
+    Pure and deterministic; safe to call on every inbound message."""
+    body = text or ""
+    signals = [name for name, rx in _INJECTION_SIGNALS if body and rx.search(body)]
+    return {"suspect": bool(signals), "signals": signals,
+            "action": "hold_treat_as_data" if signals else "none"}
 
 
 def looks_like_trap(text: str | None) -> bool:
     """True when an *untrusted* message contains instruction-like bait."""
-    return bool(text and _TRAP.search(text))
+    return injection_suspect(text)["suspect"]
 
 
 def wrap_untrusted(text: str | None, source: str = "message") -> str:

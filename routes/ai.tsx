@@ -15,8 +15,10 @@ import { Page, Status } from '../src/va/Page';
 import { num } from '../src/va/bd';
 import { guideOf } from '../src/va/aiGuides';
 import { isLlamaAvailable, thermalStatus } from '../modules/va-bridge';
-import { PREF_ONDEVICE_ENABLED, readBoolPref, writeBoolPref } from '../src/va/localPrefs';
+import { PREF_ONDEVICE_ENABLED, modelRecordStore, readBoolPref, writeBoolPref } from '../src/va/localPrefs';
 import { HEAT_THERMAL_STOP, NARROW_TASK_BN, ON_DEVICE_MODEL, describeOnDeviceState, downloadProgressBn, onDeviceState } from '../src/va/onDevice';
+import { isPinnedManifest } from '../src/va/localLlm/manifest';
+import type { ModelInstallRecord } from '../src/va/localLlm/modelStore';
 
 const PRIMARY_PROVIDERS = ['auto', 'gemini', 'groq', 'openrouter', 'mistral', 'cloudflare'] as const;
 const EXTRA_PROVIDERS = ['cerebras', 'sambanova', 'zai', 'llm7', 'siliconflow', 'ovh', 'opencode', 'chutes', 'huggingface', 'nvidia', 'cohere', 'vercel', 'openai', 'anthropic', 'deepseek', 'xai', 'local', 'custom'] as const;
@@ -68,6 +70,18 @@ export default function AiScreen() {
   const [busy, setBusy] = useState<string | null>(null);
   const [drop, setDrop] = useState<HubConn | null>(null);
   const h = hub.data;
+  // One-line AI status, backward compatible: older servers may omit `working`
+  // (and `today`), so derive the count from the connections list when present
+  // and show nothing rather than guessing when the data is not there.
+  const hubConns = Array.isArray(h?.connections) ? h.connections : null;
+  const workingCount = h
+    ? (typeof h.working === 'number' ? h.working : hubConns ? hubConns.filter((c) => c.enabled && c.status === 'ok').length : null)
+    : null;
+  const aiStatusLine = h && hubConns && workingCount !== null
+    ? (bn
+      ? `AI অবস্থা: ${num(workingCount, true)}টি চলছে · ${num(hubConns.length, true)}টি সংযোগ${typeof h.today?.count === 'number' ? ` · আজ ${num(h.today.count, true)}বার ব্যবহার` : ''}`
+      : `AI status: ${workingCount} working · ${hubConns.length} connections${typeof h.today?.count === 'number' ? ` · ${h.today.count} uses today` : ''}`)
+    : null;
   const guide = provider === 'auto' ? undefined : guideOf(provider);
   // The server needs more than a key for some providers: Cloudflare an account id, own/other servers an https address.
   const needsUrl = provider === 'local' || provider === 'custom';
@@ -94,13 +108,14 @@ export default function AiScreen() {
       {busy && slow ? <Text style={{ opacity: 0.8, textAlign: 'center' }}>{bn ? 'সময় লাগছে, একটু অপেক্ষা করুন…' : 'Taking a while, please wait…'}</Text> : null}
       {h ? (
         <>
-          <Hero icon="brain" eyebrow={bn ? 'AI সংযোগ' : 'AI connection'} title={h.working ? (bn ? `${num(h.working, true)}টি AI সচল আছে` : `${h.working} AI working`) : (bn ? 'কোনো AI চলছে না' : 'No AI working')} subtitle={bn ? 'একটা ব্যস্ত হলে সহকারী নিজে অন্যটায় চলে যাবে। চাবি এখানে দেখানো হয় না।' : 'If one is busy, the assistant moves to the next by itself. Keys are never shown here.'}>
+          <Hero icon="brain" eyebrow={bn ? 'AI সংযোগ' : 'AI connection'} title={workingCount ? (bn ? `${num(workingCount, true)}টি AI সচল আছে` : `${workingCount} AI working`) : workingCount === 0 ? (bn ? 'কোনো AI চলছে না' : 'No AI working') : (bn ? 'AI অবস্থা জানা যায়নি' : 'AI status unknown')} subtitle={bn ? 'একটা ব্যস্ত হলে সহকারী নিজে অন্যটায় চলে যাবে। চাবি এখানে দেখানো হয় না।' : 'If one is busy, the assistant moves to the next by itself. Keys are never shown here.'}>
             <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
               <HeroStat value={formatBangladeshNumber(h.today.count, language)} label={bn ? 'আজকের ব্যবহার' : 'Used today'} />
               <HeroStat value={formatBangladeshNumber(h.today.paid, language)} label={bn ? 'পেইড ব্যবহার' : 'Paid use'} />
               <HeroStat value={formatBangladeshNumber(h.connections.length, language)} label={bn ? 'সংযোগ' : 'Connections'} />
             </View>
           </Hero>
+          {aiStatusLine ? <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }}>{aiStatusLine}</Text> : null}
           <Card icon="hand-pointing-right" title={bn ? 'কী করবেন' : 'What to do'}>
             <Text style={{ color: colors.textSecondary, fontSize: 14.5, lineHeight: 22 }}>{bn ? 'নিচে প্রতিটি সংযোগের অবস্থা দেখুন। নতুন চাবি যোগ করতে হলে সবার নিচের “নতুন AI চাবি যোগ করুন” অংশে যান — ধাপে ধাপে বলা আছে।' : 'See each connection below. To add a new key, use “Add a new AI key” at the bottom — every step is explained.'}</Text>
           </Card>
@@ -227,20 +242,22 @@ export default function AiScreen() {
 }
 
 /**
- * Phase 5 — ফোনের ছোট মডেল (পরীক্ষামূলক)। মডেল APK-তে নেই — প্রথম চালুতে ডাউনলোড
- * (প্রায় ৪৮৪ MB), সুইচের পেছনে, ডিফল্টে বন্ধ। শুধু সংকীর্ণ কাজ (বিষয় বাছাই,
- * তারিখ/টাকা বের করা, ছোট সারাংশ) — চূড়ান্ত উত্তর কখনো লেখে না। বাংলা/সিলেটি
- * মান যাচাই হয়নি — তাই সবসময় "পরীক্ষামূলক" লেখা থাকে।
+ * ফোনের ছোট মডেল (পরীক্ষামূলক) — সৎ অবস্থা শুধু।
  *
- * llama.rn নেটিভ মডিউল এই বিল্ডে নেই (isLlamaAvailable() false) — ডাউনলোড বোতাম
- * তাই বন্ধ থাকে; মডিউল বসলে (PC বিল্ডে npm i llama.rn + prebuild) তখনই চালু হবে।
+ * ফাইল ফোনে থাকলেই মডেল "তৈরি" নয়: pinned manifest (নির্দিষ্ট সংস্করণ +
+ * exact আকার + SHA-256) বসানো না থাকলে অবস্থা `blocked`, যাচাইয়ের রেকর্ড
+ * না মিললে `verifying`, রেকর্ড মিললেও সর্বোচ্চ `shadow` (shadow মূল্যায়ন
+ * পাসের প্রমাণ এই পর্দায় নেই, তাই `ready` কখনো দেখানো হয় না)।
+ * Pinned manifest + নেটিভ runtime দুটোই না থাকলে সুইচ ও ডাউনলোড বন্ধ।
+ * এই মডেল ভয়েস/ছবি বোঝে না — শুধু সংকীর্ণ লেখার কাজের জন্য ভাবা।
  */
-function isModelReadyOnDisk(): boolean {
+function modelFileInfo(): { exists: boolean; size: number; staged: boolean } {
   try {
     const f = new File(Paths.document, ON_DEVICE_MODEL.fileName);
-    return f.exists && (f.size ?? 0) >= ON_DEVICE_MODEL.bytes * 0.9;
+    const part = new File(Paths.document, `${ON_DEVICE_MODEL.fileName}.part`);
+    return { exists: f.exists, size: f.size ?? 0, staged: part.exists };
   } catch {
-    return false;
+    return { exists: false, size: 0, staged: false };
   }
 }
 
@@ -249,24 +266,60 @@ function OnDeviceCard() {
   const db = useSQLiteContext();
   const { showSnackbar } = useAppFeedback();
   const [enabled, setEnabled] = useState(false);
-  const [fileExists, setFileExists] = useState(isModelReadyOnDisk);
+  const [fileInfo, setFileInfo] = useState(modelFileInfo);
+  const [record, setRecord] = useState<ModelInstallRecord | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [progress, setProgress] = useState('');
   const [thermal] = useState(() => thermalStatus());
   const [failed, setFailed] = useState(false);
   const llama = isLlamaAvailable();
+  const pinned = isPinnedManifest(ON_DEVICE_MODEL);
+  // সুইচ/ডাউনলোডের শর্ত দুটোই: যাচাই করা pinned manifest + নেটিভ runtime।
+  const canUse = llama && pinned;
 
   useEffect(() => {
     let alive = true;
     void readBoolPref(db, PREF_ONDEVICE_ENABLED, false).then((v) => { if (alive) setEnabled(v); }).catch(() => {});
+    void modelRecordStore(db).read().then((r) => { if (alive) setRecord(r); }).catch(() => {});
     return () => { alive = false; };
   }, [db]);
 
-  const state = onDeviceState({ llamaAvailable: llama, enabled, fileExists, downloading, hot: thermal >= HEAT_THERMAL_STOP, error: failed });
+  // যাচাইয়ের রেকর্ড pinned manifest-এর সঙ্গে পুরোপুরি মিললে তবেই "verified";
+  // ফাইলের আকারও exact মিলতে হবে। তবু shadow-এর বেশি নয় (ওপরে দেখুন)।
+  const recordMatches = pinned && record !== null
+    && record.modelId === ON_DEVICE_MODEL.id
+    && record.fileName === ON_DEVICE_MODEL.fileName
+    && record.revision === ON_DEVICE_MODEL.revision
+    && record.exactBytes === ON_DEVICE_MODEL.exactBytes
+    && record.sha256 === ON_DEVICE_MODEL.sha256
+    && fileInfo.exists
+    && fileInfo.size === ON_DEVICE_MODEL.exactBytes;
+
+  const state = !llama
+    ? 'unavailable' as const
+    : !pinned
+      ? 'blocked' as const
+      : onDeviceState({
+        llamaAvailable: llama,
+        enabled,
+        fileExists: fileInfo.exists,
+        downloading,
+        hot: thermal >= HEAT_THERMAL_STOP,
+        error: failed,
+        manifestPinned: pinned,
+        verifying: fileInfo.staged && !recordMatches,
+        verified: recordMatches,
+        shadowPassed: false,
+      });
+
+  const blockedWhy = !llama
+    ? (bn ? 'এই অ্যাপে ফোনের ছোট মডেলের অংশ এখনো বসানো হয়নি' : 'The on-phone model runtime is not in this app yet')
+    : (bn ? 'যাচাই করা মডেলের তথ্য এখনো বসানো হয়নি, তাই ছোট মডেল চালু করা যাবে না' : 'Verified model details are not set yet, so the small model cannot be turned on');
 
   const toggle = async (on: boolean) => {
-    if (on && !llama) {
-      showSnackbar(bn ? 'এই অ্যাপে ফোনের ছোট মডেল এখনো বসানো হয়নি' : 'The on-phone model is not in this app yet', 'info');
+    if (!canUse) {
+      // বন্ধ সুইচ: অবস্থা বদলায় না, সংরক্ষিত পছন্দও ছোঁয়া হয় না।
+      showSnackbar(blockedWhy, 'info');
       return;
     }
     setEnabled(on);
@@ -274,23 +327,25 @@ function OnDeviceCard() {
   };
 
   const download = async () => {
-    if (!llama || downloading) return;
+    const url = ON_DEVICE_MODEL.url;
+    const exactBytes = ON_DEVICE_MODEL.exactBytes;
+    if (!canUse || !enabled || downloading || !url || exactBytes === null) return;
     setDownloading(true);
     setFailed(false);
     setProgress('');
     const part = new File(Paths.document, `${ON_DEVICE_MODEL.fileName}.part`);
-    const dest = new File(Paths.document, ON_DEVICE_MODEL.fileName);
     try {
-      await File.downloadFileAsync(ON_DEVICE_MODEL.url, part, {
+      // শুধু staging ফাইলে নামে — যাচাই (exact আকার/GGUF/SHA-256) শেষ না
+      // হওয়া পর্যন্ত আসল জায়গায় বসে না, ব্যবহারও হয় না।
+      await File.downloadFileAsync(url, part, {
         idempotent: true,
-        onProgress: ({ bytesWritten, totalBytes }) => setProgress(downloadProgressBn(bytesWritten, totalBytes > 0 ? totalBytes : ON_DEVICE_MODEL.bytes)),
+        onProgress: ({ bytesWritten, totalBytes }) => setProgress(downloadProgressBn(bytesWritten, totalBytes > 0 ? totalBytes : exactBytes)),
       });
-      if (dest.exists) dest.delete();
-      part.move(dest);
-      setFileExists(isModelReadyOnDisk());
-      showSnackbar(bn ? 'ফোনের ছোট মডেল নামানো হয়েছে' : 'On-phone model downloaded', 'success');
+      setFileInfo(modelFileInfo());
+      showSnackbar(bn ? 'মডেল নামানো হয়েছে — যাচাই শেষ না হওয়া পর্যন্ত ব্যবহার হবে না' : 'Model downloaded — it will not be used until verification finishes', 'info');
     } catch (e) {
       try { if (part.exists) part.delete(); } catch { /* ignore */ }
+      setFileInfo(modelFileInfo());
       setFailed(true);
       showSnackbar(e instanceof Error ? e.message : (bn ? 'মডেল নামানো যায়নি — ইন্টারনেট দেখে আবার চেষ্টা করুন' : 'Download failed — check internet and retry'), 'danger');
     } finally {
@@ -298,41 +353,60 @@ function OnDeviceCard() {
     }
   };
 
+  const sizeLabel = ON_DEVICE_MODEL.exactBytes !== null ? `${num(Math.round(ON_DEVICE_MODEL.exactBytes / (1024 * 1024)), bn)} MB` : null;
+  const canDownload = canUse && enabled && !downloading && !recordMatches;
+  const stateNote = state === 'blocked'
+    ? (bn ? 'যাচাই করা মডেলের তথ্য (নির্দিষ্ট সংস্করণ, exact আকার ও হ্যাশ) বসানো হয়নি — তাই ডাউনলোড ও সুইচ দুটোই বন্ধ। ফোনে কোনো ফাইল থাকলেও তা ব্যবহার হবে না।' : 'Verified model details (pinned revision, exact size and hash) are not set — download and the switch stay off. Any file already on the phone will not be used.')
+    : state === 'unavailable'
+      ? (bn ? 'এই অ্যাপে ছোট মডেল চালানোর অংশ নেই — ডাউনলোড ও সুইচ বন্ধ।' : 'This build has no small-model runtime — download and the switch stay off.')
+      : state === 'verifying'
+        ? (bn ? 'ফাইল আছে, কিন্তু যাচাই শেষ হয়নি — মডেলটি এখনো তৈরি নয়, ব্যবহারও হচ্ছে না।' : 'A file is present but verification has not finished — the model is not ready and is not being used.')
+        : state === 'shadow'
+          ? (bn ? 'যাচাইয়ের রেকর্ড মিলেছে, তবু এটি শুধু পরীক্ষামূলক (shadow) — উত্তর পাঠায় না, তৈরি বলে ধরা হয় না।' : 'The verification record matches, but this is shadow testing only — it sends no replies and is not counted as ready.')
+          : null;
+
   return (
     <Card icon="cellphone" title={bn ? 'ফোনের ছোট মডেল (পরীক্ষামূলক)' : 'On-phone small model (experimental)'}>
       <Text style={{ fontSize: 13, lineHeight: 20, color: colors.textPrimary }}>
         {bn
-          ? 'ইন্টারনেট বা ক্লাউড AI ছাড়াই ফোনে ছোট কাজ করবে — শুধু বিষয় বাছাই, তারিখ/টাকার অঙ্ক বের করা আর ছোট সারাংশ। চূড়ান্ত উত্তর কখনো লেখে না। বাংলা/সিলেটি কতটা ভালো বুঝবে, তা এখনো পরীক্ষা হয়নি।'
-          : 'Works on the phone without internet or cloud AI — only topic sorting, date/money extraction and short summaries. It never writes the final reply. Bangla/Sylheti quality is unverified.'}
+          ? 'চালু হলে শুধু সংকীর্ণ লেখার কাজে সাহায্য করবে — বিষয় বাছাই, তারিখ/টাকার অঙ্ক বের করা আর ছোট সারাংশ। চূড়ান্ত উত্তর কখনো লেখে না, আর ভয়েস বা ছবি ফোনে বোঝার কাজ এই মডেল করে না। বাংলা/সিলেটি কতটা ভালো বুঝবে, তা এখনো পরীক্ষা হয়নি।'
+          : 'If enabled, it only helps with narrow text jobs — topic sorting, date/money extraction and short summaries. It never writes the final reply, and it does not understand voice or photos on the phone. Bangla/Sylheti quality is unverified.'}
       </Text>
-      <Text style={{ fontSize: 13, fontWeight: '700', marginTop: 8, color: state === 'ready' ? colors.success : state === 'hot' ? colors.warning : colors.textPrimary }}>
+      <Text style={{ fontSize: 13, fontWeight: '700', marginTop: 8, color: state === 'hot' ? colors.warning : colors.textPrimary }}>
         {describeOnDeviceState(state, bn)}
       </Text>
+      {stateNote ? <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textSecondary, marginTop: 4 }}>{stateNote}</Text> : null}
       {Object.entries(NARROW_TASK_BN).map(([k, label]) => (
         <Text key={k} style={{ fontSize: 12.5, color: colors.textSecondary }}>• {label}</Text>
       ))}
       <View style={{ marginTop: 10 }}>
         <ToggleRow
           label={bn ? 'ফোনের ছোট মডেল চালু' : 'On-phone model on'}
-          hint={llama ? (bn ? 'বন্ধ থাকলে সব কাজ ক্লাউড AI-ই করবে।' : 'Off = cloud AI does everything.') : (bn ? 'এই অ্যাপে ছোট মডেল এখনো বসানো হয়নি, তাই সুইচ চালু হবে না।' : 'The small model is not in this app yet, so this switch cannot turn on.')}
-          value={enabled}
+          hint={canUse ? (bn ? 'বন্ধ থাকলে সব কাজ ক্লাউড AI-ই করবে।' : 'Off = cloud AI does everything.') : blockedWhy}
+          value={canUse && enabled}
           onChange={(v) => void toggle(v)}
         />
       </View>
-      {llama && enabled && !fileExists ? (
-        <View style={{ marginTop: 8 }}>
-          <AppButton
-            icon="download"
-            label={downloading ? (bn ? `নামছে… ${progress}` : `Downloading… ${progress}`) : (bn ? `মডেল নামান (${ON_DEVICE_MODEL.sizeBn})` : `Download model (${ON_DEVICE_MODEL.sizeBn})`)}
-            loading={downloading}
-            disabled={downloading}
-            onPress={() => void download()}
-          />
-          <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 6 }}>
-            {bn ? 'ওয়াই-ফাইয়ে নামানো ভালো। মডেল ফোনেই থাকবে, APK বড় হবে না।' : 'Wi-Fi is best. The model stays on the phone; the APK does not grow.'}
-          </Text>
-        </View>
-      ) : null}
+      <View style={{ marginTop: 8 }}>
+        <AppButton
+          icon="download"
+          label={downloading
+            ? (bn ? `নামছে… ${progress}` : `Downloading… ${progress}`)
+            : sizeLabel
+              ? (bn ? `মডেল নামান (${sizeLabel})` : `Download model (${sizeLabel})`)
+              : (bn ? 'মডেল নামান (এখন বন্ধ)' : 'Download model (unavailable yet)')}
+          loading={downloading}
+          disabled={!canDownload}
+          onPress={() => void download()}
+        />
+        <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 6 }}>
+          {canDownload
+            ? (bn ? 'ওয়াই-ফাইয়ে নামানো ভালো। নামানোর পর যাচাই শেষ না হলে মডেল ব্যবহার হবে না।' : 'Wi-Fi is best. After downloading, the model is not used until verification finishes.')
+            : recordMatches
+              ? (bn ? 'যাচাইয়ের রেকর্ড মিলেছে — আবার নামানোর দরকার নেই।' : 'Verification record matches — no need to download again.')
+              : (bn ? 'যাচাই করা মডেলের তথ্য ও ফোনের অংশ দুটোই তৈরি হলে ডাউনলোড চালু হবে।' : 'Download turns on only when verified model details and the phone runtime are both ready.')}
+        </Text>
+      </View>
       {thermal >= HEAT_THERMAL_STOP ? (
         <Text style={{ fontSize: 12.5, color: colors.warning, marginTop: 6 }}>
           {bn ? 'ফোন গরম — ছোট মডেল আপাতত থেমে আছে, ঠান্ডা হলে আবার চলবে।' : 'Phone is hot — the small model is paused until it cools down.'}

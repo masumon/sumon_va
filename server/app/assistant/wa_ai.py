@@ -133,7 +133,7 @@ async def suggest_reply(db: AsyncSession, contact_id: uuid.UUID, instruction: st
     private = privacy.is_private(c)
     _mask_names(c)
     st = brain.current_status(cfg)
-    role = wcfg.active_role_obj(cfg)
+    role = brain.role_for(c, c.category or "", cfg)  # per-person/category role, not just the globally active one
     notes = await flow.active_notes(db, c.id)
     open_tasks = (await db.execute(select(WaTask.title).where(WaTask.contact_id == c.id, WaTask.is_done == False).limit(5))).scalars().all()  # noqa: E712
     msgs = list(reversed((await db.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.status != "draft")
@@ -154,7 +154,8 @@ async def suggest_reply(db: AsyncSession, contact_id: uuid.UUID, instruction: st
     family = bool(c.is_family)
     address = dw.address_for(c)
     fallback = dw.rule_draft(pat, lang, address, family, variant)
-    base = {"pattern": pat.label, "kind": pat.kind, "private": private, "note": PRIVATE_NOTE if private else "", "tone": tone}
+    base = {"pattern": pat.label, "kind": pat.kind, "private": private, "note": PRIVATE_NOTE if private else "", "tone": tone,
+            "role": str(role.get("id") or "")}
 
     thread = "\n".join(f"{'সে' if m.direction == 'in' else 'আমি'}: {words(m)[:240]}" for m in msgs)
     p = c.profile or {}
@@ -243,7 +244,7 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
         return None  # private chats stay unread by AI — unless the owner turned family_ai (everyone-auto) on
     _mask_names(contact)
     st = brain.current_status(cfg)
-    role = wcfg.active_role_obj(cfg)
+    role = brain.role_for(contact, contact.category or "", cfg)
     thread = "\n".join(f"{'সে' if m.direction == 'in' else 'আমি'}: {(privacy.unseal(m.transcript or m.body) or '')[:220]}" for m in msgs[-10:])
     if not thread.strip():
         return None

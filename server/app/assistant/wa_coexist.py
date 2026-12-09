@@ -12,7 +12,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant import privacy
@@ -58,10 +58,188 @@ def _now() -> datetime:
 
 
 def _dt(ts: Any) -> datetime | None:
+    return parse_timestamp(ts)
+
+
+def as_dict(value: Any) -> dict[str, Any]:
+    """Webhook JSON is untrusted shape-wise: anything that is not an object reads as empty."""
+    return value if isinstance(value, dict) else {}
+
+
+def as_list(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
+def scalar_str(value: Any, max_len: int = 200) -> str:
+    """A bounded string for scalar JSON values only (objects/arrays/bools are poison here)."""
+    if isinstance(value, str):
+        return value.strip()[:max_len]
+    if isinstance(value, bool):
+        return ""
+    if isinstance(value, int):
+        return str(value)[:max_len]
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))[:max_len]
+    return ""
+
+
+def parse_timestamp(value: Any, *, now: datetime | None = None, default_now: bool = False) -> datetime | None:
+    """Parse a Meta epoch timestamp defensively.
+
+    Accepts seconds (and milliseconds, which some payload variants emit), as a
+    number or numeric string. Booleans, objects, non-numeric strings, pre-2000
+    values and absurd values are invalid. A timestamp slightly in the future is
+    clamped to ``now`` (clock skew must not poison last-message ordering or the
+    24h automation window); one far in the future is invalid. With
+    ``default_now`` an invalid value falls back to ``now`` so one bad timestamp
+    does not lose an otherwise valid message.
+    """
+    current = now or _now()
+    fallback = current if default_now else None
+    if isinstance(value, bool) or value is None:
+        return fallback
     try:
-        return datetime.fromtimestamp(int(ts), tz=timezone.utc)
-    except (TypeError, ValueError, OverflowError, OSError):
-        return None
+        raw = float(str(value).strip()) if isinstance(value, str) else float(value)
+    except (TypeError, ValueError):
+        return fallback
+    if raw != raw or raw in (float("inf"), float("-inf")):  # NaN / infinity
+        return fallback
+    if raw >= 100_000_000_000:  # milliseconds since epoch
+        raw /= 1000.0
+    # 2000-01-01 .. now+1day; beyond that the value is not a real message time.
+    if raw < 946_684_800 or raw > current.timestamp() + 86_400:
+        return fallback
+    try:
+        parsed = datetime.fromtimestamp(raw, tz=timezone.utc)
+    except (OverflowError, OSError, ValueError):
+        return fallback
+    return min(parsed, current)
+
+
+def webhook_timestamp(value: Any, *, now: datetime | None = None) -> tuple[datetime, bool]:
+    """(timestamp, was_valid) for live webhook items; invalid values use arrival time."""
+    current = now or _now()
+    parsed = parse_timestamp(value, now=current)
+    return (parsed, True) if parsed is not None else (current, False)
+
+
+# ── Identity: phone numbers and BSUIDs (business-scoped user IDs) ────────────
+# Interim BSUID handling (no schema change): a sender with no phone number is
+# keyed by the FULL id as "bsuid:<id>" in the existing phone column (80 chars),
+# never truncated — a truncated key would merge different people. The id and
+# any username/profile name are also kept in contact.profile / message meta so
+# a later phone↔BSUID linking step has the data it needs.
+BSUID_PREFIX = "bsuid:"
+_MAX_CONTACT_KEY = 80  # WaContact.phone column width
+_PHONE_CHARS = re.compile(r"^\+?[\d\s().-]+$")
+
+
+def bsuid_value(value: Any) -> str:
+    """The full BSUID from a from_user_id/to_user_id/user_id field, or "" if unusable."""
+    raw = scalar_str(value, 200)
+    if raw.lower().startswith(BSUID_PREFIX):
+        raw = raw[len(BSUID_PREFIX):].strip()
+    if not raw or len(BSUID_PREFIX) + len(raw) > _MAX_CONTACT_KEY:
+        return ""
+    if any(ch.isspace() or ord(ch) < 32 or ch == "@" for ch in raw):
+        return ""
+    return raw
+
+
+def bsuid_key(value: Any) -> str:
+    uid = bsuid_value(value)
+    return f"{BSUID_PREFIX}{uid}" if uid else ""
+
+
+def phone_key(value: Any) -> str:
+    """Normalized phone key, or "" when the value is not plausibly a phone number.
+
+    Unlike normalize_phone alone, this refuses values containing letters, so a
+    BSUID accidentally placed in a phone field never becomes a fake number made
+    of its digits."""
+    raw = scalar_str(value, 40)
+    if not raw or not _PHONE_CHARS.match(raw):
+        return ""
+    digits = re.sub(r"\D", "", raw)
+    if not 7 <= len(digits) <= 15:
+        return ""
+    return brain.normalize_phone(raw)
+
+
+def identity_key(phone_raw: Any, user_id_raw: Any = None) -> tuple[str, str]:
+    """(contact_key, bsuid): phone wins when present, else the full bsuid: key."""
+    uid = bsuid_value(user_id_raw)
+    phone = phone_key(phone_raw)
+    if phone:
+        return phone, uid
+    return (f"{BSUID_PREFIX}{uid}" if uid else ""), uid
+
+
+def contact_profiles(val: Any) -> dict[str, dict[str, Any]]:
+    """Profile lookup from a webhook value's contacts[], keyed every useful way:
+    normalized phone, raw wa_id, raw user_id and the bsuid: contact key — so an
+    inbound from_user_id and an echo to_user_id both find their display name."""
+    out: dict[str, dict[str, Any]] = {}
+    for entry in as_list(as_dict(val).get("contacts")):
+        c = as_dict(entry)
+        if not c:
+            continue
+        profile = as_dict(c.get("profile"))
+        name = scalar_str(profile.get("name") or c.get("name"), 120)
+        username = scalar_str(profile.get("username") or c.get("username"), 80)
+        uid = bsuid_value(c.get("user_id") or profile.get("user_id"))
+        info: dict[str, Any] = {"name": name, "username": username, "bsuid": uid,
+                                "wa_id": scalar_str(c.get("wa_id"), 40)}
+        keys = {phone_key(c.get("wa_id")), scalar_str(c.get("wa_id"), 40),
+                uid, f"{BSUID_PREFIX}{uid}" if uid else ""}
+        for key in keys:
+            if key:
+                out.setdefault(key, info)
+    return out
+
+
+def profile_for(profiles: dict[str, dict[str, Any]], phone_raw: Any, user_id_raw: Any = None) -> dict[str, Any]:
+    uid = bsuid_value(user_id_raw)
+    for key in (phone_key(phone_raw), scalar_str(phone_raw, 40), uid,
+                f"{BSUID_PREFIX}{uid}" if uid else ""):
+        if key and key in profiles:
+            return profiles[key]
+    return {}
+
+
+def apply_profile_meta(contact: WaContact, profile: dict[str, Any] | None, bsuid: str = "") -> None:
+    """Merge BSUID/username/profile-name into contact.profile (never clobbering other keys)."""
+    info = as_dict(profile)
+    uid = bsuid_value(bsuid) or bsuid_value(info.get("bsuid"))
+    patch: dict[str, Any] = {}
+    if uid:
+        patch["bsuid"] = uid
+        patch["identity_type"] = "bsuid" if str(contact.phone or "").startswith(BSUID_PREFIX) else "phone+bsuid"
+    if scalar_str(info.get("username"), 80):
+        patch["username"] = scalar_str(info.get("username"), 80)
+    if scalar_str(info.get("name"), 120):
+        patch["profile_name"] = scalar_str(info.get("name"), 120)
+    if not patch:
+        return
+    existing = contact.profile if isinstance(contact.profile, dict) else {}
+    contact.profile = {**existing, **patch}
+    if not contact.name and patch.get("profile_name"):
+        contact.name = str(patch["profile_name"])[:120]
+
+
+def identity_meta(key: str, bsuid: str, profile: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Message-meta identity fields for a BSUID-bearing item (empty for plain phone)."""
+    uid = bsuid_value(bsuid)
+    if not uid:
+        return {}
+    meta: dict[str, Any] = {
+        "bsuid": uid,
+        "identity_type": "bsuid" if key.startswith(BSUID_PREFIX) else "phone+bsuid",
+    }
+    username = scalar_str(as_dict(profile).get("username"), 80)
+    if username:
+        meta["username"] = username
+    return meta
 
 
 def _describe_intent_fallback(text: str, kind: str, category: str) -> str:
@@ -84,11 +262,51 @@ async def alert(db: AsyncSession, key: str, title: str, body: str, hours: float 
     await create_notification(db, type="wa_connection", severity=severity, title=title, body=body, link=SETUP_LINK)
 
 
-async def account_update(db: AsyncSession, val: dict[str, Any]) -> bool:
-    ev = str(val.get("event") or "")
+def account_update_identifiers_ok(val: Any, expected: dict[str, Any] | None = None) -> bool:
+    """Validate account_update identifiers *when present*.
+
+    Meta may carry phone_number_id / waba_id (top-level or under metadata), and
+    the webhook entry id is the WABA id. An identifier that is present but does
+    not match the configured one means the event is for another account and
+    must not flip this connection's lost/back state. Absent identifiers, or a
+    configured value we do not know yet, do not block the event (preserving the
+    old behaviour for payloads without identifiers)."""
+    value = as_dict(val)
+    if not value:
+        return False
+    want = as_dict(expected)
+    metadata = as_dict(value.get("metadata"))
+    def _first(*values: Any) -> Any:
+        return next((v for v in values if v is not None and not (isinstance(v, str) and not v.strip())), None)
+
+    checks = (
+        (_first(value.get("phone_number_id"), metadata.get("phone_number_id")), want.get("phone_number_id")),
+        (_first(value.get("waba_id"), value.get("business_account_id"),
+                value.get("whatsapp_business_account_id"), metadata.get("waba_id")),
+         want.get("waba_id")),
+        (value.get("_entry_id"), want.get("waba_id")),
+    )
+    for present, configured in checks:
+        if present is None or (isinstance(present, str) and not present.strip()):
+            continue
+        got = scalar_str(present, 80)
+        if not got:  # present but not a scalar identifier — poison, do not trust it
+            return False
+        known = scalar_str(configured, 80)
+        if known and got != known:
+            return False
+    return True
+
+
+async def account_update(db: AsyncSession, val: dict[str, Any],
+                         expected: dict[str, Any] | None = None) -> bool:
+    value = as_dict(val)
+    if not account_update_identifiers_ok(value, expected):
+        return False
+    ev = scalar_str(value.get("event"), 60)
     if ev == "PARTNER_REMOVED":
-        info = val.get("disconnection_info") or {}
-        why = LOST_REASONS.get(str(info.get("reason")), "কারণ জানানো হয়নি")
+        info = as_dict(value.get("disconnection_info"))
+        why = LOST_REASONS.get(scalar_str(info.get("reason"), 60), "কারণ জানানো হয়নি")
         by = "আপনার দিক থেকে" if info.get("initiated_by") == "USER" else "WhatsApp-এর সিস্টেম থেকে"
         await flow._set_val(db, LOST_KEY, why)
         await alert(db, "lost", "WhatsApp Coexistence সংযোগ কেটে গেছে",
@@ -106,158 +324,485 @@ async def account_update(db: AsyncSession, val: dict[str, Any]) -> bool:
 
 
 async def edit_or_revoke(db: AsyncSession, m: dict[str, Any], text_of: TextOf) -> bool:
-    t = m.get("type")
+    msg = as_dict(m)
+    t = scalar_str(msg.get("type"), 30)
     if t not in ("edit", "revoke"):
         return False
-    body = m.get(t) or {}
-    orig = body.get("original_message_id")
+    body = as_dict(msg.get(t))
+    orig = scalar_str(body.get("original_message_id"), 120)
     row = (await db.execute(select(WaMessage).where(WaMessage.wa_id == orig, WaMessage.direction == "in"))).scalar_one_or_none() if orig else None
     if row:
         if t == "revoke":
             row.body, row.transcript = DELETED_TEXT, None
-            row.meta = {**(row.meta or {}), "revoked": True}
+            row.meta = {**(row.meta if isinstance(row.meta, dict) else {}), "revoked": True}
         else:
-            _, text, _ = text_of(body.get("message") or {})
-            if text:
+            _, text, _ = text_of(as_dict(body.get("message")))
+            if isinstance(text, str) and text:
                 c = await db.get(WaContact, row.contact_id)
                 plain_edit, _ = privacy.mask_secrets(text[:4000])  # Phase 9: an edited-in OTP must never be stored plain
                 row.body = privacy.seal(plain_edit) if c and privacy.is_private(c) else plain_edit
-                row.meta = {**(row.meta or {}), "edited": True}
+                row.meta = {**(row.meta if isinstance(row.meta, dict) else {}), "edited": True}
     return True
+
+
+# ── Record-only inbound kinds: stored + deduplicated, never automated ───────
+RECORD_ONLY_TYPES = ("unsupported", "system", "errors")
+_RECORD_ONLY_BODY = {
+    "unsupported": "[অসমর্থিত বার্তা — ফোনের WhatsApp-এ দেখুন]",
+    "system": "[সিস্টেম বার্তা]",
+    "errors": "[সিস্টেম ত্রুটি]",
+}
+
+
+def _record_only_detail(m: dict[str, Any], wa_type: str) -> dict[str, Any]:
+    """Bounded, scalar-only detail for a record-only row's meta (no raw payload)."""
+    detail: dict[str, Any] = {"record_only": True, "wa_type": wa_type}
+    if wa_type == "unsupported":
+        sub = as_dict(m.get("unsupported"))
+        for src, dst in (("type", "unsupported_type"), ("details", "unsupported_details")):
+            if scalar_str(sub.get(src), 160):
+                detail[dst] = scalar_str(sub.get(src), 160)
+    elif wa_type == "system":
+        sub = as_dict(m.get("system"))
+        if scalar_str(sub.get("type"), 80):
+            detail["system_type"] = scalar_str(sub.get("type"), 80)
+    elif wa_type == "errors":
+        codes = [scalar_str(as_dict(e).get("code"), 40) for e in as_list(m.get("errors"))[:5]]
+        detail["error_codes"] = [c for c in codes if c]
+    return detail
+
+
+async def record_only_message(
+    db: AsyncSession,
+    m: dict[str, Any],
+    *,
+    key: str = "",
+    bsuid: str = "",
+    profile: dict[str, Any] | None = None,
+    ts: datetime | None = None,
+) -> bool:
+    """Store an unsupported/system/errors message exactly once, for the record.
+
+    Returns True when the item was one of these kinds (handled — the caller must
+    NOT queue automation for it), False for ordinary messages. Deduplication is
+    by wa_id: a redelivered webhook neither stores a second row nor re-alerts.
+    The row is status="skipped" (visible in the thread, never a reply trigger),
+    unread/state are untouched, and only unsupported raises the owner alert."""
+    msg = as_dict(m)
+    wa_type = scalar_str(msg.get("type"), 30)
+    if wa_type not in RECORD_ONLY_TYPES:
+        return False
+    wid = scalar_str(msg.get("id"), 120)
+    if not key:
+        key, bsuid = identity_key(msg.get("from"), msg.get("from_user_id"))
+    if wid and (await db.execute(select(WaMessage.id).where(WaMessage.wa_id == wid))).first():
+        return True  # duplicate delivery: already recorded (and already alerted)
+    if not wid or not key:
+        # Nothing durable to dedup on / nobody to attach it to: still handled
+        # (never automated), and unsupported still warns the owner once per window.
+        if wa_type == "unsupported":
+            who = (key or scalar_str(msg.get("from"), 40))[-4:]
+            await _safe_alert(db, f"unsup-{who}", "একটি বার্তা এখানে আসেনি — ফোনের WhatsApp-এ দেখুন",
+                              "কেউ বিশেষ ধরনের বার্তা পাঠিয়েছে যা ক্লাউডে পড়া যায়নি।", hours=0.17, severity="info")
+        return True
+    when = ts or webhook_timestamp(msg.get("timestamp"))[0]
+    contact = await flow.upsert_contact(db, key, scalar_str(as_dict(profile).get("name"), 120) or None)
+    apply_profile_meta(contact, profile, bsuid)
+    body = _RECORD_ONLY_BODY[wa_type]
+    if wa_type == "system":
+        # A system body is Meta's own notice text; keep it (masked, bounded).
+        notice = scalar_str(as_dict(msg.get("system")).get("body"), 500)
+        if notice:
+            body = privacy.mask_secrets(notice)[0]
+    stored = privacy.seal(body) if privacy.is_private(contact) else body
+    meta = {**_record_only_detail(msg, wa_type), **identity_meta(key, bsuid, profile)}
+    db.add(WaMessage(contact_id=contact.id, direction="in", wa_id=wid, kind="other",
+                     body=stored, status="skipped", meta=meta, created_at=when))
+    if contact.last_message_at is None or when > aware_dt(contact.last_message_at):
+        contact.last_message_at = when
+    await db.flush()
+    if wa_type == "unsupported":
+        who = key[-4:]
+        await _safe_alert(db, f"unsup-{who}", "একটি বার্তা এখানে আসেনি — ফোনের WhatsApp-এ দেখুন",
+                          f"কেউ (…{who}) বিশেষ ধরনের বার্তা পাঠিয়েছে যা ক্লাউডে পড়া যায়নি।",
+                          hours=0.17, severity="info")
+    return True
+
+
+async def _safe_alert(db: AsyncSession, *args: Any, **kwargs: Any) -> None:
+    """An alert failure must never roll back the message record that caused it."""
+    try:
+        async with db.begin_nested():
+            await alert(db, *args, **kwargs)
+    except Exception:  # noqa: BLE001 — secondary signal; the record stands
+        pass
 
 
 async def unsupported(db: AsyncSession, m: dict[str, Any]) -> bool:
-    if m.get("type") != "unsupported":
+    """Back-compat wrapper: unsupported messages are now recorded + deduplicated."""
+    if scalar_str(as_dict(m).get("type"), 30) != "unsupported":
         return False
-    who = str(m.get("from") or "")[-4:]
-    await alert(db, f"unsup-{who}", "একটি বার্তা এখানে আসেনি — ফোনের WhatsApp-এ দেখুন",
-                f"কেউ (…{who}) বিশেষ ধরনের বার্তা পাঠিয়েছে যা ক্লাউডে পড়া যায়নি।", hours=0.17, severity="info")
-    return True
+    return await record_only_message(db, m)
+
+
+def aware_dt(value: datetime) -> datetime:
+    return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+
+
+# ── Delivery statuses: monotonic, with pricing/conversation meta ─────────────
+_DELIVERY_RANK = {"sent": 1, "delivered": 2, "read": 3, "played": 4, "deleted": 5}
+
+
+def _status_error(s: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
+    errors: list[dict[str, Any]] = []
+    for entry in as_list(s.get("errors"))[:3]:
+        e = as_dict(entry)
+        if not e:
+            continue
+        item: dict[str, Any] = {}
+        for field in ("code", "title", "message", "details"):
+            if scalar_str(e.get(field), 200):
+                item[field] = scalar_str(e.get(field), 200)
+        if item:
+            errors.append(item)
+    first = errors[0] if errors else {}
+    return str(first.get("title") or first.get("message") or "")[:290], errors
+
+
+def _pricing_meta(s: dict[str, Any]) -> dict[str, Any]:
+    """Sanitized pricing/conversation/recipient meta from a status object.
+
+    Only known scalar fields are kept, bounded — the raw status payload is
+    never stored wholesale."""
+    meta: dict[str, Any] = {}
+    pricing = as_dict(s.get("pricing"))
+    if pricing:
+        kept: dict[str, Any] = {}
+        if isinstance(pricing.get("billable"), bool):
+            kept["billable"] = pricing["billable"]
+        for field in ("pricing_model", "category", "type"):
+            if scalar_str(pricing.get(field), 60):
+                kept[field] = scalar_str(pricing.get(field), 60)
+        if kept:
+            meta["pricing"] = kept
+    conversation = as_dict(s.get("conversation"))
+    if conversation:
+        kept = {}
+        if scalar_str(conversation.get("id"), 80):
+            kept["id"] = scalar_str(conversation.get("id"), 80)
+        origin_type = scalar_str(as_dict(conversation.get("origin")).get("type"), 60)
+        if origin_type:
+            kept["origin_type"] = origin_type
+        expiry = parse_timestamp(conversation.get("expiration_timestamp"))
+        if expiry is not None:
+            kept["expiration_timestamp"] = expiry.isoformat(timespec="seconds")
+        if kept:
+            meta["conversation"] = kept
+    recipient_bsuid = bsuid_value(s.get("recipient_user_id"))
+    if recipient_bsuid:
+        meta["recipient_bsuid"] = recipient_bsuid
+    return meta
+
+
+def apply_delivery_status(row: WaMessage, s: Any) -> bool:
+    """Apply one Meta status object to a stored outbound row, monotonically.
+
+    sent < delivered < read < played < deleted; a late/out-of-order status
+    never regresses delivery, and a failure arriving after delivery/read is
+    ignored. A success arriving after a failure supersedes it (clears the
+    error). Pricing/conversation meta is merged even when the status itself
+    is a regression, since Meta may attach it to any copy. Unknown statuses
+    are ignored entirely. Returns True when delivery/failure state advanced."""
+    status_obj = as_dict(s)
+    incoming = scalar_str(status_obj.get("status"), 12).lower()
+    if incoming not in _DELIVERY_RANK and incoming != "failed":
+        return False
+    meta = dict(row.meta) if isinstance(row.meta, dict) else {}
+    for meta_key, meta_value in _pricing_meta(status_obj).items():
+        existing = meta.get(meta_key)
+        if isinstance(existing, dict) and isinstance(meta_value, dict):
+            meta[meta_key] = {**existing, **meta_value}  # partial pricing copies accumulate
+        else:
+            meta[meta_key] = meta_value
+    current = scalar_str(row.delivery, 12).lower()
+    current_rank = _DELIVERY_RANK.get(current, 1 if row.status == "sent" else 0)
+    advanced = False
+    if incoming == "failed":
+        if current_rank < 2 and current != "failed":  # not yet delivered: failure is real
+            error_text, errors = _status_error(status_obj)
+            row.delivery = "failed"
+            if row.status in ("queued", "sending", "sent", "failed"):
+                row.status = "failed"
+            row.error = error_text or row.error
+            if errors:
+                meta["delivery_errors"] = errors
+            advanced = True
+    elif _DELIVERY_RANK[incoming] > current_rank or current == "failed":
+        row.delivery = incoming
+        if row.status in ("queued", "sending", "sent", "failed"):
+            row.status = "sent"
+        if current == "failed" or row.error:
+            row.error = None
+            meta.pop("delivery_errors", None)
+        advanced = True
+    if advanced:
+        when = parse_timestamp(status_obj.get("timestamp"))
+        if when is not None:
+            meta["delivery_status_at"] = when.isoformat(timespec="seconds")
+    row.meta = meta
+    return advanced
+
+
+# ── Owner echo cancels queued assistant replies ──────────────────────────────
+_OWNER_QUEUED_REASONS = ("owner", "manual", "owner_voice", "scheduled_job")
+
+
+async def cancel_queued_assistant_replies(
+    db: AsyncSession,
+    contact_id: Any,
+    *,
+    echo_wa_id: str = "",
+    cutoff: datetime | None = None,
+) -> int:
+    """Discard still-queued assistant replies for a contact the owner just answered.
+
+    Owner/manual/scheduled queued rows are the owner's own words and survive.
+    Each row is claimed with a status='queued' conditional update, so a reply
+    the sender has already claimed ('sending') is never retro-cancelled.
+    ``cutoff`` (for a delayed/old echo) limits cancellation to replies queued
+    at or before it, so an old echo cannot kill a reply to a newer message."""
+    where = [WaMessage.contact_id == contact_id, WaMessage.direction == "out",
+             WaMessage.status == "queued",
+             or_(WaMessage.reason.is_(None), WaMessage.reason.notin_(_OWNER_QUEUED_REASONS))]
+    if cutoff is not None:
+        where.append(WaMessage.created_at <= cutoff)
+    rows = (await db.execute(select(WaMessage).where(*where))).scalars().all()
+    cancelled = 0
+    for row in rows:
+        meta = {**(row.meta if isinstance(row.meta, dict) else {}),
+                "cancelled_by_owner_echo": True,
+                **({"owner_echo_wa_id": echo_wa_id[:120]} if echo_wa_id else {})}
+        result = await db.execute(
+            update(WaMessage)
+            .where(WaMessage.id == row.id, WaMessage.status == "queued")
+            .values(status="discarded", send_after=None, meta=meta,
+                    error="আপনি নিজে উত্তর দিয়েছেন — সহকারীর অপেক্ষমাণ উত্তর বাতিল করা হয়েছে")
+        )
+        cancelled += int(result.rowcount or 0)
+        db.expire(row)
+    return cancelled
 
 
 async def history(db: AsyncSession, cfg: dict[str, Any], val: dict[str, Any], text_of: TextOf) -> int:
-    biz = brain.normalize_phone((val.get("metadata") or {}).get("display_phone_number", ""))
-    keep_from = _now() - timedelta(days=max(180, int(cfg.get("retention_days", 180))))
-    profile_names = {
-        brain.normalize_phone(str(c.get("wa_id") or "")): str((c.get("profile") or {}).get("name") or "").strip()
-        for c in (val.get("contacts") or [])
-        if c.get("wa_id")
-    }
+    value = as_dict(val)
+    config = as_dict(cfg)
+    biz = phone_key(as_dict(value.get("metadata")).get("display_phone_number"))
+    try:
+        retention = int(config.get("retention_days", 180))
+    except (TypeError, ValueError):
+        retention = 180
+    keep_from = _now() - timedelta(days=max(180, retention))
+    profiles = contact_profiles(value)
     added, progress, declined = 0, None, False
 
-    async def _import_thread(phone: str, msgs: list[dict[str, Any]], phase: Any = None, force_out: bool | None = None) -> None:
+    async def _import_thread(key: str, msgs: list[Any], phase: Any = None, force_out: bool | None = None) -> None:
         nonlocal added
-        if not phone or not msgs:
+        if not key or not msgs or added >= MAX_IMPORT:
             return
-        have = set((await db.execute(select(WaMessage.wa_id).where(WaMessage.wa_id.in_([x["id"] for x in msgs])))).scalars().all())
-        contact: WaContact | None = None
+        # Prefilter poison/duplicate/expired items before touching the DB, so a
+        # thread of nothing importable does not create a contact (old behaviour).
+        candidates: list[tuple[dict[str, Any], str, datetime]] = []
+        seen: set[str] = set()
+        for raw in msgs:
+            x = as_dict(raw)
+            wid = scalar_str(x.get("id"), 120)
+            ts = _dt(x.get("timestamp"))
+            if not wid or wid in seen or not ts or ts < keep_from:
+                continue
+            seen.add(wid)
+            candidates.append((x, wid, ts))
+            if added + len(candidates) >= MAX_IMPORT:
+                break
+        if not candidates:
+            return
+        have = set((await db.execute(
+            select(WaMessage.wa_id).where(WaMessage.wa_id.in_([wid for _, wid, _ in candidates]))
+        )).scalars().all())
+        candidates = [c for c in candidates if c[1] not in have]
+        if not candidates:
+            return
+        profile = profiles.get(key) or {}
+        contact = await flow.upsert_contact(db, key, scalar_str(profile.get("name"), 120) or None)
+        key_bsuid = key[len(BSUID_PREFIX):] if key.startswith(BSUID_PREFIX) else scalar_str(profile.get("bsuid"), 80)
+        apply_profile_meta(contact, profile, key_bsuid)
+        contact_id, contact_private = contact.id, privacy.is_private(contact)
+        safe_phase = phase if isinstance(phase, (int, float)) and not isinstance(phase, bool) else scalar_str(phase, 40) or None
         latest_in_body = ""
         latest_in_ts: datetime | None = None
-        for x in msgs:
-            ts = _dt(x.get("timestamp"))
-            if x["id"] in have or not ts or ts < keep_from or added >= MAX_IMPORT:
+        latest_ts: datetime | None = None
+        for x, wid, ts in candidates:
+            try:
+                async with db.begin_nested():  # one poison history item loses only itself
+                    if scalar_str(x.get("type"), 40) == "media_placeholder":
+                        kind, body = "other", "[ছবি/ভিডিও/ফাইল — পুরনো চ্যাট থেকে]"
+                    else:
+                        kind, body, _ = text_of(x)
+                    kind = scalar_str(kind, 12) or "other"
+                    body = body if isinstance(body, str) else scalar_str(body, 4000)
+                    out = force_out if force_out is not None else (
+                        bool(scalar_str(x.get("to"), 40) or bsuid_value(x.get("to_user_id")))
+                        or (bool(biz) and phone_key(x.get("from")) == biz))
+                    safe_body, _ = privacy.mask_secrets(body[:4000])  # Phase 9 (OTP gap): imported history is masked like live ingest
+                    stored_body = privacy.seal(safe_body) if contact_private else safe_body
+                    item_bsuid = bsuid_value(x.get("to_user_id") if out else x.get("from_user_id")) or key_bsuid
+                    db.add(WaMessage(contact_id=contact_id, direction="out" if out else "in", wa_id=wid, kind=kind,
+                                     body=stored_body, status=IMPORTED, reason="owner" if out else None,
+                                     created_at=ts,
+                                     meta={"imported": True, "phase": safe_phase,
+                                           **identity_meta(key, item_bsuid, profile)}))
+                    await db.flush()
+            except Exception:  # noqa: BLE001 — poison-item isolation
                 continue
-            if x.get("type") == "media_placeholder":
-                kind, body = "other", "[ছবি/ভিডিও/ফাইল — পুরনো চ্যাট থেকে]"
-            else:
-                kind, body, _ = text_of(x)
-            out = force_out if force_out is not None else (bool(x.get("to")) or (bool(biz) and brain.normalize_phone(str(x.get("from") or "")) == biz))
-            contact = contact or await flow.upsert_contact(db, phone, profile_names.get(phone) or None)
-            safe_body, _ = privacy.mask_secrets(body[:4000])  # Phase 9 (OTP gap): imported history is masked like live ingest
-            stored_body = privacy.seal(safe_body) if privacy.is_private(contact) else safe_body
-            db.add(WaMessage(contact_id=contact.id, direction="out" if out else "in", wa_id=x["id"], kind=kind, body=stored_body,
-                             status=IMPORTED, reason="owner" if out else None, created_at=ts, meta={"imported": True, "phase": phase}))
-            if contact.last_message_at is None or ts > contact.last_message_at:
-                contact.last_message_at = ts
+            added += 1
+            if latest_ts is None or ts > latest_ts:
+                latest_ts = ts
             if not out and body and not body.startswith("[") and (latest_in_ts is None or ts >= latest_in_ts):
                 latest_in_ts, latest_in_body = ts, body
-            added += 1
-        if contact and latest_in_body and (not getattr(contact, "need", None) or getattr(contact, "need", None) == "ফোনের কন্টাক্ট তালিকা থেকে যুক্ত"):
-            k_in = brain.classify_kind(latest_in_body, cfg)
-            cat_in = brain.category_for(latest_in_body, cfg, contact, k_in, "whatsapp")
-            p_in, _ = brain.rule_priority(latest_in_body, cfg, contact, k_in, False)
-            contact.priority = p_in
-            if not getattr(contact, "category", None):
-                contact.category = cat_in
-            contact.need = _describe_intent_fallback(latest_in_body, k_in, cat_in)[:200]
-            if privacy.is_private(contact, cat_in):
-                contact.summary = "ব্যক্তিগত বার্তা (লেখা সুরক্ষিত)"
-            else:
-                contact.summary = privacy.mask_secrets(latest_in_body)[0][:200]
+        if latest_ts is not None:
+            try:
+                await db.refresh(contact)
+            except Exception:  # noqa: BLE001
+                contact = await db.get(WaContact, contact_id)
+            if contact is not None and (contact.last_message_at is None or latest_ts > aware_dt(contact.last_message_at)):
+                contact.last_message_at = latest_ts
+        if contact and latest_in_body:
+            try:  # summary enrichment is secondary; never lose imported rows to it
+                if not getattr(contact, "need", None) or getattr(contact, "need", None) == "ফোনের কন্টাক্ট তালিকা থেকে যুক্ত":
+                    k_in = brain.classify_kind(latest_in_body, config)
+                    cat_in = brain.category_for(latest_in_body, config, contact, k_in, "whatsapp")
+                    p_in, _ = brain.rule_priority(latest_in_body, config, contact, k_in, False)
+                    contact.priority = p_in
+                    if not getattr(contact, "category", None):
+                        contact.category = cat_in
+                    contact.need = _describe_intent_fallback(latest_in_body, k_in, cat_in)[:200]
+                    if privacy.is_private(contact, cat_in):
+                        contact.summary = "ব্যক্তিগত বার্তা (লেখা সুরক্ষিত)"
+                    else:
+                        contact.summary = privacy.mask_secrets(latest_in_body)[0][:200]
+            except Exception:  # noqa: BLE001
+                pass
 
-    for h in val.get("history") or []:
-        if h.get("errors"):
-            declined = declined or any(str(e.get("code")) == "2593109" for e in h["errors"])
+    async def _safe_import_thread(key: str, msgs: list[Any], phase: Any = None,
+                                  force_out: bool | None = None) -> None:
+        nonlocal added
+        before = added
+        try:
+            async with db.begin_nested():  # a poison thread loses only itself
+                await _import_thread(key, msgs, phase=phase, force_out=force_out)
+        except Exception:  # noqa: BLE001 — poison-thread isolation
+            added = before
+
+    for raw_h in as_list(value.get("history")):
+        h = as_dict(raw_h)
+        if not h:
             continue
-        md = h.get("metadata") or {}
-        progress = md.get("progress", progress)
-        for th in h.get("threads") or []:
-            phone = brain.normalize_phone(str(th.get("id") or ""))
-            msgs = [x for x in th.get("messages") or [] if x.get("id")]
-            await _import_thread(phone, msgs, phase=md.get("phase"))
+        errors = as_list(h.get("errors"))
+        if errors:
+            declined = declined or any(scalar_str(as_dict(e).get("code"), 40) == "2593109" for e in errors)
+            continue
+        md = as_dict(h.get("metadata"))
+        if isinstance(md.get("progress"), (int, float)) and not isinstance(md.get("progress"), bool):
+            progress = md["progress"]
+        for raw_th in as_list(h.get("threads")):
+            th = as_dict(raw_th)
+            if not th:
+                continue
+            # Thread id is a phone, or (BSUID interim) a bare user id.
+            key, _ = identity_key(th.get("id"), th.get("user_id") or th.get("id"))
+            await _safe_import_thread(key, as_list(th.get("messages")), phase=md.get("phase"))
 
-    flat_in: dict[str, list[dict[str, Any]]] = {}
-    for x in val.get("messages") or []:
-        if x.get("id"):
-            ph = brain.normalize_phone(str(x.get("from") or ""))
-            if ph:
-                flat_in.setdefault(ph, []).append(x)
-    for ph, msgs in flat_in.items():
-        await _import_thread(ph, msgs, phase="flat_in", force_out=False)
+    flat_in: dict[str, list[Any]] = {}
+    for raw_x in as_list(value.get("messages")):
+        x = as_dict(raw_x)
+        if scalar_str(x.get("id"), 120):
+            key, _ = identity_key(x.get("from"), x.get("from_user_id"))
+            if key:
+                flat_in.setdefault(key, []).append(x)
+    for key, msgs in flat_in.items():
+        await _safe_import_thread(key, msgs, phase="flat_in", force_out=False)
 
-    flat_out: dict[str, list[dict[str, Any]]] = {}
-    for x in val.get("message_echoes") or []:
-        if x.get("id"):
-            ph = brain.normalize_phone(str(x.get("to") or ""))
-            if ph:
-                flat_out.setdefault(ph, []).append(x)
-    for ph, msgs in flat_out.items():
-        await _import_thread(ph, msgs, phase="flat_out", force_out=True)
+    flat_out: dict[str, list[Any]] = {}
+    for raw_x in as_list(value.get("message_echoes")):
+        x = as_dict(raw_x)
+        if scalar_str(x.get("id"), 120):
+            key, _ = identity_key(x.get("to"), x.get("to_user_id"))
+            if key:
+                flat_out.setdefault(key, []).append(x)
+    for key, msgs in flat_out.items():
+        await _safe_import_thread(key, msgs, phase="flat_out", force_out=True)
 
     try:
         old = json.loads(await flow._get_val(db, STATE_KEY) or "{}")
     except ValueError:
         old = {}
     old = old if isinstance(old, dict) else {}
+    try:
+        old_count = int(old.get("count", 0))
+    except (TypeError, ValueError):
+        old_count = 0
     await flow._set_val(db, STATE_KEY, json.dumps({
         "at": _now().isoformat(timespec="seconds"), "progress": progress if progress is not None else old.get("progress"),
-        "count": int(old.get("count", 0)) + added, "declined": declined or bool(old.get("declined") and not added)}))
+        "count": old_count + added, "declined": declined or bool(old.get("declined") and not added)}))
     return added
 
 
 async def contacts_sync(db: AsyncSession, val: dict[str, Any]) -> int:
     names: dict[str, str] = {}
-    for s in (val.get("state_sync") or [])[:5000]:
-        c = s.get("contact") or {}
-        phone = brain.normalize_phone(str(c.get("phone_number") or ""))
-        name = str(c.get("full_name") or c.get("first_name") or "").strip()
-        if s.get("type") == "contact" and s.get("action") == "add" and phone and name:
-            names[phone] = name[:120]
+    bsuids: dict[str, str] = {}
+    for raw_s in as_list(as_dict(val).get("state_sync"))[:5000]:
+        s = as_dict(raw_s)
+        c = as_dict(s.get("contact"))
+        if not s or not c:
+            continue
+        key, uid = identity_key(c.get("phone_number"), c.get("user_id"))
+        name = scalar_str(c.get("full_name") or c.get("first_name"), 120)
+        if s.get("type") == "contact" and s.get("action") == "add" and key and name:
+            names[key] = name
+            if uid:
+                bsuids[key] = uid
     if not names:
         return 0
     try:
-        old_pb = json.loads(await flow._get_val(db, "wa_phonebook_names") or "{}")
-        if not isinstance(old_pb, dict):
-            old_pb = {}
-        old_pb.update(names)
-        trimmed_pb = dict(list(old_pb.items())[-3000:])
-        await flow._set_val(db, "wa_phonebook_names", json.dumps(trimmed_pb, ensure_ascii=False))
-    except Exception:
+        async with db.begin_nested():
+            old_pb = json.loads(await flow._get_val(db, "wa_phonebook_names") or "{}")
+            if not isinstance(old_pb, dict):
+                old_pb = {}
+            old_pb.update(names)
+            trimmed_pb = dict(list(old_pb.items())[-3000:])
+            await flow._set_val(db, "wa_phonebook_names", json.dumps(trimmed_pb, ensure_ascii=False))
+    except Exception:  # noqa: BLE001 — phonebook cache is secondary
         pass
     rows = (await db.execute(select(WaContact).where(WaContact.phone.in_(list(names))))).scalars().all()
-    known_phones = set()
+    known_keys = set()
     n = 0
     for c in rows:
-        known_phones.add(c.phone)
+        known_keys.add(c.phone)
+        apply_profile_meta(c, {"name": names[c.phone]}, bsuids.get(c.phone, ""))
         if not c.name:
             c.name, n = names[c.phone][:120], n + 1
     if isinstance(db, AsyncSession):
         cfg_pb = await flow.wcfg.load_config(db)
-        for ph, nm in names.items():
-            if ph not in known_phones:
-                inferred_cat = brain.category_for(nm, cfg_pb, None, "other", "personal")
+        for key, nm in names.items():
+            if key not in known_keys:
+                try:
+                    inferred_cat = brain.category_for(nm, cfg_pb, None, "other", "personal")
+                except Exception:  # noqa: BLE001
+                    inferred_cat = None
                 safe_cat = inferred_cat if inferred_cat not in ("personal", "business") else None
-                db.add(WaContact(phone=ph, name=nm[:120], category=safe_cat, state="done", unread=0, need="ফোনের কন্টাক্ট তালিকা থেকে যুক্ত"))
+                contact = WaContact(phone=key, name=nm[:120], category=safe_cat, state="done", unread=0,
+                                    need="ফোনের কন্টাক্ট তালিকা থেকে যুক্ত")
+                apply_profile_meta(contact, {"name": nm}, bsuids.get(key, ""))
+                db.add(contact)
                 n += 1
     return n
 
@@ -275,18 +820,18 @@ def parse_contact_card(m: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     Meta shape: {"contacts": [{"name": {"formatted_name": ...}, "phones": [{"phone": ...,
     "type": "CELL"}], "emails": [...], "org": {"company": ...}}]}. Returns (body, meta).
     """
-    cards = m.get("contacts") or []
-    if not isinstance(cards, list):
-        cards = []
+    cards = as_list(as_dict(m).get("contacts"))
     shown: list[str] = []
     parsed: list[dict[str, Any]] = []
     for c in cards[:3]:
         if not isinstance(c, dict):
             continue
-        nm = c.get("name") or {}
-        name = str(nm.get("formatted_name") or " ".join(p for p in (nm.get("first_name"), nm.get("last_name")) if p) or "").strip()
-        phones = [str(p.get("phone") or "").strip() for p in (c.get("phones") or []) if isinstance(p, dict) and p.get("phone")]
-        company = str((c.get("org") or {}).get("company") or "").strip()
+        nm = as_dict(c.get("name"))
+        name = scalar_str(nm.get("formatted_name"), 120) or " ".join(
+            p for p in (scalar_str(nm.get("first_name"), 60), scalar_str(nm.get("last_name"), 60)) if p)
+        phones = [scalar_str(p.get("phone"), 40) for p in as_list(c.get("phones"))
+                  if isinstance(p, dict) and scalar_str(p.get("phone"), 40)]
+        company = scalar_str(as_dict(c.get("org")).get("company"), 120)
         shown.append(" — ".join(p for p in (name, phones[0] if phones else "", company) if p) or "কন্ট্যাক্ট")
         parsed.append({"name": name, "phones": phones[:5], "company": company})
     if not parsed:
@@ -297,21 +842,22 @@ def parse_contact_card(m: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
 
 def _poll_question(poll: dict[str, Any]) -> str:
-    q = poll.get("question")
+    q = as_dict(poll).get("question")
     if isinstance(q, dict):
-        return str(q.get("text") or "").strip()
-    return str(q or "").strip()
+        return scalar_str(q.get("text"), 500)
+    return scalar_str(q, 500)
 
 
 def _poll_options(poll: dict[str, Any]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
-    for o in poll.get("options") or []:
+    for o in as_list(as_dict(poll).get("options"))[:20]:
         if isinstance(o, dict):
-            text = str(o.get("text") or o.get("title") or "").strip()
+            text = scalar_str(o.get("text") or o.get("title"), 200)
             votes = o.get("votes")
-            out.append({"text": text, "votes": int(votes) if isinstance(votes, int) else None})
+            valid_votes = votes if isinstance(votes, int) and not isinstance(votes, bool) and 0 <= votes <= 1_000_000 else None
+            out.append({"text": text, "votes": valid_votes})
         elif isinstance(o, str):
-            out.append({"text": o.strip(), "votes": None})
+            out.append({"text": o.strip()[:200], "votes": None})
     return out
 
 
@@ -322,13 +868,12 @@ def parse_poll(m: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     new poll, and {"poll_update": {"poll_id": ..., "poll": {...}, "vote": {...}}} for votes.
     Returns (body, meta); meta["poll"] always carries question/options/votes.
     """
-    upd = m.get("poll_update") or {}
-    poll = (upd.get("poll") if isinstance(upd, dict) else None) or m.get("poll") or {}
-    if not isinstance(poll, dict):
-        poll = {}
+    msg = as_dict(m)
+    upd = as_dict(msg.get("poll_update"))
+    poll = as_dict(upd.get("poll")) or as_dict(msg.get("poll"))
     question = _poll_question(poll)
     options = _poll_options(poll)
-    poll_id = str(upd.get("poll_id") or poll.get("id") or "")[:80]
+    poll_id = scalar_str(upd.get("poll_id") or poll.get("id"), 80)
     is_update = bool(upd)
     if not question and not options:
         return "[পোল]", {"poll": {"question": "", "options": [], "poll_id": poll_id, "is_update": is_update}}
@@ -338,7 +883,7 @@ def parse_poll(m: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     body = "[পোল" + (" (ভোট)" if is_update else "") + f": {question}" + (f" — {opt_txt}" if opt_txt else "") + "]"
     return body, {"poll": {
         "question": question, "options": options, "poll_id": poll_id, "is_update": is_update,
-        "allow_multiple": bool(poll.get("allow_multiple_answers")),
+        "allow_multiple": poll.get("allow_multiple_answers") is True,
     }}
 
 
@@ -346,29 +891,27 @@ def is_group_message(m: dict[str, Any], val: dict[str, Any] | None = None) -> bo
     """Webhook group detection. Meta's Cloud API does not document a group flag, so every
     candidate signal is checked defensively; a hit tags meta.group=True so wa_flow's group
     gate refuses any auto-reply (the listener path already tags it the same way)."""
-    if m.get("group_id") or m.get("is_group") is True:
+    msg = as_dict(m)
+    if scalar_str(msg.get("group_id"), 80) or msg.get("is_group") is True:
         return True
-    ctx = m.get("context") or {}
-    if isinstance(ctx, dict) and ctx.get("group_id"):
+    if scalar_str(as_dict(msg.get("context")).get("group_id"), 80):
         return True
-    if (val or {}).get("group_id"):
-        return True
-    return False
+    return bool(scalar_str(as_dict(val).get("group_id"), 80))
 
 
 def is_muted_signal(m: dict[str, Any]) -> bool:
     """Mute state, where the webhook provides it. Meta currently sends no mute field,
     so this is normally False — it exists so a future mute signal is recorded instead
     of silently dropped (the digest surfaces the listener-only loss risk instead)."""
-    return m.get("muted") is True or (isinstance(m.get("context"), dict) and m["context"].get("muted") is True)
+    msg = as_dict(m)
+    return msg.get("muted") is True or as_dict(msg.get("context")).get("muted") is True
 
 
 async def reply_context_meta(db: AsyncSession, m: dict[str, Any]) -> dict[str, Any]:
     """Parse context/reply-to: every reply records meta.reply_to. A reply whose quoted id
     is NOT a stored message is (almost always) a status reply — status messages are never
     stored as rows — so it is also marked meta.status_reply=True."""
-    ctx = m.get("context") or {}
-    reply_to = str(ctx.get("id") or "")[:120] if isinstance(ctx, dict) else ""
+    reply_to = scalar_str(as_dict(as_dict(m).get("context")).get("id"), 120)
     if not reply_to:
         return {}
     known = (await db.execute(select(WaMessage.id).where(WaMessage.wa_id == reply_to))).first()
@@ -380,20 +923,23 @@ async def link_reaction(db: AsyncSession, m: dict[str, Any], phone: str, ts: dat
     WAS a reaction (handled — the caller must not store it as a standalone line).
     The emoji lands in the original row's meta.reactions; an empty emoji removes it.
     When the original is unknown there is nothing to link to, so nothing is stored."""
-    if m.get("type") != "reaction":
+    msg = as_dict(m)
+    if scalar_str(msg.get("type"), 30) != "reaction":
         return False
-    r = m.get("reaction") or {}
-    target = str(r.get("message_id") or "")[:120]
-    emoji = str(r.get("emoji") or "")[:12]
+    r = as_dict(msg.get("reaction"))
+    target = scalar_str(r.get("message_id"), 120)
+    emoji = scalar_str(r.get("emoji"), 12)
     if not target:
         return True
     row = (await db.execute(select(WaMessage).where(WaMessage.wa_id == target))).scalar_one_or_none()
     if not row:
         return True
-    meta = dict(row.meta or {})
-    reactions = [x for x in (meta.get("reactions") or []) if isinstance(x, dict)]
+    meta = dict(row.meta) if isinstance(row.meta, dict) else {}
+    reactions = [x for x in as_list(meta.get("reactions")) if isinstance(x, dict)]
     if emoji:
-        reactions.append({"emoji": emoji, "by": phone, "at": ts.isoformat(timespec="seconds")})
+        # One reaction per person: redelivery/reaction-change replaces, never duplicates.
+        reactions = [x for x in reactions if x.get("by") != phone]
+        reactions.append({"emoji": emoji, "by": phone, "at": aware_dt(ts).isoformat(timespec="seconds")})
         meta["reaction"] = emoji
     else:
         reactions = [x for x in reactions if x.get("by") != phone]
@@ -437,19 +983,19 @@ async def merge_webhook_audio(db: AsyncSession, phone: str, msg: WaMessage, ts: 
     if not digits:
         return None
     for row in await _recent_voice_candidates(db, digits, ts, kind="text"):
-        meta = row.meta or {}
+        meta = row.meta if isinstance(row.meta, dict) else {}
         if not meta.get("voice_note") or meta.get("merged_into"):
             continue
         secs = meta.get("voice_duration_sec")
-        if secs is None or row.id == msg.id:
+        if not isinstance(secs, int) or isinstance(secs, bool) or not 0 <= secs <= 86400 or row.id == msg.id:
             continue
-        msg.meta = {**(msg.meta or {}), "voice_duration_sec": int(secs), "voice_merged": True}
+        msg.meta = {**(msg.meta if isinstance(msg.meta, dict) else {}), "voice_duration_sec": secs, "voice_merged": True}
         row.status = "discarded"
         row.meta = {**meta, "merged_into": msg.wa_id or str(msg.id), "voice_merged": True}
         twin_contact = await db.get(WaContact, row.contact_id)
         if twin_contact and twin_contact.id != msg.contact_id and (twin_contact.unread or 0) > 0:
             twin_contact.unread = max(0, int(twin_contact.unread) - 1)
-        return {"duration_sec": int(secs), "listener_row_id": str(row.id)}
+        return {"duration_sec": secs, "listener_row_id": str(row.id)}
     return None
 
 
@@ -461,11 +1007,13 @@ async def merge_listener_voice(db: AsyncSession, sender_key: str, ts: datetime, 
     digits = _digits_tail(sender_key)
     if not digits or duration_s is None:
         return None
+    if not isinstance(duration_s, int) or isinstance(duration_s, bool) or not 0 <= duration_s <= 86400:
+        return None
     for row in await _recent_voice_candidates(db, digits, ts, kind="audio"):
-        meta = row.meta or {}
+        meta = row.meta if isinstance(row.meta, dict) else {}
         if meta.get("voice_duration_sec") is not None or meta.get("voice_merged"):
             continue
-        row.meta = {**meta, "voice_duration_sec": int(duration_s), "voice_merged": True}
+        row.meta = {**meta, "voice_duration_sec": duration_s, "voice_merged": True}
         return row
     return None
 
@@ -473,9 +1021,9 @@ async def merge_listener_voice(db: AsyncSession, sender_key: str, ts: datetime, 
 def media_arrival_meta(meta: dict[str, Any] | None, media_id: str, kind: str, now: datetime) -> dict[str, Any]:
     """Persist media metadata + expiry on arrival (meta JSON — no schema change).
     Inbound media IDs expire 7 days after arrival, so the expiry is recorded now."""
-    out = dict(meta or {})
-    out["media_id"] = media_id
-    out["media_kind"] = kind
+    out = dict(meta) if isinstance(meta, dict) else {}
+    out["media_id"] = scalar_str(media_id, 120)
+    out["media_kind"] = scalar_str(kind, 12) or "other"
     out["media_expires_at"] = (now + timedelta(days=MEDIA_TTL_DAYS)).isoformat(timespec="seconds")
     return out
 
@@ -483,17 +1031,18 @@ def media_arrival_meta(meta: dict[str, Any] | None, media_id: str, kind: str, no
 async def refresh_poll_original(db: AsyncSession, contact_id: Any, poll_meta: dict[str, Any]) -> None:
     """A poll vote update also refreshes the original poll row's stored options/votes,
     so the thread always shows the latest count next to the question."""
-    poll = poll_meta.get("poll") or {}
-    poll_id = str(poll.get("poll_id") or "")
+    poll = as_dict(as_dict(poll_meta).get("poll"))
+    poll_id = scalar_str(poll.get("poll_id"), 80)
     if not poll_id:
         return
     rows = (await db.execute(
         select(WaMessage).where(WaMessage.contact_id == contact_id, WaMessage.direction == "in")
         .order_by(WaMessage.created_at.desc()).limit(50))).scalars().all()
     for row in rows:
-        old = (row.meta or {}).get("poll") or {}
+        row_meta = row.meta if isinstance(row.meta, dict) else {}
+        old = as_dict(row_meta.get("poll"))
         if old.get("poll_id") == poll_id and not old.get("is_update"):
-            row.meta = {**(row.meta or {}), "poll": {**old, "options": poll.get("options") or old.get("options")}}
+            row.meta = {**row_meta, "poll": {**old, "options": as_list(poll.get("options")) or old.get("options")}}
             return
 
 
@@ -517,7 +1066,7 @@ async def download_and_record_media(media_id: str, message_id: Any, creds: dict[
             async with AsyncSessionLocal() as db:
                 row = await db.get(WaMessage, message_id)
                 if row:
-                    row.meta = {**(row.meta or {}), "media_download_failed": result["reason"]}
+                    row.meta = {**(row.meta if isinstance(row.meta, dict) else {}), "media_download_failed": result["reason"]}
                 await db.commit()
         except Exception:  # noqa: BLE001
             pass
@@ -533,7 +1082,7 @@ async def download_and_record_media(media_id: str, message_id: Any, creds: dict[
         async with AsyncSessionLocal() as db:
             row = await db.get(WaMessage, message_id)
             if row:
-                row.meta = {**(row.meta or {}),
+                row.meta = {**(row.meta if isinstance(row.meta, dict) else {}),
                             "media_downloaded": True,
                             "media_size": len(raw),
                             "media_mime": mime,

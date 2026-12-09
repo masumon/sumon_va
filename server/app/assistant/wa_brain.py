@@ -27,6 +27,7 @@ DHAKA = timezone(timedelta(hours=6))
 PROTECTED = {
     "urgent", "identity", "note", "blocked", "owner_active", "family",
     "condolence", "sick", "sensitive", "vip_tactful", "voice", "media_ack", "call_missed",
+    "group", "political", "injection_suspect",  # hard stops: no AI rewrite may reopen them
 }  # never reworded or overwritten by casual AI rewrites
 _CARE_REASONS = ("urgent", "sick", "condolence")  # one caring acknowledgement per 30 minutes, whichever came first
 _SPLIT = re.compile(r"[\s,.!?;:।'\"()\-]+")
@@ -43,6 +44,81 @@ _SCAM = re.compile(r"(?:বিকাশ|নগদ|রকেট|ব্যাং�
 _CONDOLENCE = re.compile(r"ইন্নালিল্লাহ|মারা\s*গেছে|মারা\s*গেছেন|ইন্তেকাল|মৃত্যু|passed\s+away|\bdied\b", re.I)
 _SICK = re.compile(r"অসুস্থ|জ্বর|হাসপাতাল|ডাক্তার|দুর্ঘটনা|accident|hospital|sick|fever", re.I)
 _CURRENCY = re.compile(r"(৳|টাকা|\btk\b|\btaka\b|\bbdt\b|\$|\busd\b|ডলার)", re.I)
+
+# ── security hard stops (audit slice) ─────────────────────────────────────────
+# Political talk is EXCLUDED by the owner's rule: there is deliberately NO
+# "political" category (CATEGORIES below never gains one) — a political
+# message is simply held for the owner, unanswered, whatever category the
+# person already has. Shop work that merely mentions an election/voter ID
+# (printing a banner, an ID card) is business, not political talk.
+_POLITICAL = re.compile(
+    r"রাজনীতি|রাজনৈতিক|দলীয়|বিরোধী\s*দল|ক্ষমতাসীন|আওয়ামী\s*লীগ|বিএনপি|জামায়াত|জাতীয়\s*পার্টি|"
+    r"ভোট\s*(দিন|দেবেন|দাও|চাই|দিতে)|প্রার্থী(কে|র)?\s*(ভোট|সমর্থন)|মিছিলে\s*(যা|আস|যোগ)|"
+    r"নির্বাচনে\s*(দাঁড়|জিত|হার|ভোট)|সরকার\s*(পতন|বদল|নামা)|"
+    r"\bpolitics\b|\bpolitical\b|\belection\s+(campaign|rally|vote)\b|\bvote\s+for\b|"
+    r"\bawami\s+league\b|\bbnp\b|\bjamaat\b|rajneeti|nirbachon(e|er)?\s+(vote|bhot)",
+    re.I,
+)
+_POLITICAL_SERVICE = re.compile(
+    r"প্রিন্ট|ব্যানার|পোস্টার|লিফলেট|ডিজাইন|ভোটার\s*(আইডি|কার্ড)|print|banner|poster|leaflet|design|voter\s*(id|card)",
+    re.I,
+)
+
+
+def is_political(text: str | None) -> bool:
+    """Political discussion/persuasion — a hard stop, never a category."""
+    body = text or ""
+    if not _POLITICAL.search(body):
+        return False
+    # A print/design order mentioning an election is shop work; only a
+    # persuasion/discussion marker (party, vote-for, politics itself) stops it.
+    if _POLITICAL_SERVICE.search(body) and not re.search(
+            r"রাজনীতি|রাজনৈতিক|আওয়ামী\s*লীগ|বিএনপি|জামায়াত|ভোট\s*(দিন|দেবেন|দাও|চাই)|\bpolitics\b|\bpolitical\b|\bvote\s+for\b",
+            body, re.I):
+        return False
+    return True
+
+
+# Asking the price is held for the owner: the assistant must never quote or
+# negotiate a price the owner did not write (an owner note, or the ABO
+# "prices" switch he turned on himself, are the only exceptions). A mere
+# statement of an amount ("দাম ৫০০০ টাকা হলে পাঠিয়ে দাও") is money, not a
+# price-ask, and keeps its existing "money" hold.
+_PRICE_ASK = re.compile(
+    r"দাম\s*কত|কত\s*দাম|মূল্য\s*কত|কত\s*মূল্য|রেট\s*কত|কত\s*রেট|খরচ\s*কত|কত\s*খরচ|"
+    r"কত\s*টাকা\s*(হবে|লাগবে|পড়বে|নেবেন|নিবেন)?\s*(\?|জান|বল|$)|কত\s*পড়বে|মোট\s*কত|"
+    r"দামটা?\s*(জানাবেন|জানান|বলবেন|বলুন|জানতে)|রেট\s*(লিস্ট|জানাবেন|বলবেন)|"
+    r"\bhow\s+much\b|\bwhat('s|\s+is)\s+the\s+(price|cost|rate)\b|\b(price|cost|rate)\s*\?|"
+    r"\bprice\s*list\b|dam\s*koto|koto\s*taka|rate\s*koto",
+    re.I,
+)
+
+
+def is_price_ask(text: str | None) -> bool:
+    """True when the sender is asking what something costs."""
+    return bool(text and _PRICE_ASK.search(text))
+
+
+def group_early_gate(meta: Any = None, contact: Any = None) -> dict[str, Any] | None:
+    """Early group-chat gate, checked BEFORE any AI reading or reply drafting.
+
+    Groups never receive auto-replies (owner rule). wa_flow currently only
+    overrides the reply after decide() has already run; callers should call
+    this first with the message meta (and/or contact) and, on a hit, store
+    the message silently with reason "group" — no AI read, no draft, no
+    alert. Returns the hold verdict, or None for a 1-to-1 chat."""
+    m = meta if isinstance(meta, dict) else {}
+    phone = str(getattr(contact, "phone", "") or m.get("from") or m.get("chat_id") or "")
+    hit = bool(
+        m.get("group") or m.get("is_group") or m.get("group_id")
+        or str(m.get("chat_type") or "").lower() == "group"
+        or getattr(contact, "is_group", False) or getattr(contact, "group_id", None)
+        or phone.endswith("@g.us")  # WhatsApp group JID
+    )
+    if not hit:
+        return None
+    return {"action": "silent", "reason": "group", "notify": False, "handoff": False,
+            "note": "গ্রুপের বার্তা — সহকারী উত্তর লেখে না, আপনি নিজে গ্রুপে উত্তর দেবেন"}
 
 
 # ── small pure helpers ────────────────────────────────────────────────────────
@@ -288,13 +364,39 @@ _PROMISE = re.compile(
 )
 
 
-def guard_text(candidate: str, allowed: str, limit: int = 420) -> str | None:
-    """A generated sentence is used only if it adds no money word, no number and no time/delivery promise that is not in the allowed facts."""
+_BN_TO_EN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+_PRICE_PAIR = re.compile(
+    r"(?:৳|টাকা|tk\.?|bdt|taka|usd|ডলার|\$)[\s:.-]*([0-9][0-9,]*)|([0-9][0-9,]*)[\s:.-]*(?:টাকা|৳|tk\.?|bdt|taka|usd|ডলার)",
+    re.I,
+)
+
+
+def _price_amounts(text: str) -> set[str]:
+    """Amounts actually stated AS a price (number next to a currency word),
+    digit-script and comma normalised: "৫০০ টাকা" and "Tk 500" are the same."""
+    out = set()
+    for m in _PRICE_PAIR.finditer((text or "").translate(_BN_TO_EN_DIGITS)):
+        raw = (m.group(1) or m.group(2) or "").replace(",", "").lstrip("0")
+        out.add(raw or "0")
+    return out
+
+
+def guard_text(candidate: str, allowed: str, limit: int = 420, untrusted: str = "") -> str | None:
+    """A generated sentence is used only if it adds no money word, no number and no time/delivery promise that is not in the allowed facts.
+
+    Price claims are stricter: the exact amount must appear in `allowed` as a
+    stated price (number beside a currency word), not merely as some number
+    and some currency word in different corners. Numbers from `untrusted`
+    (the customer's own words — e.g. "৫০০ টাকায় হবে?") never ground a price:
+    pass the customer's text there and only trusted facts in `allowed`."""
     c = (candidate or "").strip()
     if not c or len(c) > limit:
         return None
     if _CURRENCY.search(c) and not _CURRENCY.search(allowed or ""):
         return None
+    claimed = _price_amounts(c)
+    if claimed and not claimed <= (_price_amounts(allowed or "") - _price_amounts(untrusted or "")):
+        return None  # a price the trusted facts never stated (or only the customer suggested)
     made = {m.group(0).lower() for m in _PROMISE.finditer(c)}
     known = {m.group(0).lower() for m in _PROMISE.finditer(allowed or "")}
     if made - known:
@@ -386,7 +488,7 @@ CONF_VALIDATED_SEND = 0.70
 _RULE_MATCH_HIGH = {"salam", "thanks", "note", "urgent", "identity", "family", "condolence", "sick",
                     "call", "repeat", "ask1", "ask2", "vip_tactful", "sensitive", "voice", "media_ack"}
 _SILENT_CONFIDENT = {"spam", "blocked", "quiet", "group", "one_way_sms", "owner_active",
-                     "scam_guard", "rude_calm", "urgent_repeat"}
+                     "scam_guard", "rude_calm", "urgent_repeat", "political", "injection_suspect"}
 
 
 def compute_confidence(match_score: float, rule_match: float, classifier_prob: float) -> float:
@@ -483,6 +585,14 @@ def needs_owner_approval(text: str, d: "Decision", cfg: dict[str, Any]) -> str:
     """Money / OTP / calls / settings ALWAYS need the owner — no matter how
     confident the brain is. Returns the reason or ''."""
     body = text or ""
+    from app.assistant.master_plan import security_guard as _sg
+
+    if _sg.injection_suspect(body)["suspect"]:
+        return "injection"
+    if is_political(body):
+        return "political"
+    if is_price_ask(body) and not (cfg.get("abo") or {}).get("prices"):
+        return "price"  # quoting a price needs the owner (unless he turned ABO prices on himself)
     if d.kind == "money" or (_CURRENCY.search(body) and re.search(r"[0-9০-৯]", body)):
         return "money"
     if privacy.mask_secrets(body)[1]:
@@ -504,7 +614,9 @@ def confidence_gate(d: "Decision", text: str, cfg: dict[str, Any]) -> dict[str, 
     own note) are certain by construction and are never held by the
     confidence band. Returns {action, reason}."""
     hard = needs_owner_approval(text, d, cfg)
-    if hard in ("money", "otp", "link") and d.reason != "note":
+    if hard in ("injection", "political"):
+        return {"action": "hold", "reason": hard, "confidence": d.confidence}  # even a note/script reply never auto-sends
+    if hard in ("money", "otp", "link", "price") and d.reason != "note":
         return {"action": "hold", "reason": hard, "confidence": d.confidence}
     if d.reason in _RULE_MATCH_HIGH or d.reason in ("note",):
         return {"action": "auto_send", "reason": "", "confidence": d.confidence}
@@ -557,6 +669,12 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
             d.note = (d.note + " · " if d.note else "") + "রোল: শুধু জরুরি উত্তর নিজে যাবে — মালিকের কাছে ধরা হলো"
     except Exception:  # noqa: BLE001
         pass
+    # Price-ask hold: a drafted reply to "দাম কত?" goes to the owner first
+    # (confidence_gate holds it too) — unless it is his own note verbatim or
+    # he turned the ABO prices switch on.
+    if d.reply and d.reason != "note" and is_price_ask(body) and not (cfg.get("abo") or {}).get("prices"):
+        d.handoff, d.notify = True, True
+        d.note = (d.note + " · " if d.note else "") + "দাম জানতে চেয়েছেন — উত্তর পাঠানোর আগে আপনি দেখবেন"
     # Confidence: example match + rule match + classifier probability.
     match = 0.0
     try:
@@ -646,6 +764,23 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
                                                                       or contact.hold_until > now)
     if holding:
         d.reason, d.note = "owner_active", "আপনি নিজে উত্তর দিচ্ছেন, তাই সহকারী চুপ আছে"
+        return d
+    group_gate = group_early_gate(contact=contact)  # groups: no AI read, no draft, no alert (meta path: wa_flow calls the helper first)
+    if group_gate:
+        d.reply, d.notify, d.handoff = None, False, False
+        d.reason, d.note = group_gate["reason"], group_gate["note"]
+        return d
+    from app.assistant.master_plan import security_guard as _sg
+
+    if _sg.injection_suspect(body)["suspect"]:  # instruction-like bait: AI never reads it, owner decides
+        d.reply, d.handoff, d.notify = None, True, True
+        d.reason, d.summary, d.need = "injection_suspect", "সন্দেহজনক নির্দেশমূলক বার্তা — মালিক দেখবেন", ""
+        d.note = "নিরাপত্তা ঢাল: বাইরের বার্তার ভেতরের নির্দেশ মানা হয়নি, উত্তর ধরা হয়েছে"
+        return d
+    if is_political(body):  # owner rule: no political category, no auto-reply — held for the owner as-is
+        d.reply, d.handoff, d.notify = None, True, True
+        d.reason, d.summary, d.need = "political", "রাজনৈতিক বিষয়ের বার্তা — মালিক দেখবেন", ""
+        d.note = "রাজনৈতিক বিষয়ে সহকারী নিজে উত্তর দেয় না — আপনাকে জানানো হয়েছে"
         return d
     if has_any(body, cfg.get("identity_words") or []):  # safety floor: honest answer, cannot be switched off
         d.reply, d.reason, d.note = say("identity_reply"), "identity", "কেউ জানতে চেয়েছে সহকারী মানুষ কি না — সৎ উত্তর"

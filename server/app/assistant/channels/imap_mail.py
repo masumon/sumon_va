@@ -20,11 +20,13 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.assistant import privacy
 from app.assistant import wa_config as wcfg
 from app.assistant import wa_flow as flow
 from app.assistant.channels import email_filter
 from app.assistant.channels.ingest import ingest
 from app.core.config import settings
+from app.core.email import valid_email_address
 from app.models.wa import WaContact
 
 logger = logging.getLogger(__name__)
@@ -58,26 +60,103 @@ def _snippet(raw: bytes) -> str:
     return re.sub(r"\s+", " ", text).strip()[:400]
 
 
+_NO_REPLY = re.compile(r"^(no[-_.]?reply|do[-_.]?not[-_.]?reply|donotreply|mailer-daemon|postmaster)([-_.+].*)?@", re.I)
+_OTP_WORDS = re.compile(r"\botp\b|one[\s-]*time|verification code|security code|passcode|ওটিপি|যাচাইকরণ কোড", re.I)
+_PHISH_PHRASES = re.compile(
+    r"verify your (password|account|identity)|confirm your password|password (expires|expiring|reset required)|"
+    r"account (suspended|locked|will be (closed|deleted))|urgent action required|click here to (verify|confirm|unlock)|"
+    r"unusual (sign-in|login) activity|আপনার পাসওয়ার্ড যাচাই|অ্যাকাউন্ট বন্ধ", re.I)
+_RISKY_EXT = {"exe", "scr", "bat", "cmd", "com", "pif", "js", "jse", "vbs", "vbe", "ps1", "msi", "jar", "apk", "dll", "hta", "lnk", "docm", "xlsm", "pptm", "iso", "img"}
+_URL = re.compile(r"https?://|www\.", re.I)
+
+
+def _attachment_names(msg: Any) -> list[str]:
+    """Attachment filenames (never contents), decoded, capped, secrets masked."""
+    out: list[str] = []
+    try:
+        parts = msg.walk() if msg.is_multipart() else [msg]
+        for part in parts:
+            filename = part.get_filename()
+            if filename or (part.get_content_disposition() == "attachment"):
+                name = privacy.mask_secrets(_text(filename) or "(unnamed)")[0][:120]
+                out.append(name)
+                if len(out) >= 10:
+                    break
+    except Exception:  # noqa: BLE001 - a broken MIME tree must not lose the mail
+        return out
+    return out
+
+
+def mail_flags(m: dict[str, Any]) -> list[str]:
+    """Safety flags for one parsed message: otp / no_reply / phishing_suspect /
+    risky_attachment / reply_to_mismatch / auth_fail. Flag-only — filtering and
+    the approval-only reply rule are unchanged; dispatch/brain read these."""
+    addr = str(m.get("addr") or "")
+    subject, snippet = str(m.get("subject") or ""), str(m.get("snippet") or "")
+    attachments = [str(a) for a in (m.get("attachments") or [])]
+    flags: list[str] = []
+    if _OTP_WORDS.search(f"{subject} {snippet}") or privacy.mask_secrets(f"{subject} {snippet}")[1]:
+        flags.append("otp")
+    if _NO_REPLY.match(addr):
+        flags.append("no_reply")
+    risky = any(a.rsplit(".", 1)[-1].lower() in _RISKY_EXT for a in attachments if "." in a)
+    if risky:
+        flags.append("risky_attachment")
+    reply_to = valid_email_address(m.get("reply_to") or "")
+    mismatch = bool(reply_to and addr and reply_to.rsplit("@", 1)[-1] != addr.rsplit("@", 1)[-1].lower())
+    if mismatch:
+        flags.append("reply_to_mismatch")
+    if re.search(r"\b(spf|dkim|dmarc)\s*=\s*fail\b", str(m.get("auth") or ""), re.I):
+        flags.append("auth_fail")
+    if _PHISH_PHRASES.search(f"{subject} {snippet}") and (_URL.search(snippet) or risky or mismatch or "auth_fail" in flags):
+        flags.append("phishing_suspect")
+    return flags
+
+
+def _masked_subject(subject: str, snippet: str) -> str:
+    """Subject with one-time codes hidden, using the snippet as context (the code
+    may sit in the subject while the word 'verification' sits in the body)."""
+    masked = privacy.mask_secrets(f"{subject}\n@@SEP@@\n{snippet}")[0]
+    return masked.split("\n@@SEP@@\n", 1)[0].strip()
+
+
 def parse_raw(raw: bytes) -> dict[str, Any]:
     """One whole message (as Cloudflare Email Routing hands it over) -> the same small record the IMAP reader builds."""
     head = email.message_from_bytes(raw)
     name, addr = parseaddr(_text(head.get("From")))
     to = parseaddr(_text(head.get("To")))[1]
+    reply_to = parseaddr(_text(head.get("Reply-To")))[1]
     return {"uid": 0, "name": name or addr, "addr": addr.lower(), "to": to.lower(), "subject": _text(head.get("Subject")),
-            "id": _text(head.get("Message-ID")) or "", "snippet": _snippet(raw)}
+            "id": _text(head.get("Message-ID")) or "", "snippet": _snippet(raw),
+            "reply_to": reply_to.lower(), "auth": _text(head.get("Authentication-Results"))[:300],
+            "attachments": _attachment_names(head)}
 
 
 async def accept(db: AsyncSession, cfg: dict[str, Any], m: dict[str, Any]):
-    """Filter one message and store it. Returns (message id or None, dropped?). Shared by the IMAP reader and the Cloudflare hook."""
-    key = f"mail:{m['addr']}"[:80]
+    """Filter one message and store it. Returns (message id or None, dropped?). Shared by the IMAP reader and the Cloudflare hook.
+
+    Ingest contract unchanged (channel/key/body/ext_id); meta only gains fields:
+    masked subject, message_id for threading, safety flags, attachment filenames.
+    """
+    addr = valid_email_address(m.get("addr") or "")
+    if not addr:  # no parseable sender -> no contact, no reply target; drop like filtered mail
+        return None, True
+    subject, snippet = str(m.get("subject") or ""), str(m.get("snippet") or "")
+    masked_subject = _masked_subject(subject, snippet)
+    key = f"mail:{addr}"[:80]
     person = (await db.execute(select(WaContact).where(WaContact.phone == key))).scalar_one_or_none()
     known = bool(person and (person.is_vip or person.is_family or person.tags))
-    keep, _why = email_filter.decide(cfg, f"{m['name']} <{m['addr']}>", m["subject"], m["snippet"], known)
+    keep, _why = email_filter.decide(cfg, f"{m['name']} <{addr}>", subject, snippet, known)
     if not keep:
         return None, True
-    ext = (m.get("id") or f"{m['addr']}:{m['subject']}:{m['snippet'][:40]}")[:80]
-    mid = await ingest(db, channel="email", key=key, name=m["name"], body=(m["subject"] + "\n" + m["snippet"]).strip(), ext_id=ext,
-                       meta={"subject": m["subject"][:200], "to": m.get("to", "")})
+    # Fallback dedup id is stored (wa_id), so it must never carry a one-time code either.
+    ext = (m.get("id") or f"{addr}:{masked_subject}:{privacy.mask_secrets(snippet[:40])[0]}")[:80]
+    meta: dict[str, Any] = {"subject": masked_subject[:200], "to": m.get("to", ""),
+                            "message_id": m.get("id") or "", "flags": mail_flags({**m, "addr": addr})}
+    if isinstance(m.get("attachments"), list):  # IMAP header-only reads don't know; omit rather than claim none
+        meta["attachments"] = [str(a)[:120] for a in m["attachments"][:10]]
+    mid = await ingest(db, channel="email", key=key, name=privacy.mask_secrets(str(m.get("name") or addr))[0],
+                       body=(masked_subject + "\n" + snippet).strip(), ext_id=ext, meta=meta)
     return mid, False
 
 
@@ -94,7 +173,7 @@ def fetch_new(last_uid: int) -> tuple[list[dict[str, Any]], int]:
         uids = [int(u) for u in (data[0].split() if typ == "OK" and data and data[0] else [])]
         uids = [u for u in uids if u > last_uid][-MAX_PER_RUN:]
         for uid in uids:
-            typ, msgdata = box.uid("fetch", str(uid), "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID DATE)] BODY.PEEK[TEXT]<0.2500>)")
+            typ, msgdata = box.uid("fetch", str(uid), "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID DATE REPLY-TO AUTHENTICATION-RESULTS)] BODY.PEEK[TEXT]<0.2500>)")
             newest = max(newest, uid)
             if typ != "OK":
                 continue
@@ -103,7 +182,10 @@ def fetch_new(last_uid: int) -> tuple[list[dict[str, Any]], int]:
                 continue
             head = email.message_from_bytes(chunks[0])
             name, addr = parseaddr(_text(head.get("From")))
-            out.append({"uid": uid, "name": name or addr, "addr": addr.lower(), "subject": _text(head.get("Subject")), "id": _text(head.get("Message-ID")) or str(uid), "snippet": _snippet(chunks[1])})
+            out.append({"uid": uid, "name": name or addr, "addr": addr.lower(), "subject": _text(head.get("Subject")), "id": _text(head.get("Message-ID")) or str(uid), "snippet": _snippet(chunks[1]),
+                        "reply_to": parseaddr(_text(head.get("Reply-To")))[1].lower(),
+                        "auth": _text(head.get("Authentication-Results"))[:300],
+                        "attachments": None})  # header+snippet fetch cannot see attachments
     finally:
         try:
             box.logout()

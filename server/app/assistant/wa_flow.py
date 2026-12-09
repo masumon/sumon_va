@@ -149,13 +149,36 @@ async def abo_lead(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, d:
     return None
 
 
+def channel_kill_reason(cfg: dict[str, Any], contact: Any) -> str:
+    """Hard kill only (Bangla reason, "" when not killed): the platform is
+    disabled, or the channel itself is disabled. Soft defaults (channel auto
+    off, phone_auto off, who/hours limits) are NOT kills — an explicit
+    per-person "auto" may still beat those in explain_mode. Nothing beats a
+    kill except the owner's own approval of a specific draft (deliver)."""
+    channel = getattr(contact, "channel", None) or "whatsapp"
+    pkey = platforms.platform_key(contact, cfg.get("custom_platforms"))
+    if not platforms.settings_for(cfg, pkey).get("enabled", True):
+        return "প্ল্যাটফর্ম: এই প্ল্যাটফর্ম বন্ধ করা আছে"
+    chs = cfg.get("channels") or {}
+    # Only an explicitly stored enabled=False is a kill; a config fragment
+    # without the channel block at all says nothing either way.
+    if channel == "telegram" and (chs.get("telegram") or {}).get("enabled") is False:
+        return "চ্যানেল: Telegram চ্যানেল বন্ধ করা আছে"
+    if channel in ("sms", "notif") and (chs.get("device") or {}).get("enabled") is False:
+        return "চ্যানেল: ফোনের চ্যানেল বন্ধ করা আছে"
+    if channel == "email" and (chs.get("email") or {}).get("enabled") is False:
+        return "চ্যানেল: ইমেইল চ্যানেল বন্ধ করা আছে"
+    return ""
+
+
 def explain_mode(cfg: dict[str, Any], contact: WaContact) -> tuple[str, str]:
     """(auto | draft, the rule that decided it, in plain Bangla). The ONE place the order lives; `effective_mode` just returns the first part.
 
-    Order, first match wins (a lower rule can never override a higher one): global "drafts only" switch -> person approved in Telegram
-    -> the platform / channel may not answer by itself -> the category (personal/social/family) is draft-only -> the platform's own
-    people/hours limits -> the person's own "draft" choice -> auto. An explicit "auto" for THIS person beats the platform and channel
-    defaults, never the global switch and never the personal/family category rule."""
+    Order, first match wins (a lower rule can never override a higher one): global "drafts only" switch -> read-only ceiling /
+    channel or platform kill -> person approved in Telegram -> the platform / channel may not answer by itself -> the category
+    (personal/social/family) is draft-only -> the platform's own people/hours limits -> the person's own "draft" choice -> auto.
+    An explicit "auto" for THIS person beats soft platform/channel defaults (auto off, phone_auto off, who/hours limits), never
+    the global switch, never a kill (channel/platform disabled), never a read-only ceiling, and never the category rule."""
     if cfg.get("mode") != "auto":
         return "draft", "সাধারণ সেটিং: এখন শুধু খসড়া (পরীক্ষামূলক মোড)"
     pkey = platforms.platform_key(contact, cfg.get("custom_platforms"))
@@ -166,6 +189,19 @@ def explain_mode(cfg: dict[str, Any], contact: WaContact) -> tuple[str, str]:
     # Master Plan §8: Instagram is read-only — the secretary never replies there.
     if pkey == "instagram":
         return "draft", "চ্যানেল: Instagram-এ সহকারী শুধু পড়ে, নিজে উত্তর দেয় না"
+    if channel == "notif":
+        # Notification read-only ceiling, checked before any per-person explicit
+        # auto: a Gmail/Instagram notification can never become an auto-reply,
+        # whatever the platform key or the person's own setting says.
+        from app.assistant.master_plan import permission_matrix as _pm0
+
+        _phone0 = getattr(contact, "phone", "") or ""
+        _pkg0 = _phone0.split(":")[1] if ":" in _phone0 else ""
+        if _pm0.channel_for(package=_pkg0 or None, platform_key=pkey) in ("instagram", "email"):
+            return "draft", "চ্যানেল: এই মাধ্যমে সহকারী শুধু পড়ে, নিজে উত্তর দেয় না"
+    kill = channel_kill_reason(cfg, contact)
+    if kill:
+        return "draft", kill
     explicit = getattr(contact, "mode", None) == "auto" and channel in ("whatsapp", "telegram", "sms", "notif")
     if getattr(contact, "mode", None) == "telegram":
         return "draft", "ব্যক্তি: আপনি Telegram-এ অনুমোদন করবেন"
@@ -459,6 +495,9 @@ async def approve_template_proposal(db: AsyncSession, proposal_id: str, *,
 
 # ── sending ───────────────────────────────────────────────────────────────────
 
+MAX_SEND_RETRIES = 4  # retryable send failures: at most this many automatic retries, then failed
+
+
 async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
     """Send one queued message. Claims it first so cron and the in-process timer can never both send."""
     claimed = await db.execute(update(WaMessage).where(WaMessage.id == msg_id, WaMessage.status == "queued")
@@ -471,19 +510,43 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
     contact = await db.get(WaContact, msg.contact_id) if msg else None
     if not msg or not contact:
         return False
+    owner_approved = bool((msg.meta or {}).get("owner_approved")) or (msg.reason or "") in ("owner", "manual")
     if (msg.reason or "") not in ("owner", "manual"):
         # Master-switch recheck (Round 2): a reply queued while the switch was on must NOT go out
         # after the owner turned everything off — it stays queued and goes when he turns it back on.
-        # The owner's own manual sends are not the assistant and are never blocked here.
+        # The owner's own manual sends are not the assistant and are never blocked here. An
+        # owner-approved draft is still bound by the master/emergency switch (safeguard), but not
+        # by the mode/platform/channel kills below: approving that draft WAS the owner's decision.
         wcfg.use_scope(wcfg.scope_for_channel(contact.channel))
-        if not wcfg.is_active(await wcfg.load_config(db)):
+        cfg_send = await wcfg.load_config(db)
+        if not wcfg.is_active(cfg_send):
             msg.status, msg.error = "queued", "মাস্টার সুইচ বা ইমার্জেন্সি স্টপ বন্ধ — পাঠানো হয়নি; চালু করলে যাবে"
             await db.commit()
             return False
+        if not owner_approved:
+            # Send-time kill recheck: queued while auto was on, killed before it went out.
+            # Held as a visible draft (never silently sent later, never lost).
+            kill = ""
+            if cfg_send.get("mode") != "auto":
+                kill = "সাধারণ সেটিং: এখন শুধু খসড়া — অটো-উত্তর বন্ধ থাকায় ধরে রাখা হলো"
+            elif getattr(contact, "mode", None) in ("draft", "telegram", "notify"):
+                kill = "ব্যক্তি: এই ব্যক্তির জন্য নিজে উত্তর বন্ধ — খসড়া ধরে রাখা হলো"
+            else:
+                kill = channel_kill_reason(cfg_send, contact)
+            if kill:
+                msg.status, msg.error, msg.send_after = "draft", kill, None
+                msg.meta = {**(msg.meta or {}), "held_reason": kill, "held_at": utcnow().isoformat(timespec="seconds")}
+                await db.commit()
+                return False
     if (contact.channel or "whatsapp") != "whatsapp":
         return await dispatch.deliver_other(db, msg, contact)
-    if not contact.phone.isdigit():
-        msg.status, msg.error = "failed", "এই ব্যক্তি WhatsApp username ব্যবহার করছেন, ফোন নম্বর পাওয়া যায়নি — এখান থেকে উত্তর পাঠানো যায় না, সরাসরি WhatsApp-এ উত্তর দিন"
+    if not (contact.phone or "").isdigit():
+        # BSUID/username-only contact: no phone number exists to send to, but
+        # that is not a terminal failure — keep it as a held draft the owner
+        # can copy into WhatsApp himself (or send once a number is linked).
+        held = "এই ব্যক্তি WhatsApp username ব্যবহার করছেন, ফোন নম্বর পাওয়া যায়নি — খসড়া ধরে রাখা হলো, সরাসরি WhatsApp-এ উত্তর দিন"
+        msg.status, msg.error, msg.send_after = "draft", held, None
+        msg.meta = {**(msg.meta or {}), "held_reason": held, "bsuid_only": True}
         await db.commit()
         return False
     assistant_reply = (msg.reason or "") not in ("owner", "manual")
@@ -551,10 +614,17 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
             except Exception:  # noqa: BLE001
                 pass
         except wa_send.SendError as exc:
-            err, tries = str(exc)[:290], int((msg.meta or {}).get("rl", 0))
-            if "#131056" in err and tries < 4:  # Meta: one message per 6 s to the same person → try again after 4^n seconds
-                msg.status, msg.error, msg.send_after = "queued", None, utcnow() + timedelta(seconds=4 ** (tries + 1))
-                msg.meta = {**(msg.meta or {}), "rl": tries + 1}
+            err = str(exc)[:290]
+            tries = max(int((msg.meta or {}).get("send_tries", 0) or 0), int((msg.meta or {}).get("rl", 0) or 0))
+            retryable = bool(getattr(exc, "retryable", False)) or wa_send.is_retryable_error(err)
+            if retryable and tries < MAX_SEND_RETRIES and "#131047" not in err:
+                # Transient Meta/network failure: bounded exponential backoff,
+                # then it becomes a plain failure the owner can retry by hand.
+                # #131056 (one message per 6 s per person) backs off faster.
+                delay_s = min(256, 4 ** (tries + 1)) if "#131056" in err else min(900, 60 * (2 ** tries))
+                msg.status, msg.send_after = "queued", utcnow() + timedelta(seconds=delay_s)
+                msg.error = f"{err} · নিজে থেকে আবার চেষ্টা হবে"[:290]
+                msg.meta = {**(msg.meta or {}), "send_tries": tries + 1, "rl": tries + 1}
             elif "#131047" in err:
                 # Meta says the 24h window is closed: the template-free phone path takes over (helper below).
                 if not await _phone_fallback(db, msg, contact, cfg_now):
@@ -875,6 +945,8 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         return
     if msg.status in ("imported", "discarded") or (msg.meta or {}).get("merged_into"):
         return  # history or merged listener twin: no draft, no alert, no auto-send
+    if "priority" in (msg.meta or {}) or (msg.meta or {}).get("grouped"):
+        return  # handled guard: already decided once (or answered through the burst's newest) — never twice
     try:
         await identity.auto_link(db, contact)  # same phone number on another channel = same human (high confidence only; logged, reversible)
     except Exception:  # noqa: BLE001 - linking must never stop a message from being processed
@@ -1100,7 +1172,13 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     if (msg.meta or {}).get("group"):  # a group chat: you read it, you answer in the group yourself
         d.reply, d.notify, d.reason, d.note = None, False, "group", "গ্রুপের বার্তা — সহকারী উত্তর লেখে না, আপনি নিজে গ্রুপে উত্তর দেবেন"
     contact.priority, contact.lang = d.priority, d.lang
-    if d.category and (contact.category in (None, "", "spam", "social") or d.category == "spam" or (d.reason == "one_way_sms" and not contact.is_family)):
+    # A one-way bank/OTP sender keeps its one-way invariants even when a hard
+    # stop pre-empts the brain's one_way_sms reason (e.g. "do not share the
+    # OTP" trips injection_suspect): the owner alert still fires and no reply
+    # is drafted, but the contact must not stay "personal" (sealed as a
+    # family chat) and stale drafts must not linger.
+    one_way = brain.is_one_way_sms(contact, text_in) and not contact.is_family and not (msg.meta or {}).get("group")
+    if d.category and (contact.category in (None, "", "spam", "social") or d.category == "spam" or (d.reason == "one_way_sms" and not contact.is_family) or one_way):
         contact.category = d.category  # a person sorted as business/personal keeps it until the owner changes it (one-way bank/OTP SMS stays business)
     open_titles = {t for (t,) in (await db.execute(select(WaTask.title).where(WaTask.is_done == False, WaTask.contact_id == contact.id))).all()}  # noqa: E712
     if msg.direction == "in" and not is_missed_call and not (msg.meta or {}).get("group") and d.reason not in ("blocked", "spam"):
@@ -1169,7 +1247,26 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             due = brain._parse_dt(t.get("due")) if t.get("due") else None
             db.add(WaTask(contact_id=contact.id, title=t["title"][:300], due_at=due, source="ai"))
             open_titles.add(t["title"])
-    msg.meta = {**(msg.meta or {}), "priority": d.priority, "kind": d.kind, "reason": d.reason, "note": d.note, "category": d.category}
+    # Decision trace (metadata only, no message text): why this reply/draft/
+    # silence happened, for the panel and for later audits.
+    _role_id = getattr(d, "role", "") or ""
+    if not _role_id:
+        try:
+            _role_id = str(brain.role_for(contact, d.category, cfg).get("id") or "")
+        except Exception:  # noqa: BLE001
+            _role_id = ""
+    decision_trace = {
+        "confidence": round(float(getattr(d, "confidence", 0.0) or 0.0), 3),
+        "confidence_parts": getattr(d, "confidence_parts", None) or {},
+        "role": _role_id,
+        "gate": {"action": gate_decision.get("action"), "reason": gate_decision.get("reason")},
+        "source": d.source,
+        "provider": (getattr(d, "confidence_parts", None) or {}).get("provider") or (d.source if d.ai_used else None),
+        "ai_used": bool(d.ai_used),
+        "engine": engine,
+    }
+    msg.meta = {**(msg.meta or {}), "priority": d.priority, "kind": d.kind, "reason": d.reason, "note": d.note,
+                "category": d.category, "decision": decision_trace}
     if privacy.is_private(contact, d.category):  # from now on this person's words sit encrypted in the database
         await privacy.seal_contact_messages(db, contact.id)
     await db.commit()
@@ -1182,7 +1279,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 await log_silence(db, contact, d.reason)
             except Exception:  # noqa: BLE001
                 pass
-        if d.reason == "one_way_sms":
+        if d.reason == "one_way_sms" or (one_way and d.reason == "injection_suspect"):
             for old_d in (await db.execute(select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.status == "draft",
                                                                    or_(WaMessage.reason.is_(None), WaMessage.reason.notin_(("owner", "manual")))))).scalars().all():
                 old_d.status = "discarded"
@@ -1221,6 +1318,10 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     # Phase 4: the confidence gate holds this reply for the owner.
     if gate_hold and mode == "auto":
         mode, mode_rule = "draft", f"আস্থা কম / ঝুঁকি ({gate_decision.get('reason') or 'যাচাই লাগবে'}) — মালিকের অনুমোদন লাগবে"
+    if mode == "auto" and (contact.channel or "whatsapp") == "whatsapp" and not (contact.phone or "").isdigit():
+        # BSUID/username-only: nothing can be sent to, so hold a draft instead
+        # of queueing a send that can only bounce back.
+        mode, mode_rule = "draft", "WhatsApp username — ফোন নম্বর নেই, তাই খসড়া ধরে রাখা হলো"
     unanswered = 1
     for m in recent:  # newest first: how many messages from this person are still unanswered (this one included)
         if m["direction"] == "out" and m["status"] in ("sent", "queued", "sending"):
@@ -1237,7 +1338,12 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                                                             or_(WaMessage.reason.is_(None), WaMessage.reason.notin_(("owner", "manual"))))
                                     .order_by(WaMessage.created_at.desc()).limit(1))).scalar_one_or_none()
         if waiting:
-            waiting.body, waiting.meta = stored_reply, {**(waiting.meta or {}), "note": why, "updated": True}
+            # Draft mutated: the old Telegram approval card shows the OLD text,
+            # so its card id must go — approving it must never send unseen words.
+            _wmeta = {k: v for k, v in (waiting.meta or {}).items() if k != "tg_mid"}
+            waiting.body = stored_reply
+            waiting.meta = {**_wmeta, "note": why, "updated": True, "rule": mode_rule, "decision": decision_trace,
+                            **({"held_reason": mode_rule} if mode_rule else {})}
             await db.commit()
             if via_tg:
                 await _telegram_card(db, contact, msg, plain, waiting)
@@ -1264,7 +1370,11 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         pass
     out = WaMessage(contact_id=contact.id, direction="out", kind="text", body=stored_reply, reason=d.reason,
                     status="queued" if mode == "auto" else "draft", send_after=now + timedelta(seconds=delay) if mode == "auto" else None,
-                    meta={"source": d.source, "ai": d.ai_used, "mode": mode, "note": why, "rule": mode_rule})
+                    meta={"source": d.source, "ai": d.ai_used, "mode": mode, "note": why, "rule": mode_rule,
+                          "decision": decision_trace,
+                          **({"held_reason": mode_rule, "bsuid_only": True}
+                             if (contact.channel or "whatsapp") == "whatsapp" and not (contact.phone or "").isdigit() else
+                             {"held_reason": mode_rule} if mode == "draft" else {})})
     db.add(out)
     await db.commit()
     if mode == "auto":
@@ -1296,18 +1406,33 @@ HANDLED = ("priority", "grouped", "swept")  # meta keys that mean "the flow alre
 
 async def sweep_unprocessed(db: AsyncSession, now: datetime) -> int:
     """Catch up messages the server never got to (a restart, a deploy or the free host's sleep killed the background task, possibly
-    during the grouping wait). Looks at the phone app's channels only, 3+ minutes old and at most 2 hours old. Per person only the
-    NEWEST text is processed (it reads the whole burst); the older ones are just marked. Missed calls are each processed (their own
-    burst control applies). Every message is marked `swept` BEFORE it is processed, so nothing can ever be handled twice."""
+    during the grouping wait). All channels, WhatsApp (Coexistence) included: a lost webhook background task must not lose the
+    owner's main channel. 3+ minutes old and at most 2 hours old. Per person only the NEWEST text is processed (it reads the whole
+    burst); the older ones are just marked. Missed calls are each processed (their own burst control applies). Every message is
+    marked `swept` BEFORE it is processed, so nothing can ever be handled twice. A scope that is switched off is left completely
+    alone (not even marked), so turning it back on still recovers its messages."""
     cfg = await wcfg.load_config(db, force=True, scope="app")
-    if not cfg.get("enabled"):
+    web_cfg = await wcfg.load_config(db, force=True, scope="web")
+    if not cfg.get("enabled") and not web_cfg.get("enabled"):
         return 0
-    older = now - timedelta(minutes=ts.settings_grouping(cfg) + 2)
-    rows = (await db.execute(select(WaMessage).join(WaContact, WaContact.id == WaMessage.contact_id)
-                             .where(WaMessage.direction == "in", WaMessage.status == "received", WaContact.channel != "whatsapp",
-                                    WaMessage.created_at <= older, WaMessage.created_at >= now - timedelta(hours=2))
-                             .order_by(WaMessage.created_at.desc()).limit(200))).scalars().all()
-    lost = [m for m in rows if not any(k in (m.meta or {}) for k in HANDLED)]
+    older = now - timedelta(minutes=max(ts.settings_grouping(cfg), ts.settings_grouping(web_cfg)) + 2)
+    pairs = (await db.execute(select(WaMessage, WaContact).join(WaContact, WaContact.id == WaMessage.contact_id)
+                              .where(WaMessage.direction == "in", WaMessage.status == "received",
+                                     WaMessage.created_at <= older, WaMessage.created_at >= now - timedelta(hours=2))
+                              .order_by(WaMessage.created_at.desc()).limit(200))).all()
+    lost = []
+    for m, c in pairs:
+        meta = m.meta or {}
+        if any(k in meta for k in HANDLED) or meta.get("merged_into") or meta.get("promo"):
+            continue  # handled guard / merged twin / spam folder: never (re)processed
+        is_wa = (c.channel or "whatsapp") == "whatsapp"
+        if is_wa and not web_cfg.get("enabled"):
+            continue
+        if not is_wa and not cfg.get("enabled"):
+            continue
+        if is_wa and not (c.unread or 0):
+            continue  # the owner's own number writing to itself arrives unread=0/state=done; never answer himself
+        lost.append(m)
     if not lost:
         return 0
     try:  # Master Plan §14.3: 20-min stale-offline flood guard — never fire a storm of queued auto-replies after outage

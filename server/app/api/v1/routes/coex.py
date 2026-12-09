@@ -19,7 +19,6 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from fastapi.responses import HTMLResponse, PlainTextResponse
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.routes.wa_assistant import OWNER, _api_base, _audit
@@ -68,33 +67,41 @@ def _pair_token_verify(tok: str) -> bool:
 
 
 def _text_of(m: dict[str, Any]) -> tuple[str, str, str]:
-    t = m.get("type", "text")
+    """(kind, body, media_id) for one webhook message — fully shape-defensive:
+    a nested field of the wrong JSON type degrades to empty, never raises."""
+    msg = coexist.as_dict(m)
+
+    def _body(value: Any, limit: int = 10000) -> str:
+        return value[:limit] if isinstance(value, str) else coexist.scalar_str(value, limit)
+
+    t = coexist.scalar_str(msg.get("type"), 40) or "text"
+    sub = coexist.as_dict(msg.get(t))
     if t == "text":
-        return "text", (m.get("text") or {}).get("body", ""), ""
+        return "text", _body(sub.get("body")), ""
     if t == "audio":
-        return "audio", "", (m.get("audio") or {}).get("id", "")
+        return "audio", "", coexist.scalar_str(sub.get("id"), 120)
     if t in ("image", "video", "document"):
-        x = m.get(t) or {}
-        return t if t != "document" else "doc", x.get("caption") or x.get("filename") or f"[{t}]", x.get("id", "")
+        body = _body(sub.get("caption"), 4000) or coexist.scalar_str(sub.get("filename"), 300) or f"[{t}]"
+        return t if t != "document" else "doc", body, coexist.scalar_str(sub.get("id"), 120)
     if t == "button":
-        return "text", (m.get("button") or {}).get("text", ""), ""
+        return "text", _body(sub.get("text"), 4000), ""
     if t == "interactive":
-        i = m.get("interactive") or {}
-        r = i.get("button_reply") or i.get("list_reply") or {}
-        return "text", r.get("title", ""), ""
+        reply = coexist.as_dict(sub.get("button_reply")) or coexist.as_dict(sub.get("list_reply"))
+        return "text", _body(reply.get("title"), 4000), ""
     if t == "location":
-        loc = m.get("location") or {}
-        label = " — ".join(p for p in (loc.get("name"), loc.get("address")) if p)
-        coords = f"{loc.get('latitude')},{loc.get('longitude')}" if loc.get("latitude") is not None else ""
+        label = " — ".join(p for p in (coexist.scalar_str(sub.get("name"), 200),
+                                        coexist.scalar_str(sub.get("address"), 300)) if p)
+        lat, lon = sub.get("latitude"), sub.get("longitude")
+        coords = f"{lat},{lon}" if isinstance(lat, (int, float)) and not isinstance(lat, bool) else ""
         return "other", f"[লোকেশন: {label or coords or 'লোকেশন'}]", ""
     if t == "sticker":
-        return "other", "[স্টিকার]", (m.get("sticker") or {}).get("id", "")
+        return "other", "[স্টিকার]", coexist.scalar_str(sub.get("id"), 120)
     if t == "reaction":
-        return "other", f"[রিঅ্যাকশন: {(m.get('reaction') or {}).get('emoji') or '👍'}]", ""
+        return "other", f"[রিঅ্যাকশন: {coexist.scalar_str(sub.get('emoji'), 12) or '👍'}]", ""
     if t == "contacts":  # Phase 9: parse the vCard (name/phone) instead of dropping it to "[contacts]"
-        return "other", coexist.parse_contact_card(m)[0], ""
+        return "other", coexist.parse_contact_card(msg)[0], ""
     if t in ("poll", "poll_update"):  # Phase 9: parse question/options/votes instead of "[poll]"
-        return "other", coexist.parse_poll(m)[0], ""
+        return "other", coexist.parse_poll(msg)[0], ""
     if t in ("errors", "system", "unsupported"):
         return "other", "[সিস্টেম বার্তা]", ""
     return "other", f"[{t}]", ""
@@ -102,12 +109,13 @@ def _text_of(m: dict[str, Any]) -> tuple[str, str, str]:
 
 def _rich_text_of(m: dict[str, Any]) -> tuple[str, str, str, dict[str, Any]]:
     """_text_of plus the structured meta for parsed types (contact card / poll)."""
-    kind, body, media = _text_of(m)
+    msg = coexist.as_dict(m)
+    kind, body, media = _text_of(msg)
     extra: dict[str, Any] = {}
-    if m.get("type") == "contacts":
-        extra.update(coexist.parse_contact_card(m)[1])
-    elif m.get("type") in ("poll", "poll_update"):
-        extra.update(coexist.parse_poll(m)[1])
+    if msg.get("type") == "contacts":
+        extra.update(coexist.parse_contact_card(msg)[1])
+    elif msg.get("type") in ("poll", "poll_update"):
+        extra.update(coexist.parse_poll(msg)[1])
     return kind, body, media, extra
 
 
@@ -154,7 +162,11 @@ async def verify_meta_webhook(request: Request, db: AsyncSession = Depends(get_d
 
 @router.post("/wa/webhook", dependencies=[Depends(rate_limit("wa-hook", 1500, 60))])
 async def receive_meta_webhook(request: Request, background: BackgroundTasks, db: AsyncSession = Depends(get_db)):
-    if int(request.headers.get("content-length") or 0) > MAX_HOOK_BYTES:
+    try:
+        declared_len = int(request.headers.get("content-length") or 0)
+    except (TypeError, ValueError):
+        declared_len = 0
+    if declared_len > MAX_HOOK_BYTES:
         raise HTTPException(status_code=413, detail="too large")
     raw = await request.body()
     if len(raw) > MAX_HOOK_BYTES:
@@ -172,34 +184,75 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
     except ValueError:
         return {"ok": True}
 
+    if not isinstance(payload, dict):
+        return {"ok": True}
+
+    # Poison-item isolation: every entry/change/message/status/echo is handled
+    # inside its own savepoint. One malformed item (wrong JSON shapes, absurd
+    # timestamps, a duplicate racing the dedup check) is skipped and rolled
+    # back alone — its valid siblings in the same payload still land, and the
+    # webhook still answers 200 so Meta does not redeliver the poison forever.
     new_ids: list[uuid.UUID] = []
-    for entry in payload.get("entry") or []:
-        for ch in entry.get("changes") or []:
-            val, field = ch.get("value") or {}, ch.get("field")
-            names = {c.get("wa_id"): (c.get("profile") or {}).get("name") for c in val.get("contacts") or []}
-            pid = str((val.get("metadata") or {}).get("phone_number_id") or "")
+    media_tasks: list[tuple[str, uuid.UUID]] = []
+
+    async def _safe_record_event(field: str, detail: str, pid: str) -> None:
+        try:
+            async with db.begin_nested():
+                await _record_hook_event(db, field, detail, pid)
+        except Exception:  # noqa: BLE001 — the event log must never lose messages
+            pass
+
+    for raw_entry in coexist.as_list(payload.get("entry")):
+        entry = coexist.as_dict(raw_entry)
+        if not entry:
+            continue
+        entry_id = coexist.scalar_str(entry.get("id"), 80)
+        for raw_change in coexist.as_list(entry.get("changes")):
+            change = coexist.as_dict(raw_change)
+            if not change:
+                continue
+            val = coexist.as_dict(change.get("value"))
+            field = coexist.scalar_str(change.get("field"), 60)
+            if not val or not field:
+                continue
+            profiles = coexist.contact_profiles(val)
+            metadata = coexist.as_dict(val.get("metadata"))
+            pid = coexist.scalar_str(metadata.get("phone_number_id"), 80)
             allowed_pids = (creds["phone_number_id"],) if settings.APP_ENV == "production" else (creds["phone_number_id"], META_SAMPLE_PHONE_ID)
             if field in ("messages", "history", "smb_app_state_sync", "smb_message_echoes") and pid and creds.get("phone_number_id") and pid not in allowed_pids:
                 continue
 
             if field == "messages":
-                biz_phone = brain.normalize_phone(str((val.get("metadata") or {}).get("display_phone_number") or ""))
-                for m in val.get("messages") or []:
-                    if await coexist.edit_or_revoke(db, m, _text_of) or await coexist.unsupported(db, m):
+                biz_phone = coexist.phone_key(metadata.get("display_phone_number"))
+                for raw_m in coexist.as_list(val.get("messages")):
+                    m = coexist.as_dict(raw_m)
+                    if not m:
                         continue
-                    wid = m.get("id")
-                    if not wid or (await db.execute(select(WaMessage.id).where(WaMessage.wa_id == wid))).first():
-                        continue
-                    phone = brain.normalize_phone(m.get("from", "")) or str(m.get("from_user_id") or "")[:20]
-                    if not phone:
-                        continue
-                    ts = datetime.fromtimestamp(int(m.get("timestamp") or _now().timestamp()), tz=timezone.utc)
-                    # Phase 9: a reaction is linked to its original message, never a standalone line.
-                    if await coexist.link_reaction(db, m, phone, ts):
-                        continue
+                    pending_media: list[tuple[str, uuid.UUID]] = []
+                    pending_new: list[uuid.UUID] = []
                     try:
                         async with db.begin_nested():
-                            contact = await flow.upsert_contact(db, phone, names.get(m.get("from")))
+                            if await coexist.edit_or_revoke(db, m, _text_of):
+                                continue
+                            key, bsuid = coexist.identity_key(m.get("from"), m.get("from_user_id"))
+                            profile = coexist.profile_for(profiles, m.get("from"), m.get("from_user_id"))
+                            ts, ts_valid = coexist.webhook_timestamp(m.get("timestamp"))
+                            # unsupported/system/errors: recorded + deduplicated,
+                            # never queued for automation.
+                            if await coexist.record_only_message(
+                                    db, m, key=key, bsuid=bsuid, profile=profile, ts=ts):
+                                continue
+                            wid = coexist.scalar_str(m.get("id"), 120)
+                            if not wid or not key:
+                                continue
+                            if (await db.execute(select(WaMessage.id).where(WaMessage.wa_id == wid))).first():
+                                continue
+                            # Phase 9: a reaction is linked to its original message, never a standalone line.
+                            if await coexist.link_reaction(db, m, key, ts):
+                                continue
+                            contact = await flow.upsert_contact(
+                                db, key, coexist.scalar_str(profile.get("name"), 120) or None)
+                            coexist.apply_profile_meta(contact, profile, bsuid)
                             kind, body, media, rich_meta = _rich_text_of(m)
                             safe_body, masked = privacy.mask_secrets((body or "")[:4000])
                             mp_flags: dict[str, Any] = {}
@@ -212,19 +265,21 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                                     mp_flags["scam_risk"] = True
                             except Exception:  # noqa: BLE001
                                 mp_flags = {}
-                            is_self = bool(biz_phone and phone == biz_phone)
+                            is_self = bool(biz_phone and key == biz_phone)
                             stored_body = privacy.seal(safe_body) if privacy.is_private(contact) else safe_body
                             # Phase 9: group tag (so wa_flow's group gate refuses auto-reply),
                             # reply/status-reply context, mute signal, parsed contact/poll meta.
                             reply_meta = await coexist.reply_context_meta(db, m)
                             msg_meta: dict[str, Any] = {
                                 **rich_meta,
+                                **coexist.identity_meta(key, bsuid, profile),
                                 **({"media_id": media} if media else {}),
                                 **({"masked": True} if masked else {}),
                                 **mp_flags,
                                 **({"group": True} if coexist.is_group_message(m, val) else {}),
                                 **reply_meta,
                                 **({"muted": True} if coexist.is_muted_signal(m) else {}),
+                                **({} if ts_valid else {"timestamp_invalid": True}),
                             }
                             if media:
                                 # Phase 9: media metadata + 7-day expiry recorded on arrival (meta JSON).
@@ -239,86 +294,150 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                                 contact.unread = 0
                                 contact.state = "done"
                             else:
-                                contact.unread += 1
-                            contact.last_inbound_at = contact.last_message_at = ts
+                                contact.unread = int(contact.unread or 0) + 1
+                            # Out-of-order delivery must not move contact times backwards.
+                            if contact.last_inbound_at is None or ts > coexist.aware_dt(contact.last_inbound_at):
+                                contact.last_inbound_at = ts
+                            if contact.last_message_at is None or ts > coexist.aware_dt(contact.last_message_at):
+                                contact.last_message_at = ts
                             await db.flush()
-                            if rich_meta.get("poll", {}).get("is_update"):
+                            if coexist.as_dict(rich_meta.get("poll")).get("is_update"):
                                 await coexist.refresh_poll_original(db, contact.id, rich_meta)
                             if kind == "audio" and not is_self:
                                 # Phase 9: join the webhook audio row with the listener's
                                 # duration row (same voice note) — best effort, never fatal.
                                 try:
-                                    await coexist.merge_webhook_audio(db, phone, msg, ts)
+                                    async with db.begin_nested():
+                                        await coexist.merge_webhook_audio(db, key, msg, ts)
                                 except Exception:  # noqa: BLE001
                                     pass
                             if media and not is_self:
                                 # Phase 9: fetch the bytes promptly (media IDs die in 7 days)
                                 # in a background task, so the webhook's 200 stays fast.
-                                background.add_task(
-                                    coexist.download_and_record_media, media, msg.id, creds,
-                                    allow_storage=coexist.media_storage_enabled(cfg),
-                                )
+                                pending_media.append((media, msg.id))
                             if (_now() - ts) <= flow.WINDOW and not is_self:
-                                new_ids.append(msg.id)
-                    except IntegrityError:
+                                pending_new.append(msg.id)
+                    except Exception:  # noqa: BLE001 — poison-item isolation (incl. IntegrityError)
                         continue
+                    media_tasks.extend(pending_media)
+                    new_ids.extend(pending_new)
 
-                for s in val.get("statuses") or []:
-                    row = (await db.execute(select(WaMessage).where(WaMessage.wa_id == s.get("id")))).scalar_one_or_none()
-                    if row:
-                        st_val = str(s.get("status", ""))[:12]
-                        row.delivery = st_val
-                        if st_val == "failed":
-                            row.status, row.error = "failed", str((s.get("errors") or [{}])[0].get("title", ""))[:290]
-
-            elif field == "smb_message_echoes":
-                hold_hrs = _owner_hold_hours(cfg)  # Phase 9: aligned to 12h — same "owner took over" as the notification path
-                for m in val.get("message_echoes") or []:
-                    wid = m.get("id")
-                    to_ph = brain.normalize_phone(str(m.get("to") or ""))
-                    if not wid or not to_ph or (await db.execute(select(WaMessage.id).where(WaMessage.wa_id == wid))).first():
+                for raw_s in coexist.as_list(val.get("statuses")):
+                    s = coexist.as_dict(raw_s)
+                    status_wid = coexist.scalar_str(s.get("id"), 120)
+                    if not s or not status_wid:
                         continue
                     try:
                         async with db.begin_nested():
-                            contact = await flow.upsert_contact(db, to_ph, None)
-                            kind, body, _ = _text_of(m)
+                            row = (await db.execute(
+                                select(WaMessage).where(WaMessage.wa_id == status_wid))).scalar_one_or_none()
+                            if row:
+                                # Monotonic delivery + pricing/conversation meta.
+                                coexist.apply_delivery_status(row, s)
+                                await db.flush()
+                    except Exception:  # noqa: BLE001 — poison-status isolation
+                        continue
+
+            elif field == "smb_message_echoes":
+                hold_hrs = _owner_hold_hours(cfg)  # Phase 9: aligned to 12h — same "owner took over" as the notification path
+                for raw_m in coexist.as_list(val.get("message_echoes")):
+                    m = coexist.as_dict(raw_m)
+                    if not m:
+                        continue
+                    try:
+                        async with db.begin_nested():
+                            wid = coexist.scalar_str(m.get("id"), 120)
+                            key, bsuid = coexist.identity_key(m.get("to"), m.get("to_user_id"))
+                            if not wid or not key:
+                                continue
+                            if (await db.execute(select(WaMessage.id).where(WaMessage.wa_id == wid))).first():
+                                continue  # duplicate echo: no second hold, no cancelling newer replies
+                            profile = coexist.profile_for(profiles, m.get("to"), m.get("to_user_id"))
+                            contact = await flow.upsert_contact(
+                                db, key, coexist.scalar_str(profile.get("name"), 120) or None)
+                            coexist.apply_profile_meta(contact, profile, bsuid)
+                            kind, body, media = _text_of(m)
                             safe_echo, _ = privacy.mask_secrets((body or "")[:4000])
                             stored_echo = privacy.seal(safe_echo) if privacy.is_private(contact) else safe_echo
-                            ts = datetime.fromtimestamp(int(m.get("timestamp") or _now().timestamp()), tz=timezone.utc)
+                            ts, ts_valid = coexist.webhook_timestamp(m.get("timestamp"))
+                            echo_meta: dict[str, Any] = {
+                                **coexist.identity_meta(key, bsuid, profile),
+                                **({"media_id": media} if media else {}),
+                                **({} if ts_valid else {"timestamp_invalid": True}),
+                            }
                             db.add(WaMessage(
                                 contact_id=contact.id, direction="out", wa_id=wid, kind=kind,
                                 body=stored_echo, status="sent", reason="owner", sent_at=ts, created_at=ts,
+                                meta=echo_meta or None,
                             ))
-                            contact.unread = 0
-                            contact.state = "owner"
-                            contact.hold_until = _now() + timedelta(hours=max(0.1, hold_hrs))
-                            contact.last_outbound_at = contact.last_message_at = ts
-                            await alerts_mod.clear_held_for_contact(db, contact)
-                    except IntegrityError:
+                            await db.flush()
+                            # The owner answered personally: any assistant reply still
+                            # queued for this person is now redundant — cancel it. A
+                            # delayed old echo only cancels replies queued before it.
+                            fresh_echo = (_now() - ts) <= timedelta(minutes=15)
+                            await coexist.cancel_queued_assistant_replies(
+                                db, contact.id, echo_wa_id=wid,
+                                cutoff=None if fresh_echo else ts + timedelta(seconds=120))
+                            if fresh_echo or contact.last_message_at is None or ts >= coexist.aware_dt(contact.last_message_at):
+                                contact.unread = 0
+                                contact.state = "owner"
+                                contact.hold_until = _now() + timedelta(hours=max(0.1, hold_hrs))
+                            if contact.last_outbound_at is None or ts > coexist.aware_dt(contact.last_outbound_at):
+                                contact.last_outbound_at = ts
+                            if contact.last_message_at is None or ts > coexist.aware_dt(contact.last_message_at):
+                                contact.last_message_at = ts
+                            try:
+                                async with db.begin_nested():
+                                    await alerts_mod.clear_held_for_contact(db, contact)
+                            except Exception:  # noqa: BLE001 — held-alert cleanup is secondary
+                                pass
+                    except Exception:  # noqa: BLE001 — poison-echo isolation
                         continue
 
             elif field == "history":
-                await coexist.history(db, cfg, val, _text_of)
-                await _record_hook_event(db, field, "পুরোনো চ্যাট সিঙ্ক", pid)
+                try:
+                    async with db.begin_nested():
+                        await coexist.history(db, cfg, val, _text_of)
+                except Exception:  # noqa: BLE001 — a poison history change loses only itself
+                    continue
+                await _safe_record_event(field, "পুরোনো চ্যাট সিঙ্ক", pid)
             elif field == "smb_app_state_sync":
-                await coexist.contacts_sync(db, val)
-                await _record_hook_event(db, field, "ফোনের কন্ট্যাক্ট সিঙ্ক", pid)
+                try:
+                    async with db.begin_nested():
+                        await coexist.contacts_sync(db, val)
+                except Exception:  # noqa: BLE001
+                    continue
+                await _safe_record_event(field, "ফোনের কন্ট্যাক্ট সিঙ্ক", pid)
             elif field == "account_update":
-                await coexist.account_update(db, val)
-                await _record_hook_event(db, field, "অ্যাকাউন্ট অবস্থা পরিবর্তন", pid)
+                # Identifiers, when present, must match this account (entry id = WABA id).
+                expected = {"phone_number_id": creds.get("phone_number_id"), "waba_id": creds.get("waba_id")}
+                if not coexist.account_update_identifiers_ok({**val, "_entry_id": entry_id or None}, expected):
+                    continue
+                try:
+                    async with db.begin_nested():
+                        await coexist.account_update(db, {**val, "_entry_id": entry_id or None}, expected)
+                except Exception:  # noqa: BLE001
+                    continue
+                await _safe_record_event(field, "অ্যাকাউন্ট অবস্থা পরিবর্তন", pid)
 
             if field == "messages":
-                m_cnt = len(val.get("messages") or [])
-                s_cnt = len(val.get("statuses") or [])
+                m_cnt = len(coexist.as_list(val.get("messages")))
+                s_cnt = len(coexist.as_list(val.get("statuses")))
                 if m_cnt:
-                    await _record_hook_event(db, field, f"নতুন বার্তা ({m_cnt}টি)", pid)
+                    await _safe_record_event(field, f"নতুন বার্তা ({m_cnt}টি)", pid)
                 elif s_cnt:
-                    await _record_hook_event(db, field, f"ডেলিভারি অবস্থা ({s_cnt}টি)", pid)
-            elif field == "smb_message_echoes" and (val.get("message_echoes") or []):
-                await _record_hook_event(db, field, f"আপনার ফোন থেকে পাঠানো ({len(val.get('message_echoes') or [])}টি)", pid)
+                    await _safe_record_event(field, f"ডেলিভারি অবস্থা ({s_cnt}টি)", pid)
+            elif field == "smb_message_echoes" and coexist.as_list(val.get("message_echoes")):
+                await _safe_record_event(
+                    field, f"আপনার ফোন থেকে পাঠানো ({len(coexist.as_list(val.get('message_echoes')))}টি)", pid)
 
     await db.commit()
     wake.notify()
+    for media_id, message_id in media_tasks:
+        background.add_task(
+            coexist.download_and_record_media, media_id, message_id, creds,
+            allow_storage=coexist.media_storage_enabled(cfg),
+        )
     for mid in new_ids:
         background.add_task(flow.process_inbound, mid)
     return {"ok": True}

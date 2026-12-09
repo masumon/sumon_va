@@ -2,13 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useSQLiteContext, type SQLiteDatabase } from 'expo-sqlite';
 import { useShell } from './shell';
-import { clearApiCache } from './api';
+import { clearApiCache, type Overview } from './api';
+import { overviewCountsSnapshot, parseOverviewCountsSnapshot, type OverviewCountsSnapshot } from './staleness';
 import { useFocusEffect } from 'expo-router';
 import { flush, onInboxChanged } from '../../modules/va-bridge';
 
 const CACHE_PREFIX = 'cache:';
-/** In-memory instant cache so switching tabs or pages renders immediately (0ms) with zero blank flash. */
-const memCache = new Map<string, unknown>();
+/** Counts-only overview snapshot key (no PII — see staleness.ts); cleared with the rest of cache:%. */
+const OVERVIEW_SNAPSHOT_KEY = `${CACHE_PREFIX}overview-counts`;
+/** In-memory instant cache so switching tabs or pages renders immediately (0ms) with zero blank flash.
+ *  Each entry carries when it was confirmed, so a screen can say how old what it shows is. */
+const memCache = new Map<string, { value: unknown; at: number }>();
 
 /** Fast 0ms in-memory tab-switching cache across views (cleared automatically when the process exits or unpairs). */
 const isMemCacheable = (key: string): boolean =>
@@ -59,11 +63,18 @@ export function sameValue(a: unknown, b: unknown): boolean {
 export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: number, opts?: { always?: boolean }) {
   const db = useSQLiteContext();
   const always = !!opts?.always; // true for things that live outside a screen (the header, the problem banner)
-  const syncInitial = isMemCacheable(queryKey) ? (memCache.get(queryKey) as T | undefined) ?? null : null;
+  const syncEntry = isMemCacheable(queryKey) ? memCache.get(queryKey) : undefined;
+  const syncInitial = (syncEntry?.value as T | undefined) ?? null;
   const [data, setData] = useState<T | null>(syncInitial);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(syncInitial === null);
   const [fails, setFails] = useState(0); // consecutive failed loads: a screen that HAD data can still be honest when the server goes away
+  // When the shown data was last confirmed by a successful fetch (null = unknown age, e.g. disk-hydrated).
+  const [updatedAt, setUpdatedAt] = useState<number | null>(syncEntry?.at || null);
+  const updatedAtRef = useRef<number | null>(syncEntry?.at || null);
+  // Overview only: last known counts (no PII), for honest "last known, X ago" when the server is unreachable.
+  const [countsSnapshot, setCountsSnapshot] = useState<OverviewCountsSnapshot | null>(null);
+  const countsSnapshotRef = useRef<OverviewCountsSnapshot | null>(null);
   const hasDataRef = useRef(syncInitial !== null);
   const runIdRef = useRef(0);
   const loadRef = useRef(load);
@@ -72,25 +83,38 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
   // Sync in-memory update when queryKey changes
   useEffect(() => {
     if (!isMemCacheable(queryKey)) return undefined;
-    const hit = memCache.get(queryKey) as T | undefined;
+    const hit = memCache.get(queryKey);
     if (hit === undefined) return undefined;
     const t = setTimeout(() => {
       hasDataRef.current = true;
-      setData(hit);
+      setData(hit.value as T);
+      updatedAtRef.current = hit.at || null;
+      setUpdatedAt(hit.at || null);
       setLoading(false);
     }, 0);
     return () => clearTimeout(t);
   }, [queryKey]);
 
   // Offline read-cache: only non-PII config/task/report snapshots are hydrated from disk.
+  // Overview is never disk-cached whole (held-alert items carry names); only its counts
+  // snapshot is, and it is exposed separately — never dressed up as a live overview.
   useEffect(() => {
+    if (queryKey === 'overview') {
+      let active = true;
+      void db.getFirstAsync<{ value: string }>('SELECT value FROM app_preferences WHERE key = ?', [OVERVIEW_SNAPSHOT_KEY]).then((row) => {
+        if (!active) return;
+        const snap = parseOverviewCountsSnapshot(row?.value);
+        if (snap && !countsSnapshotRef.current) { countsSnapshotRef.current = snap; setCountsSnapshot(snap); }
+      }).catch(() => {});
+      return () => { active = false; };
+    }
     if (!isDiskCacheable(queryKey)) return undefined;
     let active = true;
     void db.getFirstAsync<{ value: string }>('SELECT value FROM app_preferences WHERE key = ?', [`${CACHE_PREFIX}${queryKey}`]).then((row) => {
       if (!active || !row?.value) return;
       try {
         const parsed = JSON.parse(row.value) as T;
-        memCache.set(queryKey, parsed);
+        if (!memCache.has(queryKey)) memCache.set(queryKey, { value: parsed, at: 0 });
         hasDataRef.current = true;
         setData((cur) => (cur === null ? parsed : cur));
         setLoading(false);
@@ -108,12 +132,31 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
       if (runIdRef.current !== seq) return;
       // R5: a poll that changed nothing must not rewrite SQLite or re-render the screen.
       // Compare against the last payload we kept; only store/set/write when it really changed.
-      const prev = isMemCacheable(queryKey) ? memCache.get(queryKey) : undefined;
+      const prev = isMemCacheable(queryKey) ? memCache.get(queryKey)?.value : undefined;
       const unchanged = prev !== undefined && sameValue(prev, fresh);
+      const now = Date.now();
+      if (isMemCacheable(queryKey)) memCache.set(queryKey, { value: unchanged ? prev : fresh, at: now });
       if (!unchanged) {
-        if (isMemCacheable(queryKey)) memCache.set(queryKey, fresh);
         hasDataRef.current = true;
         setData(fresh);
+      }
+      // A successful fetch confirms the shown data is current even when nothing
+      // changed — but only re-render for the timestamp when the minute bucket
+      // moves (or it was unknown), so unchanged polls stay render-free (R5).
+      if (updatedAtRef.current === null || Math.floor(now / 60000) !== Math.floor(updatedAtRef.current / 60000)) {
+        setUpdatedAt(now);
+      }
+      updatedAtRef.current = now;
+      if (queryKey === 'overview') {
+        const snap = overviewCountsSnapshot(fresh as unknown as Overview, now);
+        const prevSnap = countsSnapshotRef.current;
+        // Persist counts only, and only when they changed or the snapshot is
+        // getting old — no SQLite write on every 30 s poll.
+        if (snap && (!prevSnap || !sameValue(prevSnap.counts, snap.counts) || now - prevSnap.savedAt > 5 * 60000)) {
+          countsSnapshotRef.current = snap;
+          setCountsSnapshot(snap);
+          void db.runAsync('INSERT OR REPLACE INTO app_preferences (key, value) VALUES (?, ?)', [OVERVIEW_SNAPSHOT_KEY, JSON.stringify(snap)]).catch(() => {});
+        }
       }
       setError(null);
       setFails(0);
@@ -156,5 +199,5 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
   // cleanup clears the interval (and the inbox-changed listener) the moment it loses focus.
   // `always` loads (header, banner) are the only ones that keep polling in the background.
   useFocusEffect(useCallback(() => (always ? undefined : live()), [always, live]));
-  return { data, error, loading, fails, reload: () => run(false, true), setData };
+  return { data, error, loading, fails, updatedAt, countsSnapshot, reload: () => run(false, true), setData };
 }

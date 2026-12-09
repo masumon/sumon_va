@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -12,6 +12,7 @@ import { useAppPreferences } from '../src/app/AppPreferences';
 import { formatBangladeshNumber } from '../src/i18n/date-time';
 import { va, type Contact, type Task, errTone } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
+import { snapshotAgeLabel, stalenessLevel } from '../src/va/staleness';
 import { Page, Status } from '../src/va/Page';
 import { ContactRow } from '../src/va/ContactRow';
 import { StatTile, TileGrid } from '../src/va/StatTile';
@@ -53,6 +54,11 @@ export default function DashboardScreen() {
   const [homeTab, setHomeTab] = useState<HomeTab>('urgent');
   const [statusOpen, setStatusOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
   // P1-15/R5: one overview poll carries all the counts (30s); each contact list only
   // polls while its own tab is showing (60s), and every list still refreshes instantly
   // on onInboxChanged (see hooks.ts) and on pull-to-refresh — so nothing goes stale.
@@ -80,10 +86,20 @@ export default function DashboardScreen() {
   // so "০ জরুরি" can never sit above "৩০টি জরুরি অ্যালার্ট আটকে আছে" again.
   const held = o?.alerts_held?.count ?? 0;
   const urgentTotal = (o?.urgent ?? 0) + held;
+  // Held reason: prefer the server's top-level reason, else the per-item reasons
+  // it already sends — never assume quiet hours when the server said otherwise.
+  const heldReason = o?.alerts_held?.reason?.trim()
+    || [...new Set((o?.alerts_held?.items ?? []).map((i) => i.why?.trim()).filter((w): w is string => !!w))].join(' · ');
+  // Optional overview fields (older servers send none): shown only when present, never guessed.
+  const aiStatus = o?.ai_status ?? o?.ai ?? null;
+  const showAi = !!aiStatus && (aiStatus.working != null || aiStatus.enabled != null || !!aiStatus.note);
+  const overviewAge = snapshotAgeLabel(overview.updatedAt, nowMs, bn, n);
+  const overviewStale = overview.fails > 0 || stalenessLevel(overview.updatedAt, nowMs) === 'old';
+  const lastKnown = !o ? overview.countsSnapshot : null;
   const summary = !o
     ? (bn ? 'আপনার বার্তাগুলো দেখে নিচ্ছি…' : 'Checking your messages…')
     : held > 0
-      ? (bn ? `${n(held)}টি জরুরি অ্যালার্ট নীরব সময়ে আটকে আছে${o.drafts > 0 ? ` · ${n(o.drafts)}টি খসড়া অপেক্ষায়` : ''}` : `${held} urgent alerts held during quiet hours`)
+      ? (bn ? `${n(held)}টি জরুরি অ্যালার্ট আটকে আছে${heldReason ? ` (${heldReason})` : ''}${o.drafts > 0 ? ` · ${n(o.drafts)}টি খসড়া অপেক্ষায়` : ''}` : `${held} urgent alerts held${heldReason ? ` (${heldReason})` : ''}`)
       : o.urgent > 0 || o.drafts > 0
         ? (bn ? `${n(o.urgent)}টি জরুরি বার্তা ও ${n(o.drafts)}টি খসড়া অপেক্ষায়` : `${o.urgent} urgent & ${o.drafts} drafts waiting`)
         : o.waiting > 0
@@ -151,6 +167,13 @@ export default function DashboardScreen() {
             <Text style={{ color: heroInk, fontSize: 24, fontWeight: '800', marginTop: 2, lineHeight: 32 }}>{welcome}</Text>
             <Text style={{ color: heroInk, fontSize: 16, fontWeight: '800', marginTop: 6 }}>{bn ? 'এখন কী করবেন?' : 'What to do now?'}</Text>
             <Text style={{ color: heroSoft, fontSize: 14, lineHeight: 21, marginTop: 2 }}>{summary}</Text>
+            {o && (overview.updatedAt || overview.fails > 0) ? (
+              <Text accessibilityLiveRegion="polite" style={{ color: overviewStale ? '#FDE68A' : heroSoft, fontSize: 12, fontWeight: '700', marginTop: 4 }}>
+                {overview.fails > 0
+                  ? (bn ? `⚠ সার্ভারে পৌঁছানো যাচ্ছে না — শেষ হালনাগাদ ${overviewAge}; হিসাব পুরোনো হতে পারে` : `⚠ Server unreachable — last updated ${overviewAge}; counts may be old`)
+                  : (bn ? `শেষ হালনাগাদ: ${overviewAge}` : `Last updated: ${overviewAge}`)}
+              </Text>
+            ) : null}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
               {/* P2-5: both hero pills share one style (solid white) — no more white-vs-dark mismatch. */}
               <Pressable
@@ -348,6 +371,16 @@ export default function DashboardScreen() {
         ) : null}
       </LinearGradient>
 
+      {lastKnown ? (
+        <Card icon="history" title={bn ? 'শেষ জানা হিসাব' : 'Last known counts'}>
+          <Text style={{ lineHeight: 21 }}>
+            {bn
+              ? `সার্ভার থেকে নতুন হিসাব এখনো আসেনি। ${snapshotAgeLabel(lastKnown.savedAt, nowMs, bn, n)} হিসাব ছিল: জরুরি ${n(lastKnown.counts.urgent + lastKnown.counts.held)}${lastKnown.counts.held > 0 ? ` (আটকে ${n(lastKnown.counts.held)})` : ''} · উত্তর বাকি ${n(lastKnown.counts.waiting)} · খসড়া ${n(lastKnown.counts.drafts)} · বাকি কাজ ${n(lastKnown.counts.tasks_open)}${lastKnown.counts.sent_today != null ? ` · আজ পাঠানো ${n(lastKnown.counts.sent_today)}` : ''}। এটা আগের হিসাব — এখন বদলে যেতে পারে।`
+              : `No fresh counts from the server yet. ${snapshotAgeLabel(lastKnown.savedAt, nowMs, bn, n)}: urgent ${lastKnown.counts.urgent + lastKnown.counts.held}, waiting ${lastKnown.counts.waiting}, drafts ${lastKnown.counts.drafts}, open tasks ${lastKnown.counts.tasks_open}. This may have changed since.`}
+          </Text>
+        </Card>
+      ) : null}
+
       {setupNeeded ? (
         <Card icon="shield-alert-outline" title={bn ? 'অনুমতি বাকি আছে' : 'Permissions needed'}>
           <Text style={{ marginBottom: 8 }}>{bn ? 'ফোনের কিছু অনুমতি দেওয়া হয়নি, তাই সব বার্তা বা কল আসছে না।' : 'Some phone permissions are missing.'}</Text>
@@ -390,7 +423,22 @@ export default function DashboardScreen() {
         <StatTile icon="alert-circle-outline" label={bn ? 'জরুরি' : 'Urgent'} value={n(urgentTotal)} tone={urgentTotal > 0 ? accents.orange : accents.green} onPress={() => go('/inbox', { view: 'urgent' })} />
         <StatTile icon="checkbox-marked-outline" label={bn ? 'বাকি কাজ' : 'Open tasks'} value={n(o?.tasks_open ?? openTasks.length)} tone={accents.blue} onPress={() => go('/tasks')} />
         <StatTile icon="storefront-outline" label={bn ? 'দোকান ও পেমেন্ট' : 'Shop & Pay'} value={bn ? 'দেখুন' : 'Open'} tone={accents.purple} onPress={() => go('/coex')} />
+        {typeof o?.sent_today === 'number' ? (
+          <StatTile icon="send-check-outline" label={bn ? 'আজ পাঠানো হয়েছে' : 'Sent today'} value={n(o.sent_today)} tone={accents.green} onPress={() => go('/sent-audit')} />
+        ) : null}
+        {showAi && aiStatus ? (
+          <StatTile
+            icon="brain"
+            label={bn ? `AI চলছে${aiStatus.total != null ? ` (মোট ${n(aiStatus.total)}টি সংযোগ)` : ''}` : `AI working${aiStatus.total != null ? ` (of ${aiStatus.total})` : ''}`}
+            value={aiStatus.working != null ? n(aiStatus.working) : aiStatus.enabled === false ? (bn ? 'বন্ধ' : 'Off') : (bn ? 'চালু' : 'On')}
+            tone={aiStatus.enabled === false || aiStatus.working === 0 ? accents.orange : accents.green}
+            onPress={() => go('/ai')}
+          />
+        ) : null}
       </TileGrid>
+      {showAi && aiStatus?.note ? (
+        <Text style={{ fontSize: 12.5, lineHeight: 19, color: colors.textSecondary }}>{aiStatus.note}</Text>
+      ) : null}
 
       <AppSectionHeader title={bn ? 'যুক্ত অ্যাপ' : 'Connected apps'} actionLabel={bn ? 'সব অ্যাপ' : 'All apps'} onAction={() => go('/channels')} />
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -408,9 +456,13 @@ export default function DashboardScreen() {
       </View>
 
       {o?.alerts_held && o.alerts_held.count > 0 ? (
-        <Card icon="bell-sleep-outline" title={bn ? 'নীরব সময়ে আটকে থাকা অ্যালার্ট' : 'Quiet-hours held alerts'}>
-          <Text>{bn ? `${n(o.alerts_held.count)}টি জরুরি অ্যালার্ট নীরব সময় বা দৈনিক সীমার কারণে আটকে ছিল (হারায়নি)।` : `${o.alerts_held.count} urgent alert(s) were held back.`}</Text>
-          <Text style={{ opacity: 0.7, fontSize: 12, marginTop: 4 }}>{[...new Set(o.alerts_held.items.map((i) => i.who))].join(', ')}</Text>
+        <Card icon="bell-sleep-outline" title={bn ? 'আটকে থাকা জরুরি অ্যালার্ট' : 'Held urgent alerts'}>
+          <Text>{bn
+            ? `${n(o.alerts_held.count)}টি জরুরি অ্যালার্ট আটকে ছিল${heldReason ? ` — কারণ: ${heldReason}` : ''}। হারায়নি, জরুরি তালিকায় আছে।`
+            : `${o.alerts_held.count} urgent alert(s) were held back${heldReason ? ` — reason: ${heldReason}` : ''}. Not lost.`}</Text>
+          {o.alerts_held.items.length > 0 ? (
+            <Text style={{ opacity: 0.7, fontSize: 12, marginTop: 4 }}>{[...new Set(o.alerts_held.items.map((i) => i.who))].join(', ')}</Text>
+          ) : null}
           <View style={{ marginTop: 8 }}><AppButton variant="secondary" label={bn ? 'জরুরিগুলো দেখুন' : 'See urgent'} onPress={() => go('/inbox', { view: 'urgent' })} /></View>
         </Card>
       ) : null}

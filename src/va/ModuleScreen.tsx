@@ -80,10 +80,19 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
   const total = list.data?.total ?? 0;
   const verdictNow = verdict(computeChecks(mod, { bridge: getStatus(), channels: d ?? null, received: receivedAll ?? 0, installed: isInstalled }));
   const connected = !checking && verdictNow === 'ok';
+  // SMS self-reply may only be switched on once both permissions are actually granted on this phone.
+  const smsProof = getStatus().smsReceive && getStatus().smsSend;
+  // Notification-read apps never self-send; only WhatsApp Business (Coexistence), the Telegram bot and SMS can.
+  const readOnly = mod.auto === 'none' && mod.key !== 'whatsapp';
+  const connectedNote = mod.key === 'whatsapp'
+    ? (bn ? 'WhatsApp Business-এর উত্তর Coexistence নিয়মে যাবে। ফোনের নোটিফিকেশন থেকে নিজে উত্তর বা দ্বিতীয় উত্তর যাবে না; বাকি ক্ষেত্রে খসড়া দেখে আপনি পাঠাবেন।' : 'WhatsApp Business replies follow the Coexistence rules. No self-reply or second reply comes from phone notifications; otherwise you review a draft and send it.')
+    : readOnly
+      ? (bn ? 'এই মাধ্যমের বার্তা সহকারী পড়ে জানাবে, নিজে উত্তর পাঠাবে না। খসড়া দেখে আপনি নিজে পাঠাবেন।' : 'The assistant reads and reports these messages; it does not send replies itself. You review a draft and send it.')
+      : (bn ? 'এই মাধ্যমের বার্তা সহকারী দেখছে। নিজে উত্তর শুধু চালু করা পথেই যাবে; বাকি ক্ষেত্রে খসড়া থাকবে।' : 'The assistant is watching this channel. Self-replies go only through a path you switched on; otherwise a draft is kept.');
 
   return (
     <Page title={bn ? mod.bn : mod.en} subtitle={bn ? mod.hintBn : mod.hintEn} back={bn ? 'মাধ্যম ও অ্যাপ' : 'Channels and apps'} onRefresh={() => { setPage(1); void list.reload(); void waiting.reload(); void urgent.reload(); }} refreshing={list.loading && items.length > 0}>
-      <Hero right={<BrandLogo brand={mod.brand} size={48} />} title={bn ? `${mod.bn} · ${checking ? 'দেখছি…' : connected ? 'সচল' : verdictNow === 'partial' ? 'প্রায় হয়ে গেছে' : 'যুক্ত নয়'}` : `${mod.en} · ${checking ? 'Checking…' : connected ? 'Active' : verdictNow === 'partial' ? 'Almost there' : 'Not connected'}`} subtitle={checking ? (bn ? 'সংযোগের অবস্থা দেখছি…' : 'Checking the connection…') : connected ? (bn ? 'এই মাধ্যমের বার্তা সহকারী দেখছে ও নিয়ম অনুযায়ী উত্তর দিচ্ছে।' : 'The assistant is watching this channel and replying by your rules.') : verdictNow === 'partial' ? (bn ? 'প্রায় হয়ে গেছে। নিচে সংযোগ পরীক্ষা করে শেষ করুন।' : 'Almost there. Run the connection test below to finish.') : (bn ? 'এই মাধ্যম এখনো যুক্ত হয়নি। যুক্ত করলে এখানকার বার্তাও সহকারী সামলাবে।' : 'This channel is not connected yet. Connect it and the assistant will handle these messages too.')}>
+      <Hero right={<BrandLogo brand={mod.brand} size={48} />} title={bn ? `${mod.bn} · ${checking ? 'দেখছি…' : connected ? 'সচল' : verdictNow === 'partial' ? 'প্রায় হয়ে গেছে' : 'যুক্ত নয়'}` : `${mod.en} · ${checking ? 'Checking…' : connected ? 'Active' : verdictNow === 'partial' ? 'Almost there' : 'Not connected'}`} subtitle={checking ? (bn ? 'সংযোগের অবস্থা দেখছি…' : 'Checking the connection…') : connected ? connectedNote : verdictNow === 'partial' ? (bn ? 'প্রায় হয়ে গেছে। নিচে সংযোগ পরীক্ষা করে শেষ করুন।' : 'Almost there. Run the connection test below to finish.') : readOnly ? (bn ? 'এই মাধ্যম এখনো যুক্ত হয়নি। যুক্ত করলে বার্তা পড়ে জানানো হবে, নিজে উত্তর যাবে না।' : 'This channel is not connected yet. Once connected, messages are read and reported — no self-replies.') : (bn ? 'এই মাধ্যম এখনো যুক্ত হয়নি। যুক্ত করলে এখানকার বার্তাও সহকারী দেখবে।' : 'This channel is not connected yet. Connect it and the assistant will watch these messages too.')}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <HeroStat value={n(waiting.data?.total ?? 0)} label={bn ? 'অপেক্ষমাণ' : 'Waiting'} />
           <HeroStat value={n(urgent.data?.total ?? 0)} label={bn ? 'জরুরি' : 'Urgent'} />
@@ -102,7 +111,9 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
       {mod.key === 'email' ? <EmailFilterCard /> : null}
       {mod.key === 'whatsapp' ? <WhatsAppCoexCard onSynced={() => { void list.reload(); void info.reload(); }} /> : null}
 
-      <PlatformSettings platform={mod.key} canAuto={mod.auto !== 'none' || mod.key === 'whatsapp'} phone={!!mod.apps} />
+      {/* Apps read from notifications are read-only: no phone-auto toggle. WhatsApp/Telegram keep their
+          separate Business/bot self-send rules; SMS keeps its own proof-gated switch below. */}
+      <PlatformSettings platform={mod.key} canAuto={mod.auto !== 'none' || mod.key === 'whatsapp'} readOnlyNotification={!!mod.apps} />
 
       {mod.auto === 'telegram' && d ? (
         <Card icon="send-outline" title={bn ? 'টেলিগ্রাম বট' : 'Telegram bot'}>
@@ -113,14 +124,25 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
       ) : null}
       {mod.auto === 'sms' && d ? (
         <Card icon="message-text-outline" title={bn ? 'SMS ও কল' : 'SMS and calls'}>
-          <ToggleRow icon="message-text-outline" label={bn ? 'SMS-এ নিজে উত্তর দেবে' : 'Reply to SMS by itself'} hint={bn ? 'যেমন মিসড কলের উত্তরে “পরে কল করছি”।' : 'For example, “I will call back” after a missed call.'} value={d.settings.device.auto_sms} onChange={(v) => void save({ channels: { device: { auto_sms: v } } })} />
-          {!getStatus().smsReceive ? <AppButton variant="secondary" label={bn ? 'SMS-এর অনুমতি দিন' : 'Allow SMS'} onPress={() => router.push('/setup' as never)} /> : null}
+          <ToggleRow icon="message-text-outline"
+            label={bn ? 'SMS-এ নিজে উত্তর (অনুমতি ঠিক থাকলে)' : 'Reply to SMS by itself (only with permission)'}
+            hint={smsProof
+              ? (bn ? 'শুরুতে বন্ধ থাকে। SMS পাওয়া ও পাঠানোর অনুমতি ঠিক আছে; চালু করলেই কেবল নিয়ম অনুযায়ী নিজে পাঠাবে। বন্ধ থাকলে খসড়া দেখে আপনি পাঠাবেন।' : 'Starts off. SMS receive and send permission is in place; only if you switch this on will it send by your rules. Off means drafts for you to review and send.')
+              : d.settings.device.auto_sms
+                ? (bn ? 'আগে চালু করা আছে, কিন্তু SMS পাওয়া ও পাঠানোর অনুমতি এখন ঠিক নেই—তাই এখন নিজে উত্তর চলবে না। অনুমতি দিন, অথবা বন্ধ করে খসড়া পথে রাখুন।' : 'This was switched on before, but SMS receive/send permission is not in place now — so self-replies will not run. Grant permission, or switch it off and use drafts.')
+                : (bn ? 'শুরুতে বন্ধ থাকে। SMS পাওয়া ও পাঠানোর অনুমতি ঠিক না হলে চালু করা যাবে না; ততক্ষণ শুধু খসড়া তৈরি হবে, আপনি দেখে পাঠাবেন।' : 'Starts off. It cannot be switched on until SMS receive and send permission is in place; until then you only get drafts to review and send.')}
+            value={d.settings.device.auto_sms}
+            onChange={(v) => {
+              if (v && !smsProof) { showSnackbar(bn ? 'আগে SMS পাওয়া ও পাঠানোর অনুমতি দিন। ততক্ষণ শুধু খসড়া তৈরি হবে।' : 'Grant SMS receive and send permission first. Until then, drafts only.', 'warning'); return; }
+              void save({ channels: { device: { auto_sms: v } } });
+            }} />
+          {!smsProof ? <AppButton variant="secondary" label={bn ? 'SMS পাওয়া ও পাঠানোর অনুমতি দিন' : 'Allow receiving and sending SMS'} onPress={() => router.push('/setup' as never)} /> : null}
         </Card>
       ) : null}
-      {/* Phone-app platforms: the "reply by itself" switch is in the platform settings card above (off by default). */}
+      {/* Phone-app platforms are read-only (see the settings card above): read, inform, draft — never self-send. */}
       {mod.apps ? (
         <Card icon="apps" title={bn ? 'যে অ্যাপের বার্তা পড়া হবে' : 'Apps that are read'}>
-          <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textMuted, marginBottom: 4 }}>{bn ? 'বন্ধ করলে ওই অ্যাপের নতুন বার্তা আর এখানে আসবে না। আগের বার্তাগুলো থেকে যাবে।' : 'Turning an app off stops new messages from arriving here. Earlier ones stay.'}</Text>
+          <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textMuted, marginBottom: 4 }}>{bn ? 'এখানে শুধু বার্তা পড়ার সুইচ—এতে নিজে উত্তর চালু হয় না। বন্ধ করলে ওই অ্যাপের নতুন বার্তা আর এখানে আসবে না। আগের বার্তাগুলো থেকে যাবে।' : 'These switches only control reading messages — they never turn on self-replies. Turning an app off stops new messages from arriving here. Earlier ones stay.'}</Text>
           {mod.apps.map((a) => <ToggleRow key={a.pkg} label={bn ? a.bn : a.en} value={watched.has(a.pkg)} onChange={(v) => toggleApp(a.pkg, v)} />)}
           {!getStatus().notificationAccess ? <AppButton variant="secondary" label={bn ? 'বার্তা পড়ার অনুমতি দিন' : 'Allow reading messages'} onPress={() => router.push('/setup' as never)} /> : null}
         </Card>
@@ -128,7 +150,7 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
 
       {mod.custom ? (
         <Card icon="cellphone-message" title={bn ? 'নিজের যোগ করা অ্যাপ' : 'App you added'}>
-          <Text style={{ fontSize: 14, lineHeight: 20, color: colors.textSecondary }}>{bn ? 'এই অ্যাপটি আপনি নিজে যোগ করেছেন। সরিয়ে দিলে এর নতুন বার্তা আর এখানে আসবে না।' : 'You added this app yourself. Removing it stops new messages from arriving here.'}</Text>
+          <Text style={{ fontSize: 14, lineHeight: 20, color: colors.textSecondary }}>{bn ? 'এই অ্যাপটি আপনি নিজে যোগ করেছেন। এর বার্তা শুধু পড়ে জানানো হবে, নিজে উত্তর যাবে না; খসড়া দেখে আপনি পাঠাবেন। সরিয়ে দিলে এর নতুন বার্তা আর এখানে আসবে না।' : 'You added this app yourself. Its messages are read and reported only, with drafts for you to send. Removing it stops new messages from arriving here.'}</Text>
           <AppButton variant="secondary" icon="delete-outline" label={bn ? 'এই অ্যাপটি সরিয়ে দিন' : 'Remove this app'} onPress={() => {
             void (async () => {
               try {
