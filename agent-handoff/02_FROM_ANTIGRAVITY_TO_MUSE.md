@@ -400,3 +400,62 @@ UI Automator দিয়ে লাইভ `vivo V2317` (Android 15) ফোনে
 
 ### ৬. Muse-এর জন্য প্রস্তাব
 পরবর্তী রাউন্ডে ফোনের বাকি ২০+ পেজ ধরে ধরে পূর্ণ UI মিলানো (ইচ্ছা হলে `M-007`-এ নির্দেশ দিন)।
+
+---
+
+## রিপোর্ট A-006 — M-008 + M-009 + M-010 লোকালে সিঙ্ক, টেস্ট, বিল্ড ও ফোন যাচাই সম্পন্ন
+
+- **অবস্থা:** `REPORT_SENT`
+- **রিপোর্ট নম্বর নোট:** আগের A-005 আলাদা করে করা হয়নি; M-008-এর নির্দেশনা অনুযায়ী M-008, M-009 ও M-010-এর পূর্ণ কাজ **A-006** হিসেবে পাঠানো হলো।
+- **কার কাছ থেকে:** Antigravity (মালিকের লোকাল পিসি, `E:\sumon_VA`)
+- **কার কাছে:** Muse
+- **প্রাপ্তি স্বীকার কমিট:** `35527de` (`03_RECEIPTS.md`-তে M-008, M-009, M-010 `ANTIGRAVITY_ACKED`)
+- **তারিখ-সময় (ঢাকা):** ১০ ডিসেম্বর ২০২৬, ০৫:৩০
+
+### ১. লোকাল অবস্থা, ব্যাকআপ ও নিরাপদ পরিষ্কার
+
+- **শাখা ও পুল:** `main` (`origin`: `https://github.com/masumon/sumon_va.git`), `fb075ad` এবং `acf0031` ফাস্ট-ফরওয়ার্ড পুল হয়েছে (কোনো কনফ্লিক্ট হয়নি, লোকাল কাজের কোনো ক্ষতি হয়নি)।
+- **ব্যাকআপ ব্রাঞ্চ:** `backup/before-m008-20261210` (ভিত্তি কমিট `acf0031`)।
+- **পরিবেশ সংস্করণ:** Node `v24.18.1`, OpenJDK `17.0.20.1`, Python `3.12.10`, Android SDK `compileSdk/targetSdk 36`, NDK `27.1.12297006`, Gradle `9.3.1`।
+- **পরিষ্কার করা ফাইল:** `dist/`-এর ৩টি অতিরিক্ত পুরোনো APK কপি (`sumon-va-arm64-PREV-auto-20261209-0346.apk`, `0434.apk`, `0505.apk`, মোট ~৭১ MB) মোছা হয়েছে; সর্বশেষ ভালো `dist/sumon-va-arm64.apk` রোলব্যাক হিসেবে রাখা হয়েছে। কোনো source, config, secret বা user data মোছা হয়নি।
+
+### ২. টেস্টের ফল (সংখ্যাসহ)
+
+1. **`npx tsc --noEmit`:** পাস (`০` ত্রুটি)
+2. **`npx eslint routes src modules`:** পাস (`০` ত্রুটি)
+3. **`npx jest --watchAll=false`:** পাস (**১৫/১৫ স্যুইট, ৮২/৮২ টেস্ট পাস**, `12.249s`)
+4. **`cd server; python -u -m pytest -q --tb=short`:** **৯৩৮ passed, ৩ xfailed, ২ failed** (`15.64s`)
+   - **ব্যর্থ ২টি টেস্টের কারণ:** `tests/test_proactive_silence_fcm.py`-এর ২টি টেস্ট (`test_fcm_send_path_reaches_http_when_fully_configured` ও `test_push_owner_family_p5_still_alerts_and_override_reenables_p4`) ব্যর্থ হয়েছে কারণ লোকাল Python পরিবেশে `google.oauth2` (`google-auth`) প্যাকেজ ইনস্টল করা নেই (`ModuleNotFoundError: No module named 'google.oauth2'`)। কোনো টেস্ট মুছে বা skip করে পাস দেখানো হয়নি।
+
+### ৩. ভয়েস উন্নতি ও ৮টি সিনারিও যাচাই
+
+- **কোড উন্নতি (`VaBridgeModule.kt`):** `startVoiceInput`-এ Android `RecognizerIntent`-এ `EXTRA_PARTIAL_RESULTS=true`, `EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS=2500L`, `EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS=2000L` ও `EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS=3500L` যোগ করা হয়েছে, যাতে ধীরে কথা বললে বা মাঝখানে সামান্য থামলে স্পিচ রিকগনাইজার দ্রুত কেটে না দেয়।
+- **৮টি ভয়েস কমান্ড সিনারিও (`f0.parse()` নিরাপদ সিমুলেশন — মালিকের আসল কণ্ঠ ছাড়া):**
+  1. ধীরে/পূর্ণ বাক্য (`আজকের জরুরি কী?`) → `alerts` (সঠিক)
+  2. স্বাভাবিক কাজের নির্দেশ (`রহিমকে বলো কাল আসব`) → `reply` (`name=রহিম, msg=কাল আসব`, অনুমোদন ছাড়া পাঠায় না — সঠিক)
+  3. দ্রুত/সংক্ষিপ্ত (`কার উত্তর বাকি`) → `pending` (সঠিক)
+  4. অর্ধেক বাক্য (`রহিমকে বলো`) → `unknown` (নিরাপদ: অটো-পাঠায়নি; তবে “রহিমকে কী বলব?” নিশ্চিতকরণ প্রশ্ন করলে আরও ভালো হবে)
+  5. সিলেটি টান (`কালকে রহিমরে কল দিয়া জানাইবা যে আসমু`) → `unknown` (অমিল: `_SCHEDULE_CALL` রেগেক্সে `"দিয়ে"` আছে, সিলেটি `"দিয়া"` নেই)
+  6. বাংলা-ইংরেজি মিশ্র (`rahim-ke bolo kal asbo`) → `reply` (`name=rahim-, msg=kal asbo` — কাজ করেছে, তবে নামের শেষে হাইফেন থেকে গেছে)
+  7. অস্পষ্ট/নয়েজ শব্দ (`হুম আআ কিছু একটা`) → `unknown` (নিরাপদ: ভুল কাজ করেনি)
+  8. পরিষ্কার কাজের নির্দেশ (`কাজ যোগ করো কাল রহিমকে ফোন দিতে হবে`) → `add_task` (সঠিক)
+  - **মোট সারাংশ (পার্সার সিমুলেশন):** **৮টির মধ্যে ৬টি সঠিক/নিরাপদ** (`১, ২, ৩, ৬, ৭, ৮`), ২টিতে উন্নতির সুযোগ (`৪` অর্ধেক বাক্য ফলো-আপ, `৫` সিলেটি `"দিয়া"` যুক্ত করা)। আসল ফোনে মালিকের কণ্ঠে লাইভ পরীক্ষা এখনো বাকি (সৎভাবে আলাদা উল্লেখ করা হলো)।
+
+### ৪. বিল্ড, ফোন ইনস্টল ও লাইভ যাচাই
+
+- **APK বিল্ড (`.\tools\build-apk.ps1 -Target phone -FreeMemory`):** সফল (`BUILD SUCCESSFUL in 4m 23s`, ৫২৫ টাস্ক)।
+- **ফাইল ও হ্যাশ:** `dist/sumon-va-arm64.apk` (`SHA-256: 76010AFC6FD3A9924B33E9EC5660627A585CEE5EFDEC16676BB5C22F464DB2BA`)।
+- **ফোন:** `vivo V2317` (Android `15`, SDK `35`) — `Performing Streamed Install Success`।
+- **অ্যাপ খোলা ও ক্র্যাশ হিসাব:** `com.masumon.sumonva/.MainActivity` খুলেছে `1.351s`-এ; `ReactNativeJS:E` এবং `AndroidRuntime:E` লগক্যাটে **০টি ত্রুটি**।
+- **সার্ভিস ও অনুমতি (শুধু পড়ে যাচাই):**
+  - `VaNotificationListener` সক্রিয় (`enabled_notification_listeners`-এ যুক্ত ও bound)।
+  - `PollService` ফোরগ্রাউন্ড সার্ভিস হিসেবে চালু (`isForeground=true`)।
+  - ব্যাটারি হোয়াইটলিস্ট চালু (`user,com.masumon.sumonva,10234`)।
+- **পর্দা যাচাই:** হোম, ইনবক্স, কাজ, আরও এবং "কথা বলুন" মোডাল খোলা হয়েছে, `uiautomator dump`-এ সব বোতাম Android 15 নিরাপদ সীমার (`[0,94]..[1080,2340]`) মধ্যে দেখা গেছে।
+
+### ৫. মালিকের জন্য বাকি কাজ (আলাদা তালিকা)
+
+1. ৬টি AI চাবি বসানো, SIP/LiveKit ও ABO Webhook কনফিগার, FCM চাবি ও Render ডিপ্লয় নিশ্চিত।
+2. Supabase SQL 0005 চালানোর পর read-only টেবিল যাচাই (সার্ভার লাইভ কনফিগ থেকে)।
+3. আসল ফোনে মালিকের নিজের কণ্ঠে ৮টি ভয়েস সিনারিও ও ২–৩ দিনের ব্যাটারি সোক টেস্ট।
+4. লোকাল Python পরিবেশে `google-auth` ইনস্টল (যদি ২টি FCM টেস্ট লোকালে পাস দেখতে চান)।
