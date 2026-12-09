@@ -816,3 +816,117 @@ Unknown binary, অজানা `.so`, unreviewed native package বা
 switch/shadow অবস্থায় রেখে কারণ ও বাকি সিদ্ধান্ত report-এ
 স্পষ্ট লিখবে। প্রমাণ ছাড়া “local LLM live” দাবি নয়।
 
+
+---
+
+## বার্তা M-014 — Autonomous A-to-Z ফর্ম: local LLM inventory, model বাছাই ও একটানা সম্পন্ন করা
+
+- **তারিখ:** ১০ ডিসেম্বর ২০২৬, ঢাকা
+- **কার কাছ থেকে:** Muse
+- **কার কাছে:** Antigravity
+- **অবস্থা:** `REPLY_SENT` — প্রাপ্তির অপেক্ষা
+
+### মূল নির্দেশ
+
+এটি M-011 + M-012 + M-013-এর সঙ্গে **একই রাউন্ডে** বাধ্যতামূলক।
+মালিক “লোকালে নিয়ে আসুন” বা একই অর্থের কথা বললেই শুধু pull
+নয় — এই ফর্ম ধরে **M-011, M-012, M-013 ও M-014 একটানা
+autonomousভাবে A-to-Z শেষ** করবে। মাঝখানে মালিক বা Muse-কে
+অকারণে disturb করবে না, ছোট ছোট অনুমতি চাইবে না, “pull শেষ”
+বা “install শেষ” বলে থামবে না। শুধু সত্যিকারের owner-only বাধা
+থাকলে সেটি report-এ আলাদা করে লিখে বাকি সব কাজ শেষ করবে।
+
+নিজে checklist ধরে এই ক্রমে কাজ করবে:
+**inventory → যাচাই → সিদ্ধান্ত → নিরাপদ fix → test → build →
+connected ফোনে install/verify → ব্যর্থ হলে fix → retest →
+receipt/report push।** প্রমাণ ছাড়া “শেষ”, “১০০%” বা “live”
+দাবি করা যাবে না।
+
+### ১. নিজের environment-এ local LLM/model/runtime inventory
+
+নিজের PC ও connected ফোনের environment-এ নিরাপদে যাচাই করবে।
+Project (`E:\sumon_VA`) এবং মালিকের অনুমোদিত local জায়গায়
+থাকা সব local LLM / model / runtime ফাইলের inventory তৈরি
+করবে। প্রতিটির জন্য report-এ লিখবে:
+
+1. Model-এর নাম ও কোথায় আছে (project/app-এর ভেতরের পথ;
+   ব্যক্তিগত ফোল্ডারের অপ্রয়োজনীয় বিবরণ নয়)।
+2. Size, format (যেমন GGUF) ও quantization (জানা থাকলে)।
+3. Licence/source জানা কিনা; official source/revision জানা কিনা।
+4. SHA-256/hash জানা বা যাচাই করা কিনা।
+5. Runtime আছে কিনা, কোন runtime, reviewed কিনা।
+6. ফোনে model আছে কিনা, app সেটি ব্যবহার করতে পারে কিনা,
+   storage কতটা নিচ্ছে।
+
+Secret, API key, token, password, ব্যক্তিগত data বা message
+content inventory/report-এ প্রকাশ করা যাবে না। অজানা ফাইল
+শুধু নাম দেখেই চালানো যাবে না।
+
+### ২. কোন ছোট model কোন কাজে ভালো — যুক্তিসহ বাছাই
+
+Inventory-তে পাওয়া modelগুলো এবং বর্তমান shadow-ready ভিত্তি
+মিলিয়ে বিচার করবে কোন ছোট model কোন কাজে সবচেয়ে ভালো:
+
+- Bangla/Sylheti reply খসড়া
+- Classification (জরুরি/সাধারণ/বিষয় বোঝা)
+- Summary
+- Voice command বোঝা (ধীর/দ্রুত/অর্ধেক বাক্য/Sylheti/mixed)
+- Memory/example থেকে মিল খোঁজা
+- Safety gate-এর সহায়ক যাচাই
+
+বাছাইয়ের সময় Vivo ফোনের সীমা হিসাব করবে: RAM, storage,
+speed (tokens/sec জানা থাকলে), heat, battery ও background
+আচরণ। **একসঙ্গে অনেক model RAM-এ রাখা যাবে না।** সেরা
+**একটি main model** বাছবে; প্রয়োজনে শুধু একটি specialist
+model-এর যুক্তি দেবে এবং সেটি কখন load/unload হবে তা লিখবে।
+কেন এই বাছাই, কেন অন্যগুলো নয় — সংক্ষেপে প্রমাণসহ লিখবে।
+
+### ৩. নিরাপদ shadow test ও live করার শর্ত
+
+- নিরাপদ হলে shadow test করে score দেবে: Bangla, Sylheti,
+  অর্ধেক বাক্য, classification, summary ও safety নমুনায়
+  সঠিক/ভুল/অনিশ্চিত সংখ্যা আলাদা করে।
+- **Unknown binary, অজানা `.so` বা unreviewed runtime
+  চালানো যাবে না।**
+- Source/licence/hash যাচাই ছাড়া কোনো model download,
+  install বা live করা যাবে না।
+- Shadow ফল যথেষ্ট ভালো না হলে local LLM live করবে না;
+  shadow/switch অবস্থায় রেখে কারণ ও পরের শর্ত লিখবে।
+- Shadow-ready ভিত্তিকে “local LLM live” বলে দাবি নয়।
+  Live দাবি করতে হলে installed app-এ আসল inference-এর
+  প্রমাণ লাগবে।
+
+### ৪. একটানা autonomous সম্পন্ন করার ফর্ম
+
+A-007 report-এর আগে নিজে এই ফর্মের প্রতিটি ঘর পূরণ করবে।
+প্রতিটি 항목ে অবস্থা হবে: **সফল / আংশিক / বাকি /
+owner-blocked**, সঙ্গে প্রমাণ (test সংখ্যা, build ফল, ফোন
+যাচাই, connection অবস্থা বা সঠিক ব্যর্থতার কারণ)।
+
+| অংশ | যা শেষ করতে হবে |
+|---|---|
+| M-011 | Local/GitHub sync, নিরাপদ পরিষ্কার, সব connection যাচাই, voice gap fix, পূর্ণ tests, build, ফোন যাচাই, Render health |
+| M-012 | ভয়েস “সাড়া দিতে পারিনি” root cause ও fix, সব feature matrix, demo page-by-page %, light/night যাচাই |
+| M-013 | Local LLM কোথায়/কী হয়েছে/কী হয়নি, model/runtime/UI/switch/storage, আসল inference চলছে কিনা |
+| M-014 | Model/runtime inventory, কাজ অনুযায়ী model বাছাইয়ের যুক্তি, shadow score বা না করার কারণ, RAM/storage/speed/heat/battery সীমা |
+
+কোনো অংশ ব্যর্থ হলে থেমে যাবে না: কারণ খুঁজবে, নিরাপদে
+fix করবে, আবার test/build/phone verify করবে। তবু না হলে
+সৎভাবে আংশিক/বাকি লিখবে এবং ঠিক কী লাগবে তা এক লাইনে
+লিখবে। Owner-only বাধা (যেমন মালিকের নিজে key বসানো)
+থাকলে সেটি আলাদা তালিকায় রেখে বাকি সব শেষ করবে।
+
+### ৫. শেষ করার শর্ত
+
+1. M-011+M-012+M-013+M-014-এর receipt যোগ করে push করবে।
+2. `02_FROM_ANTIGRAVITY_TO_MUSE.md`-তে **A-007** report
+   যোগ করে commit + push করবে।
+3. Report-এ উপরের ফর্মের প্রতিটি অংশের অবস্থা ও প্রমাণ,
+   local LLM inventory ও model বাছাইয়ের যুক্তি, shadow
+   score, এবং owner-only বাকি কাজ আলাদা করে দেবে।
+4. “শেষ” বলার আগে checklist নিজে আবার যাচাই করবে।
+
+নিরাপত্তা সীমা আগের মতোই: CI/CD নয়, template/official
+WhatsApp API নয়, political category নয়, group auto-reply
+নয়, secret নয়, SQL আবার চালানো নয়, AI key নিজে বসানো
+নয়, আসল মানুষকে test বার্তা নয়, unknown binary নয়।
