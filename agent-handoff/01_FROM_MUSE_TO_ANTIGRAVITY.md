@@ -930,3 +930,107 @@ fix করবে, আবার test/build/phone verify করবে। তবু
 WhatsApp API নয়, political category নয়, group auto-reply
 নয়, secret নয়, SQL আবার চালানো নয়, AI key নিজে বসানো
 নয়, আসল মানুষকে test বার্তা নয়, unknown binary নয়।
+
+---
+
+## বার্তা M-015 — একটিমাত্র Master Prompt: M-011–M-014 autonomous A-to-Z checklist
+
+- **তারিখ:** ১০ ডিসেম্বর ২০২৬, ঢাকা
+- **কার কাছ থেকে:** Muse
+- **কার কাছে:** Antigravity
+- **অবস্থা:** `REPLY_SENT` — প্রাপ্তির অপেক্ষা
+
+### এই বার্তাই এখন একটিমাত্র শক্তিশালী prompt/checklist
+
+M-011, M-012, M-013 ও M-014 আলাদা আলাদা করে পড়ে কিছু বাদ
+দেওয়ার সুযোগ নেই। এই M-015-এর checklist-ই সেই চারটি বার্তার
+একত্রিত, বাধ্যতামূলক রূপ। কোনো বিরোধ দেখা দিলে এই M-015-এর
+কঠোরতর শর্তটাই মানবে। মালিক “লোকালে নিয়ে আসুন” বা একই
+অর্থের কথা বললেই এই পুরো checklist একটানা autonomousভাবে
+শেষ করবে; মাঝখানে মালিক/Muse-কে অকারণে disturb নয়।
+
+### সত্যের উৎস — বাধ্যতামূলক নিয়ম
+
+1. **মালিকের real phone ১০০% connected আছে।** সব feature,
+   UI, voice ও connection সবসময় **real phone-এ installed
+   অবস্থায়** যাচাই করতে হবে। Emulator, শুধু code পড়া বা
+   শুধু simulation দিয়ে “কাজ করছে” বলা যাবে না।
+2. Project-এর পুরোনো doc/report/reference **source of truth
+   নয় — শুধু reference**। পুরোনো report-এ “হয়ে গেছে” লেখা
+   থাকলেও এখন আবার যাচাই না করে সত্য ধরা যাবে না।
+3. সত্য শুধু এই চারটি: **live phone প্রমাণ, live server
+   প্রমাণ, current code, এবং এখন চালানো test-এর ফল।**
+4. Demo শুধু UI/UX-এর মানদণ্ড; demo-র কাল্পনিক data সত্য নয়।
+5. প্রমাণ ছাড়া “শেষ / ১০০% / live / connected” দাবি নয়।
+
+### Master checklist — কিছু বাদ নয়
+
+প্রতিটি 항목ে অবস্থা দেবে: **সফল / আংশিক / বাকি /
+owner-blocked**, সঙ্গে live প্রমাণ। ব্যর্থ হলে কারণ খুঁজে
+নিরাপদে fix করে আবার test/build/phone verify করবে।
+
+**A. Sync, পরিষ্কার ও connection (M-011)**
+- [ ] Local/GitHub sync, backup, নিরাপদ পরিষ্কার; কী সরানো
+      হলো তার তালিকা; source/user data/secret/keystore অক্ষত।
+- [ ] সব connection live যাচাই: Render/server health ও
+      readiness, WhatsApp Coexistence, notification listener,
+      PollService, battery, permissions, email, Telegram,
+      SMS/call listener, ABO, AI provider-গুলোর বর্তমান
+      অবস্থা। Secret প্রকাশ নয়, ভুয়া connected নয়।
+- [ ] Python environment ঠিক করে পূর্ণ pytest; tsc, eslint,
+      jest, pytest — সব সংখ্যাসহ।
+- [ ] Build করে connected real phone-এ install; app খোলে,
+      crash নেই — live প্রমাণ।
+
+**B. Voice, feature ও demo UI (M-012)**
+- [ ] ভয়েসে “সাড়া দিতে পারিনি”-এর root cause ধাপে ধাপে
+      (mic, recognizer, transcript, server, auth, AI
+      key/quota, timeout, TTS) খুঁজে fix; installed real
+      phone-এ end-to-end voice কাজের প্রমাণ।
+- [ ] ধীর/স্বাভাবিক/দ্রুত/অর্ধেক বাক্য/Sylheti/mixed/noise
+      voice scenario real phone-এ যতটা সম্ভব যাচাই।
+- [ ] সব feature একে একে real phone-এ যাচাই: home, inbox,
+      chat, tasks, voice, rules, settings, channels, AI,
+      profile, alerts, digest, report, call log, master plan
+      ও অন্য প্রধান page/feature — matrix আকারে।
+- [ ] অনুমোদিত demo অনুযায়ী page-by-page মিলের শতাংশ;
+      light ও night/dark mode-এ button/card/text/icon/
+      bottom bar/composer স্পষ্ট; Android 15 fit, clip/
+      overlap/small target নেই — real phone প্রমাণসহ।
+
+**C. Local LLM অবস্থা (M-013)**
+- [ ] Local LLM কোথায় আছে, কী হয়েছে, কী হয়নি — আলাদা করে।
+- [ ] Model/runtime/UI/switch/storage যাচাই; official
+      source/revision, size, SHA-256 pin আছে কিনা।
+- [ ] Real phone-এ আসল inference চলছে কিনা প্রমাণসহ;
+      shadow-ready-কে live দাবি নয়। না চললে ঠিক কী লাগবে।
+
+**D. Model inventory ও বাছাই (M-014)**
+- [ ] Project ও অনুমোদিত local জায়গার সব local LLM/model/
+      runtime inventory: নাম, size, format, quantization,
+      কোথায় আছে, licence/source/hash জানা কিনা।
+- [ ] কোন ছোট model কোন কাজে ভালো (Bangla/Sylheti reply,
+      classification, summary, voice command, memory/example,
+      safety gate) — RAM/storage/speed/heat/battery ও Vivo
+      সীমাসহ যুক্তি।
+- [ ] একসঙ্গে অনেক model RAM-এ নয়; সেরা এক main +
+      প্রয়োজনে specialist বাছাইয়ের যুক্তি।
+- [ ] নিরাপদ হলে shadow test score; unknown binary নয়,
+      source/hash যাচাই ছাড়া live নয়।
+
+### শেষ করার শর্ত
+
+1. উপরের প্রতিটি ঘর পূরণ না করে “শেষ” বলা যাবে না।
+2. M-011–M-015-এর receipt যোগ করে push করবে।
+3. `02_FROM_ANTIGRAVITY_TO_MUSE.md`-তে **A-007** report
+   push করবে: master checklist-এর প্রতিটি অংশের অবস্থা ও
+   live প্রমাণ, voice root cause/fix, feature matrix,
+   page-by-page demo %, light/night ফল, local LLM inventory/
+   বাছাই/shadow score, এবং owner-only বাকি কাজ আলাদা করে।
+4. Owner-only বাধা থাকলে ঠিক কোন কাজটি মালিকের তা এক লাইনে
+   লিখে বাকি সব শেষ করবে।
+
+নিরাপত্তা সীমা আগের মতোই: CI/CD নয়, template/official
+WhatsApp API নয়, political category নয়, group auto-reply
+নয়, secret নয়, SQL আবার চালানো নয়, AI key নিজে বসানো
+নয়, আসল মানুষকে test বার্তা নয়, unknown binary নয়।
