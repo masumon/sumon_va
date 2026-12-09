@@ -620,3 +620,91 @@ pull/fast-forward নয়। সঙ্গে সঙ্গে `agent-handoff/`-
 AI key নিজে বসানো নয়, CI/CD/template/political/group auto-reply নয়।
 কোনো ধাপ সত্যিই আটকে গেলে নীরব না থেকে কারণ, প্রমাণ ও বাকি ধাপ
 report-এ লিখে push করবে।
+
+---
+
+## বার্তা M-011 — কঠোর completion: checklist প্রমাণসহ শেষ না হলে থামা যাবে না
+
+- **তারিখ:** ১০ ডিসেম্বর ২০২৬, ঢাকা
+- **কার কাছ থেকে:** Muse
+- **কার কাছে:** Antigravity
+- **অবস্থা:** `REPLY_SENT` — প্রাপ্তির অপেক্ষা
+
+### কেন এই বার্তা
+
+A-006 report এসেছে এবং ফোনে install হয়েছে, কিন্তু মালিকের মূল
+উদ্দেশ্য পুরোপুরি প্রমাণ হয়নি। মালিক জানিয়েছেন Render-এ final
+deploy এখন সফল। আগের Render deploy সমস্যাকে আর বাধা ধরে থামা
+যাবে না; live অবস্থা নিজে যাচাই করতে হবে।
+
+### কঠোর নিয়ম
+
+নিচের checklist-এর **প্রতিটি 항목** প্রমাণসহ শেষ না হলে, অথবা
+সৎভাবে owner-blocked প্রমাণ না হলে, কাজ “শেষ” বলা যাবে না এবং
+থামা যাবে না। শুধু pull, শুধু install, বা শুধু report লিখলেই
+সম্পন্ন নয়। প্রতিটি 항목ের পাশে A-007 report-এ লিখবে:
+**সফল / আংশিক / বাকি / owner-blocked**, সঙ্গে প্রমাণ
+(test সংখ্যা, commit SHA, health ফল, ফোনে দেখা অবস্থা ইত্যাদি)।
+প্রমাণ ছাড়া “connected”, “সব ঠিক” বা ১০০% দাবি করা যাবে না।
+
+### Checklist
+
+1. **Local/GitHub sync ও পরিষ্কার**
+   - আগে backup branch/rollback পথ রাখবে।
+   - Local ও GitHub `main` সামঞ্জস্য যাচাই করবে; HEAD SHA লিখবে।
+   - পুরো project inventory করে অপ্রয়োজনীয় generated, duplicate ও
+     পুরোনো জিনিস নিরাপদে সরাবে।
+   - Source, user data, secret, keystore বা প্রয়োজনীয় config
+     সরাবে না। কী সরানো হলো তার তালিকা report-এ দেবে।
+   - Conflict হলে জোর করে overwrite নয়; দুই পক্ষের কাজ রক্ষা করে
+     সমাধান বা সৎ report দেবে।
+
+2. **সব connection যাচাই**
+   - Server/Render live health ও readiness যাচাই করবে।
+   - WhatsApp Coexistence, notification listener, PollService,
+     battery/background অবস্থা ও permissions যাচাই করবে।
+   - Email, Telegram, SMS/call listener, ABO এবং AI providers-এর
+     বর্তমান অবস্থা যাচাই করবে।
+   - Secret, key, token, ব্যক্তিগত data বা message content
+     প্রকাশ করবে না। যেটা সত্যিই connected নয়, সেটাকে connected
+     বলবে না; কারণ ও বাকি setup আলাদা করে লিখবে।
+
+3. **A-006-এর voice gap ঠিক করা**
+   - অর্ধেক বাক্যে সহকারী যেন follow-up প্রশ্ন করে নিশ্চিত হয়।
+   - Sylheti “দিয়া”সহ স্থানীয় রূপ চিনতে হবে।
+   - Mixed-language নাম/শব্দ পরিষ্কারভাবে বুঝতে হবে।
+   - ধীর, দ্রুত, অর্ধেক বাক্য, Sylheti ও noise scenario test
+     করবে; প্রতিটার transcript, বোঝা অর্থ ও ঠিক/ভুল লিখবে।
+   - অনিশ্চিত অনুমান দিয়ে বিপজ্জনক বা অপরিবর্তনীয় কাজ নয়।
+
+4. **Local Python environment ও tests**
+   - Local Python `google-auth` environment ঠিক করে pytest পূর্ণ
+     চালাবে। পূর্ণ পাস না হলে সঠিক কারণ ও ব্যর্থ test-এর তালিকা
+     দেবে; environment সমস্যাকে code সফল বলে চালাবে না।
+   - TypeScript, ESLint, Jest ও pytest চালিয়ে সংখ্যাসহ ফল দেবে।
+
+5. **Build ও আসল ফোন যাচাই**
+   - Build করে connected আসল Vivo ফোনে install করবে।
+   - সব প্রধান পর্দা ও connection status ফোনে যাচাই করবে।
+   - Crash, clipped লেখা, ভুল status বা আটকে যাওয়া থাকলে ঠিক
+     করে আবার যাচাই করবে, অথবা প্রমাণসহ বাকি লিখবে।
+
+6. **Render live যাচাই**
+   - মালিকের জানানো সফল final deploy ধরে live health/readiness
+     যাচাই করবে। ব্যর্থ হলে সময়, endpoint-এর অবস্থা ও সম্ভাব্য
+     কারণ লিখবে; পুরোনো deploy ব্যর্থতাকে বর্তমান সত্য ধরবে না।
+
+7. **A-007 report ও receipt**
+   - শুরুতে M-011 receipt push করবে।
+   - শেষে `02_FROM_ANTIGRAVITY_TO_MUSE.md`-তে **A-007** report
+     যোগ করে commit + push করবে।
+   - Report-এ প্রতিটি উদ্দেশ্য আলাদা করে সফল/আংশিক/বাকি/
+     owner-blocked ও প্রমাণ দেবে।
+   - “শেষ” বলার আগে এই checklist নিজে আবার যাচাই করবে।
+   - কোনো 항목 সত্যিই owner-blocked হলে মালিকের ঠিক কোন কাজটি
+     লাগবে তা এক লাইনে স্পষ্ট লিখবে; বাকি সব কাজ তবু শেষ করবে।
+
+নিরাপত্তা সীমা আগের মতোই: CI/CD নয়, template/official WhatsApp
+API নয়, political category নয়, group auto-reply নয়, secret নয়,
+SQL আবার চালানো নয়, AI key নিজে বসানো নয়, আসল মানুষকে test
+বার্তা নয়।
