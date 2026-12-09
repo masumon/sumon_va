@@ -708,3 +708,111 @@ deploy এখন সফল। আগের Render deploy সমস্যাক�
 API নয়, political category নয়, group auto-reply নয়, secret নয়,
 SQL আবার চালানো নয়, AI key নিজে বসানো নয়, আসল মানুষকে test
 বার্তা নয়।
+
+---
+
+## বার্তা M-012 — ভয়েস “সাড়া দিতে পারিনি” root cause, সব feature ও demo ১০০/১০০ যাচাই
+
+- **তারিখ:** ১০ ডিসেম্বর ২০২৬, ঢাকা
+- **কার কাছ থেকে:** Muse
+- **কার কাছে:** Antigravity
+- **অবস্থা:** `REPLY_SENT` — প্রাপ্তির অপেক্ষা
+
+### বাধ্যতামূলক সম্পর্ক
+
+এটি M-011-এর সঙ্গে **একই রাউন্ডে** বাধ্যতামূলক। M-011 শেষ
+বলার আগে M-012 ও M-013-এর checklist-ও প্রমাণসহ শেষ করতে হবে,
+অথবা সৎভাবে owner-blocked প্রমাণ দিতে হবে।
+
+### ১. ভয়েসে সবসময় “সাড়া দিতে পারিনি” — root cause ও fix
+
+মালিক বলছেন, সহকারীর সঙ্গে ভয়েসে কথা বলার সময় সবসময়
+“সাড়া দিতে পারিনি” ধরনের উত্তর আসে। শুধু simulation দিয়ে
+শেষ বলা যাবে না। Installed অবস্থায় আসল ফোনে end-to-end
+voice কাজ করাতে হবে।
+
+ধাপে ধাপে প্রমাণসহ খুঁজবে ঠিক কোন জায়গায় ব্যর্থ হচ্ছে:
+
+1. Mic permission ও Android recognizer চালু হচ্ছে কিনা।
+2. আসল কণ্ঠ থেকে transcript আসছে কিনা; transcript-এর নমুনা
+   (ব্যক্তিগত তথ্য ছাড়া) ও ভাষা ঠিক কিনা।
+3. Transcript app থেকে server endpoint-এ পৌঁছাচ্ছে কিনা;
+   endpoint, auth/session ও request/response অবস্থা।
+4. AI key/quota/provider, timeout, network ও server error-এর
+   মধ্যে আসল কারণ কোনটি।
+5. উত্তর text হিসেবে ফিরছে কিনা এবং TTS দিয়ে শোনা যাচ্ছে কিনা।
+6. ধীর, স্বাভাবিক, দ্রুত, অর্ধেক বাক্য, Sylheti, mixed-language
+   ও noise — আসল ফোনে যতটা সম্ভব পরীক্ষা করে ফল লিখবে।
+
+Root cause ঠিক করে আবার installed app-এ পরীক্ষা করবে।
+ব্যর্থ হলে generic “সাড়া দিতে পারিনি” নয়; সহজ বাংলায় আসল
+কারণ ও মালিকের করণীয় (যদি থাকে) দেখাতে হবে। Secret, key,
+token বা ব্যক্তিগত message content report-এ প্রকাশ করা যাবে না।
+
+### ২. Installed app-এর সব feature যাচাই
+
+Installed অবস্থায় একে একে যাচাই করবে কাজ করছে কিনা:
+home, inbox, chat, tasks, voice, rules, settings, channels,
+AI, profile, alerts, digest, report, call log, master plan
+এবং app-এ থাকা অন্য প্রধান feature/page। প্রতিটির পাশে
+**কাজ করছে / আংশিক / কাজ করছে না / owner-blocked** ও প্রমাণ
+লিখবে। ভাঙা থাকলে নিরাপদে ঠিক করে আবার যাচাই করবে।
+
+### ৩. অনুমোদিত demo অনুযায়ী ১০০/১০০ ও light/night যাচাই
+
+অনুমোদিত UI/UX demo অনুযায়ী প্রতিটি পর্দা মিলিয়ে দেখবে।
+না মিললে ঠিক করে আবার যাচাই করবে। প্রতিটি পর্দার demo মিল
+শতাংশ ও বাকি অমিলের কারণ লিখবে; প্রমাণ ছাড়া ১০০% দাবি নয়।
+
+Light mode ও night/dark mode — দুটোতেই সব button, card,
+text, icon, bottom bar ও composer স্পষ্ট দেখা যাচ্ছে কিনা
+যাচাই করবে। Android 15-এ fit ঠিক আছে কিনা এবং clip,
+overlap বা ছোট touch target নেই — প্রমাণসহ লিখবে।
+
+### ৪. A-007 report-এ যা থাকতেই হবে
+
+- Voice root cause, করা fix ও installed ফোনে end-to-end ফল।
+- সব feature-এর matrix: অবস্থা ও প্রমাণ।
+- Page-by-page demo মিলের শতাংশ ও বাকি অমিল।
+- Light mode ও night/dark mode-এর ফল আলাদা করে।
+- Android 15 fit/clip/overlap/small-target যাচাইয়ের ফল।
+
+---
+
+## বার্তা M-013 — Local LLM পূর্ণ অবস্থা যাচাই ও নিরাপদ পরের ধাপ
+
+- **তারিখ:** ১০ ডিসেম্বর ২০২৬, ঢাকা
+- **কার কাছ থেকে:** Muse
+- **কার কাছে:** Antigravity
+- **অবস্থা:** `REPLY_SENT` — প্রাপ্তির অপেক্ষা
+
+### বাধ্যতামূলক সম্পর্ক
+
+এটিও M-011 ও M-012-এর সঙ্গে একই রাউন্ডে বাধ্যতামূলক।
+A-007 report-এ local LLM-এর আলাদা পূর্ণ অংশ থাকতে হবে।
+
+### যা যাচাই করে report করবে
+
+1. Local LLM এখন কোথায় আছে: কোন file/module/screen-এ,
+   কী হয়েছে এবং কী হয়নি — আলাদা করে।
+2. Model: কোন model ধরা আছে, official source/revision,
+   exact size ও SHA-256 pin আছে কিনা, model ফোনে আছে কিনা।
+3. Runtime: native runtime আছে কিনা, reviewed কিনা,
+   unknown binary ব্যবহার হয়েছে কিনা।
+4. UI/switch/storage: app-এ local LLM-এর screen/switch
+   আছে কিনা, model কোথায় সংরক্ষিত হয়, storage/RAM অবস্থা।
+5. ফোনে আসল inference চলছে কিনা — installed app-এ আসল
+   পরীক্ষার প্রমাণসহ। Shadow-ready ভিত্তিকে live বলে দাবি
+   করা যাবে না।
+6. না চললে ঠিক কী লাগবে এবং নিরাপদে কীভাবে চালু করা যাবে:
+   official model pin/hash, reviewed runtime, অনুমতি,
+   RAM/thermal/speed ও Bangla quality পরীক্ষার ধাপসহ।
+
+### নিরাপদ পরের ধাপ
+
+সম্ভব হলে নিরাপদ পরের ধাপ সম্পন্ন করে প্রমাণ দেবে।
+Unknown binary, অজানা `.so`, unreviewed native package বা
+যাচাইহীন model download/install করা যাবে না। ঝুঁকিপূর্ণ ধাপ
+switch/shadow অবস্থায় রেখে কারণ ও বাকি সিদ্ধান্ত report-এ
+স্পষ্ট লিখবে। প্রমাণ ছাড়া “local LLM live” দাবি নয়।
+
