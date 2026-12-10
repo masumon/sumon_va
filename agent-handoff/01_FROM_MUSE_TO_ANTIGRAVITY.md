@@ -1139,3 +1139,8 @@ contract, auth/session, rate limit/quota, cache, concurrency/queue,
 retry/idempotency, media, notification, battery/thermal, release/
 signing/version ও Render/Supabase free-tier সীমা যোগ করা হয়েছে
 (§১৪–§২৮)। হালনাগাদ ফাইলটাই মানবে।
+
+M-017 দ্বিতীয় সংযোজন: MD ফাইলে Muse কী কী কাজ করেছে, কোথায়/
+কোন অংশে করেছে, কোনটি কীভাবে কাজ করবে, behaviour, এবং button/
+card/content-এর corner/position/layout বিস্তারিত যোগ করা হয়েছে
+(§২৯–§৩১)। এটি একক master prompt; হালনাগাদ ফাইলটাই মানবে।

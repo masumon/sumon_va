@@ -468,3 +468,115 @@ Test মুছে, skip করে বা assert দুর্বল করে pas
 - [ ] Build/install real phone, logcat error ০ বা কারণসহ
 - [ ] Report §১২ format-এ + receipt push
 - [ ] Owner-only বাকি কাজ আলাদা তালিকা
+
+
+---
+
+## ২৯. Muse কী কী কাজ করেছে, কোথায় করেছে, কীভাবে কাজ করবে
+
+নিচের প্রতিটি কাজ Antigravity live যাচাই করবে। “Code আছে” মানেই
+কাজ করছে নয়; real phone/server প্রমাণ লাগবে। কোনোটি না মিললে
+root cause বের করে ঠিক করে rebuild/recheck করবে।
+
+| Muse-এর কাজ | কোথায়/কোন অংশে | কীভাবে কাজ করবে / behaviour | যাচাই |
+|---|---|---|---|
+| Unified safe implementation | server + app, ৭০ ফাইল | WhatsApp/brain/voice/email/local LLM ভিত্তি একসঙ্গে নিরাপদে চলবে | pytest/jest/tsc/eslint + live |
+| WhatsApp webhook সুরক্ষা | server coex/webhook অংশ | poison item আলাদা, dedup, monotonic status, echo-তে queued reply বাতিল, recovery sweep | simulation + live log |
+| BSUID identity | server contact অংশ | phone number ছাড়া username user-এর message হারাবে না; সীমা থাকলে সৎ report | simulation |
+| Brain/roles/gate | server brain/flow অংশ | hard stop → relationship → risk → confidence gate → send/hold → ledger; money/OTP/link hold | scenario matrix |
+| Telegram approval | server telegram অংশ | card hash/expiry, stale card refusal, family redaction | simulation |
+| AI quota সুরক্ষা | server ai_hub অংশ | resting/bad-key/402 বারবার probe নয়, Retry-After, capability routing | provider অবস্থা |
+| Email dispatch fix | server dispatch/email অংশ | অনুমোদিত উত্তর সঠিক ঠিকানায়, subject/thread ঠিক, ভুয়া sent নয় | নিরাপদ test |
+| SMS/other app সীমা | server channels + app module | SMS cap, bank/OTP সুরক্ষা, অন্য app read-only ceiling সৎ | screen + simulation |
+| One-tap voice | app VoiceConversation + native bridge | “কথা বলুন” চাপলেই শোনা শুরু, ধীরে বললে কাটবে না, আসল বাংলা error | real phone live |
+| Voice parser fix | server f0 অংশ | অর্ধেক বাক্যে follow-up, Sylheti “দিয়া”, mixed নাম পরিষ্কার, unknown-এ ভুয়া AI উত্তর নয় | ৮ scenario |
+| UI redesign | app routes/theme/ui অংশ | demo deep-green/lime, pastel card, বড় বাংলা, floating bottom bar | screen-by-screen |
+| Home truth | app Home + overview | sent-today, AI status, held reason, timestamp/staleness সত্য | live data মিল |
+| Digest/alert | server + app digest/alerts | P4/P5 digest-এ, urgent শুধু alarm; duplicate নয় | simulation + screen |
+| FCM sender fix | server push অংশ | config/token থাকলে wake; না থাকলে live দাবি নয় | অবস্থা report |
+| Native listener status | Kotlin bridge | listener connected/disconnected/last-event সত্য দেখাবে | real phone |
+| Local LLM ভিত্তি | app localLlm অংশ | GGUF যাচাই, model store, shadow queue/timeout/thermal guard; live নয় যতক্ষণ না runtime+pin | inventory + shadow |
+| ABO receiver | server integration অংশ | alert/lead dedup, notify; secret URL প্রকাশ নয় | owner test আলাদা |
+| SQL 0005 | server manual_sql | মালিক চালিয়েছেন সফল; code SQL ছাড়াও ভাঙে না | read-only যাচাই |
+| Demo HTML | agent-handoff/demo | UI/UX মানদণ্ড; কাল্পনিক data বসানো নয়, সাজ/আচরণ মানদণ্ড | page-by-page মিল |
+
+## ৩০. Layout, position, corner ও component নিয়ম
+
+### Global layout
+
+- Background হালকা sage/off-white; card সাদা; primary deep-green;
+  accent lime; secondary pastel। Night mode deep green-charcoal,
+  লেখা/বোতাম স্পষ্ট contrast।
+- Card corner বড় rounded (প্রায় 24–32), button pill, filter pill,
+  search field rounded। ধারালো/ছোট corner demo-র সঙ্গে মিলবে না।
+- Screen-এর চারদিকে সমান padding; card-এর মধ্যে ফাঁক নিয়মিত;
+  content edge-এ লেগে থাকবে না, Android 15 safe area মানবে।
+- Top bar: বামে menu tile, মাঝে/বামে “সুমন সহকারী” ও সহজ status,
+  ডানে mic ও bell/urgent badge। Inner page-এ একটি header-ই;
+  double header নয়। Chat/login/pair-এ shell header নয়।
+- Bottom navigation: floating deep-green bar, নিচ থেকে সামান্য
+  ওপরে, গোল corner; হোম/ইনবক্স/কাজ/আরও এবং মাঝখানে উঁচু
+  lime বৃত্ত “কথা বলুন”। Content bar-এর নিচে ঢাকা পড়বে না।
+- Drawer/sidebar: বাম থেকে, ওপরে deep-green profile/status hero,
+  তারপর দলভিত্তিক menu (প্রতিদিনের / মাধ্যম ও অ্যাপ / সেটিং ও
+  হিসাব), pastel icon tile, hint, badge, active অবস্থা lime/
+  pale-green, sign-out আলাদা নিচে confirmationসহ।
+- Hero card: deep-green বড় card, বড় সংখ্যা/শিরোনাম, ভেতরে
+  translucent stat box, pill action button।
+- List row: বামে pastel icon/avatar tile, মাঝে bold বাংলা নাম ও
+  muted দ্বিতীয় লাইন, ডানে সময়/অবস্থা ও ছোট status pill।
+- Form: label ওপরে, input নিচে বড় rounded, primary button
+  পূর্ণ প্রস্থ বা স্পষ্ট pill; error input-এর নিচে বাংলায়।
+- ভাঁজ (MoreBox): “আরও বিস্তারিত দেখুন” — মূল জিনিস ওপরে,
+  technical/বাড়তি ভেতরে; feature মুছে ফেলা নয়।
+
+### Screen অনুযায়ী বসানো
+
+- **Home:** ওপরে hero/status, তারপর “এখন কী করবেন?”, বড়
+  “কথা বলুন”, quick action grid, দুই-column status card,
+  যুক্ত app, সাম্প্রতিক গুরুত্বপূর্ণ; বাড়তি ভাঁজে।
+- **Inbox:** ওপরে quick action, rounded search, pill filter
+  (সব/জরুরি/অপেক্ষমাণ/খসড়া/পরিবার/ব্যবসা), নিচে সাদা rounded
+  list card; row অনুযায়ী §৩০ list নিয়ম।
+- **Chat:** ওপরে একটাই rounded header (avatar, নাম, status,
+  call/info/menu ডানে), মাঝে শুধু messages, নিচে rounded
+  composer (mic/send)। Info/rules header dropdown-এ, নিচে নয়।
+  Scroll-to-bottom arrow ভাসমান ডান-নিচে যখন ওপরে scroll।
+- **Voice:** full-screen call-এর মতো; মাঝে lime orb/rings/wave,
+  ওপরে শুনছি/ভাবছি/বলছি pill, transcript bubble, suggestion
+  chip, নিচে mic/speaker/write/end বোতাম সারি।
+- **Tasks:** hero-তে অগ্রগতি, ৪ pill filter (আজ/দেরি/অপেক্ষমাণ/
+  শেষ), checkbox list, ভাসমান lime “+ কাজ” FAB ডান-নিচে।
+- **Rules/Settings/AI/Profile/Channels:** মূল switch ওপরে বড়
+  card-এ, দলভিত্তিক soft card, বাড়তি MoreBox ভাঁজে।
+- **AI connections:** মূল free provider ওপরে card তালিকা,
+  প্রতিটিতে status pill ও “পরীক্ষা” বোতাম; বাকি ভাঁজে; key
+  input masked, কখনো খোলা দেখানো নয়।
+- **Alerts:** জরুরি/অপেক্ষমাণ/সাধারণ দল; বড় warning শুধু সত্যি
+  গুরুতর হলে; ছোট সাফল্য/ত্রুটি rounded card bottom bar-এর ওপরে।
+- **Module screen:** channel hero, connection status, switch,
+  সাম্প্রতিক অবস্থা; read-only হলে স্পষ্ট বাংলা ব্যাখ্যা।
+- **Login/Pair/Lock:** মাঝখানে card, logo/নাম ওপরে, বড় input,
+  primary button নিচে; error বাংলায় card-এর ভেতরে।
+
+### Behaviour নিয়ম
+
+- Button চাপলে সঙ্গে সঙ্গে প্রতিক্রিয়া (loading/disabled অবস্থা);
+  double-tap-এ duplicate কাজ নয়।
+- Switch বদলালে অবস্থা সংরক্ষিত ও পুনরায় খুললে একই; ব্যর্থ হলে
+  আগের অবস্থায় ফিরে সৎ বার্তা।
+- Back gesture/button সঠিক আগের screen-এ; drawer খোলা থাকলে
+  আগে drawer বন্ধ।
+- Keyboard খুললে composer/input ঢাকা পড়বে না।
+- লম্বা বাংলা লেখায় card বাড়বে, লেখা কাটবে না; ছোট screen ও
+  বড় font-এও clip নয়।
+
+## ৩১. একক master prompt হিসেবে ব্যবহার
+
+এই ফাইলটাই একক master prompt। Antigravity প্রতিবার:
+
+1. ফাইল পুরোপুরি পড়বে।
+2. §২৮ checklist ধরে কাজ করবে।
+3. §২৯-এর প্রতিটি Muse-কাজ live যাচাই করবে।
+4. §৩০ layout/behaviour অনুযায়ী প্রতিটি screen মেলাবে।
+5. প্রমাণসহ report push করবে; কিছু skip নয়।
