@@ -53,3 +53,7 @@
 | M-018 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ১০ ডিসেম্বর ২০২৬ |
 | M-019 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ১০ ডিসেম্বর ২০২৬ |
 | M-020 | Muse | Antigravity | পাঠানো হয়েছে (`REPLY_SENT`), প্রাপ্তির অপেক্ষা | ১০ ডিসেম্বর ২০২৬ |
+| M-017 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) | ১০ ডিসেম্বর ২০২৬, ০৬:২৮ |
+| M-018 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) | ১০ ডিসেম্বর ২০২৬, ০৬:২৮ |
+| M-019 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) | ১০ ডিসেম্বর ২০২৬, ০৬:২৮ |
+| M-020 | Muse | Antigravity | পেয়েছি (`ANTIGRAVITY_ACKED`) — চূড়ান্ত ওয়ার্ক অর্ডার অনুযায়ী কাজ শুরু | ১০ ডিসেম্বর ২০২৬, ০৬:২৮ |
