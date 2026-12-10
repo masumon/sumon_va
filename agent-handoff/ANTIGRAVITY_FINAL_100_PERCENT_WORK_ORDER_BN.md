@@ -624,3 +624,80 @@ root cause বের করে ঠিক করে rebuild/recheck করবে�
 3. §২৯-এর প্রতিটি Muse-কাজ live যাচাই করবে।
 4. §৩০ layout/behaviour অনুযায়ী প্রতিটি screen মেলাবে।
 5. প্রমাণসহ report push করবে; কিছু skip নয়।
+
+## ৩২. Rules ও permissions — কে কী করতে পারবে, কতটুকু, কোথায় থামবে
+
+এই অংশটি আগের সব অংশের সঙ্গে একত্রে মানতে হবে। বিরোধ হলে
+§০-এর অগ্রাধিকারই জিতবে: মালিকের সর্বশেষ নির্দেশ > নিরাপত্তা
+সীমা > এই MD ফাইল > live প্রমাণ > কঠোরতর শর্ত।
+
+### ৩২.১ ভূমিকা ও সীমা
+
+| কে | কী করতে পারবে | কতটুকু / কোথায় থামবে |
+|---|---|---|
+| মালিক | চূড়ান্ত সিদ্ধান্ত, নিজের হাতে SQL চালানো, API key/password/secret বসানো, ABO/SIP/FCM-এর মতো owner-only config, আসল কণ্ঠে voice পরীক্ষা | মালিকের কাজ Antigravity নিজে করে ফেলবে না; শুধু স্পষ্ট তালিকা দিয়ে report-এ আলাদা রাখবে |
+| Muse | মূল নিয়ন্ত্রণকারী; এই MD ফাইল ও handoff বার্তাই নির্দেশনা | Muse-এর নির্দেশের বাইরে Antigravity নিজের থেকে নতুন লক্ষ্য, নতুন feature বা উল্টো সিদ্ধান্ত নেবে না |
+| Antigravity | এই ফাইল অনুযায়ী local project, connected real phone ও live server যাচাই; সমস্যার root cause বের করা; নিরাপদ fix; test/build/install; rebuild/recheck; report/receipt push | শুধু এই নির্দেশ সম্পূর্ণ করতে যা নিরাপদে দরকার তাই; অপ্রয়োজনীয়, ধ্বংসাত্মক বা owner-only কাজ নয় |
+| Antigravity-র নিজের agent/sub-agent | প্রয়োজনে সমান্তরাল audit, code search, test, screen/feature যাচাই, model inventory-এর মতো ভাগ করা কাজ | প্রতিটি agent-এর কাজের সীমা আগেই নির্দিষ্ট থাকবে; একই ফাইলে একসঙ্গে পরস্পরবিরোধী edit নয়; মূল Antigravity সব ফল যাচাই করে একত্র করবে; agent-এর দাবি প্রমাণ ছাড়া মানবে না |
+| Browser (PC-তে) | প্রয়োজনীয় নিয়ম, provider limit, platform নীতি, update/formula ও official তথ্য যাচাই | শুধু পড়া/যাচাই; secret/password/API key বসানো, account তৈরি, payment, অজানা download/install বা মালিকের হয়ে বাইরে বার্তা পাঠানো নয় |
+
+### ৩২.২ Antigravity যা যা করতে পারবে
+
+নির্দেশ সম্পূর্ণ করতে Antigravity নিরাপদে সব প্রয়োজনীয় কাজ
+করবে, যেমন:
+
+1. GitHub থেকে pull, local/GitHub সামঞ্জস্য, backup branch,
+   inventory ও নিরাপদ পরিষ্কার।
+2. নিজের agent চালিয়ে কাজ ভাগ করা, তবে §৩২.১-এর সীমা মেনে।
+3. PC-তে browser খুলে official নিয়ম, provider/platform limit,
+   update ও formula যাচাই করা; যাচাই করা তথ্য report-এ উৎসসহ
+   সংক্ষেপে লেখা।
+4. Backend, frontend, routes/screens, API, AI, brain/roles,
+   database অবস্থা, Render, Supabase, local installed app, সব
+   feature ও UI/UX এই ফাইলের ক্রমে test করা।
+5. সমস্যা পেলে source code দেখে root cause বের করা, নিরাপদ
+   fix করা, আবার build/install করে একই জিনিস recheck করা।
+   এই loop চলবে যতক্ষণ না ঠিক হয় বা সত্যিকারের owner-only
+   বাধা প্রমাণসহ আলাদা করা যায়।
+6. Connected real phone-এ সব screen/feature/voice/connection
+   live যাচাই করা; emulator, simulation বা পুরোনো report দিয়ে
+   “কাজ করছে” দাবি নয়।
+7. Render auto-deploy-এর পর health/ready ও live আচরণ যাচাই;
+   deploy না হলে কারণ খুঁজে নিরাপদে ঠিক করা।
+8. শেষে screen-by-screen ও feature-by-feature report এবং
+   receipt push করা।
+
+### ৩২.৩ যেখানে অবশ্যই থামতে হবে
+
+- Secret, password, API key, token বা ব্যক্তিগত তথ্য প্রকাশ,
+  chat/report/file-এ লেখা, বা নিজে বসানো যাবে না।
+- Owner-only কাজ — SQL নিজে চালানো, key/secret বসানো,
+  ABO/SIP/FCM config, payment/account সিদ্ধান্ত — নিজে করা
+  যাবে না; report-এ আলাদা তালিকায় রাখতে হবে।
+- ধ্বংসাত্মক কাজ নয়: source, user data, keystore, secret বা
+  দরকারি config মোছা নয়; force push নয়; অন্যের কাজ overwrite
+  নয়।
+- Backup ছাড়া বড় পরিবর্তন নয়। বড় পরিবর্তনের আগে backup
+  branch/কপি ও rollback পথ নিশ্চিত করতে হবে।
+- CI/CD যোগ করা, WhatsApp template/official API পথ, group
+  auto-reply, political category — করা যাবে না।
+- আসল মানুষকে test বার্তা পাঠানো, unknown binary চালানো,
+  অজানা download install করা যাবে না।
+- Muse-এর নির্দেশের বাইরে নতুন লক্ষ্য বা বাড়তি feature
+  যোগ করা যাবে না। নির্দেশের ভেতরে থেকে সম্পূর্ণ করতে যা
+  নিরাপদে লাগে, সবই করতে হবে — সেটাই অনুমতি, সেটাই সীমা।
+
+### ৩২.৪ গতি, ক্রম ও trigger
+
+- মালিক “লোকালে নিয়ে আসুন” বা একই অর্থের কথা বললেই শুধু
+  pull নয় — এই MD ফাইল পড়ে সম্পূর্ণ কাজ সঙ্গে সঙ্গে শুরু
+  করতে হবে।
+- সবকিছু ধারাবাহিকভাবে ও গোছানোভাবে, §০-এর ধাপের ক্রমে
+  করতে হবে; এলোমেলো কাজ নয়, আগের ধাপের প্রমাণ ছাড়া পরের
+  ধাপ নয়।
+- দ্রুত কাজ করতে হবে; অকারণে অপেক্ষা নয়, অকারণে মালিক বা
+  Muse-কে disturb নয়। শুধু সত্যিকারের owner-only বাধা হলে
+  report-এ স্পষ্ট করে জানাতে হবে।
+- প্রমাণ ছাড়া “শেষ” বা “১০০%” দাবি নয়। যা হয়নি, সৎভাবে
+  আংশিক/বাকি/owner-blocked লিখতে হবে।
+
