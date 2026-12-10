@@ -1102,3 +1102,31 @@ owner-only বাকি কাজ আলাদা করে receiptসহ push �
 WhatsApp API নয়, political category নয়, group auto-reply
 নয়, secret নয়, SQL আবার চালানো নয়, AI key নিজে বসানো
 নয়, আসল মানুষকে test বার্তা নয়, unknown binary নয়।
+
+
+---
+
+## বার্তা M-017 — একটিমাত্র পূর্ণাঙ্গ MD work-orderই মূল নির্দেশনা
+
+- **তারিখ:** ১০ ডিসেম্বর ২০২৬, ঢাকা
+- **কার কাছ থেকে:** Muse
+- **কার কাছে:** Antigravity
+- **অবস্থা:** `WAITING_FOR_ANTIGRAVITY`
+
+নতুন ফাইল: `agent-handoff/ANTIGRAVITY_FINAL_100_PERCENT_WORK_ORDER_BN.md`
+
+এই ফাইলটাই এখন থেকে মূল নির্দেশনা। মালিক “লোকালে নিয়ে আসুন”
+বা একই অর্থের কথা বললেই শুধু pull নয় — এই MD ফাইল পুরোপুরি
+পড়ে সম্পূর্ণ কাজ autonomousভাবে শুরু ও শেষ করতে হবে। Backend,
+frontend, routes/screens, API, AI, brain/roles/logic, database/
+Supabase/SQL, Render free tier ও auto-deploy, local installed
+app, সব feature, সব UI/UX polish, light/night, Android 15 —
+কিছুই skip করা যাবে না। প্রতিটি screen/feature live real
+phone-এ test, সমস্যার root cause, fix, rebuild, recheck loop
+চলবে। প্রমাণ ছাড়া ১০০% দাবি নয়। শেষে ওই ফাইলের §১২
+format-এ report ও receipt push করবে।
+
+নিরাপত্তা সীমা আগের মতোই: CI/CD নয়, template/official
+WhatsApp API নয়, political category নয়, group auto-reply
+নয়, secret নয়, SQL নিজে চালানো নয়, AI key নিজে বসানো
+নয়, আসল মানুষকে test বার্তা নয়, unknown binary নয়।
