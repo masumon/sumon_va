@@ -701,3 +701,56 @@ root cause বের করে ঠিক করে rebuild/recheck করবে�
 - প্রমাণ ছাড়া “শেষ” বা “১০০%” দাবি নয়। যা হয়নি, সৎভাবে
   আংশিক/বাকি/owner-blocked লিখতে হবে।
 
+
+---
+
+## ৩৩. Logo, login/splash ও অপ্রয়োজনীয় জিনিস বাদ (M-019)
+
+### ৩৩.১ Logo, login, splash ও app icon
+
+- বর্তমান অনুমোদিত design-এর সঙ্গে মিলিয়ে logo ব্যবহার
+  করতে হবে: deep-green (`#073B2E`) প্রধান রং, lime
+  (`#C8F169`) accent, হালকা sage/off-white background,
+  বড় rounded corner, পরিষ্কার ও premium ভাব।
+- একই logo ধারাবাহিকভাবে ব্যবহার হবে: app icon, splash
+  screen, login screen, drawer/profile hero এবং প্রয়োজনে
+  About পর্দায়। জায়গাভেদে আলাদা আলাদা logo নয়।
+- Login screen: logo উপরে স্পষ্টভাবে, তার নিচে সহজ বাংলা
+  শিরোনাম, একটাই স্পষ্ট প্রধান button, ভুল হলে সহজ বাংলায়
+  আসল কারণ; raw English error নয়। Keyboard উঠলে content
+  ঢাকা পড়বে না।
+- Splash screen: logo মাঝখানে, অল্প সময়, আটকে থাকবে না;
+  app তৈরি হলেই home/login-এ যাবে।
+- Light ও night/dark দুই মোডেই logo, লেখা ও button স্পষ্ট
+  দেখা যেতে হবে; Android 15 safe area মেনে কোনো
+  clip/overlap/small touch target থাকবে না।
+- Logo বদলালে app icon-এর সব আকার (adaptive icon সহ)
+  যাচাই করে connected real phone-এ install করে দেখতে হবে।
+
+### ৩৩.২ অপ্রয়োজনীয়/অব্যবহৃত জিনিস খুঁজে বাদ দেওয়া
+
+- Real app-এর সব জায়গা খুঁজে অপ্রয়োজনীয় জিনিসের তালিকা
+  বানাতে হবে, বিশেষ করে:
+  - অপ্রয়োজনীয় pair/জোড়া-লাগানো flow বা পুরোনো setup
+    পর্দা যা এখন আর লাগে না;
+  - অকার্যকর Telegram/connection UI — যে switch/button
+    চাপলে কিছু হয় না বা ভুয়া “connected” দেখায়;
+  - পুরোনো backend logic/function/roles যা এখন কোনো
+    আসল flow-তে ডাকা হয় না;
+  - মৃত code, duplicate logic, পুরোনো config ও অপ্রয়োজনীয়
+    dependency।
+- **কাজের feature বাদ দেওয়া যাবে না।** কোনো কিছু বাদ
+  দেওয়ার আগে প্রমাণ করতে হবে: কোথাও ব্যবহার হয় না,
+  কোনো dependency নেই, user-এর আসল কাজে লাগে না।
+  সন্দেহ থাকলে বাদ নয় — report-এ “যাচাই বাকি” লিখতে হবে।
+- বাদ দেওয়ার আগে backup branch/commit রাখতে হবে। তারপর
+  নিরাপদে remove বা disable করতে হবে — একবারে সব নয়,
+  ধাপে ধাপে।
+- প্রতিটি বাদ দেওয়ার পর test (tsc/eslint/jest/pytest),
+  build, connected real phone-এ install ও সংশ্লিষ্ট
+  screen/feature recheck বাধ্যতামূলক। কিছু ভাঙলে সঙ্গে
+  সঙ্গে rollback করে root cause ঠিক করতে হবে।
+- Secret, keystore, user data, কাজের connection বা
+  মালিকের সেটিং মোছা যাবে না।
+- Report-এ আলাদা তালিকা দিতে হবে: কোনটা রাখা হলো,
+  কোনটা বাদ দেওয়া হলো, প্রতিটির কারণ ও প্রমাণ।

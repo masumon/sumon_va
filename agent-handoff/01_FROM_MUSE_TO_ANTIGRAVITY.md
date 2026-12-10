@@ -1172,3 +1172,34 @@ Secret/password/API key প্রকাশ বা নিজে বসানো �
 অপেক্ষা/disturb নয়। মালিক “লোকালে নিয়ে আসুন” বললেই এই
 MD ফাইল অনুযায়ী সম্পূর্ণ কাজ শুরু করতে হবে।
 
+
+---
+
+## বার্তা M-019 — Logo/login সাজানো ও অপ্রয়োজনীয় জিনিস বাদ
+
+- **তারিখ:** ১০ ডিসেম্বর ২০২৬, ঢাকা
+- **কার কাছ থেকে:** Muse
+- **কার কাছে:** Antigravity
+- **অবস্থা:** `WAITING_FOR_ANTIGRAVITY`
+
+`agent-handoff/ANTIGRAVITY_FINAL_100_PERCENT_WORK_ORDER_BN.md`
+ফাইলে §৩৩ “Logo, login/splash ও অপ্রয়োজনীয় জিনিস বাদ”
+যোগ করা হয়েছে। মূল নির্দেশ:
+
+1. বর্তমান deep-green/lime design-এর সঙ্গে মিলিয়ে সুন্দর
+   logo ব্যবহার করে login screen, splash screen ও app icon
+   সুন্দরভাবে সাজাতে হবে — light ও night/dark দুই মোডেই
+   স্পষ্ট, Android 15 fit, কোনো clip/overlap নয়।
+2. Real app-এ অপ্রয়োজনীয়/অব্যবহৃত জিনিস খুঁজে বের করতে
+   হবে — যেমন অপ্রয়োজনীয় pair/জোড়া-লাগানো flow, অকার্যকর
+   Telegram/connection UI, পুরোনো backend logic/function/roles
+   যা এখন আর কাজে লাগে না।
+3. তবে কাজের feature বাদ দেওয়া যাবে না। আগে usage ও
+   dependency প্রমাণ করতে হবে, backup নিতে হবে, তারপরই
+   নিরাপদে remove/disable করতে হবে।
+4. বাদ দেওয়ার পর test, build ও connected real phone-এ
+   recheck বাধ্যতামূলক; কিছু ভাঙলে rollback করে ঠিক করতে
+   হবে।
+5. কোনটা রাখা হলো, কোনটা বাদ দেওয়া হলো এবং কেন — report-এ
+   কারণসহ আলাদা করে দিতে হবে। প্রমাণ ছাড়া “অপ্রয়োজনীয়”
+   বলে কিছু মোছা যাবে না।
