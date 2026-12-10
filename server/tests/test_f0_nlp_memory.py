@@ -211,3 +211,24 @@ async def test_f0_subtitles_use_bangla_digits(Session):
 
         calls_res = await f0.run(s, "মিসড কল", now=now)
         assert calls_res["items"] and "১টি মিসড কল" in calls_res["items"][0]["subtitle"]
+
+
+@pytest.mark.asyncio
+async def test_f0_voice_gaps_partial_sylheti_banglish(Session):
+    Sess, _ = Session
+    async with Sess() as s:
+        p_res = await f0.run(s, "রহিমকে বলো")
+        assert p_res["intent"] == "partial_reply"
+        assert "রহিম" in p_res["answer"]
+
+        w_res = await f0.run(s, "কে অপেক্ষা করছে?")
+        assert w_res["intent"] == "pending"
+
+        syl = f0.parse("কালকে রহিমরে কল দিয়া জানাইবা যে আসমু")
+        assert syl["intent"] == "schedule_outbound"
+        assert syl["name"] == "রহিম"
+        assert syl["channel"] == "call"
+
+        bg = f0.parse("rahim-ke bolo kal asbo")
+        assert bg["intent"] == "reply"
+        assert bg["name"] == "rahim"

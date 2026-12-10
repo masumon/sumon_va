@@ -14,6 +14,8 @@ services:
   - type: web
     name: sumon-va-api
     runtime: python
+    branch: main
+    autoDeploy: true
     rootDir: server
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1

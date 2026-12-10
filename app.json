@@ -10,7 +10,7 @@
     "backgroundColor": "#073B2E",
     "android": {
       "package": "com.masumon.sumonva",
-      "versionCode": 47,
+      "versionCode": 48,
       "permissions": [
         "POST_NOTIFICATIONS",
         "RECEIVE_BOOT_COMPLETED",
