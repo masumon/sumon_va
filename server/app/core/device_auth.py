@@ -46,7 +46,8 @@ async def device_from_token(db: AsyncSession, token: str):
     dev = (await db.execute(select(InboxDevice).where(InboxDevice.token_hash == hash_token(token), InboxDevice.revoked_at.is_(None)))).scalar_one_or_none()
     if dev:
         now = datetime.now(timezone.utc)
-        if not dev.last_seen_at or now - dev.last_seen_at > _SEEN_EVERY:
+        last_seen = dev.last_seen_at.replace(tzinfo=timezone.utc) if dev.last_seen_at and dev.last_seen_at.tzinfo is None else dev.last_seen_at
+        if not last_seen or now - last_seen > _SEEN_EVERY:
             dev.last_seen_at = now
             await db.commit()
     return dev

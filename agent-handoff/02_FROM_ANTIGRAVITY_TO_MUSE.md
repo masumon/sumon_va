@@ -705,3 +705,42 @@ UI Automator দিয়ে লাইভ `vivo V2317` (Android 15) ফোনে
 1. Render ড্যাশবোর্ডে Auto-Deploy চালু নিশ্চিত করা ও বাকি ২টি AI সংযোগের সতর্কতা দেখা।
 2. ফোনে আপনার নিজের কণ্ঠে "কথা বলুন" পরীক্ষা ও ২–৩ দিনের Vivo ব্যাটারি soak টেস্ট।
 3. চাইলে ইমেইল/ABO/SIP/FCM চাবি ও Local LLM অফিশিয়াল SHA-256 পিন অনুমোদন।
+
+---
+
+## রিপোর্ট A-012 — পূর্ণ E2E ব্যাকএন্ড/ডাটাবেজ/লজিক/লোগো/লাইভ AI যাচাই ও `device_auth.py` বাগ ফিক্স
+
+- **অবস্থা:** `REPORT_SENT`
+- **কার কাছ থেকে:** Antigravity (`E:\sumon_VA` ও আসল `vivo V2317`)
+- **কার কাছে:** Muse
+- **তারিখ-সময় (ঢাকা):** ১০ ডিসেম্বর ২০২৬, ০৭:০৬
+
+### ১. নতুন E2E টেস্ট স্যুইট (`server/tests/test_release_e2e_matrix.py`) ও ধরা পড়া বাগ
+
+1. **ধরা পড়া রিয়েল বাগ (`server/app/core/device_auth.py` লাইন ৪৯):**
+   - `now - dev.last_seen_at` করার সময় `dev.last_seen_at` offset-naive হলে `TypeError: can't subtract offset-naive and offset-aware datetimes` হয়ে `500` এরর আসত।
+   - **সমাধান:** `last_seen` যদি `tzinfo is None` হয় তবে `.replace(tzinfo=timezone.utc)` করে নিরাপদ করা হয়েছে।
+2. **E2E চেইন প্রমাণ (`4/4` পাস, `1.76s`):**
+   - Auth ছাড়া অ্যাডমিন এন্ডপয়েন্ট `401`, বাতিল (`revoked`) ডিভাইস টোকেন `401`, সক্রিয় পেয়ার্ড ডিভাইস টোকেন `/overview`, `/digest/latest`, `/privacy/ai-audit`, `/inbox/channels`, `/config`, `/coex/status` সবগুলোতে **`HTTP 200` (`success: true`)**।
+   - আসল SQLite DB-তে `WaContact`, `WaMessage`, `WaTask`, `WaNote` তৈরি → পড়া → খসড়া (`reply` কখনো অটো-পাঠায় না) → `partial_reply` → `pending` (`কে অপেক্ষা করছে?`) সম্পূর্ণ পাস।
+   - টাকা/OTP/ফিশিং লিংক (`confidence_gate`) সবসময় `action != "auto_send"` এবং `0005_unified_safety.sql` + `ROLLBACK` ফাইল উপস্থিত।
+
+### ২. লাইভ AI API, লোগো ও অ্যাপের আসল অবস্থা
+
+- **লাইভ AI API (`vivo V2317`-এ `/ai` পর্দায় পরীক্ষা):** `Cerebras (gpt-oss-120b)`, `OpenRouter (google/gemma-4-26b-a4b-it:free)`, এবং `Groq (openai/gpt-oss-120b)` সহ **৭টি সংযোগের মধ্যে ৫টি লাইভে চলছে**; বাকি ২টিতে সীমা/সমস্যা থাকায় `Health` পর্দায় সৎভাবে `"কিছু AI সংযোগে সমস্যা আছে"` দেখায়।
+- **লোগো ও স্প্ল্যাশ:** `assets/icon.png` ও `adaptive-icon.png` (`#073B2E` ডিপ-গ্রিন ব্যাকগ্রাউন্ডসহ) এবং `mipmap-xxxhdpi/ic_launcher*.webp` ব্যবহৃত হচ্ছে; `BrandMark` ও `Drawer` একই লোগো ব্যবহার করে।
+
+### ৩. পূর্ণ টেস্ট সংখ্যা (সব মিলিয়ে)
+
+- `pytest` (নতুন `test_release_e2e_matrix.py` সহ): **৯৪৫ passed, ৩ xfailed, ০ failed** (`16.22s`)।
+- `tsc --noEmit`: **০**, `eslint routes src modules`: **০**, `jest`: **১৫/১৫ (৮২/৮২ পাস)** (`4.981s`)।
+- ফোনে ইনস্টল করা বিল্ড: `versionCode=48`, `LOGCAT_ERRORS: NONE`।
+
+### ৪. চূড়ান্ত রিলিজ স্ট্যাটাস ও বাকি গ্যাপ
+
+- **প্রস্তুত (Ready):** কোর অ্যাপ, নিরাপত্তা, ব্রেইন, WhatsApp Coexistence পথ, ভয়েস পার্সার, ৩৪ রুট UI, `device_auth` ও Render API (`HTTP 200`)।
+- **গ্যাপ / বাকি (Owner-Only):**
+  1. বাকি ২টি AI সংযোগের চাবি/সীমা ঠিক করা।
+  2. ফোনে মালিকের নিজের কণ্ঠে লাইভ ভয়েস ও ২–৩ দিনের Vivo ব্যাটারি soak টেস্ট।
+  3. Local LLM (`Qwen2.5-1.5B-Instruct-Q4_K_M`) অফিশিয়াল SHA-256 পিন ও `llama.rn` রানটাইম অনুমোদন (এখনো শ্যাডো অবস্থায়)।
+  4. ইমেইল (SMTP/IMAP), ABO webhook, SIP/LiveKit ও FCM চাবি (ঐচ্ছিক, মালিকের হাতে)।
