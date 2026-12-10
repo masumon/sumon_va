@@ -1130,3 +1130,12 @@ format-এ report ও receipt push করবে।
 WhatsApp API নয়, political category নয়, group auto-reply
 নয়, secret নয়, SQL নিজে চালানো নয়, AI key নিজে বসানো
 নয়, আসল মানুষকে test বার্তা নয়, unknown binary নয়।
+
+M-017 সংযোজন: MD ফাইলে Muse-এর technical জ্ঞান থেকে formula,
+decision rules, test matrix, pass/fail, rollback, error handling,
+performance, security, accessibility, offline/online, background,
+permissions, logging, data integrity, migration/SQL safety, API
+contract, auth/session, rate limit/quota, cache, concurrency/queue,
+retry/idempotency, media, notification, battery/thermal, release/
+signing/version ও Render/Supabase free-tier সীমা যোগ করা হয়েছে
+(§১৪–§২৮)। হালনাগাদ ফাইলটাই মানবে।

@@ -277,3 +277,194 @@ recheck। ভুয়া “connected” নয়।
 মালিক শুধু বলবেন “লোকালে নিয়ে আসুন”। তারপর এই ফাইল অনুযায়ী
 সম্পূর্ণ কাজ autonomousভাবে শেষ করে report push করাই দায়িত্ব।
 কিছু skip নয়, মাঝপথে থামা নয়, ভুয়া দাবি নয়।
+
+
+---
+
+## ১৪. কাজের formula ও decision rules
+
+প্রতিটি সমস্যায় এই formula মানবে:
+
+**Observe → Reproduce → Isolate → Root cause → Smallest safe fix
+→ Test → Build → Real-phone verify → Report**
+
+Decision rules:
+
+1. প্রমাণ আগে, দাবি পরে। অনুমানকে “সম্ভবত” লিখবে, সত্য নয়।
+2. সবচেয়ে ছোট নিরাপদ fix আগে; বড় rewrite শেষ উপায়, কারণসহ।
+3. একবারে একটি পরিবর্তন যাচাই করবে, যাতে কোন fix কাজ করেছে বোঝা যায়।
+4. Regression হলে আগের ভালো অবস্থায় rollback করে আবার চেষ্টা।
+5. Owner-only বাধা (key, SQL, account config, নিজের কণ্ঠ) আলাদা
+   লিখে বাকি সব কাজ শেষ করবে; এক বাধায় পুরো কাজ থামাবে না।
+6. নিরাপত্তা বনাম সুবিধা বিরোধে নিরাপত্তা জিতবে।
+7. সৎ সীমা লেখা ভুয়া সাফল্যের চেয়ে ভালো।
+8. User-visible লেখা সবসময় সহজ বাংলা; technical শব্দ ভাঁজে।
+9. Data হারানোর ঝুঁকি থাকলে আগে backup, তারপর কাজ।
+10. একই সমস্যা দুইবার হলে systemic কারণ খুঁজবে, patch-এর ওপর patch নয়।
+
+## ১৫. Test matrix ও pass/fail শর্ত
+
+| স্তর | Test | Pass শর্ত |
+|---|---|---|
+| Type | `tsc --noEmit` | ০ error |
+| Lint | `eslint routes src modules` | ০ error |
+| Unit (app) | Jest | সব pass, সংখ্যা report |
+| Unit (server) | pytest | ০ failed; xfail কারণসহ |
+| API contract | প্রতিটি endpoint request/response | schema মেলে, বাংলা error |
+| Integration | webhook→brain→gate→send/hold→ledger | simulation-এ সঠিক সিদ্ধান্ত |
+| UI | প্রতিটি screen light/night | clip/overlap/small = ০ |
+| Voice | ৮ scenario + real phone | §৮ অনুযায়ী |
+| Performance | cold start, screen খোলা, scroll | §১৭ সীমার মধ্যে |
+| Offline | airplane mode / server down | crash নয়, সৎ বার্তা, queue নিরাপদ |
+| Background | app বন্ধ, screen off, reboot-এর পর | listener/service ফিরে আসে |
+| Security | secret scan, auth bypass চেষ্টা | leak/bypass নয় |
+| Release | build, install, version | §২৫ অনুযায়ী |
+
+Fail হলে: root cause → fix → একই test আবার → পুরো suite আবার।
+Test মুছে, skip করে বা assert দুর্বল করে pass দেখানো নিষেধ।
+
+## ১৬. Error handling
+
+- প্রতিটি error-এর সহজ বাংলা বার্তা + পরের করণীয়; raw stack/
+  English/HTTP code user-কে নয় (log-এ থাকতে পারে, secret ছাড়া)।
+- Network timeout, 401, 403, 404, 409, 422, 429, 5xx — আলাদা
+  আচরণ; 401-এ re-login/pair পথ, 429-এ backoff, 5xx-এ সীমিত retry।
+- Partial failure-এ আংশিক সাফল্য সৎভাবে; ভুয়া “সব হয়েছে” নয়।
+- Crash হলে logcat প্রমাণ, root cause, fix, recheck; crash-free
+  দাবি শুধু যাচাই করা সময়ের জন্য।
+- User input validation দুই দিকেই (app + server); server-ই চূড়ান্ত।
+
+## ১৭. Performance
+
+- Cold start, screen transition, list scroll মসৃণ; jank/অকারণ
+  re-render/polling storm নয়।
+- লম্বা list-এ virtualization (FlatList); ছবি/মিডিয়া lazy load।
+- Polling interval যুক্তিসংগত; background-এ ব্যাটারি খরচ কম।
+- বড় হিসাব main thread আটকাবে না; দরকারে async/queue।
+- Memory leak নয়: listener/timer cleanup, unmount-এ বাতিল।
+- মাপ report-এ: startup সময়, build সময়, APK size, RAM ব্যবহার।
+
+## ১৮. Security
+
+- Secret শুধু secure storage/env; code, commit, log, report-এ নয়।
+  Secret scan প্রতিটি push-এর আগে।
+- Auth/session: token expiry, refresh, logout-এ বাতিল, device
+  pairing যাচাই; অন্য device-এর token দিয়ে প্রবেশ নয়।
+- Webhook signature/HMAC যাচাই; replay/dedup সুরক্ষা।
+- Input sanitization, SQL injection/XSS প্রতিরোধ, file upload
+  type/size যাচাই।
+- PII masking, family privacy, audit log-এ content নয় শুধু metadata।
+- Permission least-privilege: যা লাগে শুধু তাই; ব্যাখ্যা বাংলায়।
+- Dependency: অজানা package/binary নয়; version pin ও কারণ লেখা।
+
+## ১৯. Accessibility
+
+- Touch target ≥48dp, লেখা পড়ার মতো বড়, contrast যথেষ্ট
+  (light/night দুটোতেই)।
+- Screen reader label, focus order, বড় font-এ clip নয়।
+- শুধু রঙ দিয়ে অবস্থা বোঝানো নয়; লেখা/icon-ও থাকবে।
+- Motion কমানোর সুযোগ থাকলে সম্মান করবে।
+
+## ২০. Offline/online ও background service
+
+- Offline-এ app খুলবে, আগের data দেখাবে, সৎ “সংযোগ নেই” বার্তা;
+  পাঠানোর কাজ queue-তে নিরাপদে থাকবে, duplicate যাবে না।
+- Online ফিরলে sync/retry স্বয়ংক্রিয়; conflict-এ server সত্য,
+  user data হারাবে না।
+- Background: notification listener, PollService/foreground
+  service, WorkManager ধরনের নির্ভরযোগ্য পথ; Android 15
+  foreground-service সীমা মেনে নকশা।
+- Vivo battery/background সীমা: whitelist, auto-start,
+  pause-if-unused যাচাই; ২–৩ দিন unopened soak test-এর পরিকল্পনা
+  ও ফল report; না হলে সৎভাবে বাকি লিখবে।
+- Reboot-এর পর service/listener ফিরে আসা যাচাই।
+
+## ২১. Permissions
+
+- প্রতিটি permission: কেন লাগে সহজ বাংলায়, না দিলে কী হবে,
+  দেওয়ার পর কাজ করছে কিনা live যাচাই।
+- Mic, notification, SMS, call log, accessibility, battery —
+  অবস্থা report-এ; ঘোষণা ছাড়া permission check নয়।
+- Permission বাতিল হলে crash নয়, সৎ বার্তা ও পথ দেখানো।
+
+## ২২. Logging ও observability
+
+- Log-এ secret/PII/message content নয়; সময়, ধাপ, ফল, error ধরন।
+- Decision trace: কোন gate কেন send/hold করল, confidence, role —
+  metadata আকারে সংরক্ষণ।
+- Health/status screen সত্যিকারের অবস্থা দেখাবে; পুরোনো data
+  হলে timestamp/staleness স্পষ্ট।
+- ব্যর্থতার কারণ user chat/screen-এ দেখা যাবে; শুধু log-এ নয়।
+
+## ২৩. Data integrity, migration ও SQL safety
+
+- Migration additive ও idempotent; rollback ফাইলসহ; মালিক চালাবেন।
+- Migration-এর আগে backup নিশ্চিত করা; destructive change নয়।
+- Code নতুন table/column ছাড়াও ভাঙবে না (graceful fallback),
+  অথবা নির্ভরতা স্পষ্ট লেখা।
+- Dedup key, unique constraint, transaction যেখানে দরকার;
+  আংশিক লেখায় data অসঙ্গত হবে না।
+- Sealed/encrypted data-র key বদলালে পুরোনো data পড়া যাবে কিনা
+  যাচাই; না গেলে সৎ বার্তা, crash নয়।
+
+## ২৪. API contract, auth/session, rate limit, cache, queue
+
+- API contract: request/response schema, error format, versioning;
+  বদলালে app+server দুই দিক মিলিয়ে test।
+- Auth/session: §১৮ অনুযায়ী; session expiry-তে সৎ পুনঃপ্রবেশ পথ।
+- Rate limit/quota: per-sender সীমা, daily cap, provider quota,
+  Meta service-reply সীমা — গণনা ও hold আচরণ যাচাই।
+- Cache: কী cache, কতক্ষণ, কখন invalidate; পুরোনো data সত্য
+  বলে দেখানো নয়; overview cache একটাই পথ।
+- Concurrency/queue: একই message দুইবার process নয়; serial
+  queue যেখানে ক্রম জরুরি; race condition test।
+- Retry/idempotency: retry সীমিত, backoffসহ; একই কাজ দুইবার
+  চললে duplicate send/record নয়; idempotency key যেখানে দরকার।
+
+## ২৫. Media, notification, battery/thermal, release
+
+- Media: size cap, streaming download, type যাচাই, expiry-র আগে
+  সংরক্ষণ, retention নিয়ম, voice mono/Opus ও size guard,
+  photo/video/document বিশ্লেষণের সৎ সীমা।
+- Notification: urgent শুধু খুব জরুরিতে alarm; সাধারণ বিষয়
+  digest-এ; duplicate notification নয়; tap করলে সঠিক screen।
+- Battery/thermal: local LLM ও background কাজে তাপ/ব্যাটারি
+  guard; গরম হলে ধীর/বন্ধ হওয়ার নিরাপদ আচরণ; মাপ report-এ।
+- Release/build: versionCode/versionName বাড়ানো, signing key
+  নিরাপদ (commit-এ নয়), APK hash, আগের ভালো APK rollback
+  হিসেবে রাখা, install যাচাই real phone-এ।
+
+## ২৬. Render ও Supabase free-tier সীমা
+
+- Render free: sleep/cold start, deploy সময়, resource সীমা —
+  সৎভাবে মাপ ও report; keep-alive থাকলে যাচাই, না থাকলে
+  owner-only ধাপ।
+- Supabase free: storage/connection/row সীমা, pause নীতি —
+  সীমা ছুঁলে কী হবে আগাম পরিকল্পনা; data হারানোর ঝুঁকি নয়।
+- Free AI quota: §৭ অনুযায়ী; quota শেষ মানেই app বন্ধ নয়,
+  degradation ladder-এ সহজ কাজ চলবে।
+
+## ২৭. Rollback পরিকল্পনা
+
+- প্রতিটি বড় পরিবর্তনের আগে backup branch ও আগের ভালো APK।
+- Server deploy খারাপ হলে আগের commit-এ ফেরার পথ জানা থাকবে।
+- SQL rollback ফাইল তৈরি থাকবে; মালিক চালাবেন।
+- Rollback করলে report-এ কারণ ও ফল লিখবে; লুকানো নয়।
+
+## ২৮. চূড়ান্ত checklist (সব টিক না হলে শেষ নয়)
+
+- [ ] Pull, backup, inventory, নিরাপদ পরিষ্কার
+- [ ] Backend + pytest, frontend + tsc/eslint/jest
+- [ ] প্রতিটি screen light/night, demo %, Android 15 fit
+- [ ] প্রতিটি feature/channel/connection live test
+- [ ] Voice ৮ scenario + real phone end-to-end
+- [ ] Brain/roles/gate simulation, money/OTP/group/master switch
+- [ ] AI provider/quota অবস্থা সৎ, key owner-blocked আলাদা
+- [ ] Local LLM inventory, বাছাই, shadow/live সত্য
+- [ ] Database/Supabase/SQL read-only যাচাই, migration safety
+- [ ] Render auto-deploy + health/ready প্রমাণ
+- [ ] Offline, background, permission, battery/thermal যাচাই
+- [ ] Security scan, accessibility, performance মাপ
+- [ ] Build/install real phone, logcat error ০ বা কারণসহ
+- [ ] Report §১২ format-এ + receipt push
+- [ ] Owner-only বাকি কাজ আলাদা তালিকা
