@@ -7,7 +7,7 @@
     "userInterfaceStyle": "automatic",
     "scheme": "sumonva",
     "icon": "./assets/icon.png",
-    "backgroundColor": "#0F172A",
+    "backgroundColor": "#073B2E",
     "android": {
       "package": "com.masumon.sumonva",
       "versionCode": 47,
@@ -19,7 +19,7 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/monochrome-icon.png",
-        "backgroundColor": "#0F172A"
+        "backgroundColor": "#073B2E"
       }
     },
     "web": {
@@ -56,7 +56,7 @@
           "image": "./assets/splash-blank.png",
           "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#0C3C85"
+          "backgroundColor": "#073B2E"
         }
       ],
       "expo-asset",

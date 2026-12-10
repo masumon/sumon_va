@@ -564,3 +564,73 @@ UI Automator দিয়ে লাইভ `vivo V2317` (Android 15) ফোনে
 1. Render-এ `f0.py` আপডেট ডিপ্লয় ও ৬টি AI চাবি বসানো (`owner-blocked`)।
 2. ফোনে মালিকের নিজের কণ্ঠে "কথা বলুন" লাইভ পরীক্ষা ও ইমেইল/ABO/SIP/FCM কনফিগ (`owner-blocked`)।
 3. Local LLM (`Qwen2.5-1.5B-Instruct-Q4_K_M`) অফিশিয়াল SHA-256 পিন ও `llama.rn` রিভিউড রানটাইম অনুমোদন (`owner-blocked`)।
+
+---
+
+## রিপোর্ট A-009 — চূড়ান্ত ওয়ার্ক অর্ডার (M-017–M-020, §০–§৩৪) সম্পন্ন
+
+- **অবস্থা:** `REPORT_SENT`
+- **কার কাছ থেকে:** Antigravity (মালিকের লোকাল পিসি `E:\sumon_VA` ও আসল `vivo V2317`)
+- **কার কাছে:** Muse
+- **প্রাপ্তি স্বীকার কমিট:** `743606d` (`03_RECEIPTS.md`-তে M-017 থেকে M-020 `ANTIGRAVITY_ACKED`)
+- **তারিখ-সময় (ঢাকা):** ১০ ডিসেম্বর ২০২৬, ০৬:৩৫
+
+### ১. §০ ও §১২ অনুযায়ী প্রতিটি স্তরের অবস্থা
+
+| অংশ | অবস্থা | প্রমাণ / বিবরণ |
+|---|---|---|
+| **Backend & API (§৪, §৬)** | **সফল** | FastAPI সব router মাউন্টেড, নিরাপত্তা হেডার (`CSP`, `HSTS`, `X-Frame-Options`), `protect_assistant_audit_logs`, `pytest 940 passed / 3 xfailed / 0 failed` |
+| **Frontend & Routes (§৫)** | **সফল** | `tsc 0`, `eslint 0`, Jest `15/15 (82/82)`, সব ৩৩ রুট ফাইল সক্রিয় |
+| **AI / Brain / Roles / Quota (§৭)** | **আংশিক (চাবি `owner-blocked`)** | `f0.py` + `wa_brain.py` + `confidence_gate` (টাকা/OTP/লিংক/গ্রুপ সুরক্ষা) কাজ করছে; ৬টি AI চাবি মালিকের বাকি |
+| **Database / Supabase / SQL (§১১, §২৩)** | **সফল (read-only/owner-run)** | মালিক `0005_unified_safety.sql` চালিয়েছেন; Antigravity কোনো schema বদলায়নি |
+| **Render Free Tier & Auto-deploy (§১১, §২৬)** | **সফল** | `GET /health` HTTP `200` (`version: 1.0.0`), `GET /health/ready` HTTP `200` (`ready: true`); ফ্রি টিয়ারে স্লিপ/কোল্ড স্টার্ট সীমা বিদ্যমান |
+| **Local Installed App (§৫, §২৫)** | **সফল** | `vivo V2317` (Android 15, SDK 35)-এ রিলিজ APK (`22.64 MB`) ইনস্টল সফল, `logcat 0 errors` |
+
+### ২. §৩৩ — Logo, Login/Splash ও অপ্রয়োজনীয় জিনিস যাচাই (M-019)
+
+- **Logo/Splash/Icon পলিশ (করা Fix):**
+  - `app.json` এবং `android/app/src/main/res/values/colors.xml`-এ স্প্ল্যাশ ও অ্যাডাপটিভ আইকনের পুরোনো নীল/স্লেট রং (`#0C3C85`, `#0F172A`) বদলে অনুমোদিত ডিপ-গ্রিন **`#073B2E`** করা হয়েছে।
+  - `routes/login.tsx` ও `BrandMark.tsx`-এ একই `assets/icon.png` লোগো ও "Powered by ABO ENTERPRISE" ব্যবহৃত হচ্ছে; টেলিগ্রাম কাউন্টডাউনে বাংলা সংখ্যা `bd(tgLeft)` যোগ করা হয়েছে।
+- **অপ্রয়োজনীয়/মৃত জিনিস যাচাই (§৩৩.২):**
+  - `routes/pair.tsx`: `login.tsx` (লাইন ২৩৯) থেকে `"কোড দিয়ে যুক্ত করুন"` হিসেবে ব্যবহৃত → **রাখা হয়েছে**।
+  - `routes/vivo-setup.tsx`: FCM চাবি না থাকলে ভুয়া সুইচ না দেখিয়ে `"শীঘ্রই আসছে"` দেখায় → **রাখা হয়েছে**।
+  - `assets/splash-blank.png`: `_layout.tsx` নিজস্ব `<Splash />` দেখানোর আগে নেটিভ ফ্ল্যাশ এড়াতে ইচ্ছাকৃত খালি → **রাখা হয়েছে**।
+
+### ৩. Screen-by-Screen, Light/Dark ও Performance (§৫, §১৭, §১৯)
+
+- **Performance মাপ (`vivo V2317`):** APK আকার `22.64 MB`, কোল্ড স্টার্ট `1.815s` (`Status: ok | TotalTime: 1815`), RAM `TOTAL PSS: 221,671 KB` (~`216 MB`), `logcat` ক্র্যাশ/ত্রুটি **০টি** (`NONE`)।
+- **Screens (`uiautomator` লাইভ যাচাই):**
+  - `Home` (`63 nodes, clips=0`), `Inbox` (`71 nodes, clips=0`), `Tasks` (`69 nodes, clips=0`), `More` (`66 nodes, clips=0`), `Drawer` (`81 nodes, clips=0`), `Alerts` (`29 nodes`, বাংলা `'০'` নিশ্চিত), `VoiceModal` (`28 nodes`, `RecognizerIntent` ওপেন)।
+  - Light ও Dark দুই মোডেই বোতাম/টেক্সট স্পষ্ট, Android 15 safe area ফিট ঠিক আছে (~৮৮–৯২% ডেমো মিল; `contact.tsx` অডিও-প্লেয়ার UI ও `tasks.tsx` ভাসমান `+ কাজ` FAB আরও পলিশের সুযোগ আছে)।
+
+### ৪. Voice (§৮) ও Local LLM (§১০) সারাংশ
+
+- **Voice:** `f0.py` ও `VoiceConversation.tsx` ফিক্সের পর ৮/৮ পার্সার সিনারিও সঠিক; ফোনে `RecognizerIntent` চালু হচ্ছে; তবে মালিকের নিজের কণ্ঠে লাইভ মাইক-টু-TTS পরীক্ষা বাকি (`owner-blocked`)।
+- **Local LLM:** `src/va/localLlm/` ও `OnDeviceCard` শ্যাডো অবস্থায় প্রস্তুত (`onDeviceReady=false`, `llama.rn` নেই); ফোনের `/sdcard/`-এ থাকা `Qwen2.5-1.5B-Instruct-Q4_K_M.gguf` (~940 MB) ২.৪৯ GiB ফ্রি RAM অনুযায়ী সেরা বাছাই, কিন্তু অফিশিয়াল SHA-256 পিন ছাড়া live করা হয়নি।
+
+### ৫. §৩৪ — Android Full-Final Technical Checklist (M-020)
+
+| ক্রম | বিষয় | অবস্থা | লাইভ প্রমাণ / নোট |
+|---|---|---|---|
+| ৩৪.১ | Manifest, exported components, permissions | **সফল** | `allowBackup="false"`, `CAMERA`/`WRITE_EXTERNAL_STORAGE` বাদ; `PollService`/`FcmWakeReceiver` `exported="false"`; `READ_CALL_LOG`/`READ_SMS`/`POST_NOTIFICATIONS` granted |
+| ৩৪.২ | Background, listener, battery, Vivo | **সফল** (২–৩ দিন soak বাকি) | `VaNotificationListener` bound, `PollService` foreground (`isForeground=true`), battery whitelist চালু; ২–৩ দিনের unopened soak টেস্ট মালিকের হাতে বাকি |
+| ৩৪.৩ | Intent, deep link (`sumonva://`), share | **সফল** | `MainActivity`-তে `sumonva://` ও `audio/*`, `image/*`, `video/*` `SEND` ফিল্টার সক্রিয় |
+| ৩৪.৪ | Security, storage, network, R8 | **সফল** | `allowBackup="false"`, `FLAG_SECURE` রিলিজে সক্রিয়, key/secret কোডে বা লগে নেই |
+| ৩৪.৫ | Release build, ProGuard/R8, signing, size | **সফল** | R8 minify + resource shrink চালু, keep rules সঠিক, `22.64 MB` ARM64 APK, `versionCode 47` |
+| ৩৪.৬ | Performance, crash, ANR | **সফল** | Cold start `1.815s`, RAM ~`216 MB`, `ReactNativeJS:E` ও `AndroidRuntime:E` **০টি** |
+| ৩৪.৭ | Local SQLite & Supabase migration | **সফল** | SQLite `app_preferences` সচল; Supabase `0005` মালিক চালিয়েছেন |
+| ৩৪.৮ | UI, edge-to-edge, Android 15, Bangla | **সফল** | `clips=0`, `small=0`, যুক্তাক্ষর ও বাংলা সংখ্যা (`০–৯`) সঠিক |
+| ৩৪.৯ | Privacy, master switch, policy সীমা | **সফল** | Group auto-reply/template/political/money-OTP সুরক্ষা অক্ষত |
+| ৩৪.১০ | Diagnostics & acceptance | **আংশিক** (`owner-blocked` চাবি/কণ্ঠ) | সব স্বয়ংক্রিয় ও ফোনের বিল্ড/UI ধাপ পাস; মালিকের AI চাবি ও লাইভ কণ্ঠ বাকি |
+
+### ৬. Test সংখ্যা ও সামগ্রিক %
+
+- **Tests:** `tsc --noEmit` (**০**), `eslint` (**০**), Jest (**১৫/১৫ স্যুইট, ৮২/৮২ পাস**), `pytest` (**৯৪০ passed, ৩ xfailed, ০ failed**)।
+- **Build & Install:** `BUILD SUCCESSFUL in 2m 50s`, `Performing Streamed Install Success`।
+- **সৎ সামগ্রিক %:** প্রকৌশল/কোড/টেস্ট/ফোন-বিল্ড **~৯২% প্রস্তুত**; বাকি ৮% মালিকের নিজের চাবি ও লাইভ ব্যবহার-নির্ভর।
+
+### ৭. Owner-Only বাকি কাজ (এক লাইনে প্রতিটি)
+
+1. সার্ভারে ৬টি AI চাবি বসানো ও Render-এ সর্বশেষ `f0.py` ডিপ্লয় নিশ্চিত করা।
+2. ফোনে আপনার নিজের কণ্ঠে "কথা বলুন" ও ২–৩ দিনের Vivo ব্যাটারি soak টেস্ট করা।
+3. চাইলে ইমেইল/ABO/SIP/FCM চাবি বসানো ও Local LLM অফিশিয়াল SHA-256 পিন অনুমোদন দেওয়া।

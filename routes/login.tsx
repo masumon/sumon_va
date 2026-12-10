@@ -250,7 +250,7 @@ export default function LoginScreen() {
               <>
                 <Text style={{ lineHeight: 24 }}>{bn ? 'Telegram খুলুন। আপনার বটের বার্তায় এই কোড মিলিয়ে “হ্যাঁ” চাপুন:' : 'Open Telegram and tap ✅ on your bot’s message with this code:'}</Text>
                 <Text style={{ fontSize: 44, fontWeight: '800', letterSpacing: 10, textAlign: 'center', marginVertical: 10 }}>{tgCode}</Text>
-                <Text style={{ opacity: 0.7, textAlign: 'center' }}>{bn ? `অপেক্ষা করছি… ${tgLeft} সেকেন্ড বাকি আছে` : `Waiting… ${tgLeft} s left`}</Text>
+                <Text style={{ opacity: 0.7, textAlign: 'center' }}>{bn ? `অপেক্ষা করছি… ${bd(tgLeft)} সেকেন্ড বাকি আছে` : `Waiting… ${tgLeft} s left`}</Text>
               </>
             ) : null}
             {tgState === 'denied' ? <Text style={{ lineHeight: 24 }}>{bn ? 'আপনি “না” চেপেছেন, তাই ঢোকা হয়নি।' : '❌ You pressed “No”, so this phone was not let in.'}</Text> : null}
