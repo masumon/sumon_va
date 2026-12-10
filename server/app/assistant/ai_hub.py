@@ -1069,7 +1069,7 @@ async def summary(db: AsyncSession) -> dict[str, Any]:
         "enabled": enabled, "connections": [_public(c) for c in conns], "prefs": _state["prefs"],
         "today": {"count": st["count"], "paid": st["paid"]}, "best": best, "last_error": ag.last_error(),
         "quota": quota_status(), "health": health, "one_line": one_line,
-        "working": sum(1 for c in conns if c.get("enabled") and c.get("status") in ("ok", "limit") and c.get("models")),
+        "working": health["ok"],
     }
 
 

@@ -70,6 +70,7 @@ export default function DashboardScreen() {
   const biz = useLoad(() => va.business(), 'business', homeTab === 'urgent' && lens === 'business' ? 60000 : undefined);
   const tasks = useLoad(() => va.tasks('open'), 'tasks-open', homeTab === 'tasks' ? 60000 : undefined);
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);
+  const aiHub = useLoad(() => va.aiHub(), 'ai-hub', 60000);
   const [busy, setBusy] = useState(false);
   const [forKey, setForKey] = useState('');
   const bridge = getStatus();
@@ -92,7 +93,14 @@ export default function DashboardScreen() {
     || [...new Set((o?.alerts_held?.items ?? []).map((i) => i.why?.trim()).filter((w): w is string => !!w))].join(' · ');
   // Optional overview fields (older servers send none): shown only when present, never guessed.
   const aiStatus = o?.ai_status ?? o?.ai ?? null;
-  const showAi = !!aiStatus && (aiStatus.working != null || aiStatus.enabled != null || !!aiStatus.note);
+  const hubConns = Array.isArray(aiHub.data?.connections) ? aiHub.data.connections : null;
+  const aiOkCount = hubConns
+    ? hubConns.filter((x) => x.enabled && x.status === 'ok').length
+    : (typeof aiHub.data?.working === 'number' ? aiHub.data.working : (aiStatus?.working ?? null));
+  const aiLimitCount = hubConns ? hubConns.filter((x) => x.enabled && x.status === 'limit').length : 0;
+  const aiTotalCount = hubConns ? hubConns.length : (aiStatus?.total ?? null);
+  const showAi = aiOkCount !== null || (!!aiStatus && (aiStatus.working != null || aiStatus.enabled != null || !!aiStatus.note));
+  const waWatched = bridge.notificationAccess && bridge.packages.some((p) => p.includes('whatsapp'));
   const overviewAge = snapshotAgeLabel(overview.updatedAt, nowMs, bn, n);
   const overviewStale = overview.fails > 0 || stalenessLevel(overview.updatedAt, nowMs) === 'old';
   const lastKnown = !o ? overview.countsSnapshot : null;
@@ -120,6 +128,7 @@ export default function DashboardScreen() {
     void biz.reload();
     void tasks.reload();
     void cfg.reload();
+    void aiHub.reload();
   };
 
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
@@ -388,14 +397,78 @@ export default function DashboardScreen() {
         </Card>
       ) : null}
 
-      {/* 2. Demo order: "এখন কী করবেন?" + দ্রুত কাজ + অবস্থা কার্ড + যুক্ত অ্যাপ */}
-      <View style={{ padding: 14, borderRadius: 24, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <AppIcon name="compass-outline" size={22} color={colors.primary} />
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 14, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'এখন কী করবেন?' : 'What to do now?'}</Text>
-          <Text numberOfLines={2} style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary }}>{summary}</Text>
-        </View>
-      </View>
+      {/* 2. Calm 1-glance status explainer + Quick Actions */}
+      <Card icon="compass-outline" title={bn ? 'সহকারী এখন কী করছে?' : 'What the assistant is doing'}>
+        {[
+          {
+            icon: 'power' as const,
+            label: bn ? 'মাস্টার সুইচ (অটো-উত্তর)' : 'Master switch',
+            value: !o
+              ? (bn ? 'দেখা হচ্ছে…' : 'Checking…')
+              : !o.enabled
+                ? (bn ? 'বন্ধ — কোনো উত্তর যাবে না, বার্তা শুধু জমা হচ্ছে' : 'Off — messages collected safely')
+                : auto
+                  ? (bn ? 'চালু — নিজে উত্তর ও খসড়া দিচ্ছে' : 'On — replying automatically')
+                  : (bn ? 'খসড়া মোড — আপনার অনুমোদনে উত্তর যাবে' : 'Drafts only — needs approval'),
+            ok: Boolean(o?.enabled),
+            href: '/rules',
+          },
+          {
+            icon: 'whatsapp' as const,
+            label: bn ? 'WhatsApp Business (মূল পথ)' : 'WhatsApp Business',
+            value: waWatched
+              ? (bn ? 'যুক্ত ও বার্তা শুনছে' : 'Connected & listening')
+              : (bn ? 'অনুমতি বা সুইচ চালু বাকি' : 'Needs setup'),
+            ok: waWatched,
+            href: '/m/whatsapp',
+          },
+          {
+            icon: 'brain' as const,
+            label: bn ? 'AI সংযোগ (বুদ্ধি)' : 'AI brain',
+            value: aiOkCount !== null
+              ? (bn
+                ? `${n(aiOkCount)}টি চলছে${aiLimitCount > 0 ? ` · ${n(aiLimitCount)}টি বিশ্রামে` : ''}`
+                : `${aiOkCount} working${aiLimitCount > 0 ? ` · ${aiLimitCount} resting` : ''}`)
+              : (o?.ai?.connected ? (bn ? 'যুক্ত আছে' : 'Connected') : (bn ? 'দেখা হচ্ছে…' : 'Checking…')),
+            ok: (aiOkCount ?? 0) > 0,
+            href: '/ai',
+          },
+          {
+            icon: 'cellphone-check' as const,
+            label: bn ? 'ফোনে ব্যাকগ্রাউন্ড সেবা' : 'Phone background service',
+            value: !setupNeeded && bridge.serviceAlive
+              ? (bn ? 'চলছে — অ্যাপ না খুললেও সচল থাকবে' : 'Running in background')
+              : (bn ? 'অনুমতি বা ব্যাটারি সেটিং ঠিক করুন' : 'Check permissions'),
+            ok: !setupNeeded && bridge.serviceAlive,
+            href: '/setup',
+          },
+        ].map((row, idx) => (
+          <Pressable
+            key={row.label}
+            accessibilityRole="button"
+            onPress={() => go(row.href)}
+            style={({ pressed }) => [{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              minHeight: 50,
+              paddingVertical: 8,
+              borderTopWidth: idx === 0 ? 0 : 1,
+              borderTopColor: colors.border,
+              opacity: pressed ? 0.75 : 1,
+            }]}
+          >
+            <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: row.ok ? colors.primaryTint : colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
+              <AppIcon name={row.icon} size={18} color={row.ok ? colors.primary : colors.warning} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.textPrimary }}>{row.label}</Text>
+              <Text style={{ fontSize: 12, lineHeight: 17, color: colors.textSecondary }}>{row.value}</Text>
+            </View>
+            <AppIcon name="chevron-right" size={18} color={colors.textMuted} />
+          </Pressable>
+        ))}
+      </Card>
 
       <AppSectionHeader title={bn ? 'দ্রুত কাজ' : 'Quick actions'} />
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -426,12 +499,12 @@ export default function DashboardScreen() {
         {typeof o?.sent_today === 'number' ? (
           <StatTile icon="send-check-outline" label={bn ? 'আজ পাঠানো হয়েছে' : 'Sent today'} value={n(o.sent_today)} tone={accents.green} onPress={() => go('/sent-audit')} />
         ) : null}
-        {showAi && aiStatus ? (
+        {showAi ? (
           <StatTile
             icon="brain"
-            label={bn ? `AI চলছে${aiStatus.total != null ? ` (মোট ${n(aiStatus.total)}টি সংযোগ)` : ''}` : `AI working${aiStatus.total != null ? ` (of ${aiStatus.total})` : ''}`}
-            value={aiStatus.working != null ? n(aiStatus.working) : aiStatus.enabled === false ? (bn ? 'বন্ধ' : 'Off') : (bn ? 'চালু' : 'On')}
-            tone={aiStatus.enabled === false || aiStatus.working === 0 ? accents.orange : accents.green}
+            label={bn ? `AI চলছে${aiTotalCount != null ? ` (মোট ${n(aiTotalCount)}টি সংযোগ)` : ''}` : `AI working${aiTotalCount != null ? ` (of ${aiTotalCount})` : ''}`}
+            value={aiOkCount != null ? n(aiOkCount) : aiStatus?.enabled === false ? (bn ? 'বন্ধ' : 'Off') : (bn ? 'চালু' : 'On')}
+            tone={aiStatus?.enabled === false || aiOkCount === 0 ? accents.orange : accents.green}
             onPress={() => go('/ai')}
           />
         ) : null}

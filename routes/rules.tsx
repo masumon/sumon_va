@@ -110,7 +110,7 @@ export default function RulesScreen() {
             onChange={setTab}
             items={[
               { key: 'main', label: bn ? 'মূল ও কল' : 'Main' },
-              { key: 'categories', label: bn ? 'শেখানো ও ভাষা' : 'Teach & language' },
+              { key: 'categories', label: bn ? 'শেখানো' : 'Teach' },
               { key: 'speed', label: bn ? 'কণ্ঠ ও সময়' : 'Voice & time' },
               { key: 'spam', label: bn ? 'স্প্যাম' : 'Spam' },
             ]}
@@ -122,10 +122,10 @@ export default function RulesScreen() {
                 {!c.enabled ? (
                   <InfoHint text={bn ? 'সহকারী এখন বন্ধ — তাই অটো-উত্তর, AI ও ভয়েস কোনোটিই কাজ করবে না। তবে আপনার সব বার্তা ইনবক্সে নিরাপদে জমা হতে থাকবে।' : 'Assistant is off — messages still arrive safely.'} />
                 ) : null}
-                <ToggleRow icon="power" label={bn ? 'সহকারী চালু' : 'Assistant on'} hint={bn ? 'বন্ধ থাকলে বার্তা জমা হবে, উত্তর বা খসড়া হবে না।' : 'Off: inbox still collects messages.'} value={c.enabled} onChange={(v) => void save({ enabled: v })} />
-                <ToggleRow icon="robot-outline" label={bn ? 'নিজে নিজে উত্তর' : 'Reply by itself'} hint={bn ? 'বন্ধ থাকলে শুধু খসড়া হবে, আপনি বললে যাবে।' : 'Off = drafts, sent when you approve.'} value={c.mode === 'auto'} onChange={(v) => void save({ ...(v && !c.enabled ? { enabled: true } : {}), mode: v ? 'auto' : 'shadow' })} />
-                <ToggleRow icon="brain" label={bn ? 'AI দিয়ে বুঝে নেওয়া' : 'Understand with AI'} hint={bn ? 'বন্ধ থাকলে শুধু আপনার লেখা নিয়মে চলবে।' : 'Off = rules only.'} value={c.ai.enabled} onChange={(v) => void save({ ai: { enabled: v } })} />
-                <ToggleRow icon="microphone-outline" label={bn ? 'ভয়েস মেসেজ লিখে ফেলা' : 'Transcribe voice notes'} hint={bn ? 'কাজ করতে ওপরের AI সুইচ চালু থাকতে হবে।' : 'Requires AI above to be on.'} value={c.ai.voice} onChange={(v) => void save({ ai: { voice: v } })} />
+                <ToggleRow icon="power" label={bn ? 'সহকারী চালু (মাস্টার সুইচ)' : 'Assistant on (master switch)'} hint={bn ? 'চালু: সহকারী বার্তা বুঝবে ও উত্তর/খসড়া বানাবে। বন্ধ: শুধু ইনবক্সে জমা হবে, কোনো উত্তর যাবে না।' : 'Off: inbox still collects messages.'} value={c.enabled} onChange={(v) => void save({ enabled: v })} />
+                <ToggleRow icon="robot-outline" label={bn ? 'নিজে নিজে উত্তর' : 'Reply by itself'} hint={bn ? 'চালু: সহকারী নিজেই উত্তর পাঠাবে। বন্ধ: শুধু খসড়া বানাবে, আপনি অনুমোদন দিলে যাবে।' : 'Off = drafts, sent when you approve.'} value={c.mode === 'auto'} onChange={(v) => void save({ ...(v && !c.enabled ? { enabled: true } : {}), mode: v ? 'auto' : 'shadow' })} />
+                <ToggleRow icon="brain" label={bn ? 'AI দিয়ে বুঝে নেওয়া' : 'Understand with AI'} hint={bn ? 'চালু: ছবি, লেখা ও অর্থ বুঝে কথা বলবে। বন্ধ: শুধু আপনার বাঁধা নিয়মে চলবে।' : 'Off = rules only.'} value={c.ai.enabled} onChange={(v) => void save({ ai: { enabled: v } })} />
+                <ToggleRow icon="microphone-outline" label={bn ? 'ভয়েস মেসেজ লিখে ফেলা' : 'Transcribe voice notes'} hint={bn ? 'চালু থাকলে বাংলা ও সিলেটি ভয়েস লিখে বোঝে (ওপরের AI চালু থাকতে হবে)।' : 'Requires AI above to be on.'} value={c.ai.voice} onChange={(v) => void save({ ai: { voice: v } })} />
                 <ToggleRow icon="account-group-outline" label={bn ? 'পরিবারের চ্যাটেও AI পড়বে ও অটো উত্তর দেবে' : 'AI reads & auto-replies in family chats too'} hint={bn ? 'চালু থাকলে পরিবারের চ্যাটেও নিজে উত্তর দেবে; বন্ধ থাকলে শুধু জানাবে।' : 'On = family chats get auto-replies like everyone else. Off = you are only notified.'} value={c.ai.family_ai ?? false} onChange={(v) => void save({ ai: { family_ai: v } })} />
                 <ToggleRow icon="phone-ring-outline" label={bn ? 'মিসড কল ও কলের কৌশলী অটো-উত্তর' : 'Tactful auto-reply on missed calls'} hint={bn ? 'মিসড কলে ভদ্র উত্তর দেবে ও কলব্যাকের কাজ বানাবে।' : 'Crafts a polite status-aware reply on missed calls + callback task.'} value={c.call_tactical_reply ?? true} onChange={(v) => void save({ call_tactical_reply: v, calls: { ...(c.calls || { burst_min: 10, escalate_after: 0, reply: v }), reply: v } })} />
                 <ToggleRow icon="cellphone-check" label={bn ? 'ফোন হাতে সচল থাকলে অটো-উত্তরের বদলে খসড়া' : 'Draft instead of auto-reply while holding phone'} hint={bn ? 'ফোন হাতে থাকলে অটো-উত্তরের বদলে খসড়া বানাবে।' : 'Prepares a draft instead of auto-sending while phone is active.'} value={c.presence_draft_when_active ?? true} onChange={(v) => void save({ presence_draft_when_active: v })} />

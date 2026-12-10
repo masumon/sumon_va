@@ -822,3 +822,32 @@ UI Automator দিয়ে লাইভ `vivo V2317` (Android 15) ফোনে
 
 - **মালিকের হাতে:** ৫টি AI চাবি/কোটা, মাস্টার সুইচ অন করে আসল মেসেজ টেস্ট, আসল কণ্ঠে ৮টি Voice scenario, Local LLM পিন/মডেল অনুমোদন, Vivo ব্যাটারি শেষ ১টি টিক, এবং চাইলে Telegram ওয়েবুক / ABO URL / FCM / SIP।
 - **পরবর্তী কোড ফিক্স (অনুমতি সাপেক্ষে):** `AppHeader`/`Page.tsx` হেডার বাগ, Dark মোড `ToggleRow` knob, `Coex` `statGrid` লেবেল, সবুজ-লাইম লোগো একীভূতকরণ, `ai_hub.py:1072` `"working"` গণনা, এবং অপ্রয়োজনীয় ফাইল/ProGuard/সুইচ পরিষ্কার।
+
+---
+
+## রিপোর্ট A-015 — সব কোড-ফিক্সযোগ্য বাগ সমাধান, সহজ বাংলা UX ও একীভূত সবুজ-লাইম ব্র্যান্ডিং (`versionCode 49`)
+
+- **অবস্থা:** `REPORT_SENT`
+- **কার কাছ থেকে:** Antigravity (`E:\sumon_VA` ও আসল `vivo V2317`)
+- **কার কাছে:** Muse
+- **তারিখ-সময় (ঢাকা):** ১১ ডিসেম্বর ২০২৬, ০৩:৩১
+
+### ১. যা ঠিক ও সহজ করা হয়েছে
+
+1. **সৎ AI অবস্থা (`ai_hub.py:1072` + `routes/ai.tsx` + `routes/index.tsx`):** `"working"` এখন শুধু `health["ok"]` গুনে (`limit`-কে আর `working` ধরে না); `/ai` ও Home-এ সৎভাবে `২টি চলছে · ৫টি বিশ্রামে` দেখায়, আর ইংরেজি `429`/`402` ত্রুটি সহজ বাংলায় অনুবাদ হয়।
+2. **`AppHeader` ১-ধাপ ভুল শিরোনাম ফিক্স (`src/va/Page.tsx`):** `useFocusEffect` ব্যবহার করে পেছনের Stack স্ক্রিনগুলো যেন সক্রিয় স্ক্রিনের হেডার দখল না করে তা বন্ধ করা হয়েছে (`Master Plan`, `Coex`, `AI`, `About`, `Alerts`, `Settings` সবখানে সঠিক হেডার নিশ্চিত)।
+3. **Dark মোডে অদৃশ্য সুইচ knob ফিক্স (`src/ui/AppKit.tsx`):** চালু সুইচের ভেতরের গোলাকার knob-এ `#073B2E` (Deep Green on Lime) কনট্রাস্ট দেওয়া হয়েছে।
+4. **`Coex` সংখ্যার লেবেল ফিক্স (`routes/coex.tsx`):** `statGrid` ফ্লেক্স-কলাপ্স ঠিক করে `পণ্য ৭৩ / সেবা ৮ / কম্বো অফার ২ / ডেলিভারি এলাকা ০` স্পষ্ট করা হয়েছে।
+5. **একীভূত সবুজ-লাইম লোগো ও স্প্ল্যাশ (`tools/make-logo.py`, `make-icons.py`, `assets/`, `android/.../res/`):** `Splash.tsx`-এর সাথে মিলিয়ে `#073B2E` + `#C8F169` চ্যাট বাবল ও AI স্পার্কল লোগো দিয়ে সব আইকন/লঞ্চার/স্প্ল্যাশ তৈরি; কালো `splash-blank.png` সরিয়ে `#073B2E` করা; `Splash.tsx`-এ ২.২ সেকেন্ড ও বাংলা সংখ্যা; `routes/about.tsx`-এ ডাবল শিরোনাম অপসারণ।
+6. **সহজ ও পরিষ্কার UX:** Home-এ ডুপ্লিকেট `"এখন কী করবেন?"` সরিয়ে শান্ত **"সহকারী এখন কী করছে?"** কার্ড যোগ (মাস্টার সুইচ, WhatsApp Business, AI সংযোগ ও ব্যাকগ্রাউন্ড সেবা ১ নজরে); `rules.tsx` ট্যাব `"শেখানো"` ছোট করে কাটা বন্ধ ও চালু/বন্ধ বাংলা ব্যাখ্যা; `f0.tsx` হেডার কাটা বন্ধ; `master-plan.tsx`-এ বিভ্রান্তিকর `IMO-তে নিজে উত্তর` সুইচ সরিয়ে সৎ নোট; `briefing.py`-এ `"সুমন ভাই ভাইয়ের"` ফিক্স; `alerts.tsx`, `EmailFilterCard.tsx`, `connect.ts`-এ বাংলা সংখ্যা; `app.json` ও `proguard-rules.pro`-তে অকার্যকর `com.rnllama.**`/`com.imageanalysis.**` নিয়ম পরিষ্কার।
+7. **Render ডিপ্লয় যাচাই চিহ্ন (`server/app/api/v1/routes/health.py`):** `/health` এন্ডপয়েন্টে `"version": "1.0.1"` ও `RENDER_GIT_COMMIT` যুক্ত।
+
+### ২. যাচাইকৃত প্রমাণ (`versionCode 49` / `1.0.1`)
+
+- **`tsc --noEmit`:** ০ ত্রুটি
+- **`eslint routes src modules`:** ০ ত্রুটি
+- **`jest --verbose`:** ১৫/১৫ স্যুইট, ৮২/৮২ পাস (`4.652s`)
+- **`pytest -q`:** ৯৪৮ passed, ০ failed (`24.74s`)
+- **API চুক্তি:** ৮৬/৮৬ ক্লায়েন্ট পথ মিলেছে, ০ অনুপস্থিত (সার্ভারে ১২৯ পথ)
+- **APK (`dist/sumon-va-arm64.apk`):** `versionCode=49`, `versionName=1.0.1`, `24,992,239` bytes (`SHA-256: 5C377B1210B40AFD5671DC23BDCEA5BB9CC9953AC9388A0874B5733CE1B3D1B5`); `v48` ব্যাকআপ `dist/sumon-va-arm64-v48-backup.apk`-এ সংরক্ষিত ও `backup/pre-ux-polish-2026-12-11` ব্রাঞ্চ তৈরি।
+- **আসল ফোন (`vivo V2317`):** ইনস্টল সফল, ১৫টি `after_fix` Dark+Light স্ক্রিনশট দেখে ভিজ্যুয়াল যাচাই সম্পন্ন, `PollService` ও `VaNotificationListener` সচল, `logcat`-এ `ERROR_LINES_COUNT: 0`।

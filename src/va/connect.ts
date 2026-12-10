@@ -1,6 +1,7 @@
 import type { BridgeStatus } from '../../modules/va-bridge';
 import type { ChannelsInfo } from './api';
 import type { ModuleDef } from './modules';
+import { num } from './bd';
 
 /**
  * What it takes to connect each platform, and whether each step is done — worked out from what the phone and the server report.
@@ -45,7 +46,7 @@ export function guideFor(m: ModuleDef): Guide {
 
 export function computeChecks(m: ModuleDef, { bridge, channels, received, installed }: ConnectInput): Check[] {
   const out: Check[] = [];
-  const got: Check = { key: 'received', ok: received > 0, bn: 'বার্তা এসেছে', en: 'A message has arrived', hintBn: received > 0 ? `${received} জন এখানে লিখেছেন` : 'এখনও কেউ লেখেননি, সংযোগ পরীক্ষা করুন', hintEn: received > 0 ? `${received} people wrote here` : 'Nobody has written yet — run the test' };
+  const got: Check = { key: 'received', ok: received > 0, bn: 'বার্তা এসেছে', en: 'A message has arrived', hintBn: received > 0 ? `${num(received, true)} জন এখানে লিখেছেন` : 'এখনও কেউ লেখেননি, সংযোগ পরীক্ষা করুন', hintEn: received > 0 ? `${received} people wrote here` : 'Nobody has written yet — run the test' };
 
   if (m.auto === 'telegram') {
     const tg = channels?.telegram;

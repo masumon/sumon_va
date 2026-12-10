@@ -528,7 +528,17 @@ export function ToggleRow({
         {hint ? <Text style={s.listMeta}>{hint}</Text> : null}
       </View>
       <View style={[s.track, { backgroundColor: value ? colors.primary : colors.borderStrong }]}>
-        <View style={[s.knob, { backgroundColor: value ? design.lime : colors.surface }, value && s.knobOn]} />
+        <View
+          style={[
+            s.knob,
+            {
+              backgroundColor: value
+                ? (colors.primary.toLowerCase() === design.lime.toLowerCase() ? design.deepGreen : design.lime)
+                : colors.surface,
+            },
+            value && s.knobOn,
+          ]}
+        />
       </View>
     </Pressable>
   );

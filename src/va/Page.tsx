@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { usePathname } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useFocusEffect, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { clearApiCache } from './api';
 import { RefreshControl, StyleSheet, View, useWindowDimensions } from 'react-native';
@@ -52,14 +52,14 @@ export function Page({ title, subtitle, right, back, children, onRefresh, refres
   const shellHeader = !['/login', '/pair', '/contact'].includes(pathname);
   const wantsHeader = !hideHeader || !!back;
   const headerOwner = useRef<object>({});
-  useLayoutEffect(() => {
+  useFocusEffect(useCallback(() => {
     if (shellHeader && wantsHeader) {
       const owner = headerOwner.current;
       setPageHeader({ pathname, title, subtitle, back, right }, owner);
       return () => setPageHeader(null, owner);
     }
     return undefined;
-  }, [shellHeader, wantsHeader, pathname, title, subtitle, back, right]);
+  }, [shellHeader, wantsHeader, pathname, title, subtitle, back, right]));
   // On the screens that show the floating bar, the content must end above it: bar + its gap + the phone's bottom inset + 16.
   const barShown = primaryNavItems.some((i) => i.href === pathname) && getWindowSizeClass(width) !== 'expanded';
   const bottom = bottomPadding ?? (barShown ? NAV_BAR_HEIGHT + NAV_BAR_GAP + insets.bottom + 16 : layout.compactNavHeight + spacing.xl);

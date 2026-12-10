@@ -24,7 +24,8 @@ def identity_line(cfg: dict[str, Any] | None = None, lang: str = "bn") -> str:
     owner = str(cfg.get("owner_name") or "সুমন").strip()
     if lang == "en":
         return f"Assalamu Alaikum, I am {name} — {owner}'s virtual personal secretary."
-    return f"আসসালামু আলাইকুম/আদাব, আমি {name} — {owner} ভাইয়ের ভার্চুয়াল পার্সোনাল সেক্রেটারি বলছি।"
+    owner_stem = owner[:-3].strip() if owner.endswith("ভাই") and len(owner) > 3 else owner
+    return f"আসসালামু আলাইকুম/আদাব, আমি {name} — {owner_stem} ভাইয়ের ভার্চুয়াল পার্সোনাল সেক্রেটারি বলছি।"
 
 
 def compose_bluf(data: dict[str, Any]) -> dict[str, Any]:

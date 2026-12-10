@@ -101,7 +101,7 @@ export default function AlertsScreen() {
       {items.length === 0 ? <EmptyNote icon="bell-outline" text={bn ? 'এখনও কোনো খবর আসেনি' : 'No news yet'} /> : null}
       {groups.filter((g) => g.items.length > 0).map((g) => (
         <View key={g.key} style={{ gap: 10 }}>
-          <Text style={{ fontWeight: '800', fontSize: 16, color: g.key === 'urgent' ? colors.danger : colors.textPrimary }}>{bn ? `${g.bn} (${g.items.length})` : `${g.en} (${g.items.length})`}</Text>
+          <Text style={{ fontWeight: '800', fontSize: 16, color: g.key === 'urgent' ? colors.danger : colors.textPrimary }}>{bn ? `${g.bn} (${num(g.items.length, bn)})` : `${g.en} (${g.items.length})`}</Text>
           {g.items.map(renderAlert)}
         </View>
       ))}

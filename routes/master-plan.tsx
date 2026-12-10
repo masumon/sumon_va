@@ -174,7 +174,6 @@ export default function MasterPlanScreen() {
 
   const cl = d?.call_line;
   const reloadAll = () => { void acfg.reload(); void st.reload(); };
-  const imoAuto = c?.platforms?.imo?.phone_auto ?? false;
   const tgAuto = (c?.channels?.telegram?.enabled ?? false) && (c?.channels?.telegram?.auto ?? false);
   const smsAuto = (c?.channels?.device?.enabled ?? false) && (c?.channels?.device?.auto_sms ?? false);
   const liveCallOn = c?.master_plan?.live_call ?? cl?.switch_on ?? false;
@@ -236,9 +235,13 @@ export default function MasterPlanScreen() {
           ) : null}
 
           <Card icon="forum-outline" title={bn ? 'মাধ্যমে নিজে উত্তর' : 'Automatic replies by channel'}>
-            <ToggleRow icon="chat-outline" label={bn ? 'IMO-তে নিজে উত্তর' : 'IMO auto-reply'} hint={bn ? 'চালু করলে IMO-তে আসা বার্তার উত্তর সহকারী নিজে পাঠাবে (ফোনের অ্যাপ দিয়ে)।' : 'When on, the assistant answers IMO messages itself (through the phone app).'} value={imoAuto} onChange={(v) => void savePatch({ platforms: { imo: { phone_auto: v } } })} />
-            <ToggleRow icon="send-outline" label={bn ? 'Telegram-এ নিজে উত্তর' : 'Telegram auto-reply'} hint={bn ? 'চালু করলে Telegram বার্তার উত্তর সহকারী নিজে পাঠাবে।' : 'When on, the assistant answers Telegram messages itself.'} value={tgAuto} onChange={(v) => void savePatch({ channels: { telegram: { enabled: true, auto: v } } })} />
-            <ToggleRow icon="message-text-outline" label={bn ? 'SMS-এ নিজে উত্তর' : 'SMS auto-reply'} hint={bn ? 'চালু করলে সাধারণ SMS-এর উত্তর সহকারী নিজে পাঠাবে (ব্যাংক/OTP SMS-এ কখনো নয়)।' : 'When on, the assistant answers ordinary SMS itself (never bank/OTP SMS).'} value={smsAuto} onChange={(v) => void savePatch({ channels: { device: { enabled: true, auto_sms: v } } })} />
+            <ToggleRow icon="send-outline" label={bn ? 'Telegram-এ নিজে উত্তর' : 'Telegram auto-reply'} hint={bn ? 'চালু: Telegram বার্তার উত্তর সহকারী নিজে পাঠাবে। বন্ধ: শুধু আপনাকে জানাবে।' : 'When on, the assistant answers Telegram messages itself.'} value={tgAuto} onChange={(v) => void savePatch({ channels: { telegram: { enabled: true, auto: v } } })} />
+            <ToggleRow icon="message-text-outline" label={bn ? 'SMS-এ নিজে উত্তর' : 'SMS auto-reply'} hint={bn ? 'চালু: সাধারণ SMS-এর উত্তর নিজে পাঠাবে (ব্যাংক/OTP SMS-এ কখনো নয়)। বন্ধ: শুধু জমা রাখবে।' : 'When on, the assistant answers ordinary SMS itself (never bank/OTP SMS).'} value={smsAuto} onChange={(v) => void savePatch({ channels: { device: { enabled: true, auto_sms: v } } })} />
+            <Text style={{ fontSize: 12.5, lineHeight: 19, color: colors.textSecondary, marginTop: 4 }}>
+              {bn
+                ? 'IMO নোট: IMO থেকে আসা বার্তা শুধু ইনবক্সে দেখা ও জানানোর জন্য; নিরাপদ রাখতে সরাসরি নিজে উত্তর পাঠানো হয় না।'
+                : 'Note: IMO messages are collected and alerted safely without auto-sending.'}
+            </Text>
           </Card>
 
           <Card icon="phone-outline" title={bn ? 'কলের ব্যবস্থা (Brilliant লাইন)' : 'Call setup (Brilliant line)'}>

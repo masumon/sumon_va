@@ -55,6 +55,16 @@ const STATUS: Record<HubConn['status'], { bn: string; en: string; tone: 'success
   bad: { bn: 'চলছে না', en: 'Not working', tone: 'danger' }, error: { bn: 'ত্রুটি', en: 'Error', tone: 'danger' }, new: { bn: 'পরীক্ষা বাকি', en: 'Not tested', tone: 'neutral' },
 };
 
+function humanizeAiError(raw: string, bn: boolean): string {
+  if (!bn || !raw) return raw;
+  if (/402|insufficient\s*balance|credit|billing/i.test(raw)) return 'এই AI-এর ব্যালেন্স বা ক্রেডিট শেষ হয়েছে (নতুন চাবি বা রিলোড লাগবে)।';
+  if (/429|rate\s*limit|quota|resource_exhausted|too many/i.test(raw)) return 'এই মুহূর্তে ফ্রি সীমা শেষ — কিছুক্ষণ বিশ্রাম শেষে নিজেই আবার চালু হবে।';
+  if (/401|403|invalid.*key|unauthorized|forbidden/i.test(raw)) return 'AI চাবিটি সঠিক নয় বা মেয়াদ শেষ — নতুন চাবি বসান।';
+  if (/timeout|timed out|network|connect/i.test(raw)) return 'বাইরের AI সার্ভারে পৌঁছাতে দেরি হয়েছে — একটু পর আবার চেষ্টা হবে।';
+  if (/provider returned error/i.test(raw)) return 'বাইরের AI সার্ভারে সাময়িক ব্যস্ততা চলছে — অন্য AI দিয়ে কাজ চলছে।';
+  return raw;
+}
+
 /** AI connections, as in the admin: add keys, test them, set the order (free before paid), and try a real answer. */
 export default function AiScreen() {
   const { bn, language, colors } = useKit();
@@ -75,12 +85,13 @@ export default function AiScreen() {
   // and show nothing rather than guessing when the data is not there.
   const hubConns = Array.isArray(h?.connections) ? h.connections : null;
   const workingCount = h
-    ? (typeof h.working === 'number' ? h.working : hubConns ? hubConns.filter((c) => c.enabled && c.status === 'ok').length : null)
+    ? (hubConns ? hubConns.filter((c) => c.enabled && c.status === 'ok').length : typeof h.working === 'number' ? h.working : null)
     : null;
+  const limitCount = hubConns ? hubConns.filter((c) => c.enabled && c.status === 'limit').length : 0;
   const aiStatusLine = h && hubConns && workingCount !== null
     ? (bn
-      ? `AI অবস্থা: ${num(workingCount, true)}টি চলছে · ${num(hubConns.length, true)}টি সংযোগ${typeof h.today?.count === 'number' ? ` · আজ ${num(h.today.count, true)}বার ব্যবহার` : ''}`
-      : `AI status: ${workingCount} working · ${hubConns.length} connections${typeof h.today?.count === 'number' ? ` · ${h.today.count} uses today` : ''}`)
+      ? `AI অবস্থা: ${num(workingCount, true)}টি চলছে${limitCount > 0 ? ` · ${num(limitCount, true)}টি বিশ্রামে` : ''} · মোট ${num(hubConns.length, true)}টি${typeof h.today?.count === 'number' ? ` · আজ ${num(h.today.count, true)}বার` : ''}`
+      : `AI status: ${workingCount} working${limitCount > 0 ? ` · ${limitCount} resting` : ''} · ${hubConns.length} total${typeof h.today?.count === 'number' ? ` · ${h.today.count} uses today` : ''}`)
     : null;
   const guide = provider === 'auto' ? undefined : guideOf(provider);
   // The server needs more than a key for some providers: Cloudflare an account id, own/other servers an https address.
@@ -119,7 +130,7 @@ export default function AiScreen() {
           <Card icon="hand-pointing-right" title={bn ? 'কী করবেন' : 'What to do'}>
             <Text style={{ color: colors.textSecondary, fontSize: 14.5, lineHeight: 22 }}>{bn ? 'নিচে প্রতিটি সংযোগের অবস্থা দেখুন। নতুন চাবি যোগ করতে হলে সবার নিচের “নতুন AI চাবি যোগ করুন” অংশে যান — ধাপে ধাপে বলা আছে।' : 'See each connection below. To add a new key, use “Add a new AI key” at the bottom — every step is explained.'}</Text>
           </Card>
-          {h.last_error?.text ? <Card icon="alert-circle-outline" title={bn ? 'শেষ সমস্যা' : 'Last problem'}><Text style={{ opacity: 0.85 }}>{h.last_error.text}</Text></Card> : null}
+          {h.last_error?.text ? <Card icon="alert-circle-outline" title={bn ? 'শেষ সমস্যা' : 'Last problem'}><Text style={{ opacity: 0.85 }}>{humanizeAiError(h.last_error.text, bn)}</Text></Card> : null}
 
           {h.connections.length > 0 && h.best ? (
             <Card icon="auto-fix" title={bn ? 'কোন কাজে কোন AI এখন সেরা' : 'Best AI for each job'}>
@@ -154,7 +165,7 @@ export default function AiScreen() {
                 </View>
                 <Text style={{ opacity: 0.7, fontSize: 12 }}>{c.hint}{c.checked_at ? ` · ${bn ? 'পরীক্ষা' : 'tested'} ${formatBangladeshDateTime(c.checked_at, language)}` : ''}</Text>
                 {c.note ? <Text style={{ color: st.tone === 'danger' ? colors.danger : st.tone === 'success' ? colors.success : st.tone === 'warning' ? colors.warning : colors.textMuted, fontSize: 12, marginTop: 4 }}>{c.note.replace(/^\d+(?=টি মডেল)/, (d) => num(Number(d), bn))}</Text> : null}
-                {c.last_error ? <Text style={{ opacity: 0.55, fontSize: 12, marginTop: 2 }}>{bn ? 'শেষ ভুল: ' : 'Last error: '}{c.last_error}</Text> : null}
+                {c.last_error ? <Text style={{ opacity: 0.65, fontSize: 12, marginTop: 2 }}>{bn ? 'শেষ অবস্থা: ' : 'Last error: '}{humanizeAiError(c.last_error, bn)}</Text> : null}
                 <ToggleRow label={bn ? 'এই সংযোগ চালু রাখুন' : 'Keep this connection on'} value={c.enabled} onChange={(v) => void act(c.id, () => va.aiPatch(c.id, { enabled: v }))} />
                 <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
                   <AppButton variant="secondary" label={bn ? 'পরীক্ষা করুন' : 'Test'} icon="flash-outline" loading={busy === c.id} onPress={() => void act(c.id, () => va.aiTest(c.id), bn ? 'পরীক্ষা হয়েছে' : 'Tested')} />

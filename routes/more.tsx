@@ -43,8 +43,8 @@ export default function MoreScreen() {
           <AppIcon name="send-circle-outline" size={24} color={colors.onPrimary} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: '800', color: colors.primary }}>{bn ? 'Telegram বট খুলুন (@SumonVA_bot)' : 'Open Telegram Bot (@SumonVA_bot)'}</Text>
-          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{bn ? 'সরাসরি টেলিগ্রামে বট ওপেন করে নির্দেশ, ভয়েস বা ছবি দিন' : 'Open your bot directly in Telegram'}</Text>
+          <Text style={{ fontWeight: '800', color: colors.primary }}>{bn ? 'Telegram বট খুলুন' : 'Open Telegram Bot'}</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{bn ? '@SumonVA_bot — সরাসরি টেলিগ্রামে নির্দেশ, ভয়েস বা ছবি দিন' : '@SumonVA_bot — open directly in Telegram'}</Text>
         </View>
         <AppIcon name="open-in-new" size={20} color={colors.primary} />
       </Pressable>

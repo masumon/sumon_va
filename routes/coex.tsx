@@ -303,7 +303,7 @@ export default function ShopAndPaymentsScreen() {
 
 const styles = StyleSheet.create({
   heroStats: { flexDirection: 'row', gap: spacing.sm },
-  statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
+  statGrid: { gap: 2, marginBottom: spacing.sm },
   toggleGroup: { marginTop: spacing.smd, gap: spacing.xs },
   stack: { gap: spacing.smd, marginTop: spacing.sm },
   list: { gap: 10, marginTop: spacing.smd },

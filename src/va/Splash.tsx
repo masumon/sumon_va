@@ -3,19 +3,20 @@ import { StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Defs, LinearGradient as SvgGrad, Path, Rect, Stop } from 'react-native-svg';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
+import { num } from './bd';
 
-const SPLASH_DURATION_MS = 5000;
+const SPLASH_DURATION_MS = 2200;
 
 /**
- * Lightweight, self-contained 5-second opening screen with crisp inline vector mark.
- * Sits outside app providers so nothing can trap it, and shows a smooth 5s progress bar.
+ * Lightweight, self-contained opening screen with crisp inline vector mark.
+ * Sits outside app providers so nothing can trap it, and shows a smooth progress bar.
  */
 export function Splash({ onFinish }: { onFinish: () => void }) {
   const reduce = useReducedMotion();
   const scale = useSharedValue(reduce ? 1 : 0.86);
   const lift = useSharedValue(reduce ? 1 : 0);
   const progress = useSharedValue(0);
-  const [secsLeft, setSecsLeft] = useState(5);
+  const [secsLeft, setSecsLeft] = useState(2);
 
   useEffect(() => {
     const dur = reduce ? 1200 : SPLASH_DURATION_MS;
@@ -59,7 +60,7 @@ export function Splash({ onFinish }: { onFinish: () => void }) {
             <View style={styles.barTrack}>
               <Animated.View style={[styles.barFill, barStyle]} />
             </View>
-            <Text style={styles.timer}>{secsLeft > 0 ? `প্রস্তুত হচ্ছে... ${secsLeft} সেকেন্ড` : 'প্রস্তুত ✓'}</Text>
+            <Text style={styles.timer}>{secsLeft > 0 ? `প্রস্তুত হচ্ছে... ${num(secsLeft, true)} সেকেন্ড` : 'প্রস্তুত ✓'}</Text>
           </Animated.View>
         </View>
         <Animated.View style={[styles.foot, footStyle]}>

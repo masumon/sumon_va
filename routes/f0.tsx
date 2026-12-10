@@ -180,14 +180,14 @@ export default function F0Screen() {
         <Text style={{ fontSize: 20, fontWeight: '800', color: '#073B2E' }}>{bn ? 'কথা বলুন' : 'Talk'}</Text>
       </Pressable>
       {/* Top Card: AI Secretary Mode & Quick Prompt Chips */}
-      <View style={{ padding: 16, borderRadius: 26, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface, gap: 12 }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
-            <AppIcon name="robot-happy-outline" size={20} color={colors.primary} />
-            <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: '800', color: colors.textPrimary, flexShrink: 1 }}>
-              {bn ? 'দ্রুত জিজ্ঞেস করুন' : 'Ask quickly'}
-            </Text>
-          </View>
+      <View style={{ padding: 16, borderRadius: 26, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface, gap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <AppIcon name="robot-happy-outline" size={20} color={colors.primary} />
+          <Text style={{ fontSize: 16, fontWeight: '800', color: colors.textPrimary, flex: 1 }}>
+            {bn ? 'দ্রুত জিজ্ঞেস করুন' : 'Ask quickly'}
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={bn ? 'Telegram বট @SumonVA_bot খুলুন' : 'Open Telegram bot @SumonVA_bot'}
@@ -195,16 +195,16 @@ export default function F0Screen() {
             style={{
               flexDirection: 'row',
               alignItems: 'center',
-              gap: 4,
+              gap: 5,
               minHeight: 48,
-              paddingHorizontal: 12,
-              paddingVertical: 7,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
               borderRadius: radius.pill,
               backgroundColor: colors.primaryTint,
             }}
           >
             <AppIcon name="send-circle-outline" size={14} color={colors.primary} />
-            <Text style={{ fontSize: 11, fontWeight: '800', color: colors.primary }}>@SumonVA_bot</Text>
+            <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primary }}>@SumonVA_bot</Text>
           </Pressable>
           <Pressable
             accessibilityRole="switch"
@@ -212,14 +212,14 @@ export default function F0Screen() {
             onPress={() => void setAuto(!auto)}
             style={{
               minHeight: 48,
-              paddingHorizontal: 12,
-              paddingVertical: 7,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
               borderRadius: radius.pill,
               justifyContent: 'center',
               backgroundColor: auto ? 'rgba(245,158,11,0.18)' : 'rgba(16,185,129,0.18)',
             }}
           >
-            <Text style={{ fontSize: 11, fontWeight: '800', color: auto ? colors.warning : colors.success }}>
+            <Text style={{ fontSize: 12, fontWeight: '800', color: auto ? colors.warning : colors.success }}>
               {auto ? (bn ? 'নিজে পাঠাবে' : 'Sends itself') : (bn ? 'আগে দেখাবে' : 'Shows first')}
             </Text>
           </Pressable>

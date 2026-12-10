@@ -1,3 +1,4 @@
+import os
 from fastapi import APIRouter
 from sqlalchemy import text
 from app.core.database import AsyncSessionLocal
@@ -8,11 +9,13 @@ router = APIRouter(tags=["health"])
 
 @router.get("/health")
 async def health_check():
+    commit = (os.getenv("RENDER_GIT_COMMIT") or "")[:7] or None
     return {
         "status": "ok",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "service": "Sumon VA API",
-        "version": "1.0.0",
+        "version": "1.0.1",
+        "commit": commit,
     }
 
 

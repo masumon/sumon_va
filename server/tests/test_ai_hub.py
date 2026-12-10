@@ -396,5 +396,6 @@ def test_summary_one_line_ok_backup_down(state, monkeypatch):
     monkeypatch.setattr(hub.ag, "load_config", fake_cfg)
     out = asyncio.run(hub.summary(None))
     assert out["health"] == {"ok": 1, "backup": 1, "down": 1}
+    assert out["working"] == 1
     assert out["one_line"] == "AI: 1টি ঠিক আছে · 1টি ব্যাকআপ/বিশ্রামে · 1টি বন্ধ/খারাপ"
     assert "\n" not in out["one_line"]

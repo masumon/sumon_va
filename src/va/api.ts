@@ -106,6 +106,8 @@ export type Message = {
 /** AI summary on the overview — every field optional; older servers send none of it. */
 export type OverviewAiStatus = {
   enabled?: boolean;
+  connected?: boolean;
+  voice?: boolean;
   /** How many AI connections are working right now (absent = server did not say). */
   working?: number;
   total?: number;
