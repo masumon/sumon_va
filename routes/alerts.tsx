@@ -7,6 +7,7 @@ import { AppIcon } from '../src/ui/AppIcon';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { Card, EmptyNote, useKit } from '../src/ui/AppKit';
 import { formatBangladeshDateTime } from '../src/i18n/date-time';
+import { num } from '../src/va/bd';
 import { useHealth } from '../src/va/useHealth';
 import { Page } from '../src/va/Page';
 import { alertHistory, clearAlertHistory, type AlertHistoryItem } from '../modules/va-bridge';
@@ -69,7 +70,7 @@ export default function AlertsScreen() {
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {groups.map((g) => (
           <View key={g.key} style={{ flex: 1, minHeight: 68, justifyContent: 'center', alignItems: 'center', padding: 10, borderRadius: 20, backgroundColor: g.key === 'urgent' && g.items.length ? colors.surfaceMuted : colors.surface, borderWidth: 1, borderColor: g.key === 'urgent' && g.items.length ? colors.danger : colors.border }}>
-            <Text style={{ fontSize: 22, fontWeight: '800', color: g.key === 'urgent' && g.items.length ? colors.danger : colors.textPrimary }}>{g.items.length}</Text>
+            <Text style={{ fontSize: 22, fontWeight: '800', color: g.key === 'urgent' && g.items.length ? colors.danger : colors.textPrimary }}>{num(g.items.length, bn)}</Text>
             <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textSecondary }}>{bn ? g.bn : g.en}</Text>
           </View>
         ))}

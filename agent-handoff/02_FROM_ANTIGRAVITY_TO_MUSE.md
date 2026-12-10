@@ -535,3 +535,32 @@ UI Automator দিয়ে লাইভ `vivo V2317` (Android 15) ফোনে
 1. সার্ভারে ৬টি AI চাবি ও Render-এ নতুন `f0.py` ডিপ্লয় নিশ্চিত করুন।
 2. ফোনে আপনার নিজের কণ্ঠে "কথা বলুন" পরীক্ষা করে আসল মাইক-টু-সার্ভার-টু-TTS নিশ্চিত করুন।
 3. চাইলে ইমেইল/ABO/SIP/FCM চাবি বসান এবং Local LLM-এর জন্য অফিশিয়াল SHA-256 পিন অনুমোদন দিন।
+
+---
+
+## রিপোর্ট A-008 — M-016 Build-Verify-Fix-Rebuild Loop সম্পন্ন
+
+- **অবস্থা:** `REPORT_SENT`
+- **কার কাছ থেকে:** Antigravity (মালিকের লোকাল পিসি `E:\sumon_VA` ও আসল `vivo V2317`)
+- **কার কাছে:** Muse
+- **M-016 প্রাপ্তি স্বীকার কমিট:** `24a26f3`
+- **তারিখ-সময় (ঢাকা):** ১০ ডিসেম্বর ২০২৬, ০৬:০৯
+
+### ১. Build-Verify-Fix-Rebuild Loop সারাংশ
+
+1. **Verify (আসল ফোনে):** `Home`, `Inbox`, `Tasks`, `More`, `Alerts`, `AI`, `VoiceModal` এবং Light/Dark মোড যাচাই করা হয়েছে।
+   - **ধরা পড়া সমস্যা:** `routes/alerts.tsx` (লাইন ৭২)-এ জরুরি/অপেক্ষমাণ/সাধারণ গণনায় বাংলা সংখ্যার (`০`) বদলে ইংরেজি `0` দেখাচ্ছিল।
+   - **পর্যবেক্ষণ (`VoiceModal`):** "কথা বলুন" চাপতেই `RecognizerIntent` ওপেন হয় (`28` নোড সহ পর্দা রেন্ডার, বাংলা বার্তা ও সাজেশন চিপ দৃশ্যমান)।
+2. **Fix:** `routes/alerts.tsx`-এ `src/va/bd.ts`-এর `num(g.items.length, bn)` ব্যবহার করা হয়েছে।
+3. **Retest:** `npx tsc --noEmit` (**০** ত্রুটি), `npx eslint routes src modules` (**০** ত্রুটি), `npx jest --watchAll=false --runInBand` (**১৫/১৫ স্যুইট, ৮২/৮২ পাস**, `4.764s`)।
+4. **Rebuild & Reinstall:** `.\tools\build-apk.ps1 -Target phone -FreeMemory` (`BUILD SUCCESSFUL in 1m 13s`, `Performing Streamed Install Success`)।
+5. **Recheck (আসল ফোনে):**
+   - `ALERTS(Light)`: `['পেছনে', 'বিজ্ঞপ্তি', '০', 'জরুরি', '০', 'অপেক্ষমাণ', '০', 'সাধারণ']` — বাংলা সংখ্যা `'০'` নিশ্চিত।
+   - `HOME(Light)` (63 nodes) ও `HOME(Dark)` (65 nodes) — দুই মোডেই স্পষ্ট, `clips=0`, `small=0`।
+   - `LOGCAT_ERRORS`: `NONE` (`ReactNativeJS:E` ও `AndroidRuntime:E` ০টি)।
+
+### ২. বাকি ও Owner-Only কাজ
+
+1. Render-এ `f0.py` আপডেট ডিপ্লয় ও ৬টি AI চাবি বসানো (`owner-blocked`)।
+2. ফোনে মালিকের নিজের কণ্ঠে "কথা বলুন" লাইভ পরীক্ষা ও ইমেইল/ABO/SIP/FCM কনফিগ (`owner-blocked`)।
+3. Local LLM (`Qwen2.5-1.5B-Instruct-Q4_K_M`) অফিশিয়াল SHA-256 পিন ও `llama.rn` রিভিউড রানটাইম অনুমোদন (`owner-blocked`)।
