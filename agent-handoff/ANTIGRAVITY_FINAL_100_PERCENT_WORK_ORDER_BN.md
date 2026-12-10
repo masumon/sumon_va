@@ -10,6 +10,50 @@
 
 ---
 
+## ০. একত্রে, ধাপে ধাপে, পরিষ্কার ক্রম (এলোমেলো কাজ নয়)
+
+এই ফাইলের সবকিছু নিচের ক্রমে একত্রে সাজানো। Antigravity ঠিক
+এই ক্রমে কাজ করবে; আগের ধাপের প্রমাণ ছাড়া পরের ধাপে যাবে না,
+কোনো ধাপ skip করবে না, এলোমেলোভাবে কিছু করবে না।
+
+| ধাপ | কাজ | কোন অংশ দেখবে | শেষের প্রমাণ |
+|---|---|---|---|
+| ০ | ফাইল পুরোপুরি পড়া, receipt push | পুরো ফাইল | receipt commit |
+| ১ | Pull, backup, inventory, নিরাপদ পরিষ্কার | §৩, §১০ | backup branch, তালিকা |
+| ২ | Backend + API + database/SQL read-only যাচাই | §৪, §৬, §১১, §২৩, §২৪ | pytest, health/ready |
+| ৩ | AI/brain/roles/logic + quota | §৭ | scenario matrix ফল |
+| ৪ | Build + real phone install | §৩, §২৫ | install সফল, logcat |
+| ৫ | প্রতিটি screen light/night + demo মিল | §৫, §৩০ | screen-by-screen % |
+| ৬ | প্রতিটি feature/channel/connection live test | §৯ | feature matrix |
+| ৭ | Voice end-to-end | §৮ | ৮ scenario + live ফল |
+| ৮ | Local LLM inventory/shadow/live সত্য | §১০ | inventory + score |
+| ৯ | Offline/background/permission/battery | §২০, §২১, §২৫ | live যাচাই ফল |
+| ১০ | Security/accessibility/performance | §১৭–§১৯ | scan + মাপ |
+| ১১ | সমস্যা fix → rebuild → recheck loop | §৩, §১৪, §১৫ | প্রতিটি fix-এর retest |
+| ১২ | Push → Render auto-deploy verify | §১১, §২৬ | deploy + health/ready |
+| ১৩ | Report + receipt push | §১২, §২৮ | A-report commit |
+
+### বিরোধ থাকলে কোন নিয়ম জিতবে
+
+ওপরের নিয়ম নিচের নিয়মকে হারাবে:
+
+1. **মালিকের সরাসরি সর্বশেষ নির্দেশ** সবার ওপরে।
+2. **নিরাপত্তা সীমা (§২)** — secret, group auto-reply, template,
+   political, money/OTP, master switch কখনো ভাঙা যাবে না।
+3. **এই MD ফাইল** আগের M-008–M-016-এর ওপরে; পুরোনো নির্দেশের
+   সঙ্গে বিরোধে এই ফাইল জিতবে।
+4. **Live প্রমাণ** (real phone/server/test) পুরোনো doc/report/
+   reference-এর ওপরে।
+5. **কঠোরতর শর্ত** শিথিল শর্তের ওপরে।
+6. **সৎ সীমা** ভুয়া সাফল্যের ওপরে; প্রমাণ না থাকলে “বাকি”।
+7. Demo UI/UX সাজের মানদণ্ড, কিন্তু আসল data/feature বাদ দিয়ে
+   demo মেলানো যাবে না; feature থাকবে, সাজ demo অনুযায়ী হবে।
+
+সন্দেহ হলে: থামো, প্রমাণ দেখো, নিরাপদ পথ নাও, report-এ লেখো।
+নিজের থেকে নতুন feature, নতুন design বা বাড়তি কাজ নয়।
+
+---
+
 ## ১. Final goal
 
 Sumon VA-কে এমন অবস্থায় নিতে হবে যাতে:
