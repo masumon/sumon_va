@@ -3,7 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import { Pressable, View } from 'react-native';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
-import { Card, Field, FormBar, ToggleRow, useKit } from '../src/ui/AppKit';
+import { Card, Field, FormBar, MoreBox, ToggleRow, useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { errTone, va, type CallLineStatus } from '../src/va/api';
 import { callDirect, getStatus, speakBriefing } from '../modules/va-bridge';
@@ -242,18 +242,20 @@ export default function MasterPlanScreen() {
           </Card>
 
           <Card icon="phone-outline" title={bn ? 'কলের ব্যবস্থা (Brilliant লাইন)' : 'Call setup (Brilliant line)'}>
-            <Text style={{ lineHeight: 22, opacity: 0.85 }}>
-              {bn
-                ? 'কী করবেন: Brilliant থেকে পাওয়া তথ্য নিচে বসান। এই লাইন সার্ভারে থাকে — Brilliant অ্যাপ বন্ধ থাকলেও, ফোন বন্ধ থাকলেও এই নম্বরে কল এলে সহকারী ধরবে ও কথা বলবে।'
-                : 'This line lives on the server — even with the Brilliant app closed and the phone off, calls to this number are answered by the secretary. Paste the SIP details from Brilliant below.'}
-            </Text>
-            {c ? <CallSettingsForm key={`${c.call_line?.number ?? ''}|${c.call_line?.sip_server ?? ''}|${cl?.trunk_id ?? ''}`} bn={bn} line={c.call_line ?? {}} cl={cl} onSaved={reloadAll} /> : null}
             <ToggleRow icon="phone-outline" label={bn ? 'লাইভ কল চালু' : 'Live calls on'} hint={bn ? 'এই সুইচ চালু না থাকলে কোনো কল হবে না — সব তথ্য দেওয়া থাকলেও।' : 'No call happens while this switch is off, even with every detail saved.'} value={liveCallOn} onChange={(v) => void savePatch({ master_plan: { live_call: v } })} />
-            <Text style={{ lineHeight: 22, opacity: 0.8, marginTop: 8 }}>
-              {bn
-                ? 'আপনার SIM থেকে এই লাইনে ফরওয়ার্ড করতে ডায়াল করুন: না ধরলে **61*নম্বর#, ব্যস্ত থাকলে **67*নম্বর#, ফোন বন্ধ থাকলে **62*নম্বর# — সব বন্ধ করতে ##002#।'
-                : 'To forward your SIM to this line dial: no-answer **61*number#, busy **67*number#, phone off **62*number# — cancel all with ##002#.'}
-            </Text>
+            <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (কলের লাইন ও সার্ভার সেটিং)' : 'Show more details (call line & server setup)'}>
+              <Text style={{ lineHeight: 22, opacity: 0.85 }}>
+                {bn
+                  ? 'কী করবেন: Brilliant থেকে পাওয়া তথ্য নিচে বসান। এই লাইন সার্ভারে থাকে — Brilliant অ্যাপ বন্ধ থাকলেও, ফোন বন্ধ থাকলেও এই নম্বরে কল এলে সহকারী ধরবে ও কথা বলবে।'
+                  : 'This line lives on the server — even with the Brilliant app closed and the phone off, calls to this number are answered by the secretary. Paste the SIP details from Brilliant below.'}
+              </Text>
+              {c ? <CallSettingsForm key={`${c.call_line?.number ?? ''}|${c.call_line?.sip_server ?? ''}|${cl?.trunk_id ?? ''}`} bn={bn} line={c.call_line ?? {}} cl={cl} onSaved={reloadAll} /> : null}
+              <Text style={{ lineHeight: 22, opacity: 0.8, marginTop: 8 }}>
+                {bn
+                  ? 'আপনার SIM থেকে এই লাইনে ফরওয়ার্ড করতে ডায়াল করুন: না ধরলে **61*নম্বর#, ব্যস্ত থাকলে **67*নম্বর#, ফোন বন্ধ থাকলে **62*নম্বর# — সব বন্ধ করতে ##002#।'
+                  : 'To forward your SIM to this line dial: no-answer **61*number#, busy **67*number#, phone off **62*number# — cancel all with ##002#.'}
+              </Text>
+            </MoreBox>
           </Card>
 
           <AppButton
