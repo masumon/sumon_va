@@ -30,6 +30,8 @@ class VaBridgeModule : Module() {
   private val audioLock = Any()
   @Volatile private var audioPlayer: android.media.MediaPlayer? = null
   @Volatile private var audioFile: java.io.File? = null
+  @Volatile private var activeTts: android.speech.tts.TextToSpeech? = null
+  @Volatile private var activeTtsSco: Boolean = false
 
   private fun emitAudioState(playing: Boolean) {
     try { sendEvent("audioState", mapOf("playing" to playing, "at" to System.currentTimeMillis())) } catch (_: Exception) {}
@@ -37,15 +39,29 @@ class VaBridgeModule : Module() {
 
   private fun optJson(raw: String): org.json.JSONObject? = try { org.json.JSONObject(raw) } catch (_: Exception) { null }
 
+  private fun stopTtsLocked(c: Context?) {
+    try { activeTts?.stop() } catch (_: Exception) {}
+    try { activeTts?.shutdown() } catch (_: Exception) {}
+    activeTts = null
+    if (activeTtsSco) {
+      val am = c?.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+      @Suppress("DEPRECATION")
+      try { am?.stopBluetoothSco() } catch (_: Exception) {}
+      activeTtsSco = false
+    }
+  }
+
   private fun stopAudioPlayer() {
     var hadPlayer = false
+    val c = appContext.reactContext?.applicationContext
     synchronized(audioLock) {
-      hadPlayer = audioPlayer != null || audioFile != null
+      hadPlayer = audioPlayer != null || audioFile != null || activeTts != null
       try { audioPlayer?.stop() } catch (_: Exception) {}
       try { audioPlayer?.release() } catch (_: Exception) {}
       audioPlayer = null
       try { audioFile?.delete() } catch (_: Exception) {}
       audioFile = null
+      stopTtsLocked(c)
     }
     if (hadPlayer) emitAudioState(false)
   }
@@ -331,56 +347,71 @@ class VaBridgeModule : Module() {
       val msg = text.trim().take(600)
       if (msg.isEmpty()) { promise.resolve(false); return@AsyncFunction }
       val c = ctx.applicationContext
-      var ttsRef: android.speech.tts.TextToSpeech? = null
-      var scoStarted = false
+      synchronized(audioLock) { stopTtsLocked(c) }
+      val ttsHolder = arrayOfNulls<android.speech.tts.TextToSpeech>(1)
       val settled = java.util.concurrent.atomic.AtomicBoolean(false)
       val am = c.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
       fun resolveOnce(ok: Boolean) {
         if (settled.compareAndSet(false, true)) promise.resolve(ok)
       }
       fun cleanup() {
-        try { ttsRef?.shutdown() } catch (_: Exception) {}
-        if (scoStarted) {
-          @Suppress("DEPRECATION")
-          try { am?.stopBluetoothSco() } catch (_: Exception) {}
-          scoStarted = false
+        val mine = ttsHolder[0]
+        synchronized(audioLock) {
+          if (mine != null && activeTts === mine) {
+            stopTtsLocked(c)
+          } else {
+            try { mine?.stop() } catch (_: Exception) {}
+            try { mine?.shutdown() } catch (_: Exception) {}
+          }
         }
       }
-      ttsRef = android.speech.tts.TextToSpeech(c) { status ->
-        if (status != android.speech.tts.TextToSpeech.SUCCESS) {
-          cleanup()
-          resolveOnce(false)
-          return@TextToSpeech
-        }
-        try {
-          if (preferBluetooth) {
-            val btOk = Build.VERSION.SDK_INT < 31 || androidx.core.content.ContextCompat.checkSelfPermission(c, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-            if (btOk && am != null) {
-              @Suppress("DEPRECATION")
-              am.startBluetoothSco()
-              scoStarted = true
-            }
-          }
-          ttsRef?.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) { cleanup() }
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) { cleanup() }
-            override fun onError(utteranceId: String?, errorCode: Int) { cleanup() }
-          })
-          val res = ttsRef?.setLanguage(java.util.Locale.forLanguageTag("bn-BD")) ?: android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
-          if (res < 0) ttsRef?.setLanguage(java.util.Locale.ENGLISH)
-          val rc = ttsRef?.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "va-brief-" + System.currentTimeMillis()) ?: android.speech.tts.TextToSpeech.ERROR
-          if (rc == android.speech.tts.TextToSpeech.ERROR) {
+      synchronized(audioLock) {
+        val created = android.speech.tts.TextToSpeech(c) { status ->
+          val mine = ttsHolder[0]
+          if (status != android.speech.tts.TextToSpeech.SUCCESS || mine == null) {
             cleanup()
             resolveOnce(false)
-          } else {
-            resolveOnce(true)
+            return@TextToSpeech
           }
-        } catch (_: Exception) {
-          cleanup()
-          resolveOnce(false)
+          synchronized(audioLock) {
+            if (activeTts !== mine) {
+              try { mine.shutdown() } catch (_: Exception) {}
+              resolveOnce(false)
+              return@TextToSpeech
+            }
+          }
+          try {
+            if (preferBluetooth) {
+              val btOk = Build.VERSION.SDK_INT < 31 || androidx.core.content.ContextCompat.checkSelfPermission(c, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+              if (btOk && am != null) {
+                @Suppress("DEPRECATION")
+                am.startBluetoothSco()
+                synchronized(audioLock) { activeTtsSco = true }
+              }
+            }
+            mine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+              override fun onStart(utteranceId: String?) {}
+              override fun onDone(utteranceId: String?) { cleanup() }
+              @Deprecated("Deprecated in Java")
+              override fun onError(utteranceId: String?) { cleanup() }
+              override fun onError(utteranceId: String?, errorCode: Int) { cleanup() }
+            })
+            val res = mine.setLanguage(java.util.Locale.forLanguageTag("bn-BD"))
+            if (res < 0) mine.setLanguage(java.util.Locale.ENGLISH)
+            val rc = mine.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "va-brief-" + System.currentTimeMillis())
+            if (rc == android.speech.tts.TextToSpeech.ERROR) {
+              cleanup()
+              resolveOnce(false)
+            } else {
+              resolveOnce(true)
+            }
+          } catch (_: Exception) {
+            cleanup()
+            resolveOnce(false)
+          }
         }
+        ttsHolder[0] = created
+        activeTts = created
       }
     }
 

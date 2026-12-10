@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict
 from collections import defaultdict
 
@@ -18,13 +18,13 @@ class RateLimiter:
 
     def _sweep(self) -> None:
         """Drop fully-expired keys so the dict can't grow without bound."""
-        cutoff = datetime.utcnow() - timedelta(seconds=self.window_seconds)
+        cutoff = datetime.now(timezone.utc) - timedelta(seconds=self.window_seconds)
         stale = [k for k, times in self.requests.items() if not times or times[-1] <= cutoff]
         for k in stale:
             self.requests.pop(k, None)
 
     def is_allowed(self, key: str) -> bool:
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         cutoff = now - timedelta(seconds=self.window_seconds)
         if len(self.requests) > _MAX_TRACKED_KEYS:
             self._sweep()

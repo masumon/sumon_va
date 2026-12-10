@@ -142,7 +142,11 @@ DEFAULT_CONFIG: dict[str, Any] = {
     # Invitations (Brain domain 3): a dated invitation becomes a PROPOSED task so the social obligation is not forgotten.
     "invite_words": ["দাওয়াত", "নিমন্ত্রণ", "বিয়ের অনুষ্ঠান", "জন্মদিন", "আকিকা", "মিলাদ", "বৌভাত", "invitation", "invite you",
                      "wedding", "birthday party"],
-    "call_words": ["কল দিলাম", "ফোন দিলাম", "ফোন ধরলেন না", "কল ধরলেন না", "ফোন করেছিলাম", "called you", "missed your call", "tried calling"],
+    "call_words": [
+        "কল দিলাম", "ফোন দিলাম", "ফোন ধরলেন না", "কল ধরলেন না", "ফোন করেছিলাম",
+        "কল কর", "কল দিন", "কল দাও", "ফোন কর", "ফোন দিন", "ফোন দাও",
+        "called you", "missed your call", "tried calling", "call me", "give me a call",
+    ],
     "identity_words": ["বট", "রোবট", "মেশিন", "এআই", "আপনি কি মানুষ", "সত্যিই সুমন", "are you a bot", "are you human", "real person", "chatbot"],
     "abo": {
         "enabled": False,

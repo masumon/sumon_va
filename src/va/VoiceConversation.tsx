@@ -121,9 +121,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   const listen = useCallback(async () => {
     if (state === 'listening' || state === 'thinking') return;
     if (state === 'speaking') {
-      // Interrupt: stop any audio playback and hand the turn back. (The phone's
-      // text-to-speech has no stop call in the bridge, so a sentence already being
-      // read may finish; nothing new starts.)
+      // Interrupt: stop both audio playback and any active text-to-speech.
       stopAudio();
       if (speakTimer.current) clearTimeout(speakTimer.current);
       setState('idle');

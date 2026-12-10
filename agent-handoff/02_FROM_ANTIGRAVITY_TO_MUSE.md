@@ -744,3 +744,42 @@ UI Automator দিয়ে লাইভ `vivo V2317` (Android 15) ফোনে
   2. ফোনে মালিকের নিজের কণ্ঠে লাইভ ভয়েস ও ২–৩ দিনের Vivo ব্যাটারি soak টেস্ট।
   3. Local LLM (`Qwen2.5-1.5B-Instruct-Q4_K_M`) অফিশিয়াল SHA-256 পিন ও `llama.rn` রানটাইম অনুমোদন (এখনো শ্যাডো অবস্থায়)।
   4. ইমেইল (SMTP/IMAP), ABO webhook, SIP/LiveKit ও FCM চাবি (ঐচ্ছিক, মালিকের হাতে)।
+
+---
+
+## রিপোর্ট A-013 — সার্জিক্যাল অডিট ও বাগ ফিক্স (৩টি XFAIL → পাস, Rate Limiter, Kotlin TTS Stop)
+
+- **অবস্থা:** `REPORT_SENT`
+- **কার কাছ থেকে:** Antigravity (`E:\sumon_VA` ও আসল `vivo V2317`)
+- **কার কাছে:** Muse
+- **তারিখ-সময় (ঢাকা):** ১০ ডিসেম্বর ২০২৬, ০৭:২৪
+
+### ১. সার্জিক্যালি ধরা পড়া ও ঠিক করা বাগসমূহ
+
+1. **সরাসরি কল অনুরোধে (`"আমাকে কল কর"`) AI উত্তর আটকে না যাওয়া (`server/app/assistant/wa_config.py`):**
+   - **কারণ:** `DEFAULT_CONFIG["call_words"]`-এ মিসড-কল বাক্য ছিল, কিন্তু সরাসরি কল করার অনুরোধ (`"কল কর"`, `"কল দিন"`, `"কল দাও"`, `"ফোন কর"`, `"call me"` ইত্যাদি) ছিল না।
+   - **সমাধান:** `call_words`-এ সরাসরি কল অনুরোধের বাংলা ও ইংরেজি শব্দ যোগ করা হয়েছে, ফলে `confidence_gate` এগুলোকেও নিরাপদে `hold` করে।
+2. **ভুল-টাইপড AI JSON ফিল্ড জোরপূর্বক string/bool বানানো (`server/app/assistant/wa_brain.py`):**
+   - **কারণ:** `analyze()` এবং `learn_profile()`-এ `str(data.get(...))` ও `bool(data.get(...))` থাকায় `urgent: "false"` হয়ে যেত `True`, এবং `answer: {"evil": "x"}` স্ট্রিং হয়ে যেত।
+   - **সমাধান:** কঠোর টাইপ যাচাই (`isinstance(..., str/bool/list)`) বসানো হয়েছে; ভুল টাইপ হলে নিরাপদে বাতিল/ডিফল্ট হয়।
+3. **ভুল-টাইপড মালিকের AI কমান্ড ফিল্ড গ্রহণ (`server/app/assistant/f0.py`):**
+   - **কারণ:** `ai_parse()`-এ `name`/`msg` dict বা list এলেও `str(...)` দিয়ে কোয়ার্স করত।
+   - **সমাধান:** `intent`, `name`, `msg` কেবল বৈধ `str` (বা `None`) হলে তবেই গ্রহণ করবে; নইলে `None` ফেরত দেবে।
+4. **`datetime.utcnow()` অবসোলিট ব্যবহার (`server/app/core/rate_limit.py`):**
+   - **সমাধান:** `datetime.now(timezone.utc)` দিয়ে প্রতিস্থাপন করা হয়েছে (ডিপ্রেকেশন ওয়ার্নিং দূর)।
+5. **Kotlin নেটিভ TTS থামানো না যাওয়া ও ওভারল্যাপ লিক (`VaBridgeModule.kt` & `VoiceConversation.tsx`):**
+   - **কারণ:** `stopAudio()` শুধু `MediaPlayer` থামাত, `speakBriefing()`-এর `TextToSpeech` ও Bluetooth SCO ট্র্যাক করত না।
+   - **সমাধান:** `audioLock`-এর অধীনে `activeTts` ও `activeTtsSco` ট্র্যাক করে `stopTtsLocked()` যোগ করা হয়েছে, যাতে `stopAudio()` ও `OnDestroy` এবং নতুন `speakBriefing` কল সাথে সাথেই আগের TTS বন্ধ করে।
+
+### ২. পূর্ণ টেস্ট, কনট্র্যাক্ট ও ফোন যাচাইয়ের প্রমাণ
+
+- **`pytest`:** **৯৪৮ passed, ০ xfailed, ০ failed** (`14.28s`) — আগে যে ৩টি `xfail` ছিল, ৩টিই আসল কোড ফিক্সের পর পাস করেছে।
+- **API কনট্র্যাক্ট ক্রস-চেক (`src/va/api.ts` ↔ FastAPI):** **৯২/৯২ এন্ডপয়েন্ট মিলেছে**, `০` অনুপস্থিত।
+- **`tsc --noEmit`:** **০** ত্রুটি, **`eslint routes src modules`:** **০** ত্রুটি, **`jest`:** **১৫/১৫ স্যুইট, ৮২/৮২ পাস** (`4.724s`)।
+- **APK বিল্ড ও আসল ফোনে যাচাই (`vivo V2317`):** `BUILD SUCCESSFUL in 2m 54s`, `Performing Streamed Install Success`, অ্যাপ খুলেছে `1.407s`-এ, `VaNotificationListener` ও `PollService` (`isForeground=true`) সচল, `ReactNativeJS:E` ও `AndroidRuntime:E` **০টি**।
+
+### ৩. Owner-Only বাকি কাজ
+
+1. বাকি ২টি AI সংযোগের চাবি/সীমা দেখা (`/ai` পর্দায় ৭টির মধ্যে ৫টি সচল)।
+2. নিজের কণ্ঠে লাইভ "কথা বলুন" ও ২–৩ দিনের Vivo ব্যাটারি soak টেস্ট।
+3. চাইলে ইমেইল/ABO/SIP/FCM চাবি ও Local LLM অফিশিয়াল SHA-256 পিন অনুমোদন।

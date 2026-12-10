@@ -146,15 +146,6 @@ def test_golden_money_and_other_hard_topics_hold_even_at_max_confidence(body, ki
     assert gate == {"action": "hold", "reason": expected_reason, "confidence": 0.99}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known production gap found by this scenario suite: the default call_words "
-        "cover missed-call phrases but not a direct request such as 'আমাকে কল কর', "
-        "so an AI-generated answer to that request is not held by confidence_gate. "
-        "Report only; production code was not changed."
-    ),
-)
 def test_direct_call_request_should_hold_ai_answer():
     d = brain.Decision(reply="ঠিক আছে, করে দিচ্ছি", reason="answer", confidence=0.99,
                        priority=5, kind="other")
@@ -427,14 +418,6 @@ def test_golden_malformed_or_disallowed_owner_ai_command_is_rejected(monkeypatch
     assert asyncio.run(f0.ai_parse(None, "কিছু একটা করো")) is None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known production bug found by this scenario suite: wrong-typed structured AI "
-        "fields are stringified/coerced instead of rejected (e.g. urgent='false' -> True, "
-        "answer={...} -> \"{'evil': 'x'}\"). Report only; production code was not changed."
-    ),
-)
 def test_malformed_wrong_typed_ai_fields_should_be_rejected_not_coerced(monkeypatch):
     async def fake_run(*args, **kwargs):
         return (
@@ -455,14 +438,6 @@ def test_malformed_wrong_typed_ai_fields_should_be_rejected_not_coerced(monkeypa
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "Known production bug found by this scenario suite: f0.ai_parse stringifies "
-        "wrong-typed name/msg fields instead of rejecting the structured command. "
-        "Report only; production code was not changed."
-    ),
-)
 def test_malformed_wrong_typed_owner_command_fields_should_be_rejected(monkeypatch):
     async def fake_run(*args, **kwargs):
         return '{"intent":"reply","name":{"x":"y"},"msg":["hello"]}'

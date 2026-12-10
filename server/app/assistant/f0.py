@@ -214,15 +214,23 @@ async def ai_parse(db: AsyncSession, text: str) -> dict[str, Any] | None:
         data = _json.loads(out[out.find("{"):out.rfind("}") + 1])
     except Exception:  # noqa: BLE001 - no AI, quota, bad JSON: fall back to the fixed help text
         return None
-    intent = str(data.get("intent") or "")
-    if intent not in AI_INTENTS:
+    if not isinstance(data, dict):
         return None
-    name, msg = str(data.get("name") or "").strip()[:60], str(data.get("msg") or "").strip()[:1000]
-    if intent in ("reply", "remember", "task_status", "memory", "person") and not name:
+    raw_intent = data.get("intent")
+    if not isinstance(raw_intent, str) or raw_intent not in AI_INTENTS:
         return None
-    if intent in ("reply", "remember", "add_task") and len(msg) < 2:
+    raw_name = data.get("name")
+    raw_msg = data.get("msg")
+    if raw_name is not None and not isinstance(raw_name, str):
         return None
-    return {"intent": intent, "name": name, "msg": msg, "contact_id": None, "via_ai": True}
+    if raw_msg is not None and not isinstance(raw_msg, str):
+        return None
+    name, msg = (raw_name or "").strip()[:60], (raw_msg or "").strip()[:1000]
+    if raw_intent in ("reply", "remember", "task_status", "memory", "person") and not name:
+        return None
+    if raw_intent in ("reply", "remember", "add_task") and len(msg) < 2:
+        return None
+    return {"intent": raw_intent, "name": name, "msg": msg, "contact_id": None, "via_ai": True}
 
 
 async def auto_send_on(db: AsyncSession) -> bool:
