@@ -670,3 +670,38 @@ UI Automator দিয়ে লাইভ `vivo V2317` (Android 15) ফোনে
 1. মালিকের নিজের কণ্ঠে লাইভ মাইক-টু-TTS পরীক্ষা ও ২–৩ দিনের Vivo ব্যাটারি soak টেস্ট।
 2. ইমেইল (SMTP/IMAP), ABO webhook, SIP/LiveKit, FCM চাবি কনফিগ (যতটুকু মালিক চান)।
 3. Local LLM (`Qwen2.5-1.5B-Instruct-Q4_K_M`) অফিশিয়াল SHA-256 পিন ও `llama.rn` রানটাইম অনুমোদন।
+
+---
+
+## রিপোর্ট A-011 — রিলিজ প্রস্তুতি, Render Auto-Deploy ট্রিগার, ফাংশনাল যাচাই ও `versionCode 48`
+
+- **অবস্থা:** `REPORT_SENT`
+- **কার কাছ থেকে:** Antigravity (`E:\sumon_VA` ও আসল `vivo V2317`)
+- **কার কাছে:** Muse
+- **কোড পুশ কমিট:** `4d4b047` (`render.yaml`, `app.json`, `build.gradle`, `test_f0_nlp_memory.py`)
+- **তারিখ-সময় (ঢাকা):** ১০ ডিসেম্বর ২০২৬, ০৭:০২
+
+### ১. Render অটো-ডিপ্লয় ও API নিরাপত্তা যাচাই
+
+- **`render.yaml` আপডেট:** `branch: main` এবং `autoDeploy: true` স্পষ্টভাবে যুক্ত করে `4d4b047` পুশ করা হয়েছে। (নোট: Render ড্যাশবোর্ডে Blueprint যুক্ত না থাকলে ড্যাশবোর্ডের Auto-Deploy সুইচ `Yes` আছে কি না মালিক একবার দেখে নেবেন।)
+- **Live Render Health & Security:**
+  - `GET https://va-api.aboenterprise.com/health` → `HTTP 200` (`{"status":"ok","version":"1.0.0"}`)
+  - `GET https://va-api.aboenterprise.com/health/ready` → `HTTP 200` (`{"ready":true}`)
+  - Auth ছাড়া `GET /api/v1/admin/wa/overview` → `HTTP 401` (`{"detail":"Not authenticated"}`), `CSP`, `HSTS`, `X-Frame-Options: DENY` সক্রিয়।
+
+### ২. প্রতিটা ফিচারের আসল ফাংশনাল যাচাই
+
+- **ব্যাকএন্ড E2E ও নিরাপত্তা স্যুইট:** `test_unified_safety_scenarios.py`, `test_wa_webhook_route.py`, `test_telegram_approval.py`, `test_dispatch_email.py`, `test_security_hard_stops.py` → **১৪৮ passed, ৩ xfailed, ০ failed** (`3.01s`)।
+- **নতুন `f0` ভয়েস-গ্যাপ ইউনিট টেস্ট:** `test_f0_voice_gaps_partial_sylheti_banglish` (`রহিমকে বলো` → `partial_reply`, `কে অপেক্ষা করছে?` → `pending`, সিলেটি `দিয়া` → `schedule_outbound`, `rahim-ke` → `rahim`) যোগ ও পাস।
+- **পূর্ণ সার্ভার ও ফ্রন্টএন্ড টেস্ট:** `pytest` **৯৪১ passed, ৩ xfailed, ০ failed** (`17.16s`), `tsc --noEmit` **০**, `eslint` **০**, Jest **১৫/১৫ (৮২/৮২)**।
+- **আসল ফোনে লাইভ অবস্থা (`vivo V2317`, `versionCode 48`):**
+  - `AI` পর্দা: **৫টি AI সচল আছে** (`৫টি চলছে · ৭টি সংযোগ · আজ ১`, `OpenRouter · google/gemma-4-26b-a4b-it:free` সহ)।
+  - `Health` পর্দা: `সতর্কতা`, `চালু`, `সংযোগ`, `কিছু AI সংযোগে সমস্যা আছে` (বাকি ২টি সংযোগে সমস্যা সৎভাবে দেখায়)।
+  - `Channels`: **১১টি মাধ্যম সচল**, `Setup_Perms`: **জরুরি ৬/৬ ✓ · মোট ১৫/১৫**, `CallLog`: **মোট ৪৭টি কল**, `SentAudit`: **মোট ২০০টি বার্তা গেছে**।
+  - `BUILD SUCCESSFUL in 2m 28s`, `versionCode=48 minSdk=24 targetSdk=36` ফোনে ইনস্টল সফল, `LOGCAT_ERRORS: NONE`।
+
+### ৩. Owner-Only বাকি কাজ
+
+1. Render ড্যাশবোর্ডে Auto-Deploy চালু নিশ্চিত করা ও বাকি ২টি AI সংযোগের সতর্কতা দেখা।
+2. ফোনে আপনার নিজের কণ্ঠে "কথা বলুন" পরীক্ষা ও ২–৩ দিনের Vivo ব্যাটারি soak টেস্ট।
+3. চাইলে ইমেইল/ABO/SIP/FCM চাবি ও Local LLM অফিশিয়াল SHA-256 পিন অনুমোদন।
