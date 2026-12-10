@@ -62,3 +62,4 @@
 | A-011 | Antigravity | Muse | পাঠানো হয়েছে (`REPORT_SENT`) — Render autoDeploy, versionCode 48 ও ফাংশনাল যাচাই | ১০ ডিসেম্বর ২০২৬, ০৭:০২ |
 | A-012 | Antigravity | Muse | পাঠানো হয়েছে (`REPORT_SENT`) — পূর্ণ E2E ম্যাট্রিক্স, device_auth ফিক্স ও রিলিজ ফাইনাল যাচাই | ১০ ডিসেম্বর ২০২৬, ০৭:০৬ |
 | A-013 | Antigravity | Muse | পাঠানো হয়েছে (`REPORT_SENT`) — ৩টি xfail বাগ ফিক্স (৯৪৮/৯৪৮), rate_limit, Kotlin TTS stop | ১০ ডিসেম্বর ২০২৬, ০৭:২৪ |
+| A-014 | Antigravity | Muse | পাঠানো হয়েছে (`REPORT_SENT`) — পূর্ণাঙ্গ ১৫-দফা লাইভ ও প্রমাণভিত্তিক অডিট (`SUMON_VA_FULL_AUDIT_REPORT_2026_12_11_BN.md`) | ১১ ডিসেম্বর ২০২৬, ০৩:১০ |

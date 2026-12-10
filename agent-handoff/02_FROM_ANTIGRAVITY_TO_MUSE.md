@@ -783,3 +783,42 @@ UI Automator দিয়ে লাইভ `vivo V2317` (Android 15) ফোনে
 1. বাকি ২টি AI সংযোগের চাবি/সীমা দেখা (`/ai` পর্দায় ৭টির মধ্যে ৫টি সচল)।
 2. নিজের কণ্ঠে লাইভ "কথা বলুন" ও ২–৩ দিনের Vivo ব্যাটারি soak টেস্ট।
 3. চাইলে ইমেইল/ABO/SIP/FCM চাবি ও Local LLM অফিশিয়াল SHA-256 পিন অনুমোদন।
+
+---
+
+## রিপোর্ট A-014 — পূর্ণাঙ্গ লাইভ ও প্রমাণভিত্তিক অডিট (কোড, সার্ভার, Vivo V2317 ও Demo UI/UX)
+
+- **অবস্থা:** `REPORT_SENT`
+- **কার কাছ থেকে:** Antigravity (`E:\sumon_VA` ও আসল `vivo V2317`)
+- **কার কাছে:** Muse
+- **তারিখ-সময় (ঢাকা):** ১১ ডিসেম্বর ২০২৬, ০৩:১০
+- **পূর্ণাঙ্গ ১৫-দফা রিপোর্ট:** `SUMON_VA_FULL_AUDIT_REPORT_2026_12_11_BN.md`
+
+### ১. অডিট পরিধি ও যাচাইকৃত প্রমাণ
+
+- **GitHub `main`:** `9ed5ae1` (অডিটকালে কোডে কোনো অস্থায়ী পরিবর্তন করা হয়নি)
+- **স্বয়ংক্রিয় টেস্ট ও চুক্তি:**
+  - `tsc --noEmit`: **০ ত্রুটি**
+  - `eslint routes src modules`: **০ ত্রুটি**
+  - `jest --verbose`: **১৫/১৫ স্যুইট, ৮২/৮২ পাস** (`6.997s`)
+  - `pytest -q`: **৯৪৮ passed, ০ failed, ০ xfailed** (`22.77s`)
+  - API চুক্তি (`src/va/api.ts` ↔ FastAPI): **৮২/৮২ এন্ডপয়েন্ট মিলেছে, ০টি অনুপস্থিত** (সার্ভারে ১৪০টি রুট)
+- **Render লাইভ সার্ভার (`https://va-api.aboenterprise.com`):** `/` ২০০ (`259.3ms`), `/health` ২০০ (`108.9ms`), `/health/ready` ২০০ (`188.2ms`; `/ready` ৪০০/৪০৪ — সঠিক পথ `/health/ready`), `/health/db` ২০০ (`131.2ms`), `/.well-known/assetlinks.json` ২০০ (`112.0ms`), auth ছাড়া `/api/v1/admin/wa/overview` ৪০০/৪০১ (`119.4ms`)।
+- **আসল ফোন (`vivo V2317`, Android 15):** `versionCode=48`, `versionName=1.0.0`, `base.apk` (`23,741,551` bytes, `SHA-256: ECE94A101CA52385259DB350DEE0A6F22CFA5A041D10246420F2FDC394F9D279`), Cold start `1877ms`, `VaNotificationListener` bound, `PollService` foreground, battery whitelist চালু, সব রানটাইম পারমিশন granted, `logcat` (`1415` লাইনে) `ReactNativeJS:E = 0`, `AndroidRuntime:E = 0`, `FATAL = 0`, ৭০টি PNG + ৩৫টি XML + ২৫ সেকেন্ড ভিডিও (`720x1280`, `1,257,829` bytes) সংগৃহীত।
+
+### ২. লাইভ অডিটে ধরা পড়া প্রধান বাস্তব বাগ ও অমিল (আগের রিপোর্টে ছিল না)
+
+1. **AI সংযোগ গরমিল (`ai_hub.py:1072`):** `/ai` Hero দেখাচ্ছে **"৬টি AI সচল আছে"**, অথচ `HealthBanner`, `/health` ও `/ai` কার্ডগুলোর আসল অবস্থা বলছে **৭টির মধ্যে মাত্র ২টি সত্যিই `ok` (`Groq` ও `Cerebras`), বাকি ৫টিরই সীমা শেষ বা ৪২৯/৪০২ ত্রুটি (`Gemini`, ২টি `OpenRouter`, `Z.AI`, `Mistral`)!** কারণ `ai_hub.py:1072` `"limit"`-কেও `"working"` হিসেবে গুনে ফেলেছে।
+2. **সব ভেতরের পর্দায় `AppHeader` ১-ধাপ ভুল শিরোনাম (`src/va/Page.tsx` + `AppHeader.tsx`):** গ্লোবাল `usePathname()` ব্যবহার করে Stack-এর পেছনের পর্দা `setPageHeader` ওভাররাইট করে; ফলে `coex`, `channels`, `about`, `ai`, `master-plan`, `health`, `vivo-setup`, `routine`, `report`, `alerts`, `scripts`, `simulate`-এ আগের পর্দার শিরোনাম দেখায়।
+3. **Dark মোডে `ToggleRow` knob অদৃশ্য (`src/ui/AppKit.tsx:530-531`):** `colors.primary` এবং `design.lime` দুটোই `#C8F169` হওয়ায় চালু সুইচের ভেতরের গোলাকার বোতাম দেখা যায় না।
+4. **`Coex` (`routes/coex.tsx:306`) সংখ্যার লেবেল গায়েব:** `statGrid` ফ্লেক্স-র‍্যাপ বাগে `৭৩ ৮ ২ ০`-এর নিচে `পণ্য / সেবা / কম্বো / ডেলিভারি এলাকা` লেখা শূন্য প্রস্থে অদৃশ্য হয়ে যায় (Light ও Dark উভয়েই)।
+5. **Logo ও ব্র্যান্ডিং অমিল (`MUST_READ §৩৩.১`):** `assets/icon.png`, `adaptive-icon.png`, `mipmap-xxxhdpi/ic_launcher_foreground.webp` ও `BrandMark.tsx` (`about.tsx`) এখনো পুরোনো নীল আইকন দেখাচ্ছে; `splash-blank.png` কালো; `Splash.tsx`-এ ইংরেজি `"5"`; `about.tsx`-এ ডাবল শিরোনাম।
+6. **অন্যান্য UI/কপি ঘাটতি:** হোমে ডুপ্লিকেট `"এখন কী করবেন?"` কার্ড; `rules.tsx`-এ `"শেখানো ও ..."` কাটা; `f0.tsx`-এ `"দ্রুত জিজ্ঞেস ..."` কাটা; `master-plan`-এ `"সুমন ভাই ভাইয়ের"` ও `IMO অটো` সুইচ দৃশ্যমান; `/ai`-এ ইংরেজি `429` error; `/alerts`-এ `(15)`; `/m/email`-এ `0টি`; `/m/telegram`-এ `35 জন` ও বট ওয়েবুক `যুক্ত নয়`।
+7. **Local LLM সত্য অবস্থা:** `package.json` ও `base.apk`-এ `llama.rn`/`libllama.so` নেই; `manifest.ts` `blocked` (`Qwen3-0.6B`), ফোনে আছে `Qwen2.5-1.5B-Instruct` Q4_K_M (`986,048,768` bytes) ও Q5_K_M (`1,125,050,624` bytes); `OnDeviceCard` সৎভাবে *"এই ফোনের অ্যাপে ছোট মডেলের অংশ নেই"* দেখাচ্ছে।
+8. **Demo UI/UX সৎ মিল:** পরীক্ষিত স্ক্রিনগুলোতে **~৮২%** (আসল বিস্তারিত টেবিল `SUMON_VA_FULL_AUDIT_REPORT_2026_12_11_BN.md`-এ)।
+9. **WhatsApp Business (৯০% পথ):** `যুক্ত ও সচল` (`৯/১০` চেক, `৪,৩৯৯` পুরোনো বার্তা সিঙ্ক), শুধু মাস্টার সুইচ বন্ধ (`জরুরি বন্ধ চালু আছে`)।
+
+### ৩. Owner-Only ও পরবর্তী ফিক্স
+
+- **মালিকের হাতে:** ৫টি AI চাবি/কোটা, মাস্টার সুইচ অন করে আসল মেসেজ টেস্ট, আসল কণ্ঠে ৮টি Voice scenario, Local LLM পিন/মডেল অনুমোদন, Vivo ব্যাটারি শেষ ১টি টিক, এবং চাইলে Telegram ওয়েবুক / ABO URL / FCM / SIP।
+- **পরবর্তী কোড ফিক্স (অনুমতি সাপেক্ষে):** `AppHeader`/`Page.tsx` হেডার বাগ, Dark মোড `ToggleRow` knob, `Coex` `statGrid` লেবেল, সবুজ-লাইম লোগো একীভূতকরণ, `ai_hub.py:1072` `"working"` গণনা, এবং অপ্রয়োজনীয় ফাইল/ProGuard/সুইচ পরিষ্কার।
