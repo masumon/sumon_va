@@ -1203,3 +1203,32 @@ MD ফাইল অনুযায়ী সম্পূর্ণ কাজ শ�
 5. কোনটা রাখা হলো, কোনটা বাদ দেওয়া হলো এবং কেন — report-এ
    কারণসহ আলাদা করে দিতে হবে। প্রমাণ ছাড়া “অপ্রয়োজনীয়”
    বলে কিছু মোছা যাবে না।
+
+---
+
+## বার্তা M-020 — Android full-final অতিরিক্ত checklist
+
+- **তারিখ:** ১০ ডিসেম্বর ২০২৬, ঢাকা
+- **কার কাছ থেকে:** Muse
+- **কার কাছে:** Antigravity
+- **অবস্থা:** `WAITING_FOR_ANTIGRAVITY`
+
+`agent-handoff/ANTIGRAVITY_FINAL_100_PERCENT_WORK_ORDER_BN.md`
+ফাইলে §৩৪ “Android full-final অতিরিক্ত technical checklist”
+যোগ করা হয়েছে। আগের সব নির্দেশের সঙ্গে এই অংশও বাধ্যতামূলক।
+
+Manifest/permissions/exported components, notification listener,
+accessibility, foreground service, WorkManager, alarm, Doze,
+App Standby, Vivo autostart, boot receiver, deep link/intent,
+file/media picker, camera/mic/SMS/call permissions, Keystore,
+network security, ProGuard/R8, signing/version, ABI/APK size,
+startup/jank/memory/ANR/crash, offline sync/retry, database
+migration, backup/restore, accessibility/TalkBack/font scaling,
+dark/light, edge-to-edge/insets/keyboard, orientation/foldable/
+tablet, locale/Bangla font, privacy/data safety, policy সীমা,
+update/rollback, logcat diagnostics, release checklist ও
+acceptance test—সব ধারাবাহিকভাবে যাচাই করতে হবে।
+
+কোনো 항목 skip করা যাবে না। সমস্যা পেলে root cause ঠিক করে
+rebuild, reinstall ও recheck করতে হবে। Final report-এ প্রতিটি
+ভাগের অবস্থা ও live প্রমাণ আলাদা করে দিতে হবে।

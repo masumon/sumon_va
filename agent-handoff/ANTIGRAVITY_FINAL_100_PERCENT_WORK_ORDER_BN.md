@@ -754,3 +754,177 @@ root cause বের করে ঠিক করে rebuild/recheck করবে�
   মালিকের সেটিং মোছা যাবে না।
 - Report-এ আলাদা তালিকা দিতে হবে: কোনটা রাখা হলো,
   কোনটা বাদ দেওয়া হলো, প্রতিটির কারণ ও প্রমাণ।
+
+---
+
+## ৩৪. Android full-final অতিরিক্ত technical checklist (M-020)
+
+এই অংশ আগের সব অংশের সঙ্গে একসঙ্গে মানতে হবে। কোনো 항목
+skip করা যাবে না। প্রতিটি 항목ে অবস্থা হবে: **সফল / আংশিক /
+বাকি / owner-blocked**, সঙ্গে live প্রমাণ। শুধু code পড়ে
+“ঠিক আছে” বলা যাবে না; connected real phone-এ installed
+build দিয়ে যাচাই করতে হবে। সমস্যা পেলে root cause ঠিক করে
+rebuild, reinstall ও recheck করতে হবে।
+
+### ৩৪.১ AndroidManifest, components ও permissions
+
+1. `AndroidManifest.xml`-এর সব activity, service, receiver ও
+   provider একে একে যাচাই করো: প্রয়োজন আছে কিনা,
+   `exported` মান নিরাপদ কিনা, intent-filter ঠিক কিনা।
+2. অপ্রয়োজনীয় exported component বন্ধ করো; বাইরে থেকে
+   ডাকা যায় এমন component-এ permission/signature যাচাই রাখো।
+3. প্রতিটি permission-এর কারণ সহজ বাংলায় লেখা থাকবে।
+   কাজে না লাগলে permission বাদ দাও।
+4. Runtime permission চাওয়ার আগে কারণ বোঝাও; অস্বীকার
+   করলে app ভাঙবে না, বিকল্প পথ বা পরিষ্কার নির্দেশ দেখাবে।
+5. Camera, microphone, SMS, call log, contacts, notification,
+   media/files, exact alarm, foreground service, accessibility
+   ও notification-listener permission আলাদা আলাদা পরীক্ষা করো।
+6. Android 13/14/15-এর permission নিয়ম অনুযায়ী notification,
+   media, foreground-service type ও exact-alarm আচরণ যাচাই করো।
+
+### ৩৪.২ Background কাজ, listener ও নির্ভরযোগ্যতা
+
+1. Notification listener connected, disconnected ও rebind
+   অবস্থায় কী হয় পরীক্ষা করো; listener বন্ধ হলে app-এ
+   সৎ সতর্কবার্তা দেখাতে হবে।
+2. Accessibility service থাকলে তার সীমা, ব্যবহার ও বন্ধ
+   অবস্থার আচরণ যাচাই করো; অপ্রয়োজনীয় হলে বাদ দাও।
+3. Foreground service-এর type, notification, stop/start,
+   Android 15 সময়সীমা ও ব্যাটারি খরচ যাচাই করো।
+4. WorkManager দিয়ে নির্ভরযোগ্য background কাজ, retry,
+   backoff, constraint ও duplicate-রোধ পরীক্ষা করো।
+5. Alarm/reminder ঠিক সময়ে বাজে কিনা, phone restart-এর
+   পর থাকে কিনা এবং exact-alarm permission না থাকলে
+   বিকল্প আচরণ কী—সব পরীক্ষা করো।
+6. Boot receiver থাকলে restart-এর পর প্রয়োজনীয় service/
+   schedule ফিরে আসে কিনা দেখো; অপ্রয়োজনীয় autostart নয়।
+7. Doze, App Standby, battery optimization ও Vivo autostart/
+   background restriction-এ app কীভাবে টিকে থাকে যাচাই করো।
+   মালিকের জন্য সহজ বাংলায় Vivo setup checklist রাখো।
+8. App বন্ধ, phone lock, network বন্ধ, server ঘুমন্ত এবং
+   ২–৩ দিন app না খোলা অবস্থার আচরণ আলাদা করে report করো।
+
+### ৩৪.৩ Intent, deep link, file ও media
+
+1. সব deep link, app link, notification tap, share intent ও
+   external intent পরীক্ষা করো; ভুল/ক্ষতিকর intent এলে
+   crash বা অনিরাপদ কাজ হবে না।
+2. File picker, photo picker, camera, microphone, document,
+   audio, video ও share-sheet পথ পরীক্ষা করো।
+3. বড় file, ভুল file type, permission অস্বীকার, storage
+   পূর্ণ ও মাঝপথে বাতিল হলে সহজ বাংলা error দেখাতে হবে।
+4. Media upload/download-এ progress, cancel, retry, size
+   limit, MIME যাচাই ও duplicate-রোধ থাকতে হবে।
+5. Cache ও temporary file নির্দিষ্ট সীমার মধ্যে রাখো;
+   পুরোনো অপ্রয়োজনীয় file নিরাপদে পরিষ্কার করো।
+
+### ৩৪.৪ Security, storage ও network
+
+1. Secret, token ও সংবেদনশীল তথ্য Android Keystore/
+   secure storage-এ রাখো; plain text, log বা report-এ নয়।
+2. Network security config যাচাই করো; cleartext traffic
+   বন্ধ থাকবে, শুধু প্রয়োজনীয় HTTPS domain চলবে।
+3. Certificate/TLS error, timeout, DNS failure ও server
+   error-এ raw English error নয়, সহজ বাংলা কারণ দেখাও।
+4. WebView থাকলে JavaScript, file access, mixed content ও
+   external link নিয়ম কঠোরভাবে যাচাই করো।
+5. Backup rule যাচাই করো: সংবেদনশীল তথ্য অকারণে cloud/
+   device backup-এ যাবে না।
+6. Screenshot/screen-recording সুরক্ষা যেখানে দরকার সেখানে
+   আছে কিনা এবং তাতে মালিকের স্বাভাবিক ব্যবহার আটকায়
+   কিনা—দুটোই report করো।
+7. Root/debug build, exposed provider, exported receiver ও
+   insecure intent দিয়ে তথ্য ফাঁস হয় কিনা পরীক্ষা করো।
+
+### ৩৪.৫ Build, release ও আকার
+
+1. ProGuard/R8 চালু release build পরীক্ষা করো; reflection,
+   Kotlin, React Native bridge ও native library ভাঙলে
+   keep rule ঠিক করে আবার পরীক্ষা করো।
+2. Signing key নিরাপদে আছে কিনা যাচাই করো; key বা
+   password report/chat/file-এ প্রকাশ করবে না।
+3. `versionCode` প্রতিবার বাড়বে, `versionName` পরিষ্কার
+   হবে এবং installed build-এর version report-এ থাকবে।
+4. ABI অনুযায়ী APK/AAB আকার, অপ্রয়োজনীয় native library,
+   duplicate asset ও বড় image/font কমানো যায় কিনা দেখো।
+5. Debug ও release আচরণ আলাদা করে পরীক্ষা করো; release-এ
+   debug log, test data বা developer switch থাকবে না।
+6. Update install-এ পুরোনো data, login, settings ও database
+   অক্ষত থাকে কিনা পরীক্ষা করো। Rollback APK ও পদ্ধতি রাখো।
+
+### ৩৪.৬ Performance, crash ও স্থিতি
+
+1. Cold start, warm start ও প্রথম screen আসার সময় মাপো।
+2. Scroll, typing, voice screen, chat, inbox ও বড় list-এ
+   jank/আটকে যাওয়া আছে কিনা real phone-এ দেখো।
+3. Memory leak, অতিরিক্ত RAM, battery drain ও phone গরম
+   হওয়া দীর্ঘ ব্যবহারে যাচাই করো।
+4. ANR, crash, freeze ও blank screen-এর সব পথ খুঁজে বের
+   করে ঠিক করো; logcat-এ app error শূন্য প্রমাণ দাও।
+5. Network ধীর, server timeout, AI quota শেষ, database
+   ধীর ও local LLM ব্যস্ত থাকলে UI আটকে থাকবে না।
+6. Offline অবস্থায় পড়া, draft, queue ও পরে online হলে
+   sync/retry ঠিকমতো হয় কিনা পরীক্ষা করো; duplicate
+   message বা duplicate কাজ তৈরি হবে না।
+
+### ৩৪.৭ Database, migration, backup ও restore
+
+1. Local database schema, index, query speed ও বড় data-তে
+   আচরণ যাচাই করো।
+2. প্রতিটি migration পুরোনো data রেখে সফল হয় কিনা এবং
+   ব্যর্থ হলে rollback/পুনরুদ্ধার পথ আছে কিনা পরীক্ষা করো।
+3. Supabase/SQL পরিবর্তন মালিক নিজে চালাবেন; Antigravity
+   নিজে schema বদলাবে না। প্রয়োজন হলে owner-run SQL ও
+   rollback SQL আলাদা করে দেবে।
+4. Backup ও restore পরীক্ষা করো: settings, contacts,
+   tasks, drafts ও প্রয়োজনীয় history ফিরে আসে কিনা।
+5. Data corruption, অর্ধেক sync ও duplicate record হলে
+   নিরাপদ পুনরুদ্ধার ও সৎ সতর্কবার্তা থাকতে হবে।
+
+### ৩৪.৮ UI, accessibility ও device fit
+
+1. Edge-to-edge, status bar, navigation bar, notch/cutout,
+   keyboard ও bottom composer কোনো content ঢাকবে না।
+2. Light ও night/dark mode-এ সব button, card, text, icon,
+   badge, input ও bottom bar স্পষ্ট দেখা যাবে।
+3. বড় font, font scaling, TalkBack, touch target, contrast,
+   focus order ও content description যাচাই করো।
+4. Portrait, landscape, split-screen, foldable ও tablet
+   আকারে layout ভাঙবে না; মূল ব্যবহার phone-এ নিখুঁত হবে।
+5. Bangla font, যুক্তাক্ষর, সংখ্যা, তারিখ, সময়, locale ও
+   দীর্ঘ Bangla লেখা clip/overlap হবে না।
+6. Loading, empty, error, offline, permission-denied ও
+   success অবস্থা প্রতিটি প্রধান screen-এ সুন্দরভাবে দেখাও।
+
+### ৩৪.৯ Privacy, policy ও ব্যবহারকারীর নিয়ন্ত্রণ
+
+1. কোন data কোথায় যায়, কেন যায় এবং কতদিন থাকে—app-এর
+   ভেতরে সহজ বাংলায় বোঝা যাবে।
+2. Master switch বন্ধ করলে সব auto কাজ সত্যিই বন্ধ হবে;
+   queue-তে থাকা কাজও পাঠানো হবে না।
+3. Group auto-reply, template message, political category,
+   money/OTP auto-send—এসব নিষিদ্ধ নিয়ম ভাঙা যাবে না।
+4. Accessibility/notification listener ব্যবহারের কারণ
+   পরিষ্কার থাকবে; Play policy-সংক্রান্ত ঝুঁকি থাকলে
+   report-এ সৎভাবে আলাদা করে লিখবে, লুকাবে না।
+5. Data delete, export, logout ও permission বন্ধ করার পথ
+   কাজ করে কিনা পরীক্ষা করো।
+
+### ৩৪.১০ Diagnostics ও acceptance test
+
+1. Logcat, crash log, network error, background service ও
+   listener অবস্থা থেকে root cause বের করার ব্যবস্থা রাখো;
+   log-এ secret বা ব্যক্তিগত message content রাখবে না।
+2. প্রতিটি release-এর আগে এই ক্রম মানো: clean inventory →
+   test → release build → real phone install → সব screen →
+   সব feature → voice → connection → offline/background →
+   light/night → performance → Render health → report।
+3. Acceptance pass হবে শুধু তখনই, যখন: crash/ANR নেই,
+   প্রধান screen/feature কাজ করে, demo UI/UX মিল প্রমাণিত,
+   voice end-to-end কাজ করে বা owner-only বাধা স্পষ্ট,
+   connection অবস্থা সৎ, data নষ্ট হয়নি এবং rollback আছে।
+4. কোনো 항목 ব্যর্থ হলে “শেষ” বলা যাবে না। Fix করে
+   rebuild, reinstall ও একই test আবার চালাতে হবে।
+5. Final report-এ Android checklist-এর প্রতিটি ভাগের
+   অবস্থা, প্রমাণ, বাকি কাজ ও owner-only বাধা আলাদা করে দাও।
