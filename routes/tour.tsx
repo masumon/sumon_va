@@ -8,6 +8,7 @@ import type { IconName } from '../src/ui/AppKit';
 import { useKit } from '../src/ui/AppKit';
 import { Hero } from '../src/va/Hero';
 import { Page } from '../src/va/Page';
+import { num } from '../src/va/bd';
 
 const STEPS: { icon: IconName; bn: string; en: string; bodyBn: string; bodyEn: string }[] = [
   { icon: 'inbox-multiple-outline', bn: 'সহকারী সব বার্তা দেখে', en: 'The assistant sees every message', bodyBn: 'WhatsApp, Messenger, SMSসহ সব মাধ্যমের বার্তা এক জায়গায় আসে।', bodyEn: 'Messages from WhatsApp, Messenger, SMS and every channel arrive in one place.' },
@@ -25,7 +26,7 @@ export default function TourScreen() {
   const last = i === STEPS.length - 1;
   return (
     <Page title={bn ? 'এক নজরে দেখুন' : 'Quick tour'} subtitle={bn ? 'ছোট্ট পরিচিতি' : 'A short introduction'} bottomPadding={48}>
-      <Hero icon={step.icon} eyebrow={bn ? `${i + 1} / ${STEPS.length}` : `${i + 1} of ${STEPS.length}`} title={bn ? step.bn : step.en} />
+      <Hero icon={step.icon} eyebrow={bn ? `${num(i + 1, true)} / ${num(STEPS.length, true)}` : `${i + 1} of ${STEPS.length}`} title={bn ? step.bn : step.en} />
       <Text style={{ fontSize: 16.5, lineHeight: 27, textAlign: 'center', color: colors.textPrimary, paddingHorizontal: 8 }}>{bn ? step.bodyBn : step.bodyEn}</Text>
       <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, marginVertical: 8 }}>
         {STEPS.map((s, k) => <View key={s.bn} style={{ width: k === i ? 22 : 8, height: 8, borderRadius: 4, backgroundColor: k === i ? colors.primary : colors.border }} />)}

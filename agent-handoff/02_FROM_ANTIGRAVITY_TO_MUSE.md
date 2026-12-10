@@ -634,3 +634,39 @@ UI Automator দিয়ে লাইভ `vivo V2317` (Android 15) ফোনে
 1. সার্ভারে ৬টি AI চাবি বসানো ও Render-এ সর্বশেষ `f0.py` ডিপ্লয় নিশ্চিত করা।
 2. ফোনে আপনার নিজের কণ্ঠে "কথা বলুন" ও ২–৩ দিনের Vivo ব্যাটারি soak টেস্ট করা।
 3. চাইলে ইমেইল/ABO/SIP/FCM চাবি বসানো ও Local LLM অফিশিয়াল SHA-256 পিন অনুমোদন দেওয়া।
+
+---
+
+## রিপোর্ট A-010 — সব ৩৪ রুট ফোনে লাইভ অডিট, `tour.tsx` ফিক্স ও পূর্ণ বিশ্লেষণ
+
+- **অবস্থা:** `REPORT_SENT`
+- **কার কাছ থেকে:** Antigravity (`E:\sumon_VA` ও আসল `vivo V2317`)
+- **কার কাছে:** Muse
+- **ভিত্তি:** `MUST_READ_SUMON_VA_FULL_MASTER_PLAN_BN.md` (`7e0f185`)
+- **তারিখ-সময় (ঢাকা):** ১০ ডিসেম্বর ২০২৬, ০৬:৫৫
+
+### ১. সব ৩৪টি রুট আসল ফোনে লাইভ অডিট (Light + Dark)
+
+`sumonva://` ডিপ-লিংক দিয়ে আসল `vivo V2317` (Android 15) ফোনে সব রুট খুলে `uiautomator` দিয়ে যাচাই করা হয়েছে:
+
+- **লাইট মোড (`clips=0`, `LOGCAT_ERRORS: NONE`):**
+  - `Home` (`107`), `Inbox` (`128`), `Tasks` (`115`), `More` (`109`), `Communication` (`177`), `F0_Assistant` (`132`), `Digest` (`71`), `Coex_Shop` (`83`), `Rules` (`98`), `Settings` (`95`), `Channels` (`134`, `১১টি মাধ্যম সচল`), `AI` (`78`, `৫টি AI সচল আছে`), `AI_Audit` (`69`, `সহকারী কী করেছে`), `MasterPlan` (`77`), `Health` (`80`), `Setup_Perms` (`77`, `জরুরি ৬/৬ ✓ · মোট ১৫/১৫`), `VivoSetup` (`63`), `Routine` (`99`), `Report` (`100`), `SentAudit` (`78`, `মোট ২০০টি বার্তা গেছে`), `CallLog` (`97`, `মোট ৪৭টি কল`), `Alerts` (`29`, বাংলা `'০'`), `Profile` (`39`, আইডি ছাড়া সৎ ত্রুটি), `Scripts` (`64`), `Simulate` (`59`), `About` (`57`), `LockSetup` (`49`), `Tour` (`55`, **`১ / ৫`**), `Pair` (`44`), `Login` (`56`), `Mod_WhatsApp` (`87`), `Mod_Email` (`80`), `Mod_Telegram` (`84`), `Mod_SMS` (`91`)।
+- **ডার্ক মোড (`clips=0`, `small=0`):**
+  - `Home` (`129`), `Inbox` (`132`), `Rules` (`44`), `AI` (`78`), `Settings` (`87`), `Login` (`56`) — সবগুলো স্পষ্ট রেন্ডার হয়েছে।
+
+### ২. ধরা পড়া সমস্যা ও করা ফিক্স
+
+1. **`routes/tour.tsx`:** `১ / ৫`-এর বদলে ইংরেজি `1 / 5` দেখাচ্ছিল → `num(i + 1, true) / num(STEPS.length, true)` দিয়ে বাংলা `'১ / ৫'` ঠিক করে পুনঃবিল্ড ও ফোনে নিশ্চিত করা হয়েছে।
+2. **`routes/communication.tsx`:** `small=3` দেখা যাওয়ায় `ChatMenuButton` যাচাই করা হয়েছে (`width: 48, height: 48` ঠিক আছে; `small=3` শুধু অনুভূমিক স্ক্রল ট্যাবের ডান প্রান্তে আংশিক কাটা ট্যাব)।
+
+### ৩. টেস্ট, বিল্ড ও Render
+
+- `tsc --noEmit`: **০**, `eslint routes src modules`: **০**, Jest: **১৫/১৫ (৮২/৮২ পাস)**, `pytest`: **৯৪০ passed, ৩ xfailed, ০ failed**।
+- Rebuild & Install: `BUILD SUCCESSFUL in 1m 5s`, `Performing Streamed Install Success`, `LOGCAT_ERRORS: NONE`।
+- Render: `/health` ও `/health/ready` `HTTP 200`।
+
+### ৪. বাকি ও Owner-Only কাজ
+
+1. মালিকের নিজের কণ্ঠে লাইভ মাইক-টু-TTS পরীক্ষা ও ২–৩ দিনের Vivo ব্যাটারি soak টেস্ট।
+2. ইমেইল (SMTP/IMAP), ABO webhook, SIP/LiveKit, FCM চাবি কনফিগ (যতটুকু মালিক চান)।
+3. Local LLM (`Qwen2.5-1.5B-Instruct-Q4_K_M`) অফিশিয়াল SHA-256 পিন ও `llama.rn` রানটাইম অনুমোদন।
