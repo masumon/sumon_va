@@ -14,7 +14,7 @@ async def health_check():
         "status": "ok",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "service": "Sumon VA API",
-        "version": "1.0.1",
+        "version": "1.0.2",
         "commit": commit,
     }
 

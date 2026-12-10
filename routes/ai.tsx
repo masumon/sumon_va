@@ -88,6 +88,7 @@ export default function AiScreen() {
     ? (hubConns ? hubConns.filter((c) => c.enabled && c.status === 'ok').length : typeof h.working === 'number' ? h.working : null)
     : null;
   const limitCount = hubConns ? hubConns.filter((c) => c.enabled && c.status === 'limit').length : 0;
+  const downCount = hubConns ? hubConns.filter((c) => !c.enabled || c.status === 'bad' || c.status === 'error').length : 0;
   const aiStatusLine = h && hubConns && workingCount !== null
     ? (bn
       ? `AI অবস্থা: ${num(workingCount, true)}টি চলছে${limitCount > 0 ? ` · ${num(limitCount, true)}টি বিশ্রামে` : ''} · মোট ${num(hubConns.length, true)}টি${typeof h.today?.count === 'number' ? ` · আজ ${num(h.today.count, true)}বার` : ''}`
@@ -126,6 +127,13 @@ export default function AiScreen() {
               <HeroStat value={formatBangladeshNumber(h.connections.length, language)} label={bn ? 'সংযোগ' : 'Connections'} />
             </View>
           </Hero>
+          {hubConns ? (
+            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+              <AppBadge tone="success" label={bn ? `✓ সচল ${num(workingCount ?? 0, true)}টি` : `✓ Working ${workingCount ?? 0}`} />
+              {limitCount > 0 ? <AppBadge tone="warning" label={bn ? `বিশ্রামে ${num(limitCount, true)}টি` : `Resting ${limitCount}`} /> : null}
+              {downCount > 0 ? <AppBadge tone="danger" label={bn ? `বন্ধ/খারাপ ${num(downCount, true)}টি` : `Down ${downCount}`} /> : null}
+            </View>
+          ) : null}
           {aiStatusLine ? <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }}>{aiStatusLine}</Text> : null}
           <Card icon="hand-pointing-right" title={bn ? 'কী করবেন' : 'What to do'}>
             <Text style={{ color: colors.textSecondary, fontSize: 14.5, lineHeight: 22 }}>{bn ? 'নিচে প্রতিটি সংযোগের অবস্থা দেখুন। নতুন চাবি যোগ করতে হলে সবার নিচের “নতুন AI চাবি যোগ করুন” অংশে যান — ধাপে ধাপে বলা আছে।' : 'See each connection below. To add a new key, use “Add a new AI key” at the bottom — every step is explained.'}</Text>
@@ -180,6 +188,9 @@ export default function AiScreen() {
           {h.connections.length > 0 ? <AppButton variant="secondary" icon="flash" label={bn ? 'সবগুলো একসাথে পরীক্ষা করুন' : 'Test all together'} loading={busy === 'all'} onPress={() => void act('all', () => va.aiTestAll(), bn ? 'সব পরীক্ষা হয়েছে' : 'All tested')} /> : null}
 
           <Card icon="key-plus" title={bn ? 'নতুন AI চাবি যোগ করুন' : 'Add a new AI key'}>
+            <Text style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary, marginBottom: 8 }}>
+              {bn ? 'সহজ ৩ ধাপ: ১. নিচে ফ্রি সেবা বেছে নিন → ২. লিংকে গিয়ে চাবি কপি করুন → ৩. “পেস্ট করে চালু করুন” চাপুন।' : '3 easy steps: Pick a free service → copy a key → tap “Paste & Connect”.'}
+            </Text>
             <ChipGroup<ProviderKey> label={bn ? 'প্রধান ফ্রি সেবা (না জানলে প্রথমটাই রাখুন)' : 'Main free services (keep the first if unsure)'} options={PRIMARY_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={(p) => { if (p) setProvider(p); }} />
             <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (অন্যান্য ফ্রি ও পেইড AI)' : 'Show more services (other free & paid AI)'}>
               <ChipGroup<ProviderKey> label={bn ? 'অন্যান্য ও পেইড সেবা' : 'Other & paid services'} options={EXTRA_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={(p) => { if (p) setProvider(p); }} />

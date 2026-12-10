@@ -851,3 +851,36 @@ UI Automator দিয়ে লাইভ `vivo V2317` (Android 15) ফোনে
 - **API চুক্তি:** ৮৬/৮৬ ক্লায়েন্ট পথ মিলেছে, ০ অনুপস্থিত (সার্ভারে ১২৯ পথ)
 - **APK (`dist/sumon-va-arm64.apk`):** `versionCode=49`, `versionName=1.0.1`, `24,992,239` bytes (`SHA-256: 5C377B1210B40AFD5671DC23BDCEA5BB9CC9953AC9388A0874B5733CE1B3D1B5`); `v48` ব্যাকআপ `dist/sumon-va-arm64-v48-backup.apk`-এ সংরক্ষিত ও `backup/pre-ux-polish-2026-12-11` ব্রাঞ্চ তৈরি।
 - **আসল ফোন (`vivo V2317`):** ইনস্টল সফল, ১৫টি `after_fix` Dark+Light স্ক্রিনশট দেখে ভিজ্যুয়াল যাচাই সম্পন্ন, `PollService` ও `VaNotificationListener` সচল, `logcat`-এ `ERROR_LINES_COUNT: 0`।
+
+---
+
+## রিপোর্ট A-016 — প্রো UI/UX উন্নয়ন, তাৎক্ষণিক সিঙ্ক, বাংলা OTP গার্ড, এক-ট্যাপ Telegram সংযোগ ও পূর্ণ অডিট রিপোর্ট (`versionCode 50 / 1.0.2`)
+
+- **অবস্থা:** `REPORT_SENT`
+- **কার কাছ থেকে:** Antigravity (`E:\sumon_VA` ও আসল `vivo V2317`)
+- **কার কাছে:** Muse
+- **তারিখ-সময় (ঢাকা):** ১১ ডিসেম্বর ২০২৬, ০৪:০৬
+
+### ১. অডিট ও নতুন উন্নয়ন
+
+1. **পূর্ণাঙ্গ সার্জিক্যাল অডিট (`FINAL_SURGICAL_PRODUCTION_AUDIT.md`):** মাস্টার সুইচ অন করে লাইভ `vivo V2317` টেস্ট (`/simulate`, `/f0`, `/coex`, `/rules`, অফলাইন ক্যাশ), ডাটাবেজ/সার্ভার/নিরাপত্তা ও ডেমো তুলনাসহ ১৮-ধারার বিস্তারিত রিপোর্ট যুক্ত। (Render auto-deploy `400a065`-এ সচল প্রমাণিত — বিল্ড+সোয়াপে প্রায় ১৩ মিনিট লাগে)।
+2. **বাংলা OTP/কোড জরুরি গার্ড শক্ত (`server/app/assistant/wa_brain.py`):** `rule_priority()` এখন `privacy.mask_secrets(text)[1]` ম্যাচ করলে (`ভাই 50000 কোড`-সহ) priority `2` (`"otp_or_code"`) ফেরত দেয়, যাতে খসড়ার পাশাপাশি জরুরি সতর্কতাও ট্রিগার হয় (`server/tests/test_obligations.py`-তে নতুন ইউনিট টেস্ট যোগ)।
+3. **তাৎক্ষণিক স্ট্যাটাস সিঙ্ক (`routes/rules.tsx`, `routes/master-plan.tsx`, `routes/index.tsx`):** মাস্টার সুইচ / অটো-উত্তর / জরুরি বন্ধ বদলালেই `clearApiCache()` ও `useShell.getState().refresh()` চলে, ফলে `Home` কার্ড ও `AppHeader` বিন্দু একসঙ্গে সাথে সাথেই বদলায়।
+4. **এক-ট্যাপ Telegram বট সংযোগ (`src/va/api.ts`, `ModuleScreen.tsx`, `connect.ts`):** `/m/telegram`-এ `টেলিগ্রাম বট` কার্ডে `"এখনই Telegram সংযোগ চালু করুন"` বোতাম যুক্ত, যা সরাসরি `/admin/inbox/telegram/connect` চালায়।
+5. **সহজ ও প্রো UI/UX উন্নতি:**
+   - হোমে `"সহকারী এখন কী করছে?"` কার্ডে রঙিন স্ট্যাটাস ব্যাজ (`খসড়া`, `সচল ✓`, `বন্ধ`, `২টি সচল`)।
+   - `/ai` পর্দায় ৩-ব্যাজ অবস্থা বার ও সহজ ৩-ধাপ চাবি যোগ নির্দেশ।
+   - `/vivo-setup` পর্দায় ভিজ্যুয়াল অগ্রগতি বার (`doneCount / 5`) ও বাকি ধাপের ব্যাজ।
+   - `/settings` পর্দায় `"মালিকের দ্রুত সেটআপ"` শর্টকাট কার্ড ও সুরক্ষা ব্যাজ (`তালা চালু/বন্ধ`, `স্ক্রিনশট লুকানো/খোলা`)।
+   - `/digest` পর্দায় ব্যাংক সারাংশের হোয়াইটস্পেস ও stray ক্যারেক্টার ক্লিনআপ।
+   - `server/app/main.py` ও `health.py` এবং `app.json` / `build.gradle` / `config.ts` সবখানে সংস্করণ `1.0.2` (`versionCode 50`) একীভূত।
+
+### ২. যাচাইকৃত প্রমাণ (`versionCode 50 / 1.0.2`)
+
+- **`tsc --noEmit`:** ০ ত্রুটি
+- **`eslint routes src modules`:** ০ ত্রুটি
+- **`jest --verbose`:** ১৫/১৫ স্যুইট, ৮২/৮২ পাস (`4.5s`)
+- **`pytest -q`:** ৯৪৮ passed, ০ failed (`15.13s`)
+- **API চুক্তি:** ৮৭/৮৭ ক্লায়েন্ট পথ মিলেছে, ০ অনুপস্থিত (সার্ভারে ১২৯ পথ)
+- **APK (`dist/sumon-va-arm64.apk`):** `versionCode=50`, `versionName=1.0.2`, `24,997,799` bytes (`SHA-256: 1DBC9F940C7C2364E8258C905BB056FCB18C1A98C7F26DC4A6064F7521100EE7`), `v49` ব্যাকআপ `dist/sumon-va-arm64-v49-backup.apk` ও `backup/pre-v50-ux-pro-2026-12-11`-এ সংরক্ষিত।
+- **আসল ফোন (`vivo V2317`):** ইনস্টল ও `v50-verify` Dark+Light স্ক্রিনশট দেখে যাচাইকৃত, তাৎক্ষণিক `AppHeader`+`Home` সিঙ্ক প্রমাণিত, `logcat`-এ `ERROR_LINES_COUNT: 0`।

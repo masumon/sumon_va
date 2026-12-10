@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { SmsHistoryCard } from '../src/va/SmsHistoryCard';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
-import { AppButton } from '../src/ui/AppSurface';
+import { AppBadge, AppButton } from '../src/ui/AppSurface';
+import { AppIcon } from '../src/ui/AppIcon';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { Card, ChipGroup, Field, MoreBox, ToggleRow, useKit } from '../src/ui/AppKit';
 import { useAppPreferences } from '../src/app/AppPreferences';
@@ -106,7 +107,7 @@ function AlertStrength() {
 export default function SettingsScreen() {
   const [confirm, setConfirm] = useState(false);
   const db = useSQLiteContext();
-  const { bn } = useKit();
+  const { bn, colors } = useKit();
   const p = useAppPreferences();
   const { showSnackbar } = useAppFeedback();
   const channels = useLoad(() => va.channels(), 'channels');
@@ -130,6 +131,30 @@ export default function SettingsScreen() {
   return (
     <Page title={bn ? 'সেটিংস' : 'Settings'} subtitle={bn ? 'অ্যাপের পছন্দ ও সুরক্ষা' : 'Preferences and safety'}>
       <Hero icon="cog-outline" eyebrow={bn ? 'সেটিং ও হিসাব' : 'Settings'} title={bn ? 'সব পছন্দ এক জায়গায়' : 'Everything in one place'} subtitle={bn ? 'কী করবেন: দরকারি সুইচ বদলালেই সঙ্গে সঙ্গে সংরক্ষণ হয়ে যাবে।' : 'Change a switch and it saves right away.'} />
+      <Card icon="rocket-launch-outline" title={bn ? 'মালিকের দ্রুত সেটআপ' : 'Owner quick setup'}>
+        {[
+          { icon: 'brain' as const, title: bn ? 'AI চাবি যোগ করুন' : 'Add AI keys', sub: bn ? 'ফ্রি Gemini বা OpenRouter চাবি বসালে সহকারী সবসময় সচল থাকবে' : 'Keep multiple free AI keys active', href: '/ai' },
+          { icon: 'send-circle-outline' as const, title: bn ? 'Telegram বট সংযোগ করুন' : 'Connect Telegram bot', sub: bn ? 'এক ট্যাপে বটের বার্তা আসার পথ চালু করুন' : 'Enable Telegram webhook in 1 tap', href: '/m/telegram' },
+          { icon: 'battery-charging' as const, title: bn ? 'Vivo ব্যাটারি সেটআপ' : 'Vivo battery setup', sub: bn ? 'অ্যাপ না খুললেও ২–৩ দিন ব্যাকগ্রাউন্ডে চলবে' : 'Keep running for days in background', href: '/vivo-setup' },
+          { icon: 'robot-outline' as const, title: bn ? 'মাস্টার সুইচ ও নিয়ম' : 'Master switch & rules', sub: bn ? 'সহকারী চালু/খসড়া এবং পরিবার ও ব্যবসার নিয়ম' : 'Assistant on/drafts and chat rules', href: '/rules' },
+        ].map((item, idx) => (
+          <Pressable
+            key={item.href}
+            accessibilityRole="button"
+            onPress={() => router.push(item.href as never)}
+            style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingVertical: 8, borderTopWidth: idx === 0 ? 0 : 1, borderTopColor: colors.border, opacity: pressed ? 0.75 : 1 }]}
+          >
+            <View style={{ width: 34, height: 34, borderRadius: 11, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
+              <AppIcon name={item.icon} size={18} color={colors.primary} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.textPrimary }}>{item.title}</Text>
+              <Text style={{ fontSize: 12, color: colors.textSecondary }}>{item.sub}</Text>
+            </View>
+            <AppIcon name="chevron-right" size={18} color={colors.textMuted} />
+          </Pressable>
+        ))}
+      </Card>
       <Card icon="auto-fix" title={bn ? 'নিজে নিজে কাজ' : 'Automatic work'}>
         <ToggleRow icon="broom" label={bn ? 'পুরোনো বিজ্ঞাপন নিজে পরিষ্কার' : 'Clean old ads by itself'} hint={bn ? '৩ দিনের পুরোনো বিজ্ঞাপন ও অফার নিজে থেকেই সরে যাবে।' : 'Old ads and offers clear by themselves after 3 days.'} value={autoCfg?.auto_spam_clean ?? true} onChange={(v) => void saveAuto({ auto_spam_clean: v })} />
         <ToggleRow icon="phone-check-outline" label={bn ? 'উত্তর দিলে কাজ শেষ ধরা' : 'Finish the task when you reply'} hint={bn ? 'আপনি নিজে উত্তর দিলে বা কল ফেরত দিলে বাকি কাজ নিজেই শেষ হয়ে যাবে।' : 'Open tasks finish by themselves when you reply or call back.'} value={autoCfg?.auto_callback_done ?? true} onChange={(v) => void saveAuto({ auto_callback_done: v })} />
@@ -152,7 +177,11 @@ export default function SettingsScreen() {
       </Card>
 
       <Card icon="shield-lock-outline" title={bn ? 'সুরক্ষা' : 'Safety'}>
-        <ToggleRow icon="cellphone-lock" label={bn ? 'ছবি তোলা ও সাম্প্রতিক অ্যাপে লুকান' : 'Hide from screenshots and recents'} hint={bn ? 'ছবি তুললে বা সাম্প্রতিক অ্যাপের তালিকায় আপনার চ্যাট দেখা যাবে না।' : 'Nobody can capture your chats.'}
+        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+          <AppBadge tone={p.appLockEnabled ? 'success' : 'warning'} label={p.appLockEnabled ? (bn ? 'তালা চালু ✓' : 'Lock on ✓') : (bn ? 'তালা বন্ধ' : 'Lock off')} />
+          <AppBadge tone={p.blockScreenshots ? 'success' : 'neutral'} label={p.blockScreenshots ? (bn ? 'স্ক্রিনশট লুকানো ✓' : 'Screen hidden ✓') : (bn ? 'স্ক্রিনশট খোলা' : 'Screen visible')} />
+        </View>
+        <ToggleRow icon="cellphone-lock" label={bn ? 'ছবি তোলা ও সাম্প্রতিক অ্যাপে লুকান' : 'Hide from screenshots and recents'} hint={bn ? 'চালু থাকলে ব্যাংক ও ব্যক্তিগত চ্যাটের স্ক্রিনশট কেউ তুলতে পারবে না।' : 'Nobody can capture your chats.'}
           value={p.blockScreenshots} onChange={(v) => void p.setBlockScreenshots(v)} />
         <Text style={{ marginTop: 12, fontWeight: '700' }}>{p.appLockEnabled ? (bn ? 'অ্যাপের তালা চালু আছে (PIN ও আঙুলের ছাপ)' : 'App lock is on (PIN and fingerprint)') : (bn ? 'অ্যাপের তালা বন্ধ আছে' : 'App lock is off')}</Text>
         <Field label={bn ? 'নতুন PIN (৪–৮ সংখ্যা)' : 'New PIN (4–8 digits)'} value={pin} onChangeText={(v) => setPin(v.replace(/\D/g, '').slice(0, 8))} keyboardType="numeric" secure hint={bn ? 'PIN লেখার সময় দেখা যাবে না।' : 'The PIN stays hidden while you type.'} />

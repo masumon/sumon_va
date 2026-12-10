@@ -8,7 +8,7 @@ import { useAppFeedback } from '../ui/AppFeedback';
 import { formatBangladeshNumber } from '../i18n/date-time';
 import { getStatus, isInstalled, setPackages } from '../../modules/va-bridge';
 import { computeChecks, verdict } from './connect';
-import { va, type ChannelsInfo, type Contact, type View as InboxView, errTone } from './api';
+import { va, clearApiCache, type ChannelsInfo, type Contact, type View as InboxView, errTone } from './api';
 import { useLoad } from './hooks';
 import { Hero, HeroStat } from './Hero';
 import { BrandLogo } from './BrandLogo';
@@ -46,6 +46,7 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
   const [term, setTerm] = useState('');
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<Contact[]>([]);
+  const [tgConnecting, setTgConnecting] = useState(false);
   useEffect(() => { const t = setTimeout(() => { setTerm(q); setPage(1); }, 400); return () => clearTimeout(t); }, [q]);
 
   const list = useLoad(async () => {
@@ -118,6 +119,26 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
       {mod.auto === 'telegram' && d ? (
         <Card icon="send-outline" title={bn ? 'টেলিগ্রাম বট' : 'Telegram bot'}>
           <Text style={{ marginBottom: 6, fontSize: 14, lineHeight: 20, color: colors.textSecondary }}>{!d.telegram.configured ? (bn ? 'বট এখনো যুক্ত হয়নি। নিচের ধাপগুলো অনুসরণ করে যুক্ত করুন।' : 'The bot is not connected yet. Follow the steps below.') : (bn ? `বট যুক্ত আছে: @${d.telegram.bot ?? ''}` : `Bot connected: @${d.telegram.bot ?? ''}`)}</Text>
+          {d.telegram.configured && !d.telegram.url ? (
+            <View style={{ marginBottom: 8 }}>
+              <AppButton
+                icon="link-variant-plus"
+                label={bn ? 'এখনই Telegram সংযোগ চালু করুন' : 'Connect Telegram now'}
+                loading={tgConnecting}
+                onPress={() => {
+                  setTgConnecting(true);
+                  void va.connectTelegram()
+                    .then(async () => {
+                      clearApiCache();
+                      await info.reload();
+                      showSnackbar(bn ? '✓ Telegram বটের সংযোগ চালু হয়েছে' : '✓ Telegram webhook connected', 'success');
+                    })
+                    .catch((e) => showSnackbar(e instanceof Error ? e.message : '', errTone(e)))
+                    .finally(() => setTgConnecting(false));
+                }}
+              />
+            </View>
+          ) : null}
           <ToggleRow icon="send" label={bn ? 'টেলিগ্রাম চালু' : 'Telegram on'} value={d.settings.telegram.enabled} onChange={(v) => void save({ channels: { telegram: { enabled: v } } })} />
           <ToggleRow icon="robot-outline" label={bn ? 'বট নিজে উত্তর দেবে' : 'Bot replies by itself'} hint={bn ? 'বন্ধ থাকলে শুধু খসড়া তৈরি হবে, আপনি দেখে পাঠাবেন।' : 'Off means drafts only; you review and send.'} value={d.settings.telegram.auto} onChange={(v) => void save({ channels: { telegram: { auto: v } } })} />
         </Card>

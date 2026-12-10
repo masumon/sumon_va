@@ -1,7 +1,7 @@
 /** The server this private app talks to. Fixed on purpose: the app can never be pointed somewhere else. */
 export const SERVER = 'https://va-api.aboenterprise.com';
 
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.2';
 
 /** The makers, shown on About. */
 export const CREDITS = {

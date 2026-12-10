@@ -5,9 +5,10 @@ import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { Card, Field, FormBar, MoreBox, ToggleRow, useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
-import { errTone, va, type CallLineStatus } from '../src/va/api';
+import { clearApiCache, errTone, va, type CallLineStatus } from '../src/va/api';
 import { callDirect, getStatus, speakBriefing } from '../modules/va-bridge';
 import { useLoad } from '../src/va/hooks';
+import { useShell } from '../src/va/shell';
 import { Page, Status } from '../src/va/Page';
 import { Hero } from '../src/va/Hero';
 import { num } from '../src/va/bd';
@@ -161,6 +162,8 @@ export default function MasterPlanScreen() {
     const next = saveChain.current.then(async () => {
       try {
         await va.saveConfig(patch);
+        clearApiCache();
+        useShell.getState().refresh();
         await acfg.reload();
         await st.reload();
         showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success');
@@ -205,6 +208,8 @@ export default function MasterPlanScreen() {
                   setStopBusy(true);
                   void va.emergencyStop(v)
                     .then((r) => {
+                      clearApiCache();
+                      useShell.getState().refresh();
                       void brain.reload();
                       void st.reload();
                       showSnackbar(r.note, r.emergency_stop ? 'warning' : 'success');

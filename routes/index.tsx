@@ -3,15 +3,16 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppText as Text } from '../src/ui/AppText';
-import { AppButton, AppSectionHeader } from '../src/ui/AppSurface';
+import { AppButton, AppSectionHeader, AppBadge } from '../src/ui/AppSurface';
 import { AppIcon } from '../src/ui/AppIcon';
 import { Card, ChipGroup, EmptyNote, MoreBox, useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { AppBottomSheet } from '../src/ui/AppBottomSheet';
 import { useAppPreferences } from '../src/app/AppPreferences';
 import { formatBangladeshNumber } from '../src/i18n/date-time';
-import { va, type Contact, type Task, errTone } from '../src/va/api';
+import { va, clearApiCache, type Contact, type Task, errTone } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
+import { useShell } from '../src/va/shell';
 import { snapshotAgeLabel, stalenessLevel } from '../src/va/staleness';
 import { Page, Status } from '../src/va/Page';
 import { ContactRow } from '../src/va/ContactRow';
@@ -135,6 +136,8 @@ export default function DashboardScreen() {
     setBusy(true);
     try {
       await fn();
+      clearApiCache();
+      useShell.getState().refresh();
       await Promise.all([overview.reload(), cfg.reload(), drafts.reload(), tasks.reload(), urgent.reload()]);
       if (ok) showSnackbar(ok, 'success');
     } catch (e) {
@@ -410,6 +413,8 @@ export default function DashboardScreen() {
                 : auto
                   ? (bn ? 'চালু — নিজে উত্তর ও খসড়া দিচ্ছে' : 'On — replying automatically')
                   : (bn ? 'খসড়া মোড — আপনার অনুমোদনে উত্তর যাবে' : 'Drafts only — needs approval'),
+            badge: !o ? (bn ? 'অপেক্ষা' : 'Wait') : !o.enabled ? (bn ? 'বন্ধ' : 'Off') : auto ? (bn ? 'চালু ✓' : 'On ✓') : (bn ? 'খসড়া' : 'Drafts'),
+            tone: (!o ? 'neutral' : !o.enabled ? 'warning' : auto ? 'success' : 'primary') as 'success' | 'warning' | 'primary' | 'neutral',
             ok: Boolean(o?.enabled),
             href: '/rules',
           },
@@ -419,6 +424,8 @@ export default function DashboardScreen() {
             value: waWatched
               ? (bn ? 'যুক্ত ও বার্তা শুনছে' : 'Connected & listening')
               : (bn ? 'অনুমতি বা সুইচ চালু বাকি' : 'Needs setup'),
+            badge: waWatched ? (bn ? 'সচল ✓' : 'Live ✓') : (bn ? 'বাকি' : 'Setup'),
+            tone: (waWatched ? 'success' : 'warning') as 'success' | 'warning' | 'primary' | 'neutral',
             ok: waWatched,
             href: '/m/whatsapp',
           },
@@ -430,6 +437,8 @@ export default function DashboardScreen() {
                 ? `${n(aiOkCount)}টি চলছে${aiLimitCount > 0 ? ` · ${n(aiLimitCount)}টি বিশ্রামে` : ''}`
                 : `${aiOkCount} working${aiLimitCount > 0 ? ` · ${aiLimitCount} resting` : ''}`)
               : (o?.ai?.connected ? (bn ? 'যুক্ত আছে' : 'Connected') : (bn ? 'দেখা হচ্ছে…' : 'Checking…')),
+            badge: aiOkCount !== null ? (aiOkCount > 0 ? (bn ? `${n(aiOkCount)}টি সচল` : `${aiOkCount} ok`) : (bn ? 'বন্ধ' : 'Down')) : (bn ? 'অপেক্ষা' : 'Wait'),
+            tone: ((aiOkCount ?? 0) > 0 ? 'success' : 'warning') as 'success' | 'warning' | 'primary' | 'neutral',
             ok: (aiOkCount ?? 0) > 0,
             href: '/ai',
           },
@@ -439,6 +448,8 @@ export default function DashboardScreen() {
             value: !setupNeeded && bridge.serviceAlive
               ? (bn ? 'চলছে — অ্যাপ না খুললেও সচল থাকবে' : 'Running in background')
               : (bn ? 'অনুমতি বা ব্যাটারি সেটিং ঠিক করুন' : 'Check permissions'),
+            badge: !setupNeeded && bridge.serviceAlive ? (bn ? 'চলছে ✓' : 'Live ✓') : (bn ? 'ঠিক করুন' : 'Fix'),
+            tone: (!setupNeeded && bridge.serviceAlive ? 'success' : 'warning') as 'success' | 'warning' | 'primary' | 'neutral',
             ok: !setupNeeded && bridge.serviceAlive,
             href: '/setup',
           },
@@ -451,7 +462,7 @@ export default function DashboardScreen() {
               flexDirection: 'row',
               alignItems: 'center',
               gap: 10,
-              minHeight: 50,
+              minHeight: 54,
               paddingVertical: 8,
               borderTopWidth: idx === 0 ? 0 : 1,
               borderTopColor: colors.border,
@@ -465,6 +476,7 @@ export default function DashboardScreen() {
               <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.textPrimary }}>{row.label}</Text>
               <Text style={{ fontSize: 12, lineHeight: 17, color: colors.textSecondary }}>{row.value}</Text>
             </View>
+            <AppBadge tone={row.tone} label={row.badge} />
             <AppIcon name="chevron-right" size={18} color={colors.textMuted} />
           </Pressable>
         ))}

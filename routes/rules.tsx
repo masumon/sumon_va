@@ -5,8 +5,9 @@ import { AppText as Text } from '../src/ui/AppText';
 import { AppButton } from '../src/ui/AppSurface';
 import { Card, ChipGroup, Field, MoreBox, ToggleRow, useKit } from '../src/ui/AppKit';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
-import { va, errTone, type CustomRole } from '../src/va/api';
+import { va, clearApiCache, errTone, type CustomRole } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
+import { useShell } from '../src/va/shell';
 import { Hero } from '../src/va/Hero';
 import { CATEGORY, CATEGORY_KEYS } from '../src/va/labels';
 import { Page, Status } from '../src/va/Page';
@@ -54,7 +55,14 @@ export default function RulesScreen() {
 
   const save = async (patch: Record<string, unknown>): Promise<boolean> => {
     const next = saveChain.current.then(async () => {
-      try { await va.saveAssistantConfig(patch); await cfg.reload(); showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success'); return true; }
+      try {
+        await va.saveAssistantConfig(patch);
+        clearApiCache();
+        useShell.getState().refresh();
+        await cfg.reload();
+        showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success');
+        return true;
+      }
       catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); return false; }
     });
     saveChain.current = next;
@@ -126,7 +134,7 @@ export default function RulesScreen() {
                 <ToggleRow icon="robot-outline" label={bn ? 'নিজে নিজে উত্তর' : 'Reply by itself'} hint={bn ? 'চালু: সহকারী নিজেই উত্তর পাঠাবে। বন্ধ: শুধু খসড়া বানাবে, আপনি অনুমোদন দিলে যাবে।' : 'Off = drafts, sent when you approve.'} value={c.mode === 'auto'} onChange={(v) => void save({ ...(v && !c.enabled ? { enabled: true } : {}), mode: v ? 'auto' : 'shadow' })} />
                 <ToggleRow icon="brain" label={bn ? 'AI দিয়ে বুঝে নেওয়া' : 'Understand with AI'} hint={bn ? 'চালু: ছবি, লেখা ও অর্থ বুঝে কথা বলবে। বন্ধ: শুধু আপনার বাঁধা নিয়মে চলবে।' : 'Off = rules only.'} value={c.ai.enabled} onChange={(v) => void save({ ai: { enabled: v } })} />
                 <ToggleRow icon="microphone-outline" label={bn ? 'ভয়েস মেসেজ লিখে ফেলা' : 'Transcribe voice notes'} hint={bn ? 'চালু থাকলে বাংলা ও সিলেটি ভয়েস লিখে বোঝে (ওপরের AI চালু থাকতে হবে)।' : 'Requires AI above to be on.'} value={c.ai.voice} onChange={(v) => void save({ ai: { voice: v } })} />
-                <ToggleRow icon="account-group-outline" label={bn ? 'পরিবারের চ্যাটেও AI পড়বে ও অটো উত্তর দেবে' : 'AI reads & auto-replies in family chats too'} hint={bn ? 'চালু থাকলে পরিবারের চ্যাটেও নিজে উত্তর দেবে; বন্ধ থাকলে শুধু জানাবে।' : 'On = family chats get auto-replies like everyone else. Off = you are only notified.'} value={c.ai.family_ai ?? false} onChange={(v) => void save({ ai: { family_ai: v } })} />
+                <ToggleRow icon="account-group-outline" label={bn ? 'পরিবারের চ্যাটেও AI ও অটো-উত্তর চলবে' : 'AI & auto-replies in family chats too'} hint={bn ? 'চালু: আপনার পরিবারের চ্যাটেও সহকারী নিজে উত্তর দেবে। বন্ধ: পরিবারের বার্তা গোপন থাকবে এবং শুধু আপনাকেই জানাবে।' : 'On = family chats get auto-replies like everyone else. Off = private, you are only notified.'} value={c.ai.family_ai ?? false} onChange={(v) => void save({ ai: { family_ai: v } })} />
                 <ToggleRow icon="phone-ring-outline" label={bn ? 'মিসড কল ও কলের কৌশলী অটো-উত্তর' : 'Tactful auto-reply on missed calls'} hint={bn ? 'মিসড কলে ভদ্র উত্তর দেবে ও কলব্যাকের কাজ বানাবে।' : 'Crafts a polite status-aware reply on missed calls + callback task.'} value={c.call_tactical_reply ?? true} onChange={(v) => void save({ call_tactical_reply: v, calls: { ...(c.calls || { burst_min: 10, escalate_after: 0, reply: v }), reply: v } })} />
                 <ToggleRow icon="cellphone-check" label={bn ? 'ফোন হাতে সচল থাকলে অটো-উত্তরের বদলে খসড়া' : 'Draft instead of auto-reply while holding phone'} hint={bn ? 'ফোন হাতে থাকলে অটো-উত্তরের বদলে খসড়া বানাবে।' : 'Prepares a draft instead of auto-sending while phone is active.'} value={c.presence_draft_when_active ?? true} onChange={(v) => void save({ presence_draft_when_active: v })} />
               </Card>

@@ -42,9 +42,12 @@ export default function DigestScreen() {
       <Status loading={loading} error={error} onRetry={() => { void rep.reload(); void sent.reload(); }} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {latest.data?.lines?.length ? (
         <Card title={bn ? 'আজকের খবর' : "Today's news"}>
-          {latest.data.lines.map((l, i) => (
-            <Text key={i} style={{ fontSize: 14, lineHeight: 22, color: colors.textPrimary, marginBottom: 4 }}>• {l}</Text>
-          ))}
+          {latest.data.lines
+            .map((l) => l.replace(/\s+/g, ' ').trim())
+            .filter((l) => l.length > 1)
+            .map((l, i) => (
+              <Text key={i} style={{ fontSize: 14, lineHeight: 22, color: colors.textPrimary, marginBottom: 4 }}>• {l}</Text>
+            ))}
         </Card>
       ) : null}
       {d ? (

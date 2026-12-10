@@ -198,6 +198,7 @@ def test_a_work_ask_due_today_is_raised_to_priority_two_but_chat_is_not():
     assert brain.rule_priority("send the file asap", cfg(), who(), "work", False) == (2, "deadline")
     assert brain.rule_priority("আজকের মধ্যে দেখা হবে না মনে হয়", cfg(), who(), "other", False)[0] == 5  # not a work/money ask
     assert brain.rule_priority("জরুরি, আজকের মধ্যে লাগবে", cfg(), who(), "work", False) == (1, "urgent")  # urgent still wins
+    assert brain.rule_priority("ভাই 50000 কোড", cfg(), who(), "other", False) == (2, "otp_or_code")
 
 
 # -- AI connections: a broken key reaches the owner (no e-mail on this server) ---------
