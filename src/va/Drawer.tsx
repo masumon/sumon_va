@@ -23,6 +23,10 @@ import { useShell } from './shell';
 import { PoweredBy } from './BrandMark';
 
 /** The side menu: who is signed in, every part of the app, language and theme, and sign out. */
+
+/** Drawer-only curated settings: the full settings list stays on the More page. */
+const DRAWER_SETTINGS = new Set(['/settings', '/ai', '/master-plan', '/health', '/setup', '/vivo-setup', '/lock-setup', '/about']);
+
 export function Drawer() {
   const db = useSQLiteContext();
   const { colors, language, reduceMotion, design, accents } = useAppPreferences();
@@ -31,17 +35,21 @@ export function Drawer() {
   const pathname = usePathname();
   // Like the AI keys page: only the apps you really connected are listed; every other app is connected from "All apps".
   const chans = useLoad(() => va.channels(), 'channels', 60000);
+  const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);
   const ov = useLoad(() => va.overview(), 'overview', 30000);
   const badgeFor = (href: string): number => href === '/inbox' ? (ov.data?.waiting ?? 0) : href === '/tasks' ? (ov.data?.tasks_open ?? 0) : href === '/alerts' ? (ov.data?.urgent ?? 0) : 0;
   const tones = [accents.green, accents.blue, accents.orange, accents.purple, accents.red, accents.yellow];
+  // Like Channels: a module whose settings switch is off stays out of the drawer too.
+  const platforms = (cfg.data?.config as unknown as { platforms?: Record<string, { enabled?: boolean }> } | undefined)?.platforms;
   const hidden = useMemo(() => {
     const out = new Set<string>();
     for (const m of MODULES) {
+      if (platforms?.[m.key]?.enabled === false) { out.add(m.key); continue; }
       try { if (verdict(computeChecks(m, { bridge: getStatus(), channels: chans.data ?? null, received: 0, installed: isInstalled })) === 'off') out.add(m.key); }
       catch { out.add(m.key); }
     }
     return out;
-  }, [chans.data]);
+  }, [chans.data, platforms]);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { showSnackbar } = useAppFeedback();
@@ -137,10 +145,19 @@ export function Drawer() {
           <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ করুন' : 'Close'} onPress={close} style={({ pressed }) => [styles.x, pressed && { opacity: 0.55 }]}><AppIcon name="close" size={22} color="#FFFFFF" /></Pressable>
         </LinearGradient>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: spacing.md }}>
-          {MENU.map((section) => (
+          {MENU.map((section) => {
+            const items = section.items.filter((item) => {
+              if (item.href.startsWith('/m/') && hidden.has(item.href.slice(3))) return false;
+              // Already paired: no need to show pairing or sign-in again.
+              if (bridge.paired && (item.href === '/pair' || item.href === '/login')) return false;
+              // Drawer shows only the curated settings; the full list stays on the More page.
+              if (section.key === 'settings' && !DRAWER_SETTINGS.has(item.href)) return false;
+              return true;
+            });
+            return (
             <View key={section.key} style={{ marginTop: spacing.md }}>
               <Text style={styles.section}>{bn ? section.bn : section.en}</Text>
-              {section.items.filter((item) => !(item.href.startsWith('/m/') && hidden.has(item.href.slice(3)))).map((item, i) => {
+              {items.map((item, i) => {
                 const active = item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`);
                 const tone = tones[i % tones.length]!;
                 const badge = badgeFor(item.href);
@@ -155,8 +172,18 @@ export function Drawer() {
                   </Pressable>
                 );
               })}
+              {section.key === 'settings' ? (
+                <Pressable accessibilityRole="button" onPress={() => go('/more')} style={({ pressed }) => [styles.item, pressed && { opacity: 0.85 }]}>
+                  <View style={[styles.tile, { backgroundColor: tones[0]!.soft }]}><AppIcon name="format-list-bulleted" size={21} color={tones[0]!.on} /></View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text numberOfLines={1} style={styles.itemLabel}>{bn ? 'সব সেটিং দেখুন' : 'See all settings'}</Text>
+                    <Text numberOfLines={2} style={styles.itemHint}>{bn ? 'বাকি সব সেটিং ও হিসাব' : 'All other settings and records'}</Text>
+                  </View>
+                </Pressable>
+              ) : null}
             </View>
-          ))}
+            );
+          })}
           <View style={{ marginTop: spacing.md }}>
             <Text style={styles.section}>{bn ? 'অ্যাকাউন্ট' : 'Account'}</Text>
             <Pressable accessibilityRole="button" onPress={() => setConfirm(true)} style={({ pressed }) => [styles.item, pressed && { opacity: 0.85 }]}>

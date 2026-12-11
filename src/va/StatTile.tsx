@@ -15,7 +15,7 @@ export function StatTile({ label, value, icon, tone, onPress }: { label: string;
     <View style={[styles.tile, tone && { backgroundColor: tone.soft, borderColor: tone.border }]}>
       <View style={styles.top}>
         <SoftIcon name={icon} size={46} color={tone ? tone.on : colors.primary} />
-        <Text style={[styles.value, tone && { color: tone.on }]}>{value}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.value, tone && { color: tone.on }]}>{value}</Text>
       </View>
       <Text numberOfLines={2} style={[styles.label, tone && { color: tone.on }]}>{label}</Text>
     </View>
@@ -31,6 +31,6 @@ const makeStyles = (colors: ThemeColors, design: DesignTokens) => StyleSheet.cre
   cell: { flexBasis: '47%', flexGrow: 1 },
   tile: { padding: 15, minHeight: 112, borderRadius: 24, borderWidth: border.thin, borderColor: design.cardBorder, backgroundColor: design.cardFill, justifyContent: 'space-between', gap: 6, ...(design.shadow ?? {}) },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  value: { color: colors.textPrimary, fontSize: 24, fontWeight: '800' },
+  value: { color: colors.textPrimary, fontSize: 24, fontWeight: '800', flex: 1, minWidth: 0, flexShrink: 1, textAlign: 'right' },
   label: { color: colors.textSecondary, fontSize: 13.5, lineHeight: 19, fontWeight: '700' },
 });

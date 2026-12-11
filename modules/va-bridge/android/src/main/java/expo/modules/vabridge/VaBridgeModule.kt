@@ -479,6 +479,17 @@ class VaBridgeModule : Module() {
       val i = if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName)) else Intent(Settings.ACTION_SETTINGS)
       open(i); true
     }
+    /** Vivo "High background power" পাতা: ব্যাটারি-ছাড়ের অনুরোধ (openBatterySettings) এখানে ভুল
+     *  পাতা খোলে। ব্যাটারি ব্যবহারের পাতা (ACTION_POWER_USAGE_SUMMARY) খুলুন — সেখানে মালিক
+     *  এই অ্যাপটি খুঁজে High background power চালু করবেন। না খুললে অ্যাপের তথ্যের পাতায় পড়ুন। */
+    Function("openBatteryUsageSettings") {
+      try {
+        ctx.startActivity(Intent(Settings.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      } catch (_: Exception) {
+        open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+      }
+      true
+    }
     /** Phase 5 — ফোনের তাপমাত্রা (Android PowerManager thermal status, API 29+): 0=none, 1=light,
         2=moderate, 3=severe, 4=critical, 5=emergency, 6=shutdown. -1 = এই ফোনে মাপা যায় না।
         ৩+ হলে ফোনের ছোট মডেল থামে (onDevice.ts HEAT_THERMAL_STOP)। */

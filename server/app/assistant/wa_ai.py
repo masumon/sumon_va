@@ -257,11 +257,38 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
     )
     role_line = f"সক্রিয় রোল ({role.get('name', '')}): {role.get('instruction', '')}\n" if role.get("instruction") else ""
     dna_line = _clone_dna_block(cfg, contact)
+    # M021: answer ONLY the current question, in this person's language and
+    # relationship tone — never a shop/product template unless THEY asked
+    # about the shop. (The NOTES the caller passes are already firewalled,
+    # but the instruction must not depend on that.)
+    last_in = ""
+    for m in reversed(msgs):
+        if m.direction == "in":
+            last_in = privacy.unseal(m.transcript or m.body) or ""
+            break
+    try:
+        from app.assistant import wa_context as _wctx
+
+        _shop_q = _wctx.resolve_context(contact=contact, text=last_in, category=contact.category or "").message_signal == _wctx.CONTEXT_BUSINESS
+    except Exception:  # noqa: BLE001 — the flag must never break a reply; default to "not a shop question"
+        _shop_q = False
+    tone_line = (
+        "সুর: এটি পরিবারের/কাছের মানুষ — আপন, উষ্ণ ও ঘরোয়া সুরে কথা বলো।\n"
+        if getattr(contact, "is_family", False) or (contact.category or "") in ("personal", "family")
+        else "সুর: ক্লায়েন্ট/ব্যবসায়িক হলে পেশাদার ও ভদ্র ('আপনি') সুরে, বন্ধু/পরিচিত হলে সহজ ও আন্তরিক সুরে উত্তর দাও।\n"
+    )
+    shop_line = (
+        "এই প্রশ্নটি দোকান/পণ্য/দাম/অর্ডার নিয়ে — NOTES-এ দোকানের তথ্য থাকলে শুধু সেটুকুই ব্যবহার করো, তার বাইরে কিছু বানাবে না।\n"
+        if _shop_q else
+        "এই প্রশ্নটি দোকান নিয়ে নয় — দোকান, পণ্য, দাম, অর্ডার বা ক্যাটালগের কথা একদম বলবে না, কোনো দোকানি টেমপ্লেট ব্যবহার করবে না।\n"
+    )
     system = (
         f"তুমি {cfg.get('assistant_name', 'সহকারী')}, {cfg.get('owner_name', 'সুমন ভাই')}-এর পেশাদার ও কৌশলী ব্যক্তিগত সহকারী। "
         + lang_rule
-        + "কথোপকথনের পুরো প্রসঙ্গ বুঝে প্রেরকের শেষ বার্তার সরাসরি, ভদ্র ও প্রাসঙ্গিক উত্তর দাও (১–২ বাক্য)। "
-        "নিজে থেকে দাম, তারিখ, টাকা বা কোনো প্রতিশ্রুতি বানাবে না; শুধু NOTES, বাকি কাজ ও বর্তমান অবস্থার তথ্য ব্যবহার করো।\n"
+        + "কথোপকথনের পুরো প্রসঙ্গ বুঝে প্রেরকের শেষ বার্তায় আসলে যা জানতে চাওয়া হয়েছে, ঠিক সেটারই সরাসরি, ভদ্র ও প্রাসঙ্গিক উত্তর দাও (১–২ বাক্য) — "
+        "প্রসঙ্গের বাইরে যাবে না, আগের কোনো টেমপ্লেট টেনে আনবে না। "
+        + tone_line + shop_line
+        + "নিজে থেকে দাম, তারিখ, টাকা বা কোনো প্রতিশ্রুতি বানাবে না; শুধু NOTES, বাকি কাজ ও বর্তমান অবস্থার তথ্য ব্যবহার করো।\n"
         + role_line + dna_line + brain.ai_context(cfg)
     )
     user = (

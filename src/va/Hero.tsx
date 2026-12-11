@@ -20,10 +20,10 @@ export function Hero({ icon, eyebrow, title, subtitle, right, children, grad: gr
         {icon ? <View style={[styles.icon, { backgroundColor: design.lime }]}><AppIcon name={icon} size={26} color={design.limeInk} /></View> : null}
         <View style={{ flex: 1 }}>
           {eyebrow ? <Text style={[styles.eyebrow, { color: design.lime }]}>{eyebrow}</Text> : null}
-          <Text style={[styles.title, { color: ink }]}>{title}</Text>
-          {subtitle ? <Text style={[styles.sub, { color: soft }]}>{subtitle}</Text> : null}
+          <Text numberOfLines={2} style={[styles.title, { color: ink }]}>{title}</Text>
+          {subtitle ? <Text numberOfLines={3} style={[styles.sub, { color: soft }]}>{subtitle}</Text> : null}
         </View>
-        {right}
+        {right ? <View style={{ flexShrink: 0, maxWidth: 96 }}>{right}</View> : null}
       </View>
       {children ? <View style={{ marginTop: spacing.smd }}>{children}</View> : null}
     </LinearGradient>
@@ -35,8 +35,8 @@ export function HeroStat({ value, label, onPress }: { value: string; label: stri
   const ink = '#FFFFFF';
   const body = (
     <>
-      <Text style={[styles.statValue, { color: ink }]}>{value}</Text>
-      <Text style={[styles.statLabel, { color: '#CFE5D8' }]}>{label}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.statValue, { color: ink }]}>{value}</Text>
+      <Text numberOfLines={2} style={[styles.statLabel, { color: '#CFE5D8', lineHeight: 17 }]}>{label}</Text>
     </>
   );
   return onPress
@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
   eyebrow: { fontSize: 12.5, fontWeight: '800', marginBottom: 4 },
   title: { fontSize: 24, lineHeight: 32, fontWeight: '800' },
   sub: { fontSize: 14.5, lineHeight: 23, marginTop: 5 },
-  stat: { flex: 1, minWidth: 72, backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', borderRadius: 20, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center' },
+  stat: { flex: 1, minWidth: 0, backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', borderRadius: 20, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center' },
   statValue: { fontSize: 24, fontWeight: '800', textAlign: 'center' },
   statLabel: { fontSize: 12.5, textAlign: 'center' },
 });

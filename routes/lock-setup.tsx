@@ -24,11 +24,12 @@ export default function LockSetupScreen() {
   }, []);
 
   const [pkBusy, setPkBusy] = useState(false);
+  const [passkeyDone, setPasskeyDone] = useState(false);
   const makePasskey = async () => {
     setPkBusy(true);
     try {
       const r = await passkeyRegister(SERVER);
-      if (r.ok) showSnackbar(bn ? 'হয়ে গেছে ✓' : 'Done ✓', 'success');
+      if (r.ok) { setPasskeyDone(true); showSnackbar(bn ? 'হয়ে গেছে ✓' : 'Done ✓', 'success'); }
       else if (!r.cancelled) showSnackbar(r.error || (bn ? 'বানানো যায়নি, আবার চেষ্টা করুন' : 'Could not create it, please try again'), 'danger');
     } catch { showSnackbar(bn ? 'বানানো যায়নি, আবার চেষ্টা করুন' : 'Could not create it, please try again', 'danger'); } finally { setPkBusy(false); }
   };
@@ -51,12 +52,12 @@ export default function LockSetupScreen() {
       </Card>
       <Card>
         <ToggleRow icon="fingerprint" label={bn ? 'আঙুলের ছাপ বা মুখ দিয়ে খোলা' : 'Open with fingerprint / face'}
-          hint={bio === false ? (bn ? 'এই ফোনে আঙুলের ছাপ বা ফেস আনলক সেট করা নেই। আগে ফোনের সেটিংসে গিয়ে সেট করুন।' : 'No fingerprint or face is set up on this phone yet.') : (bn ? 'PIN চালু থাকলে ফোনের আঙুলের ছাপ বা ফেস আনলকও কাজ করবে।' : 'With a PIN on, the phone’s own fingerprint/face works too.')}
-          value={bio === true && p.appLockEnabled} onChange={() => { /* biometrics follow the PIN lock automatically */ }} />
+          hint={bio === false ? (bn ? 'এই ফোনে আঙুলের ছাপ বা ফেস আনলক সেট করা নেই। আগে ফোনের সেটিংসে গিয়ে সেট করুন।' : 'No fingerprint or face is set up on this phone yet.') : (bn ? 'চালু থাকলে অ্যাপ খুলতে PIN-এর বদলে আঙুলের ছাপ বা মুখ চলবে; বন্ধ করলে শুধু PIN লাগবে।' : 'When on, fingerprint/face opens the app instead of the PIN; when off, only the PIN works.')}
+          value={bio === true && p.appLockBiometric} onChange={(v) => { if (bio === true) void p.setAppLockBiometric(v); }} />
       </Card>
-      <Card icon="fingerprint" title={bn ? 'আঙুলের ছাপ দিয়ে ঢোকা (না করলেও চলবে)' : 'Fingerprint sign-in (optional)'}>
-        <Text style={{ opacity: 0.75, marginBottom: 8 }}>{bn ? 'একবার চালু করে নিলে পরের বার আঙুলের ছাপ বা মুখ দিয়েই ঢুকতে পারবেন।' : 'Create a passkey on this phone (next time you sign in with fingerprint/face)'}</Text>
-        <AppButton variant="secondary" icon="fingerprint" loading={pkBusy} label={bn ? 'এই ফোনে চালু করুন' : 'Turn it on for this phone'} accessibilityLabel={bn ? 'আঙুলের ছাপ দিয়ে ঢোকা এই ফোনে চালু করুন' : 'Turn on fingerprint sign-in for this phone'} onPress={() => void makePasskey()} />
+      <Card icon="fingerprint" title={bn ? 'সাইন-ইনের পাসকি (না করলেও চলবে)' : 'Sign-in passkey (optional)'}>
+        <Text style={{ opacity: 0.75, marginBottom: 8 }}>{bn ? 'সাইন-ইনের পাসকি — পরের বার সাইন-ইন করার সময় আঙুলের ছাপ চলবে; অ্যাপের তালা খুলতে PIN-এর সঙ্গে ফোনের আঙুলের ছাপ কাজ করে।' : 'Sign-in passkey — next time you sign in, your fingerprint will work; to unlock the app, the phone’s fingerprint works together with the PIN.'}</Text>
+        <AppButton variant="secondary" icon="fingerprint" loading={pkBusy} disabled={passkeyDone} label={passkeyDone ? (bn ? 'চালু আছে ✓' : 'On ✓') : (bn ? 'এই ফোনে চালু করুন' : 'Turn it on for this phone')} accessibilityLabel={bn ? 'সাইন-ইনের পাসকি এই ফোনে চালু করুন' : 'Turn on the sign-in passkey for this phone'} onPress={() => void makePasskey()} />
       </Card>
       <AppButton label={bn ? 'তালা চালু করুন' : 'Turn on the lock'} icon="shield-lock-outline" disabled={!ok} onPress={() => void save()} />
       <AppButton variant="ghost" label={bn ? 'এখন নয়' : 'Not now'} onPress={() => router.replace('/tour' as never)} />

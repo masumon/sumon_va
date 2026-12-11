@@ -52,6 +52,9 @@ type PreferencesContextValue = {
   autoBackup: boolean;
   autoBackupFolderUri: string | null;
   appLockEnabled: boolean;
+  /** PIN চালু থাকলে আঙুলের ছাপ/মুখ দিয়ে খোলা যাবে কি না (বন্ধ করলে শুধু PIN)। ডিফল্ট চালু। */
+  appLockBiometric: boolean;
+  setAppLockBiometric: (value: boolean) => Promise<void>;
   setLanguage: (language: Language) => Promise<void>;
   setThemeMode: (themeSetting: ThemeSetting) => Promise<void>;
   setDesignTheme: (id: DesignId) => Promise<void>;
@@ -204,6 +207,8 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
   const [autoBackup, setAutoBackupState] = useState(false);
   const [autoBackupFolderUri, setAutoBackupFolderUriState] = useState<string | null>(null);
   const [appLockHash, setAppLockHash] = useState<string | null>(null);
+  // ডিফল্ট চালু: PIN বসালেই আঙুলের ছাপ/মুখও চলবে — মালিক চাইলে তালার সেটআপে বন্ধ করতে পারেন।
+  const [appLockBiometric, setAppLockBiometricState] = useState(true);
   // The stored preferences could not be read at all, so whether App Lock is on is unknown.
   // Treated as locked (fail closed): a failed read must never be what switches the lock off.
   const [lockUnreadable, setLockUnreadable] = useState(false);
@@ -219,7 +224,7 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
         let lastError: unknown = null;
         for (let attempt = 0; attempt < 3 && rows === null; attempt += 1) {
           try {
-            rows = await db.getAllAsync<{ key: string; value: string }>("SELECT key, value FROM app_preferences WHERE key IN ('language', 'themeMode', 'designTheme', 'onboarded', 'reduceMotion', 'quietHours', 'appLockHash', 'timeFormat', 'weekStartsOn', 'reminderLeadMinutes', 'quickCaptureTile', 'blockScreenshots', 'autoBackup', 'autoBackupFolderUri', 'timeZone', 'textScale')");
+            rows = await db.getAllAsync<{ key: string; value: string }>("SELECT key, value FROM app_preferences WHERE key IN ('language', 'themeMode', 'designTheme', 'onboarded', 'reduceMotion', 'quietHours', 'appLockHash', 'appLockBiometric', 'timeFormat', 'weekStartsOn', 'reminderLeadMinutes', 'quickCaptureTile', 'blockScreenshots', 'autoBackup', 'autoBackupFolderUri', 'timeZone', 'textScale')");
           } catch (error) {
             lastError = error;
             if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
@@ -238,6 +243,7 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
           if (row.key === 'textScale') { const v = Number(row.value); if ([0.9, 1, 1.1, 1.2].includes(v)) setTextScaleState(v); }
           if (row.key === 'quietHours') { const m = row.value.match(/^(\d{1,2}):(\d{1,2})$/u); if (m) setQuietHoursState({ start: Number(m[1]), end: Number(m[2]) }); }
           if (row.key === 'appLockHash' && row.value) setAppLockHash(row.value);
+          if (row.key === 'appLockBiometric') setAppLockBiometricState(row.value === '1');
           if (row.key === 'timeFormat' && (row.value === '12' || row.value === '24')) { setTimeFormatState(row.value); loadedTimeFormat = row.value; }
           if (row.key === 'timeZone' && row.value) { setTimeZoneState(row.value); loadedTimeZone = row.value; }
           if (row.key === 'weekStartsOn' && (row.value === '0' || row.value === '1' || row.value === '6')) setWeekStartsOnState(Number(row.value) as WeekStart);
@@ -383,6 +389,11 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
     const prev = appLockHash; setAppLockHash(next);
     try { await persist('appLockHash', next ?? ''); setLockUnreadable(false); } catch { setAppLockHash(prev); }
   }, [persist, appLockHash]);
+  // আঙুলের ছাপ/মুখ দিয়ে খোলা চালু/বন্ধ — সংরক্ষিত পছন্দ; কখনো বদলানো না হলে ডিফল্ট চালু থাকে।
+  const setAppLockBiometric = useCallback(async (v: boolean) => {
+    const prev = appLockBiometric; setAppLockBiometricState(v);
+    try { await persist('appLockBiometric', v ? '1' : '0'); } catch { setAppLockBiometricState(prev); }
+  }, [persist, appLockBiometric]);
   // A correct PIN stored under the retired digest is re-derived and rewritten in place, so
   // the weak hash disappears from the database the first time it is actually used.
   const verifyAppLockPin = useCallback(async (pin: string) => {
@@ -417,7 +428,7 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
   const design = themed.design;
   const accents = useMemo(() => getThemeAccents(themeMode), [themeMode]);
   const glass = useMemo(() => getGlassTokens(themeMode), [themeMode]);
-  const value = useMemo(() => ({ language, themeMode, themeSetting, colors, accents, glass, design, designId, onboarded, prefsLoaded, reduceMotion, textScale, setTextScale, quietHours, timeFormat, weekStartsOn, reminderLeadMinutes, quickCaptureTile, blockScreenshots, autoBackup, autoBackupFolderUri, appLockEnabled: appLockHash !== null || lockUnreadable, setLanguage, setThemeMode, setDesignTheme, setReduceMotion, setQuietHours, setTimeFormat, timeZone, setTimeZone, setWeekStartsOn, setReminderLeadMinutes, setQuickCaptureTile, setBlockScreenshots, setAutoBackup, setAutoBackupFolderUri, setAppLockPin, verifyAppLockPin, applyDeviceLanguage, completeOnboarding }), [language, themeMode, themeSetting, colors, accents, glass, design, designId, onboarded, prefsLoaded, reduceMotion, textScale, setTextScale, quietHours, timeFormat, weekStartsOn, reminderLeadMinutes, quickCaptureTile, blockScreenshots, autoBackup, autoBackupFolderUri, appLockHash, lockUnreadable, setLanguage, setThemeMode, setDesignTheme, setReduceMotion, setQuietHours, setTimeFormat, timeZone, setTimeZone, setWeekStartsOn, setReminderLeadMinutes, setQuickCaptureTile, setBlockScreenshots, setAutoBackup, setAutoBackupFolderUri, setAppLockPin, verifyAppLockPin, applyDeviceLanguage, completeOnboarding]);
+  const value = useMemo(() => ({ language, themeMode, themeSetting, colors, accents, glass, design, designId, onboarded, prefsLoaded, reduceMotion, textScale, setTextScale, quietHours, timeFormat, weekStartsOn, reminderLeadMinutes, quickCaptureTile, blockScreenshots, autoBackup, autoBackupFolderUri, appLockEnabled: appLockHash !== null || lockUnreadable, appLockBiometric, setAppLockBiometric, setLanguage, setThemeMode, setDesignTheme, setReduceMotion, setQuietHours, setTimeFormat, timeZone, setTimeZone, setWeekStartsOn, setReminderLeadMinutes, setQuickCaptureTile, setBlockScreenshots, setAutoBackup, setAutoBackupFolderUri, setAppLockPin, verifyAppLockPin, applyDeviceLanguage, completeOnboarding }), [language, themeMode, themeSetting, colors, accents, glass, design, designId, onboarded, prefsLoaded, reduceMotion, textScale, setTextScale, quietHours, timeFormat, weekStartsOn, reminderLeadMinutes, quickCaptureTile, blockScreenshots, autoBackup, autoBackupFolderUri, appLockHash, lockUnreadable, appLockBiometric, setAppLockBiometric, setLanguage, setThemeMode, setDesignTheme, setReduceMotion, setQuietHours, setTimeFormat, timeZone, setTimeZone, setWeekStartsOn, setReminderLeadMinutes, setQuickCaptureTile, setBlockScreenshots, setAutoBackup, setAutoBackupFolderUri, setAppLockPin, verifyAppLockPin, applyDeviceLanguage, completeOnboarding]);
   return <PreferencesContext.Provider value={value}><TextScaleContext.Provider value={textScale}>{children}</TextScaleContext.Provider></PreferencesContext.Provider>;
 }
 

@@ -96,6 +96,8 @@ type Native = {
   openNotificationAccess(): boolean;
   openDndAccess(): boolean;
   openBatterySettings(): boolean;
+  /** Vivo ব্যাটারি ব্যবহারের পাতা (High background power খুঁজতে) — ছাড়ের অনুরোধ নয়। */
+  openBatteryUsageSettings(): boolean;
   openAppSettings(): boolean;
   openExactAlarmSettings(): boolean;
   openFullScreenSettings(): boolean;
@@ -217,6 +219,8 @@ export const notify = call('notify');
 export const openNotificationAccess = call('openNotificationAccess');
 export const openDndAccess = call('openDndAccess');
 export const openBatterySettings = call('openBatterySettings');
+/** Vivo "High background power": ব্যাটারি ব্যবহারের পাতা খোলে; পুরোনো বিল্ডে কিছু করে না। */
+export const openBatteryUsageSettings = call('openBatteryUsageSettings');
 export const openAppSettings = call('openAppSettings');
 
 /** Phase 5 — ফোনের তাপমাত্রা (0–6; -1 = এই ফোনে মাপা যায় না)। ৩+ মানে গরম — ছোট মডেল থামে। */

@@ -29,7 +29,7 @@ const waitLeft = (): number => Math.max(0, Math.ceil((brake.until - Date.now()) 
 
 export function LockGate({ children }: PropsWithChildren) {
   const db = useSQLiteContext();
-  const { appLockEnabled, verifyAppLockPin, colors, language, reduceMotion, design } = useAppPreferences();
+  const { appLockEnabled, appLockBiometric, verifyAppLockPin, colors, language, reduceMotion, design } = useAppPreferences();
   const bn = language === 'bn';
   const saveBrake = useCallback(() => {
     void db.runAsync('INSERT OR REPLACE INTO app_preferences (key, value) VALUES (?, ?)', [BRAKE_KEY, JSON.stringify(brake)]).catch(() => {});
@@ -95,8 +95,9 @@ export function LockGate({ children }: PropsWithChildren) {
   }, [appLockEnabled]);
 
   // Offer Face/Fingerprint as the fast path; the PIN pad is always the fallback.
+  // মালিক আঙুলের ছাপ বন্ধ করে থাকলে (appLockBiometric off) নিজে থেকে বায়োমেট্রিক চাওয়া হয় না — শুধু PIN প্যাড থাকে।
   useEffect(() => {
-    if (!locked || bioTried.current) return;
+    if (!locked || !appLockBiometric || bioTried.current) return;
     bioTried.current = true;
     let cancelled = false;
     (async () => {
@@ -111,7 +112,7 @@ export function LockGate({ children }: PropsWithChildren) {
       } catch { /* fall back to PIN */ }
     })();
     return () => { cancelled = true; };
-  }, [locked, bioNonce, bn]);
+  }, [locked, appLockBiometric, bioNonce, bn]);
 
   const [wait, setWait] = useState(0);
   useEffect(() => {
@@ -208,11 +209,12 @@ export function LockGate({ children }: PropsWithChildren) {
           ))}
         </View>
         <Text style={[styles.error, !failed && wait <= 0 && styles.errorHidden]}>{wait > 0 ? (bn ? `অনেকবার ভুল হয়েছে। ${toBn(wait)} সেকেন্ড পরে আবার চেষ্টা করুন` : `Too many wrong tries. Try again in ${wait} s`) : (bn ? 'ভুল পিন — আবার চেষ্টা করুন' : 'Wrong PIN — try again')}</Text>
-        {/* Icon-only by request — the label said nothing a lock badge and a fingerprint
-            glyph didn't already say, and stayed as the accessibility label instead. */}
-        <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বায়োমেট্রিক দিয়ে আনলক' : 'Unlock with biometrics'} onPress={() => { bioTried.current = false; setBioNonce(n => n + 1); }} hitSlop={8} style={({ pressed }) => StyleSheet.flatten([styles.bioBtn, pressed && styles.pressed])}>
-          <AppIcon name="fingerprint" size={control.iconSize} color={colors.primary} />
-        </Pressable>
+        {/* আঙুলের ছাপ বন্ধ থাকলে এই বোতামটিও থাকে না — খোলার একমাত্র পথ PIN প্যাড। */}
+        {appLockBiometric ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বায়োমেট্রিক দিয়ে আনলক' : 'Unlock with biometrics'} onPress={() => { bioTried.current = false; setBioNonce(n => n + 1); }} hitSlop={8} style={({ pressed }) => StyleSheet.flatten([styles.bioBtn, pressed && styles.pressed])}>
+            <AppIcon name="fingerprint" size={control.iconSize} color={colors.primary} />
+          </Pressable>
+        ) : null}
       </Animated.View>
       <View style={styles.pad}>
         {KEYS.map((key, idx) => {

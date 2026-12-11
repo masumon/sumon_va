@@ -109,8 +109,12 @@ export default function ModulesScreen() {
     return { m, c, vd, enabled: platforms?.[m.key]?.enabled !== false };
   });
   const on = rows.filter((r) => r.vd !== 'off');
+  const activeRows = on.filter((r) => r.enabled);
+  const paused = on.filter((r) => !r.enabled);
   const off = rows.filter((r) => r.vd === 'off').sort((a, b) => Number(missing.has(a.m.key)) - Number(missing.has(b.m.key)));
-  const liveCount = on.filter((r) => r.enabled).length;
+  // M021: only a channel that is ON and verdict 'ok' counts as active — a
+  // merely-connected channel with no message yet is not "সচল".
+  const liveCount = activeRows.filter((r) => r.vd === 'ok').length;
 
   const statusText = (r: (typeof rows)[number]) => {
     if (!counts.data && !counts.error) return bn ? 'দেখছি…' : 'Checking…';
@@ -139,8 +143,8 @@ export default function ModulesScreen() {
           onPress={() => router.push({ pathname: '/m/[key]', params: { key: m.key } } as never)}
           style={({ pressed }) => [{ flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center' }, pressed && { opacity: 0.85 }]}
         >
-          <Text style={{ fontSize: 16, lineHeight: 22, fontWeight: '700', color: colors.textPrimary }}>{bn ? m.bn : m.en}</Text>
-          <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textMuted }}>{small}</Text>
+          <Text numberOfLines={1} style={{ fontSize: 16, lineHeight: 22, fontWeight: '700', color: colors.textPrimary }}>{bn ? m.bn : m.en}</Text>
+          <Text numberOfLines={2} style={{ fontSize: 13.5, lineHeight: 20, color: colors.textMuted }}>{small}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="switch"
@@ -150,7 +154,7 @@ export default function ModulesScreen() {
           style={{ width: 60, height: 48, alignItems: 'center', justifyContent: 'center' }}
         >
           <View style={{ width: 60, height: 34, borderRadius: 999, backgroundColor: r.enabled ? colors.primary : colors.surfaceSunken, justifyContent: 'center' }}>
-            <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: r.enabled ? (colors.primary.toLowerCase() === '#c8f169' ? '#073B2E' : '#C8F169') : colors.surface, marginLeft: r.enabled ? 30 : 4 }} />
+            <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: r.enabled ? colors.onPrimary : colors.surface, borderWidth: 1, borderColor: colors.borderStrong, marginLeft: r.enabled ? 30 : 4 }} />
           </View>
         </Pressable>
       </View>
@@ -159,7 +163,7 @@ export default function ModulesScreen() {
 
   return (
     <Page title={bn ? 'মাধ্যম ও অ্যাপ' : 'Channels and apps'} subtitle={bn ? 'সংযোগ চালু বা বন্ধ করুন' : 'Turn connections on or off'} onRefresh={() => { void counts.reload(); void overview.reload(); void chans.reload(); void cfg.reload(); }} refreshing={counts.loading && !!counts.data}>
-      <Hero icon="apps" title={bn ? `${n(liveCount)}টি মাধ্যম সচল` : `${liveCount} channels active`} subtitle={bn ? 'যেটা বন্ধ, সেটার বার্তায় সহকারী উত্তর দেবে না।' : 'The assistant will not reply on a channel that is off.'} />
+      <Hero icon="apps" title={bn ? `${n(liveCount)}টি মাধ্যম সচল` : `${liveCount} channels active`} subtitle={bn ? 'যেটা বন্ধ, সেটার নতুন বার্তা আর আসবে না।' : 'A channel that is off stops receiving new messages.'} />
 
       {counts.error && !counts.data ? (
         <Card>
@@ -169,15 +173,24 @@ export default function ModulesScreen() {
       ) : null}
 
       <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginTop: 6 }}>{bn ? 'সব মাধ্যম' : 'All channels'}</Text>
-      {on.length ? (
+      {activeRows.length ? (
         <View style={{ backgroundColor: colors.surface, borderRadius: 28, overflow: 'hidden' }}>
-          {on.map((r, i) => row(r, i === on.length - 1))}
+          {activeRows.map((r, i) => row(r, i === activeRows.length - 1))}
         </View>
       ) : (
         <Card>
           <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.textSecondary }}>{bn ? 'এখনো কোনো মাধ্যম সচল নয়। নিচ থেকে একটা যুক্ত করুন।' : 'No channel is active yet. Connect one below.'}</Text>
         </Card>
       )}
+
+      {paused.length ? (
+        <>
+          <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginTop: 6 }}>{bn ? 'বন্ধ আছে' : 'Turned off'}</Text>
+          <View style={{ backgroundColor: colors.surface, borderRadius: 28, overflow: 'hidden' }}>
+            {paused.map((r, i) => row(r, i === paused.length - 1))}
+          </View>
+        </>
+      ) : null}
 
       <MoreBox title={bn ? `আরও বিস্তারিত দেখুন (নতুন মাধ্যম ও নিজের অ্যাপ${off.length ? ` · ${n(off.length)}টি বাকি` : ''})` : 'Show more details (connect new channels & custom apps)'}>
         {off.length ? (

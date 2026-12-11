@@ -927,6 +927,18 @@ async def new_pair_code(db: AsyncSession = Depends(get_db), admin_id: str = Depe
     return ApiResponse(data={"code": code, "minutes": 10}, message="কোডটি ১০ মিনিট চলবে, একবারই ব্যবহার হবে")
 
 
+@router.post("/device/pair-code", response_model=ApiResponse, dependencies=[Depends(rate_limit("dev-pair-code", 5, 600))])
+async def device_pair_code(db: AsyncSession = Depends(get_db), admin_id: str = Depends(owner_or_device(OWNER))):
+    """M021: a phone that is already paired can make a code for a NEW phone, so
+    the code has a real in-app source (the Pair screen's old instructions
+    pointed at a website button that does not exist). Owner-only, 5 per 10 min."""
+    code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(8))
+    db.add(InboxPairCode(code_hash=_sha(code), admin_id=uuid.UUID(admin_id), expires_at=_now() + timedelta(minutes=10)))
+    _audit(db, admin_id, "inbox_pair_code")
+    await db.commit()
+    return ApiResponse(data={"code": code, "minutes": 10}, message="কোডটি ১০ মিনিট চলবে, একবারই ব্যবহার হবে")
+
+
 @router.get("/admin/inbox/channels", response_model=ApiResponse)
 async def channels(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
     # Note (audit S8, 2026-12-06): the response below includes the full e-mail cron URL with its

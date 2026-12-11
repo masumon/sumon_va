@@ -9,7 +9,7 @@ import { Page } from '../src/va/Page';
 import { Hero } from '../src/va/Hero';
 import { useAppActive } from '../src/va/hooks';
 import { num } from '../src/va/bd';
-import { getStatus, isFcmWakeAvailable, openAppSettings, openBatterySettings, setFcmWake } from '../modules/va-bridge';
+import { getStatus, isFcmWakeAvailable, openAppSettings, openBatterySettings, openBatteryUsageSettings, setFcmWake } from '../modules/va-bridge';
 import { PREF_FCM_WAKE, PREF_VIVO_DONE, readBoolPref, readPref, writeBoolPref, writePref } from '../src/va/localPrefs';
 import { VIVO_STEPS, fcmNoteBn, vivoStepDone, type VivoStepKey } from '../src/va/vivoSetup';
 
@@ -93,8 +93,10 @@ export default function VivoSetupScreen() {
               <Text key={i} style={{ fontSize: 13.5, lineHeight: 21, color: colors.textPrimary }}>• {h}</Text>
             ))}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-              {s.open === 'battery' ? (
-                <AppButton variant="secondary" icon="battery-charging" label={bn ? 'ব্যাটারি সেটিংস খুলুন' : 'Open battery settings'} onPress={() => { openBatterySettings(); }} />
+              {s.open === 'batteryUsage' ? (
+                <AppButton variant="secondary" icon="battery-charging" label={bn ? 'ব্যাটারি ব্যবহার খুলুন' : 'Open battery usage'} onPress={() => { openBatteryUsageSettings(); }} />
+              ) : s.open === 'battery' ? (
+                <AppButton variant="secondary" icon="battery-charging" label={bn ? 'ব্যাটারি-ছাড় চান' : 'Request battery exemption'} onPress={() => { openBatterySettings(); }} />
               ) : s.open === 'app' ? (
                 <AppButton variant="secondary" icon="cog-outline" label={bn ? 'অ্যাপের তথ্য খুলুন' : 'Open app info'} onPress={() => { openAppSettings(); }} />
               ) : null}

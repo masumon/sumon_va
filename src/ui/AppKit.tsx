@@ -509,7 +509,7 @@ export function ToggleRow({
   onChange: (next: boolean) => void;
   icon?: IconName;
 }) {
-  const { s, colors, design } = useKit();
+  const { s, colors } = useKit();
   return (
     <Pressable
       accessibilityRole="switch"
@@ -524,7 +524,7 @@ export function ToggleRow({
         </View>
       ) : null}
       <View style={s.grow}>
-        <Text numberOfLines={2} style={s.listTitle}>{label}</Text>
+        <Text numberOfLines={3} style={s.listTitle}>{label}</Text>
         {hint ? <Text style={s.listMeta}>{hint}</Text> : null}
       </View>
       <View style={[s.track, { backgroundColor: value ? colors.primary : colors.borderStrong }]}>
@@ -532,9 +532,12 @@ export function ToggleRow({
           style={[
             s.knob,
             {
-              backgroundColor: value
-                ? (colors.primary.toLowerCase() === design.lime.toLowerCase() ? design.deepGreen : design.lime)
-                : colors.surface,
+              // M021: knob is always the colour that sits ON the track (onPrimary),
+              // never lime-on-lime — in dim mode the old lime knob on the light
+              // lime track was ~1.1:1 and near-invisible.
+              backgroundColor: value ? colors.onPrimary : colors.surface,
+              borderWidth: 1,
+              borderColor: colors.borderStrong,
             },
             value && s.knobOn,
           ]}

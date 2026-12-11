@@ -427,6 +427,7 @@ export const va = {
     call<{ ok: boolean; kind: 'audio' | 'image' | 'video'; summary: string; pattern?: string; suggested_reply?: string }>('POST', '/admin/wa/analyze-media', { mime, data_b64, name, caption }),
   channels: () => cachedGet<ChannelsInfo>('/admin/inbox/channels', 8000),
   connectTelegram: () => call<{ url?: string; bot?: string }>('POST', '/admin/inbox/telegram/connect', {}),
+  createPairCode: () => call<{ code: string; minutes: number }>('POST', '/device/pair-code', {}),
   killSwitch: (on: boolean) => call<{ kill_switch_on: boolean }>('POST', '/admin/inbox/kill-switch', { on }),
   config: () => call<Record<string, unknown>>('GET', '/admin/wa/config'),
   saveConfig: (config: Record<string, unknown>) => call<unknown>('PUT', '/admin/wa/config', { config }),
