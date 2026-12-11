@@ -217,8 +217,8 @@ async def _today_text(db: AsyncSession) -> str:
     bn = timectx.bn_num
     waiting = (await db.execute(select(func.count()).select_from(WaContact).where(WaContact.unread > 0, WaContact.state != "done"))).scalar_one()
     urgent = (await db.execute(select(func.count()).select_from(WaContact).where(WaContact.unread > 0, WaContact.state != "done", WaContact.priority == 1))).scalar_one()
-    open_tasks = (await db.execute(select(func.count()).select_from(WaTask).where(WaTask.is_done == False))).scalar_one()  # noqa: E712
-    nxt = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.due_at.isnot(None)).order_by(WaTask.due_at.asc()).limit(1))).scalar_one_or_none()  # noqa: E712
+    open_tasks = (await db.execute(select(func.count()).select_from(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned"))).scalar_one()  # noqa: E712
+    nxt = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned", WaTask.due_at.isnot(None)).order_by(WaTask.due_at.asc()).limit(1))).scalar_one_or_none()  # noqa: E712
     lines = ["আজকের সারসংক্ষেপ", f"জরুরি: {bn(urgent)}টি", f"উত্তরের অপেক্ষায়: {bn(waiting)} জন", f"বাকি কাজ: {bn(open_tasks)}টি"]
     if nxt:
         lines.append(f"পরের প্রতিশ্রুত কাজ: {nxt.title[:80]} ({nxt.due_at.astimezone(brain.DHAKA):%d/%m %H:%M})")

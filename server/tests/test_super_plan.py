@@ -195,7 +195,9 @@ async def test_f0_set_owner_whatsapp_and_alert_relay(Session):
         d = brain.Decision(priority=1, summary="জরুরি পেমেন্ট ইস্যু", notify=True)
         assert await alerts.push_owner(s, saved_cfg, contact, d) is True
         cmds = (await s.execute(select(InboxCommand).where(InboxCommand.kind == "owner_wa"))).scalars().all()
-        assert len(cmds) == 1 and cmds[0].target == "01819001122" and "জরুরি ক্লায়েন্ট" in cmds[0].body
+        # Canonical 880… target: every number format must queue the same
+        # WhatsApp relay, or the phone misses WhatsApp and falls back to SMS.
+        assert len(cmds) == 1 and cmds[0].target == "8801819001122" and "জরুরি ক্লায়েন্ট" in cmds[0].body
 
 
 # ── 5. Full-Context AI Secretary Bot & Multi-Modal Media (`video/*`) ─────────

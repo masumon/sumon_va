@@ -47,6 +47,10 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   const autoListenGuard = useRef(createVoiceAutoListenGuard());
   const stateRef = useRef<VoiceState>('idle');
   const speakTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Two taps in one frame both saw "not thinking yet" and both asked — the same
+  // question went out twice, with two identical turns. The ref flips synchronously.
+  const askingRef = useRef(false);
+  const decidingRef = useRef(false);
 
   useEffect(() => {
     alive.current = visible;
@@ -79,7 +83,8 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
 
   const ask = useCallback(async (raw: string) => {
     const text = raw.trim();
-    if (!text) return;
+    if (!text || askingRef.current) return;
+    askingRef.current = true;
     setNote('');
     setPending(null);
     setAsked(text);
@@ -115,6 +120,8 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
       } else {
         setNote(bn ? `উত্তর পাওয়া যায়নি${msg ? `: ${msg.slice(0, 80)}` : '। আবার চেষ্টা করুন।'}` : `No answer${msg ? `: ${msg.slice(0, 80)}` : '. Please try again.'}`);
       }
+    } finally {
+      askingRef.current = false;
     }
   }, [bn, say]);
 
@@ -152,7 +159,8 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
 
   const decideDraft = useCallback(async (sendIt: boolean) => {
     const d = pending?.draft;
-    if (!d) return;
+    if (!d || decidingRef.current) return;
+    decidingRef.current = true;
     setPending(null);
     setState('thinking');
     try {
@@ -168,6 +176,8 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
       if (!alive.current) return;
       setState('idle');
       setNote(bn ? 'কাজটি করা গেল না। আবার চেষ্টা করুন।' : 'That did not work. Please try again.');
+    } finally {
+      decidingRef.current = false;
     }
   }, [bn, pending, say]);
 
@@ -266,18 +276,22 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
           </ScrollView>
 
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips} contentContainerStyle={{ gap: 8, paddingVertical: 4 }} keyboardShouldPersistTaps="handled">
-            {(bn ? SUGGESTIONS_BN : SUGGESTIONS_EN).map((c) => (
+            {(bn ? SUGGESTIONS_BN : SUGGESTIONS_EN).map((c) => {
+              const chipsDisabled = state === 'thinking' || state === 'listening';
+              return (
               <Pressable
                 key={c}
                 accessibilityRole="button"
                 accessibilityLabel={c}
-                disabled={state === 'thinking' || state === 'listening'}
+                accessibilityState={{ disabled: chipsDisabled }}
+                disabled={chipsDisabled}
                 onPress={() => void ask(c)}
-                style={({ pressed }) => [styles.chip, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.chip, chipsDisabled && { opacity: 0.5 }, pressed && styles.pressed]}
               >
                 <Text style={styles.chipText}>{c}</Text>
               </Pressable>
-            ))}
+              );
+            })}
           </ScrollView>
 
           {typing ? (
@@ -296,8 +310,10 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={bn ? 'পাঠান' : 'Send'}
+                accessibilityState={{ disabled: !draftText.trim() }}
+                disabled={!draftText.trim()}
                 onPress={() => { const t = draftText.trim(); if (t) { setDraftText(''); setTyping(false); void ask(t); } }}
-                style={({ pressed }) => [styles.typingSend, { backgroundColor: design.lime }, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.typingSend, { backgroundColor: design.lime }, !draftText.trim() && { opacity: 0.5 }, pressed && styles.pressed]}
               >
                 <AppIcon name="send" size={20} color={design.limeInk} />
               </Pressable>
@@ -309,6 +325,9 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
               icon={state === 'speaking' ? 'stop' : 'microphone'}
               label={state === 'speaking' ? (bn ? 'থামান' : 'Stop') : state === 'listening' ? (bn ? 'শুনছি' : 'Listening') : (bn ? 'মাইক' : 'Mic')}
               on={state === 'idle' || state === 'listening'}
+              // While thinking or listening the mic does nothing (listen() returns
+              // early) — show it as unavailable instead of a live-looking dead button.
+              disabled={state === 'thinking' || state === 'listening'}
               lime={design.lime}
               limeInk={design.limeInk}
               onPress={() => void listen()}
@@ -343,17 +362,18 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   );
 }
 
-function ControlButton({ icon, label, on, lime, limeInk, onPress }: {
+function ControlButton({ icon, label, on, disabled = false, lime, limeInk, onPress }: {
   icon: 'microphone' | 'stop' | 'volume-high' | 'volume-off' | 'keyboard-outline';
-  label: string; on: boolean; lime: string; limeInk: string; onPress: () => void;
+  label: string; on: boolean; disabled?: boolean; lime: string; limeInk: string; onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: on }}
+      accessibilityState={{ selected: on, disabled }}
       accessibilityLabel={label}
+      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.control, on && { backgroundColor: lime, borderColor: lime }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.control, on && { backgroundColor: lime, borderColor: lime }, disabled && { opacity: 0.55 }, pressed && styles.pressed]}
     >
       <AppIcon name={icon} size={25} color={on ? limeInk : '#FFFFFF'} />
       <Text numberOfLines={1} style={[styles.controlText, on && { color: limeInk }]}>{label}</Text>

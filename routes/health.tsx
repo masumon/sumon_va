@@ -11,7 +11,7 @@ import type { Issue } from '../src/va/health';
 import { Hero, HeroStat } from '../src/va/Hero';
 import { Page } from '../src/va/Page';
 import { HERO_BAD, HERO_OK, HERO_WARN } from '../src/va/bd';
-import { openAppSettings, startService } from '../modules/va-bridge';
+import { startService } from '../modules/va-bridge';
 
 const SEV = { critical: { tone: 'danger' as const, bn: 'গুরুতর', en: 'Serious', icon: 'alert-circle' as const }, warn: { tone: 'warning' as const, bn: 'সতর্কতা', en: 'Warning', icon: 'alert' as const }, info: { tone: 'neutral' as const, bn: 'তথ্য', en: 'Info', icon: 'information-outline' as const } };
 
@@ -33,7 +33,6 @@ export default function HealthScreen() {
       router.push((query ? { pathname: path, params } : path) as never);
     }
     else if (f.action === 'restart-sync') { startService(); setTimeout(reload, 1500); }
-    else if (f.action === 'app-settings') openAppSettings();
     else reload();
   };
 

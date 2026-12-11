@@ -47,7 +47,7 @@ async def test_p5_held_alert_is_active_and_deduped_per_contact(Session):
     async with mk() as s:
         c = await _person(s, "রহিম", "8801711000020", unread=2, priority=5)
         for _ in range(3):
-            await al._record_held(s, "রহিম", 5, "P4/P5 — ডাইজেস্টে যাবে", str(c.id))
+            await al._record_held(s, "রহিম", 5, "এখনই জরুরি নয় — সকালের সারাংশে একসঙ্গে জানাবে", str(c.id))
         active = await al.active_held_alerts(s)
         assert len(active) == 1  # count == list: one waiting person, not three rows
         assert active[0]["who"] == "রহিম" and active[0]["p"] == 5
@@ -87,7 +87,7 @@ async def test_orphan_and_spam_rows_do_not_inflate_the_count(Session):
     async with mk() as s:
         waiting = await _person(s, "রহিম", "8801711000020", unread=1, priority=5)
         spam = await _person(s, "স্প্যামার", "8801711000021", unread=3, priority=1, category="spam")
-        await al._record_held(s, "রহিম", 5, "P4/P5 — ডাইজেস্টে যাবে", str(waiting.id))
+        await al._record_held(s, "রহিম", 5, "এখনই জরুরি নয় — সকালের সারাংশে একসঙ্গে জানাবে", str(waiting.id))
         await al._record_held(s, "স্প্যামার", 1, "নীরব সময়", str(spam.id))
         # Orphan: a held row for a contact id that no longer exists.
         await al._record_held(s, "মুছে যাওয়া", 1, "নীরব সময়", "11111111-2222-3333-4444-555555555555")
@@ -103,7 +103,7 @@ async def test_raw_held_still_keeps_every_row_for_the_digest(Session):
     (mk, _engine) = Session
     async with mk() as s:
         c = await _person(s, "রহিম", "8801711000020", unread=1, priority=5)
-        await al._record_held(s, "রহিম", 5, "P4/P5 — ডাইজেস্টে যাবে", str(c.id))
-        await al._record_held(s, "রহিম", 5, "P4/P5 — ডাইজেস্টে যাবে", str(c.id))
+        await al._record_held(s, "রহিম", 5, "এখনই জরুরি নয় — সকালের সারাংশে একসঙ্গে জানাবে", str(c.id))
+        await al._record_held(s, "রহিম", 5, "এখনই জরুরি নয় — সকালের সারাংশে একসঙ্গে জানাবে", str(c.id))
         assert len(await al.held_alerts(s)) == 2
         assert len(await al.active_held_alerts(s)) == 1

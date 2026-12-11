@@ -20,8 +20,6 @@ export type QuietHours = { start: number; end: number };
 export type TimeFormat = '12' | '24';
 // 0 = Sunday, 1 = Monday, 6 = Saturday (the Bangladesh working-week start, and the default).
 export type WeekStart = 0 | 1 | 6;
-// Minutes before `dueAt` a reminder fires. 0 = at the due time.
-export const REMINDER_LEADS = [0, 15, 60, 1440] as const;
 
 type PreferencesContextValue = {
   language: Language;
@@ -45,7 +43,6 @@ type PreferencesContextValue = {
   /** IANA name, e.g. "Asia/Dhaka". Every date in the app is read in this zone. */
   timeZone: string;
   weekStartsOn: WeekStart;
-  reminderLeadMinutes: number;
   quickCaptureTile: boolean;
   /** Hide the app's own content from screenshots and the recents thumbnail. */
   blockScreenshots: boolean;
@@ -62,7 +59,6 @@ type PreferencesContextValue = {
   setQuietHours: (value: QuietHours | null) => Promise<void>;
   setTimeFormat: (value: TimeFormat) => Promise<void>;
   setWeekStartsOn: (value: WeekStart) => Promise<void>;
-  setReminderLeadMinutes: (value: number) => Promise<void>;
   setQuickCaptureTile: (value: boolean) => Promise<void>;
   setBlockScreenshots: (value: boolean) => Promise<void>;
   setAutoBackup: (value: boolean) => Promise<void>;
@@ -197,7 +193,6 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
   const [timeFormat, setTimeFormatState] = useState<TimeFormat>('12');
   const [timeZone, setTimeZoneState] = useState<string>(BANGLADESH_TIME_ZONE);
   const [weekStartsOn, setWeekStartsOnState] = useState<WeekStart>(6);
-  const [reminderLeadMinutes, setReminderLeadMinutesState] = useState(0);
   const [quickCaptureTile, setQuickCaptureTileState] = useState(false);
   // Defaults ON: this app's recent-apps preview and screenshots would otherwise show
   // ledgers, debts and health records to anyone with the phone unlocked, before the user
@@ -224,7 +219,7 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
         let lastError: unknown = null;
         for (let attempt = 0; attempt < 3 && rows === null; attempt += 1) {
           try {
-            rows = await db.getAllAsync<{ key: string; value: string }>("SELECT key, value FROM app_preferences WHERE key IN ('language', 'themeMode', 'designTheme', 'onboarded', 'reduceMotion', 'quietHours', 'appLockHash', 'appLockBiometric', 'timeFormat', 'weekStartsOn', 'reminderLeadMinutes', 'quickCaptureTile', 'blockScreenshots', 'autoBackup', 'autoBackupFolderUri', 'timeZone', 'textScale')");
+            rows = await db.getAllAsync<{ key: string; value: string }>("SELECT key, value FROM app_preferences WHERE key IN ('language', 'themeMode', 'designTheme', 'onboarded', 'reduceMotion', 'quietHours', 'appLockHash', 'appLockBiometric', 'timeFormat', 'weekStartsOn', 'quickCaptureTile', 'blockScreenshots', 'autoBackup', 'autoBackupFolderUri', 'timeZone', 'textScale')");
           } catch (error) {
             lastError = error;
             if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
@@ -247,7 +242,6 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
           if (row.key === 'timeFormat' && (row.value === '12' || row.value === '24')) { setTimeFormatState(row.value); loadedTimeFormat = row.value; }
           if (row.key === 'timeZone' && row.value) { setTimeZoneState(row.value); loadedTimeZone = row.value; }
           if (row.key === 'weekStartsOn' && (row.value === '0' || row.value === '1' || row.value === '6')) setWeekStartsOnState(Number(row.value) as WeekStart);
-          if (row.key === 'reminderLeadMinutes') { const n = Number(row.value); if (Number.isFinite(n) && n >= 0) setReminderLeadMinutesState(n); }
           if (row.key === 'quickCaptureTile') setQuickCaptureTileState(row.value === '1');
           if (row.key === 'blockScreenshots') setBlockScreenshotsState(row.value === '1');
           if (row.key === 'autoBackup') setAutoBackupState(row.value === '1');
@@ -355,11 +349,6 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
     try { await persist('weekStartsOn', String(v)); } catch { setWeekStartsOnState(prev); }
   }, [persist, weekStartsOn]);
 
-  const setReminderLeadMinutes = useCallback(async (v: number) => {
-    const prev = reminderLeadMinutes; setReminderLeadMinutesState(v);
-    try { await persist('reminderLeadMinutes', String(v)); } catch { setReminderLeadMinutesState(prev); }
-  }, [persist, reminderLeadMinutes]);
-
   const setQuickCaptureTile = useCallback(async (v: boolean) => {
     const prev = quickCaptureTile; setQuickCaptureTileState(v);
     try { await persist('quickCaptureTile', v ? '1' : '0'); } catch { setQuickCaptureTileState(prev); }
@@ -420,7 +409,8 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
     return true;
   }, [appLockHash, persist, lockUnreadable, db]);
 
-  // The colour follows the place: each screen's section recolours primary, the gradients and the glow (see applySection).
+  // One identity on every screen (owner-approved demo): applySection is a pass-through —
+  // sections no longer recolour the app. The design + resolved mode alone pick the colours.
   const pathname = usePathname();
   const sectionKey = sectionKeyFor(pathname);
   const themed = useMemo(() => applySection(sectionKey, themeMode, getDesignColors(designId, themeMode), getDesignTokens(designId, themeMode)), [designId, themeMode, sectionKey]);
@@ -428,7 +418,7 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
   const design = themed.design;
   const accents = useMemo(() => getThemeAccents(themeMode), [themeMode]);
   const glass = useMemo(() => getGlassTokens(themeMode), [themeMode]);
-  const value = useMemo(() => ({ language, themeMode, themeSetting, colors, accents, glass, design, designId, onboarded, prefsLoaded, reduceMotion, textScale, setTextScale, quietHours, timeFormat, weekStartsOn, reminderLeadMinutes, quickCaptureTile, blockScreenshots, autoBackup, autoBackupFolderUri, appLockEnabled: appLockHash !== null || lockUnreadable, appLockBiometric, setAppLockBiometric, setLanguage, setThemeMode, setDesignTheme, setReduceMotion, setQuietHours, setTimeFormat, timeZone, setTimeZone, setWeekStartsOn, setReminderLeadMinutes, setQuickCaptureTile, setBlockScreenshots, setAutoBackup, setAutoBackupFolderUri, setAppLockPin, verifyAppLockPin, applyDeviceLanguage, completeOnboarding }), [language, themeMode, themeSetting, colors, accents, glass, design, designId, onboarded, prefsLoaded, reduceMotion, textScale, setTextScale, quietHours, timeFormat, weekStartsOn, reminderLeadMinutes, quickCaptureTile, blockScreenshots, autoBackup, autoBackupFolderUri, appLockHash, lockUnreadable, appLockBiometric, setAppLockBiometric, setLanguage, setThemeMode, setDesignTheme, setReduceMotion, setQuietHours, setTimeFormat, timeZone, setTimeZone, setWeekStartsOn, setReminderLeadMinutes, setQuickCaptureTile, setBlockScreenshots, setAutoBackup, setAutoBackupFolderUri, setAppLockPin, verifyAppLockPin, applyDeviceLanguage, completeOnboarding]);
+  const value = useMemo(() => ({ language, themeMode, themeSetting, colors, accents, glass, design, designId, onboarded, prefsLoaded, reduceMotion, textScale, setTextScale, quietHours, timeFormat, weekStartsOn, quickCaptureTile, blockScreenshots, autoBackup, autoBackupFolderUri, appLockEnabled: appLockHash !== null || lockUnreadable, appLockBiometric, setAppLockBiometric, setLanguage, setThemeMode, setDesignTheme, setReduceMotion, setQuietHours, setTimeFormat, timeZone, setTimeZone, setWeekStartsOn, setQuickCaptureTile, setBlockScreenshots, setAutoBackup, setAutoBackupFolderUri, setAppLockPin, verifyAppLockPin, applyDeviceLanguage, completeOnboarding }), [language, themeMode, themeSetting, colors, accents, glass, design, designId, onboarded, prefsLoaded, reduceMotion, textScale, setTextScale, quietHours, timeFormat, weekStartsOn, quickCaptureTile, blockScreenshots, autoBackup, autoBackupFolderUri, appLockHash, lockUnreadable, appLockBiometric, setAppLockBiometric, setLanguage, setThemeMode, setDesignTheme, setReduceMotion, setQuietHours, setTimeFormat, timeZone, setTimeZone, setWeekStartsOn, setQuickCaptureTile, setBlockScreenshots, setAutoBackup, setAutoBackupFolderUri, setAppLockPin, verifyAppLockPin, applyDeviceLanguage, completeOnboarding]);
   return <PreferencesContext.Provider value={value}><TextScaleContext.Provider value={textScale}>{children}</TextScaleContext.Provider></PreferencesContext.Provider>;
 }
 

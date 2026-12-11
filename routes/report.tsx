@@ -29,10 +29,11 @@ export default function ReportScreen() {
   };
   // every number opens the list it counts
   const inbox = (view: string) => router.push({ pathname: '/inbox', params: { view } } as never);
-  const max = Math.max(1, ...(d?.per_day ?? []).map((x) => x.in + x.out));
 
+  const periodBn = days === '7' ? 'সপ্তাহের হিসাব' : days === '14' ? 'দুই সপ্তাহের হিসাব' : 'মাসের হিসাব';
+  const periodEn = days === '7' ? 'The week in numbers' : days === '14' ? 'Two weeks in numbers' : 'The month in numbers';
   return (
-    <Page title={bn ? 'রিপোর্ট' : 'Report'} subtitle={bn ? 'সপ্তাহের হিসাব' : 'The week in numbers'} back={bn ? 'আরও' : 'More'} onRefresh={rep.reload} refreshing={rep.loading && !!d}>
+    <Page title={bn ? 'রিপোর্ট' : 'Report'} subtitle={bn ? periodBn : periodEn} back={bn ? 'আরও' : 'More'} onRefresh={rep.reload} refreshing={rep.loading && !!d}>
       <ChipGroup<(typeof DAYS)[number]> label={bn ? 'কত দিনের হিসাব দেখবেন' : 'How many days'} options={DAYS} value={days} labelOf={(v) => (bn ? `${n(Number(v))} দিন` : `${v} days`)} onChange={(v) => { if (v) setDays(v); }} />
       <Status loading={rep.loading && !d} error={d ? null : rep.error} onRetry={rep.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {d ? (
@@ -55,8 +56,9 @@ export default function ReportScreen() {
               <View key={x.day} style={{ marginBottom: 8 }}>
                 <Text style={{ fontSize: 12, opacity: 0.7 }}>{formatDayKey(x.day, language)} · {bn ? `${n(x.in)} এসেছে, ${n(x.out)} গেছে` : `${x.in} in, ${x.out} out`}</Text>
                 <View style={{ height: 10, borderRadius: 999, backgroundColor: colors.surfaceMuted, overflow: 'hidden', flexDirection: 'row' }}>
-                  <View style={{ width: `${(x.in / max) * 100}%`, backgroundColor: colors.primary }} />
-                  <View style={{ width: `${(x.out / max) * 100}%`, backgroundColor: colors.success }} />
+                  {/* Each bar is a share of that day's own total, so the two together never overflow the row. */}
+                  <View style={{ width: `${(x.in + x.out) > 0 ? (x.in / (x.in + x.out)) * 100 : 0}%`, backgroundColor: colors.primary }} />
+                  <View style={{ width: `${(x.in + x.out) > 0 ? (x.out / (x.in + x.out)) * 100 : 0}%`, backgroundColor: colors.success }} />
                 </View>
               </View>
             ))}

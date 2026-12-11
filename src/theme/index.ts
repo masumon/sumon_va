@@ -35,7 +35,10 @@ export const dimColors={background:'#07110D',surface:'#101E17',surfaceMuted:'#16
 export type ThemeColors={[K in keyof typeof lightColors]:string};
 export type AppThemeMode='light'|'dark'|'dim';
 export function getThemeColors(mode:AppThemeMode):ThemeColors{return mode==='dark'?darkColors:mode==='dim'?dimColors:lightColors;}
-export const colors=lightColors;
+// NOTE: there is deliberately no `colors` export here any more. A single exported
+// palette could only ever be the light one, so any screen importing it stayed light
+// in dark/dim mode. Always take colours from useAppPreferences() (getThemeColors /
+// getDesignColors for the chosen design + resolved mode).
 
 // Ascending 4-pt-ish rhythm. `xxs`/`xs` are a deliberate alias (both 4) kept so call
 // sites read intent ("hairline gap" vs "tight gap"); `mdPlus` (20) and `lgPlus` (40) are
@@ -111,7 +114,8 @@ export type ThemeAccents=typeof lightAccents|typeof darkAccents;
 function warmDim(hex:string):string{const n=parseInt(hex.slice(1),16);const r=(n>>16)&255,g=(n>>8)&255,b=n&255;const k=0.78;const w=(v:number,t:number)=>Math.round(Math.min(255,(v*k)*0.85+t*0.15));return '#'+[w(r,216),w(g,176),w(b,128)].map((v)=>v.toString(16).padStart(2,'0')).join('');}
 export const dimAccents=Object.fromEntries(Object.entries(darkAccents).map(([k,v])=>[k,Object.fromEntries(Object.entries(v).map(([kk,vv])=>[kk,typeof vv==='string'&&vv.startsWith('#')?warmDim(vv):vv]))])) as unknown as typeof darkAccents;
 export function getThemeAccents(mode:AppThemeMode):ThemeAccents{return mode==='dark'?darkAccents:mode==='dim'?dimAccents:lightAccents;}
-export const accents=lightAccents;
+// NOTE: no `accents` export — same trap as `colors` above (it could only be the
+// light set). Use getThemeAccents(mode) via useAppPreferences().
 
 // ── Glass surfaces ─────────────────────────────────────────────────────────────────────
 // Used ONLY on floating chrome (nav bar, dialog, snackbar) via expo-blur, always over an

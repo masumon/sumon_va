@@ -21,7 +21,7 @@ def d(text):
 ])
 def test_positive_promises(text):
     r = d(text)
-    assert r and r["title"] and len(r["title"]) <= 80 and r["due_at"]
+    assert r and r["title"] and len(r["title"]) <= 80
 
 
 @pytest.mark.parametrize("text", [
@@ -43,12 +43,15 @@ def test_due_date_words():
     assert d("I'll send it by Friday")["due_at"] == datetime(2026, 11, 6, 10, 0, tzinfo=DHAKA)
 
 
-def test_vague_promise_defaults_to_next_day_ten():
-    assert d("দেখে বলছি")["due_at"] == datetime(2026, 11, 5, 10, 0, tzinfo=DHAKA)
+def test_vague_promise_gets_no_invented_deadline():
+    # B7: "দেখে বলছি" names no date and no time — the old code invented
+    # "tomorrow 10:00". A vague promise is stored with no deadline.
+    assert d("দেখে বলছি")["due_at"] is None
+    assert d("দেখে বলছি একটু পরে")["due_at"] is None
 
 
 def test_yesterday_is_not_tomorrow():
-    assert d("গতকাল পাঠাব ভেবেছিলাম, এখন করে দিচ্ছি")["due_at"].day == 5  # vague, not "কাল"
+    assert d("গতকাল পাঠাব ভেবেছিলাম, এখন করে দিচ্ছি")["due_at"] is None  # vague, not "কাল"
 
 
 def test_long_title_is_cut_to_80():

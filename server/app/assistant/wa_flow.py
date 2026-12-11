@@ -30,7 +30,7 @@ from app.assistant import channels as chan
 from app.assistant.channels import alerts, dispatch, platforms, wake
 from app.core.database import AsyncSessionLocal
 from app.core.notifications import create_notification
-from app.models.models import Setting
+from app.models.models import Notification, Setting
 from app.models.wa import InboxCommand, WaContact, WaMessage, WaNote, WaTask
 
 logger = logging.getLogger(__name__)
@@ -900,7 +900,7 @@ async def _group_gate(msg_id: uuid.UUID) -> bool:
         wcfg.use_scope(wcfg.scope_for_channel(contact.channel))
         cfg = await wcfg.load_config(db)
         window = ts.settings_grouping(cfg)
-        if not window or not cfg.get("enabled"):
+        if not window or not wcfg.is_active(cfg):
             return True
         body = privacy.unseal(msg.transcript or msg.body) or ""
         urgent = brain.rule_priority(body, cfg, contact, "other", False)[0] <= 2 or any(t.get("important") for t in (contact.tags or []))
@@ -956,8 +956,8 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     person_ids = await identity.person_contact_ids(db, contact)  # [contact.id] while nothing is linked
     wcfg.use_scope(wcfg.scope_for_channel(contact.channel))  # Cloud-API WhatsApp: the website's rules; everything else: the app's
     cfg = await presence.apply(db, await wcfg.load_config(db))
-    if not cfg.get("enabled"):
-        return
+    if not wcfg.is_active(cfg):
+        return  # master switch off OR emergency stop: no draft, no alert, no auto-send (a plain `enabled` check would let replies through when the switch was flipped back on while the stop was still set)
     if (msg.meta or {}).get("promo"):
         return  # promotional (operator / shop offer): spam folder only, nothing to answer or alert
     if not platforms.settings_for(cfg, platforms.platform_key(contact, cfg.get("custom_platforms")))["enabled"]:
@@ -1073,7 +1073,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                     select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.status != "draft")
                     .order_by(WaMessage.created_at.desc()).limit(10)
                 )).scalars().all()))
-                open_t = (await db.execute(select(WaTask.title).where(WaTask.contact_id == contact.id, WaTask.is_done == False).limit(5))).scalars().all()  # noqa: E712
+                open_t = (await db.execute(select(WaTask.title).where(WaTask.contact_id == contact.id, WaTask.is_done == False, WaTask.source != "abandoned").limit(5))).scalars().all()  # noqa: E712
                 better = await wa_ai.smart_auto_reply(db, contact, cfg, thread_msgs, notes, list(open_t))
                 if better:
                     # Brain approval: the proposal must pass guard_text AND
@@ -1138,7 +1138,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         # A missed call is not a sentence: explain it from what the inbox really knows, one alert per burst (call_context.py).
         wide = [m for m in await recent_messages(db, person_ids, 60) if m["id"] != msg.id]  # the whole person: SMS + WhatsApp + ...
         tasks = [{"title": t, "due_at": due} for t, due in (await db.execute(
-            select(WaTask.title, WaTask.due_at).where(WaTask.is_done == False, WaTask.contact_id.in_(person_ids)).limit(10))).all()]  # noqa: E712
+            select(WaTask.title, WaTask.due_at).where(WaTask.is_done == False, WaTask.source != "abandoned", WaTask.contact_id.in_(person_ids)).limit(10))).all()]  # noqa: E712
         ins = call_ctx.analyze(cfg, contact, wide, tasks, now, d.priority)
         if call_ctx.apply(d, ins, cfg, contact=contact, status=brain.current_status(cfg)):
             call_insight = ins
@@ -1180,7 +1180,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     one_way = brain.is_one_way_sms(contact, text_in) and not contact.is_family and not (msg.meta or {}).get("group")
     if d.category and (contact.category in (None, "", "spam", "social") or d.category == "spam" or (d.reason == "one_way_sms" and not contact.is_family) or one_way):
         contact.category = d.category  # a person sorted as business/personal keeps it until the owner changes it (one-way bank/OTP SMS stays business)
-    open_titles = {t for (t,) in (await db.execute(select(WaTask.title).where(WaTask.is_done == False, WaTask.contact_id == contact.id))).all()}  # noqa: E712
+    open_titles = {t for (t,) in (await db.execute(select(WaTask.title).where(WaTask.is_done == False, WaTask.source != "abandoned", WaTask.contact_id == contact.id))).all()}  # noqa: E712
     if msg.direction == "in" and not is_missed_call and not (msg.meta or {}).get("group") and d.reason not in ("blocked", "spam"):
         private = privacy.is_private(contact, d.category)
         asked = msg_plain or transcript or ""
@@ -1245,7 +1245,16 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         is_cb = "কলব্যাক করুন" in t["title"]
         if t["title"] not in open_titles and not (is_cb and any("কলব্যাক করুন" in o for o in open_titles)):
             due = brain._parse_dt(t.get("due")) if t.get("due") else None
-            db.add(WaTask(contact_id=contact.id, title=t["title"][:300], due_at=due, source="ai"))
+            # Brain-suggested tasks go through the SAME proposed gate as any
+            # other detected request: the owner confirms (source "confirmed")
+            # or deletes; the brain never creates a live obligation by itself.
+            task = WaTask(contact_id=contact.id, title=t["title"][:300], due_at=due, source=assignments.PROPOSED)
+            db.add(task)
+            await db.flush()
+            _conf = float(getattr(d, "confidence", 0.0) or 0.0)
+            await task_details.set_details(db, task.id, status="proposed", source_msg_id=msg.id,
+                                           confidence="high" if _conf >= 0.8 else "medium" if _conf >= 0.5 else "low",
+                                           assigner_contact_id=contact.id)
             open_titles.add(t["title"])
     # Decision trace (metadata only, no message text): why this reply/draft/
     # silence happened, for the panel and for later audits.
@@ -1413,7 +1422,7 @@ async def sweep_unprocessed(db: AsyncSession, now: datetime) -> int:
     alone (not even marked), so turning it back on still recovers its messages."""
     cfg = await wcfg.load_config(db, force=True, scope="app")
     web_cfg = await wcfg.load_config(db, force=True, scope="web")
-    if not cfg.get("enabled") and not web_cfg.get("enabled"):
+    if not wcfg.is_active(cfg) and not wcfg.is_active(web_cfg):
         return 0
     older = now - timedelta(minutes=max(ts.settings_grouping(cfg), ts.settings_grouping(web_cfg)) + 2)
     pairs = (await db.execute(select(WaMessage, WaContact).join(WaContact, WaContact.id == WaMessage.contact_id)
@@ -1426,9 +1435,9 @@ async def sweep_unprocessed(db: AsyncSession, now: datetime) -> int:
         if any(k in meta for k in HANDLED) or meta.get("merged_into") or meta.get("promo"):
             continue  # handled guard / merged twin / spam folder: never (re)processed
         is_wa = (c.channel or "whatsapp") == "whatsapp"
-        if is_wa and not web_cfg.get("enabled"):
+        if is_wa and not wcfg.is_active(web_cfg):
             continue
-        if not is_wa and not cfg.get("enabled"):
+        if not is_wa and not wcfg.is_active(cfg):
             continue
         if is_wa and not (c.unread or 0):
             continue  # the owner's own number writing to itself arrives unread=0/state=done; never answer himself
@@ -1481,7 +1490,7 @@ async def send_task_reminders(db: AsyncSession, now: datetime) -> int:
     lead = int((cfg.get("reminders") or {}).get("task_lead_min", 0) or 0)
     if not lead or not cfg.get("enabled"):
         return 0
-    tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.due_at.isnot(None), WaTask.source != assignments.PROPOSED)  # noqa: E712
+    tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned", WaTask.due_at.isnot(None), WaTask.source != assignments.PROPOSED)  # noqa: E712
                               .order_by(WaTask.due_at.asc()).limit(50))).scalars().all()
     try:
         sent_map = json.loads(await _get_val(db, "task_reminders") or "{}")
@@ -1504,6 +1513,43 @@ async def send_task_reminders(db: AsyncSession, now: datetime) -> int:
         await _set_val(db, "task_reminders", json.dumps({k: v for k, v in sent_map.items() if k in live}))
         await db.commit()
     return sent
+
+
+TASK_MAYBE_DONE_TYPE = "wa_task_maybe_done"  # "মনে হচ্ছে শেষ হয়েছে — নিশ্চিত করবেন?" suggestion, never an auto-close
+
+
+async def suggest_tasks_maybe_done(db: AsyncSession, contact: Any, *, commit: bool = False) -> int:
+    """The owner just answered this person, so their open tasks MIGHT be done.
+    Nothing is ever closed here — only a notification the owner can act on
+    (confirm via /tasks/{id}/progress or toggle). At most one suggestion per
+    contact per day, and none when nothing is open. Returns how many open
+    tasks the suggestion names. Best-effort: a suggestion must never break
+    the reply that triggered it, so any failure just means no suggestion."""
+    if contact is None or not getattr(contact, "id", None):
+        return 0
+    try:
+        open_titles = (await db.execute(select(WaTask.title).where(
+            WaTask.contact_id == contact.id, WaTask.is_done == False, WaTask.source != "abandoned"))).scalars().all()  # noqa: E712
+        if not open_titles:
+            return 0
+        since = utcnow() - timedelta(days=1)
+        recent = (await db.execute(select(Notification).where(
+            Notification.type == TASK_MAYBE_DONE_TYPE, Notification.is_deleted == False,  # noqa: E712
+            Notification.created_at >= since).order_by(Notification.created_at.desc()).limit(20))).scalars().all()
+        if any(str((getattr(n, "meta", None) or {}).get("contact_id") or "") == str(contact.id) for n in recent):
+            return 0  # already suggested today for this person
+        who = getattr(contact, "name", None) or (getattr(contact, "phone", "") or "").split(":")[-1]
+        names = ", ".join(f"“{t[:60]}”" for t in open_titles[:3])
+        await create_notification(
+            db, type=TASK_MAYBE_DONE_TYPE, severity="info",
+            title="মনে হচ্ছে শেষ হয়েছে — নিশ্চিত করবেন?",
+            body=f"{who}-কে উত্তর দিয়েছেন। এই কাজগুলো শেষ হয়ে থাকতে পারে: {names}। নিশ্চিত করলে তবেই বন্ধ হবে।",
+            link="/sumon/whatsapp", commit=commit,
+            meta={"contact_id": str(contact.id), "task_titles": [t[:80] for t in open_titles[:5]]})
+        return len(open_titles)
+    except Exception:  # noqa: BLE001 — the reply already happened; a missing suggestion is not an error
+        logger.exception("task maybe-done suggestion failed")
+        return 0
 
 
 async def send_unanswered_reminders(db: AsyncSession, now: datetime) -> int:
@@ -1663,6 +1709,13 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
     except Exception:  # noqa: BLE001
         logger.exception("task reminders failed")
         await db.rollback()
+    try:  # Memory+Tracking: a stuck/overdue task leaves one local note for the owner (no push, no message)
+        from app.assistant import memory_tracking as _mt
+
+        out["tracking"] = await _mt.check_tracking(db, now)
+    except Exception:  # noqa: BLE001 - a tracking note must never stop the housekeeping below
+        logger.exception("tracking check failed")
+        await db.rollback()
     try:
         out["reminded"] = await send_unanswered_reminders(db, now)
     except Exception:  # noqa: BLE001 - a reminder must never stop the housekeeping below
@@ -1678,8 +1731,9 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
     today = local.date().isoformat()
     if cfg.get("enabled") and cfg.get("notify", {}).get("digest") and await _get_val(db, "wa_digest_last") != today:
         hh = brain._hhmm(cfg["notify"].get("digest_time", "08:00")) or 480
-        if local.hour * 60 + local.minute >= hh:
-            await send_digest(db, cfg)
+        if local.hour * 60 + local.minute >= hh and await send_digest(db, cfg):
+            # the day-slot is set only when a digest actually went out —
+            # a quiet day must not consume the slot and hide tomorrow's.
             await _set_val(db, "wa_digest_last", today)
             out["digest"] = True
     # The phone app's own daily summary (its Settings switch); before this it existed only for the website's WhatsApp.
@@ -1687,11 +1741,14 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
         hh = brain._hhmm(app_cfg["notify"].get("digest_time", "08:00")) or 480
         if local.hour * 60 + local.minute >= hh and not alerts.in_quiet_hours(app_cfg.get("limits") or {}, local):
             try:
-                out["app_digest"] = await alerts.send_app_digest(db)
+                sent_app = await alerts.send_app_digest(db)
             except Exception:  # noqa: BLE001 - a summary must never break the minute tick
                 logger.exception("app digest failed")
                 await db.rollback()
-            await _set_val(db, "va_app_digest_last", today)
+                sent_app = False
+            if sent_app:
+                await _set_val(db, "va_app_digest_last", today)
+                out["app_digest"] = True
     if cfg.get("enabled") and await _get_val(db, "wa_token_check_last") != today:
         await _set_val(db, "wa_token_check_last", today)
         await _check_token(db)
@@ -1727,7 +1784,10 @@ async def _check_token(db: AsyncSession) -> None:
         await _alert_token(db)
 
 
-async def send_digest(db: AsyncSession, cfg: dict[str, Any]) -> None:
+async def send_digest(db: AsyncSession, cfg: dict[str, Any]) -> bool:
+    """The website's morning summary (its own WhatsApp only). Returns True
+    only when a digest actually went out — a quiet day sends nothing and
+    must not consume the day-slot (see run_cron)."""
     now = utcnow()
     # The website's morning summary covers only the website's own WhatsApp; the phone app's chats stay in the app.
     web = (WaContact.channel == "whatsapp") | (WaContact.channel.is_(None))
@@ -1735,10 +1795,10 @@ async def send_digest(db: AsyncSession, cfg: dict[str, Any]) -> None:
                                 .order_by(WaContact.priority, WaContact.last_message_at.desc()).limit(50))).scalars().all()
     urgent = [c for c in waiting if c.priority in (1, 2, 4)]
     tasks = (await db.execute(select(WaTask).outerjoin(WaContact, WaTask.contact_id == WaContact.id).where(
-        WaTask.is_done == False, WaTask.due_at != None, WaTask.due_at <= now + timedelta(days=1),  # noqa: E711,E712
+        WaTask.is_done == False, WaTask.source != "abandoned", WaTask.due_at != None, WaTask.due_at <= now + timedelta(days=1),  # noqa: E711,E712
         (WaTask.contact_id.is_(None)) | web).order_by(WaTask.due_at).limit(20))).scalars().all()
     if not waiting and not tasks:
-        return
+        return False
     lines = [f"{brain.bn_digits(len(waiting))} জন অপেক্ষায়, জরুরি {brain.bn_digits(len(urgent))} জন, আজকের/মেয়াদোত্তীর্ণ কাজ {brain.bn_digits(len(tasks))}টি।"]
     lines += [f"• {(c.name or c.phone)}: {(c.need or c.summary or '')[:70]}" for c in urgent[:5]]
     lines += [f"✓ {t.title[:80]}" for t in tasks[:4]]
@@ -1773,5 +1833,6 @@ async def send_digest(db: AsyncSession, cfg: dict[str, Any]) -> None:
                 f"{r['name']} ({brain.bn_digits(r['remaining_min'])} মিনিট বাকি)" for r in _rescue[:5]))
     except Exception:  # noqa: BLE001 — cost/window lines must never break the digest
         pass
-    await create_notification(db, type="wa_digest", severity="info", title="সকালের WhatsApp সারাংশ",
-                              body="\n".join(lines), link="/sumon/whatsapp")
+    note = await create_notification(db, type="wa_digest", severity="info", title="সকালের WhatsApp সারাংশ",
+                                     body="\n".join(lines), link="/sumon/whatsapp")
+    return note is not None  # the write itself failing = nothing went out

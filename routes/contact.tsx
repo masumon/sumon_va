@@ -20,7 +20,7 @@ import { HistoryImport } from '../src/va/HistoryImport';
 import { ContactMemory } from '../src/va/ContactMemory';
 import { ChatMenuButton } from '../src/va/ChatMenu';
 import { AppIcon } from '../src/ui/AppIcon';
-import { CATEGORY, CATEGORY_KEYS, categoryMeta, CHANNEL, MESSAGE_STATUS, MODE, PRIORITY, displayName } from '../src/va/labels';
+import { CATEGORY, CATEGORY_KEYS, categoryMeta, CHANNEL, MESSAGE_STATUS, MODE, PRIORITY, displayName, type PriorityMeta } from '../src/va/labels';
 import {
   autoSendInApp,
   callDirect,
@@ -686,7 +686,9 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   // নেই (manifest-ও এখনো blocked), তাই on-phone দাবি কখনো করা হয় না —
   // নোটে সৎভাবে ক্লাউড / ব্যক্তিগত-বন্ধ পথই দেখায়।
   const onDeviceReady = false;
-  const a11yOn = useMemo(() => (appActive ? isAccessibilityEnabled() : isAccessibilityEnabled()), [appActive]);
+  // appActive is a refresh trigger; isAccessibilityEnabled() takes no argument.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const a11yOn = useMemo(() => isAccessibilityEnabled(), [appActive]);
   const aliases = useLoad(() => (cid ? va.aliases(cid) : Promise.resolve({ contact_id: '', aliases: [] })), `aliases:${cid}`, 60000);
 
   useEffect(() => {
@@ -913,8 +915,9 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   const sendViaAutoClick = (msgText: string, clearAfter = false) => {
     if (!c || !chatPkg || !msgText.trim() || busy) return;
     if (!isAccessibilityEnabled()) {
-      showSnackbar(bn ? 'ফোন নিজে পাঠাতে হলে আগে ফোনের অনুমতি চালু করুন।' : 'Turn on the phone permission first so the phone can send it itself.', 'info');
-      openAccessibilitySettings();
+      // সেটিংস নিজে থেকে খুলে দেওয়া হয় না — মালিক "পাঠান" চেপেছেন, সেটিংসে যেতে চাননি।
+      // নিচের তথ্য-পাতার "অ্যাক্সেসিবিলিটি সেটিংস খুলুন" বোতামে চাপলে তবেই খুলবে।
+      showSnackbar(bn ? 'ফোন নিজে পাঠাতে হলে আগে অ্যাক্সেসিবিলিটি সেটিংসে “সুমনের ভার্চুয়াল সহকারী” চালু করুন — নিচের তথ্য-পাতায় বোতাম আছে।' : 'Turn on “Sumon’s Virtual Assistant” in Accessibility settings first — the button is in the info sheet below.', 'info');
       return;
     }
     const res = autoSendInApp(chatPkg, chatName, msgText.trim());
@@ -1024,7 +1027,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 </View>
                 {fallbacks.includes('auto') && !a11yOn ? (
                   <View style={{ marginTop: 4 }}>
-                    <AppButton variant="secondary" icon="cog-outline" label={bn ? 'ফোনের অনুমতি খুলুন' : 'Open phone permission'} onPress={() => { openAccessibilitySettings(); }} />
+                    <AppButton variant="secondary" icon="cog-outline" label={bn ? 'অ্যাক্সেসিবিলিটি সেটিংস খুলুন' : 'Open Accessibility settings'} onPress={() => { if (!openAccessibilitySettings()) showSnackbar(bn ? 'অ্যাক্সেসিবিলিটি সেটিংস খোলা যায়নি' : 'Could not open Accessibility settings', 'danger'); }} />
                   </View>
                 ) : null}
               </View>
@@ -1718,7 +1721,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
  */
 function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children }: {
   contact: Contact;
-  pr: { bn: string; en: string; tone: 'danger' | 'warning' | 'primary' | 'neutral' };
+  pr: PriorityMeta;
   familyAi: boolean;
   isPrivate: boolean;
   onClose: () => void;
@@ -1754,6 +1757,9 @@ function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children 
               {c.category === 'spam' ? <AppBadge label={bn ? 'স্প্যাম' : 'Spam'} tone="warning" /> : null}
               <AppBadge label={c.mode === 'auto' ? (bn ? 'নিজে উত্তর দেবে' : 'Replies by itself') : c.mode === 'telegram' ? (bn ? 'টেলিগ্রামে দেখে পাঠানো' : 'Approve in Telegram') : (bn ? 'আপনি দেখে পাঠাবেন' : 'You review and send')} tone={c.mode === 'auto' ? 'primary' : 'neutral'} />
             </View>
+            <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary }}>
+              {bn ? `জরুরির মাত্রা: ${pr.explainBn}` : `Urgency: ${pr.explainEn}`}
+            </Text>
             {isPrivate ? (
               <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 18, borderWidth: 1, borderColor: colors.primary + '44', backgroundColor: colors.primaryTint }}>
                 <View style={{ marginTop: 1 }}>

@@ -22,6 +22,19 @@ describe('vivoSetup (Phase 10 — Vivo চেকলিস্ট + FCM)', () => {
     expect(pause?.doneLabelBn).toContain('বন্ধ');
   });
 
+  test('অটোস্টার্ট ও High background power ধাপে আসল Vivo পাতা খোলে — অ্যাপ-তথ্যের ভুল পথ নয়', () => {
+    const autostart = VIVO_STEPS.find((s) => s.key === 'autostart');
+    expect(autostart?.open).toBe('autostart');
+    const autostartHow = autostart?.howBn.join(' ') ?? '';
+    expect(autostartHow).toContain('Autostart');
+    expect(autostartHow).toContain('খুঁজুন');
+    expect(autostartHow).not.toContain('সেটিংস → অ্যাপ → এই অ্যাপ → অটোস্টার্ট');
+
+    const highBg = VIVO_STEPS.find((s) => s.key === 'high-bg-power');
+    expect(highBg?.open).toBe('vivoPower');
+    expect(highBg?.howBn.join(' ') ?? '').toContain('Background power consumption management');
+  });
+
   test('ব্যাটারি ছাড় ব্রিজ থেকে পড়া যায়; বাকিগুলো মালিকের টিক — ভান করা হয় না', () => {
     expect(vivoStepDone('battery-unrestricted', { batteryExempt: true, serviceAlive: true })).toBe(true);
     expect(vivoStepDone('battery-unrestricted', { batteryExempt: false, serviceAlive: false })).toBe(false);

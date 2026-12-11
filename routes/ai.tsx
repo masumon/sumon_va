@@ -122,9 +122,9 @@ export default function AiScreen() {
         <>
           <Hero icon="brain" eyebrow={bn ? 'AI সংযোগ' : 'AI connection'} title={workingCount ? (bn ? `${num(workingCount, true)}টি AI সচল আছে` : `${workingCount} AI working`) : workingCount === 0 ? (bn ? 'কোনো AI চলছে না' : 'No AI working') : (bn ? 'AI অবস্থা জানা যায়নি' : 'AI status unknown')} subtitle={bn ? 'একটা ব্যস্ত হলে সহকারী নিজে অন্যটায় চলে যাবে। চাবি এখানে দেখানো হয় না।' : 'If one is busy, the assistant moves to the next by itself. Keys are never shown here.'}>
             <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
-              <HeroStat value={formatBangladeshNumber(h.today.count, language)} label={bn ? 'আজকের ব্যবহার' : 'Used today'} />
-              <HeroStat value={formatBangladeshNumber(h.today.paid, language)} label={bn ? 'পেইড ব্যবহার' : 'Paid use'} />
-              <HeroStat value={formatBangladeshNumber(h.connections.length, language)} label={bn ? 'সংযোগ' : 'Connections'} />
+              <HeroStat value={formatBangladeshNumber(h.today?.count ?? 0, language)} label={bn ? 'আজকের ব্যবহার' : 'Used today'} />
+              <HeroStat value={formatBangladeshNumber(h.today?.paid ?? 0, language)} label={bn ? 'পেইড ব্যবহার' : 'Paid use'} />
+              <HeroStat value={formatBangladeshNumber(hubConns?.length ?? 0, language)} label={bn ? 'সংযোগ' : 'Connections'} />
             </View>
           </Hero>
           {hubConns ? (
@@ -140,7 +140,7 @@ export default function AiScreen() {
           </Card>
           {h.last_error?.text ? <Card icon="alert-circle-outline" title={bn ? 'শেষ সমস্যা' : 'Last problem'}><Text style={{ opacity: 0.85 }}>{humanizeAiError(h.last_error.text, bn)}</Text></Card> : null}
 
-          {h.connections.length > 0 && h.best ? (
+          {hubConns && hubConns.length > 0 && h.best ? (
             <Card icon="auto-fix" title={bn ? 'কোন কাজে কোন AI এখন সেরা' : 'Best AI for each job'}>
               <Text style={{ fontSize: 12.5, color: colors.textSecondary, marginBottom: 6 }}>
                 {bn ? 'একটি AI-এর সীমা শেষ হলে বা বন্ধ থাকলে সঙ্গে সঙ্গে পরের AI কাজ করবে। প্রতি ২০ মিনিটে নিজে থেকেই পরীক্ষা হয়।' : 'If one AI hits a limit or fails, the next takes over automatically. Health is checked every 20 minutes.'}
@@ -160,9 +160,9 @@ export default function AiScreen() {
             </Card>
           ) : null}
 
-          {h.connections.length === 0 ? <EmptyNote icon="key-outline" text={bn ? 'এখনও কোনো AI চাবি নেই। নিচে যোগ করুন। Gemini বা Groq-এর ফ্রি চাবি দিয়ে শুরু করতে পারেন।' : 'No AI key yet. Add one below — a free Gemini or Groq key is a good start.'} /> : null}
-          {h.connections.length > 1 ? <Text style={{ opacity: 0.75, fontSize: 12 }}>{bn ? 'ওপরে তুললে আগে ব্যবহার হবে, নিচে নামালে পরে।' : 'Move up to use it earlier, down to use it later.'}</Text> : null}
-          {h.connections.map((c, i) => {
+          {(hubConns?.length ?? 0) === 0 ? <EmptyNote icon="key-outline" text={bn ? 'এখনও কোনো AI চাবি নেই। নিচে যোগ করুন। Gemini বা Groq-এর ফ্রি চাবি দিয়ে শুরু করতে পারেন।' : 'No AI key yet. Add one below — a free Gemini or Groq key is a good start.'} /> : null}
+          {(hubConns?.length ?? 0) > 1 ? <Text style={{ opacity: 0.75, fontSize: 12 }}>{bn ? 'ওপরে তুললে আগে ব্যবহার হবে, নিচে নামালে পরে।' : 'Move up to use it earlier, down to use it later.'}</Text> : null}
+          {(hubConns ?? []).map((c, i) => {
             const st = STATUS[c.status];
             return (
               <Card key={c.id} title={`${bn ? num(i + 1, true) : i + 1}. ${c.label || c.provider}`}>
@@ -178,14 +178,14 @@ export default function AiScreen() {
                 <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
                   <AppButton variant="secondary" label={bn ? 'পরীক্ষা করুন' : 'Test'} icon="flash-outline" loading={busy === c.id} onPress={() => void act(c.id, () => va.aiTest(c.id), bn ? 'পরীক্ষা হয়েছে' : 'Tested')} />
                   <AppButton variant="secondary" label="↑" accessibilityLabel={bn ? 'ওপরে তুলুন (আগে ব্যবহার হবে)' : 'Move up (used earlier)'} disabled={i === 0} onPress={() => void act(c.id, () => va.aiPatch(c.id, { move: -1 }))} />
-                  <AppButton variant="secondary" label="↓" accessibilityLabel={bn ? 'নিচে নামান (পরে ব্যবহার হবে)' : 'Move down (used later)'} disabled={i === h.connections.length - 1} onPress={() => void act(c.id, () => va.aiPatch(c.id, { move: 1 }))} />
+                  <AppButton variant="secondary" label="↓" accessibilityLabel={bn ? 'নিচে নামান (পরে ব্যবহার হবে)' : 'Move down (used later)'} disabled={i === (hubConns?.length ?? 0) - 1} onPress={() => void act(c.id, () => va.aiPatch(c.id, { move: 1 }))} />
                   <AppButton variant="secondary" label={c.tier === 'free' ? (bn ? 'পেইড হিসেবে রাখুন' : 'Mark paid') : (bn ? 'ফ্রি হিসেবে রাখুন' : 'Mark free')} onPress={() => void act(c.id, () => va.aiPatch(c.id, { tier: c.tier === 'free' ? 'paid' : 'free' }))} />
                   <AppButton variant="danger" label={bn ? 'মুছুন' : 'Remove'} onPress={() => setDrop(c)} />
                 </View>
               </Card>
             );
           })}
-          {h.connections.length > 0 ? <AppButton variant="secondary" icon="flash" label={bn ? 'সবগুলো একসাথে পরীক্ষা করুন' : 'Test all together'} loading={busy === 'all'} onPress={() => void act('all', () => va.aiTestAll(), bn ? 'সব পরীক্ষা হয়েছে' : 'All tested')} /> : null}
+          {(hubConns?.length ?? 0) > 0 ? <AppButton variant="secondary" icon="flash" label={bn ? 'সবগুলো একসাথে পরীক্ষা করুন' : 'Test all together'} loading={busy === 'all'} onPress={() => void act('all', () => va.aiTestAll(), bn ? 'সব পরীক্ষা হয়েছে' : 'All tested')} /> : null}
 
           <Card icon="key-plus" title={bn ? 'নতুন AI চাবি যোগ করুন' : 'Add a new AI key'}>
             <Text style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary, marginBottom: 8 }}>
@@ -243,8 +243,8 @@ export default function AiScreen() {
 
           <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (পেইড নিয়ম, ফোনের মডেল ও পরীক্ষা)' : 'Show more details (paid rule, on-phone model & test)'}>
             <Card icon="wallet-outline" title={bn ? 'টাকা লাগে এমন AI-এর নিয়ম' : 'Paid AI rule'}>
-              <ToggleRow label={bn ? 'ফ্রি শেষ হলে টাকার AI ব্যবহার করবে' : 'Use paid AI when free runs out'} hint={bn ? 'বন্ধ থাকলে শুধু ফ্রি AI চলবে, টাকা লাগবে না।' : 'Off means free AI only.'} value={h.prefs.allow_paid} onChange={(v) => void act('prefs', () => va.aiPrefs({ allow_paid: v }))} />
-              {h.prefs.allow_paid ? <ChipGroup<(typeof CAPS)[number]> label={bn ? 'দিনে সর্বোচ্চ কতবার টাকার AI চলবে' : 'Paid use per day, at most'} options={CAPS} value={String(h.prefs.paid_daily_cap) as (typeof CAPS)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void act('prefs', () => va.aiPrefs({ paid_daily_cap: Number(c) })); }} /> : null}
+              <ToggleRow label={bn ? 'ফ্রি শেষ হলে টাকার AI ব্যবহার করবে' : 'Use paid AI when free runs out'} hint={bn ? 'বন্ধ থাকলে শুধু ফ্রি AI চলবে, টাকা লাগবে না।' : 'Off means free AI only.'} value={h.prefs?.allow_paid ?? false} onChange={(v) => void act('prefs', () => va.aiPrefs({ allow_paid: v }))} />
+              {h.prefs?.allow_paid ? <ChipGroup<(typeof CAPS)[number]> label={bn ? 'দিনে সর্বোচ্চ কতবার টাকার AI চলবে' : 'Paid use per day, at most'} options={CAPS} value={String(h.prefs?.paid_daily_cap ?? 0) as (typeof CAPS)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void act('prefs', () => va.aiPrefs({ paid_daily_cap: Number(c) })); }} /> : null}
             </Card>
 
             <OnDeviceCard />

@@ -299,11 +299,12 @@ async def test_a_proposed_task_records_its_evidence_when_the_sql_exists(Session,
         assert d["status"] == "proposed" and d["source_msg_id"] == str(m.id) and d["confidence"] == "high"
 
 
-def test_task_reminder_stages_fire_once_each_and_never_for_old_or_undated_tasks():
+def test_task_reminder_stages_fire_once_each_and_never_for_undated_tasks():
     soon, late = NOW + timedelta(minutes=30), NOW - timedelta(hours=2)
     assert asg.reminder_kind(soon, NOW, 60, None) == "due" and asg.reminder_kind(soon, NOW, 60, "due") is None
     assert asg.reminder_kind(late, NOW, 60, "due") == "late" and asg.reminder_kind(late, NOW, 60, "late") is None
-    assert asg.reminder_kind(NOW - timedelta(days=9), NOW, 60, None) is None and asg.reminder_kind(None, NOW, 60, None) is None
+    assert asg.reminder_kind(NOW - timedelta(days=9), NOW, 60, None) == "late"  # B6: long-overdue is still reminded, never silently dropped
+    assert asg.reminder_kind(None, NOW, 60, None) is None
     assert asg.reminder_kind(soon, NOW, 0, None) is None  # off
 
 

@@ -18,6 +18,13 @@
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
   <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+  <!-- startBluetoothSco() on API < 31 needs the classic BLUETOOTH permission (normal, auto-granted);
+       without it a Bluetooth briefing throws SecurityException and the whole TTS briefing fails. -->
+  <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+  <!-- Alert.louder() raises the alarm stream with setStreamVolume: without this (normal,
+       auto-granted) Android refuses to raise the volume, so a p1 alarm stays quiet — and the
+       try/catch around it hides the failure completely. -->
+  <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
   <uses-permission android:name="android.permission.CALL_PHONE" />
   <!-- SYSTEM_ALERT_WINDOW removed (audit K2, 2026-12-06): declared but never used — no overlay
        window is ever created (no TYPE_APPLICATION_OVERLAY anywhere). An unused sensitive

@@ -9,7 +9,7 @@ import { Page } from '../src/va/Page';
 import { Hero } from '../src/va/Hero';
 import { useAppActive } from '../src/va/hooks';
 import { num } from '../src/va/bd';
-import { getStatus, isFcmWakeAvailable, openAppSettings, openBatterySettings, openBatteryUsageSettings, setFcmWake } from '../modules/va-bridge';
+import { getStatus, isFcmWakeAvailable, openAppSettings, openAutostartSettings, openBatterySettings, openBatteryUsageSettings, openVivoBackgroundPowerSettings, setFcmWake } from '../modules/va-bridge';
 import { PREF_FCM_WAKE, PREF_VIVO_DONE, readBoolPref, readPref, writeBoolPref, writePref } from '../src/va/localPrefs';
 import { VIVO_STEPS, fcmNoteBn, vivoStepDone, type VivoStepKey } from '../src/va/vivoSetup';
 
@@ -25,7 +25,15 @@ export default function VivoSetupScreen() {
   const [doneManual, setDoneManual] = useState<VivoStepKey[]>([]);
   const [fcmOn, setFcmOn] = useState(false);
   const appActive = useAppActive();
-  const bridge = appActive ? getStatus() : getStatus();
+  // Setup পাতার মতো ২ সেকেন্ডে একবার অবস্থা আবার পড়া হয় — সেটিংস থেকে ফিরে
+  // এলে যাচাই-করা ধাপের টিক (ব্যাটারি-ছাড়) সাথে সাথে ঠিক দেখায়।
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (!appActive) return undefined;
+    const id = setInterval(() => setTick((t) => t + 1), 2000);
+    return () => clearInterval(id);
+  }, [appActive]);
+  const bridge = getStatus();
   const firebaseHere = isFcmWakeAvailable();
 
   useEffect(() => {
@@ -66,6 +74,12 @@ export default function VivoSetupScreen() {
     const auto = vivoStepDone(s.key, bridge);
     return auto === true || (auto === null && doneManual.includes(s.key));
   }).length;
+  // হাতে টিক দেওয়া ধাপ যাচাই হয়নি — সেটা যাচাই-করা টিকের মতো দেখানো যাবে না।
+  // (৪টি ধাপ ফোন যাচাই করতেই পারে না, তাই "সব প্রস্তুত" শুধু তখনই যখন হাতে টিক
+  // দেওয়ার কিছুই বাকি নেই — আর যাচাই-হয়নি সংখ্যাটা ব্যাজেই লেখা থাকে।)
+  const manualDoneCount = VIVO_STEPS.filter((s) => vivoStepDone(s.key, bridge) === null && doneManual.includes(s.key)).length;
+  const allDone = doneCount === VIVO_STEPS.length;
+  const allVerified = allDone && manualDoneCount === 0;
 
   return (
     <Page title={bn ? 'ফোনের সেটআপ (Vivo)' : 'Phone setup (Vivo)'} subtitle={bn ? 'অ্যাপ যাতে বন্ধ না হয়' : 'So the app keeps running'} back={bn ? 'আরও' : 'More'}>
@@ -73,10 +87,15 @@ export default function VivoSetupScreen() {
       <Card title={bn ? `হয়েছে ${num(doneCount, bn)}টি / মোট ${num(VIVO_STEPS.length, bn)}টি` : `${doneCount} of ${VIVO_STEPS.length} done`}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
           <View style={{ flex: 1, height: 8, borderRadius: 999, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}>
-            <View style={{ width: `${Math.round((doneCount / VIVO_STEPS.length) * 100)}%`, height: '100%', borderRadius: 999, backgroundColor: doneCount === VIVO_STEPS.length ? colors.success : colors.primary }} />
+            <View style={{ width: `${Math.round((doneCount / VIVO_STEPS.length) * 100)}%`, height: '100%', borderRadius: 999, backgroundColor: allVerified ? colors.success : colors.primary }} />
           </View>
-          <AppBadge tone={doneCount === VIVO_STEPS.length ? 'success' : 'warning'} label={doneCount === VIVO_STEPS.length ? (bn ? 'সব প্রস্তুত ✓' : 'All ready ✓') : (bn ? `আর ${num(VIVO_STEPS.length - doneCount, bn)}টি বাকি` : `${VIVO_STEPS.length - doneCount} left`)} />
+          <AppBadge tone={allVerified ? 'success' : 'warning'} label={allVerified ? (bn ? 'সব প্রস্তুত ✓' : 'All ready ✓') : allDone ? (bn ? `সব টিক ✓ · ${num(manualDoneCount, bn)}টি যাচাই হয়নি` : `All ticked ✓ · ${manualDoneCount} unverified`) : (bn ? `আর ${num(VIVO_STEPS.length - doneCount, bn)}টি বাকি` : `${VIVO_STEPS.length - doneCount} left`)} />
         </View>
+        {allDone && !allVerified ? (
+          <Text style={{ marginBottom: 8, fontSize: 12.5, lineHeight: 18, color: colors.warning }}>
+            {bn ? 'হাতে টিক দেওয়া ধাপগুলো ফোন নিজে যাচাই করতে পারে না — সেটিংসে গিয়ে একবার দেখে নিন, সত্যিই চালু আছে কি না।' : 'Steps you ticked by hand cannot be verified by the phone — check once in Settings that they are really on.'}
+          </Text>
+        ) : null}
         <Text style={{ lineHeight: 22, color: colors.textPrimary }}>
           {bn ? 'Vivo ফোন ব্যাটারি বাঁচাতে পেছনে চলা অ্যাপ বন্ধ করে দেয়। নিচের ধাপগুলো করে নিলে ২–৩ দিন অ্যাপ না খুললেও WhatsApp আর SMS চলবে।' : 'Vivo phones kill background apps to save battery. Do these steps once and WhatsApp (server path) and SMS keep working for 2–3 days without opening the app.'}
         </Text>
@@ -93,12 +112,20 @@ export default function VivoSetupScreen() {
               <Text key={i} style={{ fontSize: 13.5, lineHeight: 21, color: colors.textPrimary }}>• {h}</Text>
             ))}
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-              {s.open === 'batteryUsage' ? (
-                <AppButton variant="secondary" icon="battery-charging" label={bn ? 'ব্যাটারি ব্যবহার খুলুন' : 'Open battery usage'} onPress={() => { openBatteryUsageSettings(); }} />
+              {s.open === 'vivoPower' ? (
+                <AppButton variant="secondary" icon="battery-charging" label={bn ? 'Vivo-র ব্যাটারি পাতা খুলুন' : 'Open Vivo battery page'} onPress={() => {
+                  if (!openVivoBackgroundPowerSettings()) showSnackbar(bn ? 'Vivo-র সঠিক পাতা সরাসরি খোলা যায়নি — ব্যাটারি ব্যবহারের পাতা খুলেছে, সেখান থেকে ফিরে সেটিংস → ব্যাটারি → Background power consumption management খুঁজুন' : 'The exact Vivo page could not be opened directly — the battery usage page opened instead', 'info');
+                }} />
+              ) : s.open === 'autostart' ? (
+                <AppButton variant="secondary" icon="cog-outline" label={bn ? 'অটোস্টার্ট পাতা খুলুন' : 'Open autostart page'} onPress={() => {
+                  if (!openAutostartSettings()) showSnackbar(bn ? 'অটোস্টার্ট পাতা সরাসরি খোলা যায়নি — অ্যাপের তথ্য খুলেছে, সেখান থেকে ফিরে সেটিংসে “Autostart” খুঁজুন' : 'The autostart page could not be opened directly — app info opened instead', 'info');
+                }} />
+              ) : s.open === 'batteryUsage' ? (
+                <AppButton variant="secondary" icon="battery-charging" label={bn ? 'ব্যাটারি ব্যবহার খুলুন' : 'Open battery usage'} onPress={() => { if (!openBatteryUsageSettings()) showSnackbar(bn ? 'ব্যাটারি ব্যবহারের পাতা খোলা যায়নি' : 'Could not open the battery usage page', 'danger'); }} />
               ) : s.open === 'battery' ? (
-                <AppButton variant="secondary" icon="battery-charging" label={bn ? 'ব্যাটারি-ছাড় চান' : 'Request battery exemption'} onPress={() => { openBatterySettings(); }} />
+                <AppButton variant="secondary" icon="battery-charging" label={bn ? 'ব্যাটারি-ছাড় চান' : 'Request battery exemption'} onPress={() => { if (!openBatterySettings()) showSnackbar(bn ? 'ব্যাটারি-ছাড়ের পাতা খোলা যায়নি' : 'Could not open the battery exemption page', 'danger'); }} />
               ) : s.open === 'app' ? (
-                <AppButton variant="secondary" icon="cog-outline" label={bn ? 'অ্যাপের তথ্য খুলুন' : 'Open app info'} onPress={() => { openAppSettings(); }} />
+                <AppButton variant="secondary" icon="cog-outline" label={bn ? 'অ্যাপের তথ্য খুলুন' : 'Open app info'} onPress={() => { if (!openAppSettings()) showSnackbar(bn ? 'অ্যাপের তথ্যের পাতা খোলা যায়নি' : 'Could not open app info', 'danger'); }} />
               ) : null}
               {auto === null ? (
                 <AppButton variant={done ? 'secondary' : 'primary'} label={done ? (bn ? '✓ করেছি' : '✓ Done') : (bn ? 'করেছি, টিক দিন' : 'Mark done')} onPress={() => toggleManual(s.key, !done)} />
@@ -108,6 +135,9 @@ export default function VivoSetupScreen() {
                 </Text>
               )}
             </View>
+            {auto === null && done ? (
+              <Text style={{ marginTop: 6, fontSize: 12.5, color: colors.textMuted }}>{bn ? 'আপনি টিক দিয়েছেন — ফোন এটা যাচাই করতে পারে না।' : 'Ticked by you — the phone cannot verify this.'}</Text>
+            ) : null}
           </Card>
         );
       })}

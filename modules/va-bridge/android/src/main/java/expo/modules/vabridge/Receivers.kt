@@ -114,8 +114,10 @@ class VaNotificationListener : NotificationListenerService() {
       val rawTitle = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
       val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
       // Native replacement for MacroDroid: capture WhatsApp / Messenger missed call notifications before CATEGORY_CALL filter skips them.
-      if (rawTitle.isNotEmpty() && text.isNotEmpty() && !MISSED_SUMMARY.containsMatchIn(rawTitle) &&
-        (n.category == Notification.CATEGORY_CALL || MISSED_CALL_NOTIF.containsMatchIn(text)) && MISSED_CALL_NOTIF.containsMatchIn(text)) {
+      // (Was `(category == CALL || regex) && regex` — the category half could never change the
+      // outcome, so it is dropped; the text itself must say "missed call". Category CALL alone
+      // is NOT enough: a ringing/in-progress call would be misfiled as missed.)
+      if (rawTitle.isNotEmpty() && text.isNotEmpty() && !MISSED_SUMMARY.containsMatchIn(rawTitle) && MISSED_CALL_NOTIF.containsMatchIn(text)) {
         val (callChat, _) = chatOf(extras)
         if (callChat.isNotEmpty() && callChat.lowercase() !in SELF_NAMES) {
           val mcKey = "${sbn.packageName}|$callChat|${sbn.postTime / 60000}"
@@ -508,6 +510,11 @@ object Presence {
   private var lastKey = ""
   private var screenReceiver: BroadcastReceiver? = null
   private var stepListener: android.hardware.SensorEventListener? = null
+  // The one-shot significant-motion listener re-arms itself on every trigger; keep it (and its
+  // sensor) so stop() can cancel it — before, it was a local that leaked and kept re-arming
+  // forever after the service stopped.
+  private var motionListener: android.hardware.TriggerEventListener? = null
+  private var motionSensor: android.hardware.Sensor? = null
 
   @Synchronized
   fun start(ctx: Context) {
@@ -547,6 +554,8 @@ object Presence {
         val l = object : android.hardware.TriggerEventListener() {
           override fun onTrigger(e: android.hardware.TriggerEvent?) { movedAt = System.currentTimeMillis(); sm.requestTriggerSensor(this, sensor) }  // one-shot: re-arm
         }
+        motionListener = l
+        motionSensor = sensor
         sm.requestTriggerSensor(l, sensor)
       }
     } catch (_: Exception) {}
@@ -562,8 +571,13 @@ object Presence {
     try {
       val sm0 = app.getSystemService(Context.SENSOR_SERVICE) as android.hardware.SensorManager
       stepListener?.let { sm0.unregisterListener(it) }
+      val ml = motionListener
+      val ms = motionSensor
+      if (ml != null && ms != null) sm0.cancelTriggerSensor(ml, ms)
     } catch (_: Exception) {}
     stepListener = null
+    motionListener = null
+    motionSensor = null
   }
 
   private fun position(ctx: Context): Pair<Double, Double>? {

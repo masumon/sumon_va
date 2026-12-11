@@ -14,6 +14,49 @@
  */
 
 import { bd } from './bd';
+import { VaError, va, type DigestLatest } from './api';
+
+/**
+ * সার্ভারের সকালের ডাইজেস্ট (GET /admin/wa/digest/latest) — 404 মানে পুরোনো
+ * সার্ভার: null ফেরে, অ্যাপ নিজের হিসাবে দেখায়। অন্য ত্রুটি সত্যি করে ছোড়া হয়।
+ */
+export async function loadServerDigest(): Promise<DigestLatest | null> {
+  try {
+    return await va.digestLatest();
+  } catch (e) {
+    if (e instanceof VaError && e.status === 404) return null;
+    throw e;
+  }
+}
+
+export type DigestPendingItem = { title: string; detail?: string | null; contactId?: string | null };
+
+/** সকালের ডাইজেস্টের বাকি তালিকা (window-rescue আইটেমসহ) — সার্ভার দিলে তবেই
+ *  দেখানো হয়। আকৃতি এখনো চূড়ান্ত নয় বলে ঢিলেঢালা: স্ট্রিংয়ের তালিকা, অবজেক্টের
+ *  তালিকা, বা {items: [...]} — কোনোটাই না মিললে খালি তালিকা, কখনো বানানো নয়। */
+export function digestPendingItems(latest: DigestLatest | null | undefined): DigestPendingItem[] {
+  const raw = latest?.pending;
+  if (raw === undefined || raw === null) return [];
+  const list: unknown[] = Array.isArray(raw) ? raw : (typeof raw === 'object' && Array.isArray((raw as { items?: unknown }).items) ? (raw as { items: unknown[] }).items : []);
+  const out: DigestPendingItem[] = [];
+  for (const it of list) {
+    if (typeof it === 'string') {
+      const title = it.trim();
+      if (title) out.push({ title });
+      continue;
+    }
+    if (typeof it !== 'object' || it === null) continue;
+    const r = it as Record<string, unknown>;
+    const title = typeof r.title === 'string' ? r.title.trim() : typeof r.name === 'string' ? r.name.trim() : typeof r.who === 'string' ? r.who.trim() : typeof r.text === 'string' ? r.text.trim() : '';
+    if (!title) continue;
+    out.push({
+      title,
+      detail: typeof r.detail === 'string' ? r.detail : typeof r.why === 'string' ? r.why : typeof r.summary === 'string' ? r.summary : null,
+      contactId: typeof r.contact_id === 'string' ? r.contact_id : typeof r.cid === 'string' ? r.cid : null,
+    });
+  }
+  return out;
+}
 
 export const WHATSAPP_FREE_REPLIES_PER_MONTH = 1000;
 

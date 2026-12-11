@@ -18,7 +18,16 @@ object AutoSendQueue {
 
   @Volatile private var pending: Pending? = null
 
+  // Honest outcome of the last armed attempt, so the caller can tell
+  // "WhatsApp really sent" from "chat opened but Send was never tapped"
+  // instead of assuming success (that assumption hid the SMS fallback).
+  @Volatile var lastResult: String? = null
+    private set
+  @Volatile var lastResultAt: Long = 0L
+    private set
+
   fun arm(pkg: String, targetName: String = "", ttlMs: Long = 15_000L) {
+    lastResult = null
     pending = Pending(pkg, targetName.trim(), System.currentTimeMillis() + ttlMs)
   }
 
@@ -26,13 +35,37 @@ object AutoSendQueue {
     val p = pending ?: return null
     if (System.currentTimeMillis() > p.expiresAt) {
       pending = null
+      if (lastResult == null) { lastResult = "expired"; lastResultAt = System.currentTimeMillis() }
       return null
     }
     return if (pkg != null && p.pkg == pkg) p.targetName else null
   }
 
-  fun disarm() {
+  fun disarm(reason: String = "disarmed") {
+    if (pending != null && lastResult == null) {
+      lastResult = reason
+      lastResultAt = System.currentTimeMillis()
+    }
     pending = null
+  }
+
+  fun markTapped() {
+    lastResult = "tapped"
+    lastResultAt = System.currentTimeMillis()
+    pending = null
+  }
+
+  /** Waits (on a background thread) for the tap outcome. True only when Send was really tapped. */
+  fun awaitTapped(timeoutMs: Long): Boolean {
+    val deadline = System.currentTimeMillis() + timeoutMs
+    while (System.currentTimeMillis() < deadline) {
+      when (lastResult) {
+        "tapped" -> return true
+        null -> Thread.sleep(200)
+        else -> return false
+      }
+    }
+    return lastResult == "tapped"
   }
 }
 
@@ -96,8 +129,8 @@ class VaAutoSendService : AccessibilityService() {
     try {
       val btn = findSendButton(root, pkg) ?: return
       if (btn.isClickable && btn.isEnabled) {
-        AutoSendQueue.disarm()
-        btn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val clicked = btn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        if (clicked) AutoSendQueue.markTapped() else AutoSendQueue.disarm("tap_failed")
       }
     } catch (_: Exception) {
       AutoSendQueue.disarm()

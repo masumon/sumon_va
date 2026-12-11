@@ -5,4 +5,7 @@
   android:accessibilityFlags="flagDefault|flagReportViewIds"
   android:canRetrieveWindowContent="true"
   android:notificationTimeout="150"
-  android:packageNames="com.whatsapp,com.whatsapp.w4b,org.telegram.messenger,org.thunderdog.challegram,com.viber.voip" />
+  <!-- Must list every app AutoSendQueue can arm (VaAutoSendService.kt): Messenger and IMO were
+       missing here, so the service never received their events and auto-send silently never
+       fired for them, although the send-button/header tables already covered them. -->
+  android:packageNames="com.whatsapp,com.whatsapp.w4b,com.facebook.orca,com.facebook.mlite,org.telegram.messenger,org.thunderdog.challegram,com.imo.android.imoim,com.imo.android.imous,com.viber.voip" />

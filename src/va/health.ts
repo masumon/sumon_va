@@ -10,7 +10,7 @@ const bd = (n: number | string) => String(n).replace(/\d/g, (d) => '০১২৩
  * and carries a fix target. The banner, the Health screen and the problem notification all read this one function.
  */
 export type Severity = 'critical' | 'warn' | 'info';
-export type Fix = { route?: string; action?: 'restart-sync' | 'retry' | 'app-settings'; bn: string; en: string };
+export type Fix = { route?: string; action?: 'restart-sync' | 'retry'; bn: string; en: string };
 export type Issue = { key: string; severity: Severity; bn: string; en: string; whyBn: string; whyEn: string; fix?: Fix };
 
 export type HealthInputs = {
@@ -48,6 +48,13 @@ export function computeIssues({ bridge, overview, overviewError, channels, hub, 
 
   if (bridge.queued > 0) {
     out.push({ key: 'queued', severity: 'warn', bn: `${bd(bridge.queued)}টি বার্তা পাঠানো বাকি`, en: `${bridge.queued} messages waiting to upload`, whyBn: 'ইন্টারনেট ছিল না। ইন্টারনেট এলে বার্তাগুলো নিজে থেকেই চলে যাবে, কিছু হারাবে না।', whyEn: 'There was no internet. They go up by themselves when it returns; nothing is lost.', fix: { action: 'retry', bn: 'এখনই চেষ্টা করুন', en: 'Try now' } });
+  }
+
+  // লিসেনারের অনুমতি চালু থাকলেও সে আসলে যুক্ত না থাকলে কোনো বার্তাই আসে না —
+  // অনুমতির টিক একা সত্য বলে না। listenerConnected পুরোনো বিল্ডে undefined হতে পারে,
+  // তখন (অজানা) কোনো সমস্যা ধরা হয় না।
+  if (bridge.notificationAccess && bridge.listenerConnected === false) {
+    out.push({ key: 'listener-unbound', severity: 'warn', bn: 'বার্তা পড়ার লিসেনার যুক্ত নেই', en: 'Message listener is not connected', whyBn: 'বার্তা পড়ার অনুমতি চালু আছে, কিন্তু ফোনের লিসেনার এখন যুক্ত নেই (ফোন থামিয়ে দিয়েছে বা জোর করে বন্ধ হয়েছে)। তাই নতুন বার্তা আসছে না। অনুমতির পাতায় গিয়ে বার্তা পড়া একবার বন্ধ করে আবার চালু করুন।', whyEn: 'Notification access is on, but the listener is not connected right now, so no new messages arrive. Switch message reading off and on again on the Permissions page.', fix: { route: '/setup', bn: 'অনুমতি দেখুন', en: 'Check permissions' } });
   }
 
   const missing = PERMISSIONS.filter((p) => p.grade === 'must' && !p.ok(bridge));

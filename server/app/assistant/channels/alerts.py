@@ -399,9 +399,39 @@ async def clear_held_for_contact(db: AsyncSession, contact: WaContact) -> None:
     db.add(InboxCommand(device_id=None, kind="clear_alert", target=cid, body="", msg_id=contact.id))
 
 
+def normalize_owner_number(raw: str) -> str:
+    """Canonical digits with country code for the owner's 2nd WhatsApp number.
+
+    The phone relay opens https://wa.me/<number> and matches notification
+    reply boxes by number, so "017XXXXXXXX", "+88017XXXXXXXX" and
+    "88017XXXXXXXX" must all queue as the SAME canonical target — otherwise
+    the WhatsApp path misses and the report silently falls back to SMS.
+    Non-number targets (a saved contact name) pass through trimmed.
+    """
+    num = str(raw or "").strip()
+    digits = "".join(ch for ch in num if ch.isdigit())
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if digits.startswith("880") and len(digits) == 13:
+        return digits
+    if digits.startswith("01") and len(digits) == 11:
+        return "88" + digits
+    if digits.startswith("1") and len(digits) == 10:
+        return "880" + digits
+    return digits if 8 <= len(digits) <= 15 else num[:80]
+
+
 def _queue_owner_whatsapp(db: AsyncSession, cfg: dict[str, Any] | None, text: str) -> bool:
-    """If the owner configured a personal 2nd WhatsApp number (`owner_whatsapp`), queue a phone relay command."""
-    num = str((cfg or {}).get("owner_whatsapp") or "").strip()
+    """If the owner configured a personal 2nd WhatsApp number (`owner_whatsapp`), queue a phone relay command.
+
+    WhatsApp FIRST: the phone tries the WhatsApp reply box, then opening the
+    WhatsApp chat (Business app first — the report goes FROM the business
+    number TO the owner's other WhatsApp) with the opt-in auto-send tap.
+    SMS is only the phone's last fallback when WhatsApp truly fails, and the
+    phone reports that honestly in the command ack instead of pretending the
+    WhatsApp send succeeded.
+    """
+    num = normalize_owner_number(str((cfg or {}).get("owner_whatsapp") or ""))
     if not num or not text:
         return False
     db.add(InboxCommand(device_id=None, kind="owner_wa", target=num[:80], body=text[:600]))
@@ -429,7 +459,7 @@ async def build_owner_report_text(db: AsyncSession) -> str:
     urgent = (await db.execute(select(func.count()).select_from(WaContact).where(WaContact.unread > 0, WaContact.state != "done", WaContact.priority <= 2, WaContact.is_blocked == False))).scalar_one()  # noqa: E712
     sent_24 = (await db.execute(select(func.count()).select_from(WaMessage).where(WaMessage.direction == "out", WaMessage.status == "sent", WaMessage.created_at >= day_ago))).scalar_one()
     in_24 = (await db.execute(select(func.count()).select_from(WaMessage).where(WaMessage.direction == "in", WaMessage.created_at >= day_ago))).scalar_one()
-    tasks_open = (await db.execute(select(func.count()).select_from(WaTask).where(WaTask.is_done == False))).scalar_one()  # noqa: E712
+    tasks_open = (await db.execute(select(func.count()).select_from(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned"))).scalar_one()  # noqa: E712
     lines = [
         "📊 সুমন সহকারীর রিপোর্ট (গত ২৪ ঘণ্টা):",
         f"• বার্তা এসেছে: {n(in_24)}টি · উত্তর গেছে: {n(sent_24)}টি",
@@ -453,7 +483,14 @@ async def send_owner_report(db: AsyncSession, cfg: dict[str, Any]) -> dict[str, 
     if wa_ok:
         await db.commit()
         wake.notify()
-    return {"text": text, "telegram": tg_ok, "whatsapp_queued": wa_ok}
+    # Honest channel reporting: "queued" is NOT "delivered on WhatsApp".
+    # The phone sends WhatsApp first and only falls back to SMS when the
+    # WhatsApp path truly fails; that fallback is recorded in the command
+    # ack error, so which path the report took is always knowable.
+    return {"text": text, "telegram": tg_ok, "whatsapp_queued": wa_ok,
+            "channel": "whatsapp_first_sms_fallback" if wa_ok else "telegram_only" if tg_ok else "none",
+            "note_bn": ("রিপোর্ট WhatsApp-এ পাঠানোর জন্য ফোনে পাঠানো হয়েছে — WhatsApp-এ না গেলে তবেই SMS যাবে, আর কোন পথে গেল তা জানা যাবে।"
+                        if wa_ok else "WhatsApp রিপোর্টের নম্বর সেট করা নেই, তাই WhatsApp-এ রিপোর্ট যায়নি।")}
 
 
 async def yesterday_counts(db: AsyncSession, now: datetime | None = None) -> dict[str, int]:
@@ -617,8 +654,10 @@ async def send_app_digest(db: AsyncSession) -> bool:
                                 .order_by(WaContact.priority, WaContact.last_message_at.desc()).limit(50))).scalars().all()
     waiting = [c for c in waiting if c.category != "spam"]
     urgent = [c for c in waiting if c.priority in (1, 2, 4)]
-    tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.due_at.isnot(None), WaTask.source != assignments.PROPOSED,  # noqa: E712
-                                                   WaTask.due_at <= now + timedelta(days=1)).order_by(WaTask.due_at).limit(20))).scalars().all()
+    tasks = (await db.execute(select(WaTask).outerjoin(WaContact, WaTask.contact_id == WaContact.id).where(
+        WaTask.is_done == False, WaTask.source != "abandoned", WaTask.due_at.isnot(None), WaTask.source != assignments.PROPOSED,  # noqa: E712
+        WaTask.due_at <= now + timedelta(days=1),
+        (WaTask.contact_id.is_(None)) | app).order_by(WaTask.due_at).limit(20))).scalars().all()
     truth_lines, y_counts = await digest_truth_lines(db)
     # P4/P5 held items live here (digest-only): name them once, then consume.
     digest_held: list[tuple[Any, dict[str, Any]]] = []
@@ -634,8 +673,8 @@ async def send_app_digest(db: AsyncSession) -> bool:
     lines += truth_lines
     if digest_held:
         names = ", ".join(dict.fromkeys(str(i.get("who") or "") for _, i in digest_held if i.get("who")))[:200]
-        lines.append(f"⏸ ডাইজেস্টে রাখা ছিল (P4/P5, ফোনে অ্যালার্ট হয়নি): {names}।" if names
-                     else f"⏸ ডাইজেস্টে রাখা ছিল (P4/P5): {n(len(digest_held))}টি।")
+        lines.append(f"⏸ কম জরুরি বার্তা (এখন alarm দেয়নি, সকালের সারাংশে একসঙ্গে জানানো হলো): {names}।" if names
+                     else f"⏸ কম জরুরি বার্তা: {n(len(digest_held))}টি (এখন alarm দেয়নি, সকালের সারাংশে একসঙ্গে জানানো হলো)।")
     for c in urgent[:5]:
         who = c.name or c.phone.split(":", 1)[-1]
         lines.append(f"• {who}" + ("" if (c.is_family or privacy.is_private(c)) else f": {(c.need or c.summary or '')[:70]}"))
@@ -654,6 +693,7 @@ async def send_app_digest(db: AsyncSession) -> bool:
             _bluf = _briefing.compose_bluf({
                 "waiting": [{"name": c.name or c.phone} for c in waiting],
                 "promises": [{"title": t.title} for t in tasks],
+                "window_rescue": flow.window_rescue_list(waiting, now),
             })
             lines = _bluf["lines"] + lines
     except Exception:  # noqa: BLE001
@@ -707,7 +747,7 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
         if digest_only_priority(d.priority, cfg, is_family=bool(contact.is_family)):
             # Alarm matrix: P4 silent / P5 digest-only. No phone alert, no
             # Telegram, no daily-cap spend — held for the morning digest.
-            await _record_held(db, who, d.priority, "P4/P5 — ডাইজেস্টে যাবে", str(contact.id))
+            await _record_held(db, who, d.priority, "এখনই জরুরি নয় — সকালের সারাংশে একসঙ্গে জানাবে", str(contact.id))
             return False
         try:  # Master Plan §10 (Round 2): the prayer quiet window — during prayer only priority-1
             # breaks through; everything else is held and summarised afterwards, never dropped.

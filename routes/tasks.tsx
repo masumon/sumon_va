@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, type TextInput as RNTextInput, View } from 'react-native';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
@@ -21,7 +21,7 @@ const STATE_LABEL: Record<(typeof STATES)[number], { bn: string; en: string }> =
   completed: { bn: 'শেষ', en: 'Completed' },
 };
 
-/** 3-tab Smart Tasks screen: Confirmed Open · AI/Official Proposed · Completed. */
+/** 4-tab Smart Tasks screen: Today · Late · Proposed · Done. */
 export default function TasksScreen() {
   const { bn, colors, language, design } = useKit();
   const { showSnackbar } = useAppFeedback();
@@ -41,7 +41,13 @@ export default function TasksScreen() {
   const ov = useLoad(() => va.overview(), 'overview', 30000);
   const late = ov.data?.tasks_late ?? 0;
 
-  const [nowMs] = useState(() => Date.now());
+  // "Now" is state refreshed once a minute — calling Date.now() during
+  // render is impure and ESLint rejects it.
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, []);
   const openRows = open.data ?? [];
   const isOverdue = (dueAt?: string | null) => {
     if (!dueAt) return false;
@@ -50,6 +56,13 @@ export default function TasksScreen() {
   };
   const confirmedOpen = openRows.filter((t) => !t.proposed);
   const lateRows = confirmedOpen.filter((t) => isOverdue(t.due_at));
+  /** ৭ দিন বা তার বেশি দেরি — "অনেক দিনের দেরি" হিসেবে আলাদা দেখানো হয়। */
+  const overdueDays = (dueAt?: string | null) => {
+    if (!dueAt) return 0;
+    const ms = Date.parse(dueAt);
+    return Number.isFinite(ms) ? Math.max(0, Math.floor((nowMs - ms) / 86400000)) : 0;
+  };
+  const longLateRows = lateRows.filter((t) => overdueDays(t.due_at) >= 7);
   const proposedOpen = openRows.filter((t) => !!t.proposed);
   const doneRows = done.data ?? [];
   const totalCount = confirmedOpen.length + doneRows.length;
@@ -209,6 +222,13 @@ export default function TasksScreen() {
       </MoreBox>
 
       <Status loading={(tab === 'done' ? done.loading && !done.data : open.loading && !open.data)} error={tab === 'done' ? (done.data ? null : done.error) : (open.data ? null : open.error)} onRetry={() => { void open.reload(); void done.reload(); }} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
+      {tab === 'late' && lateRows.length > 0 ? (
+        <Text style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary, paddingHorizontal: 4 }}>
+          {longLateRows.length > 0
+            ? (bn ? `${num(longLateRows.length, true)}টি কাজের ৭ দিনের বেশি দেরি — এগুলো আগে দেখুন।` : `${longLateRows.length} tasks are over 7 days overdue — look at these first.`)
+            : (bn ? 'সব দেরি হওয়া কাজ ৭ দিনের কম — এখনো সামলানো যাবে।' : 'All overdue tasks are under 7 days late.')}
+        </Text>
+      ) : null}
       {shown.length === 0 && !(tab === 'done' ? done.loading : open.loading) ? (
         <EmptyNote
           icon="check-all"
@@ -247,6 +267,11 @@ export default function TasksScreen() {
               {t.proposed ? (
                 <View style={{ alignSelf: 'flex-start', marginVertical: 2 }}>
                   <AppBadge label={bn ? 'প্রস্তাবিত (AI/দাপ্তরিক)' : 'Proposed'} tone="warning" />
+                </View>
+              ) : null}
+              {!t.is_done && isOverdue(t.due_at) ? (
+                <View style={{ alignSelf: 'flex-start', marginVertical: 2 }}>
+                  <AppBadge label={overdueDays(t.due_at) >= 7 ? (bn ? 'অনেক দিনের দেরি' : 'Very overdue') : (bn ? 'দেরি' : 'Overdue')} tone={overdueDays(t.due_at) >= 7 ? 'danger' : 'warning'} />
                 </View>
               ) : null}
               <Text style={{ fontWeight: '600', fontSize: 15.5, lineHeight: 23, textDecorationLine: t.is_done ? 'line-through' : 'none', opacity: t.is_done ? 0.6 : 1 }}>

@@ -17,6 +17,8 @@ export type PermDef = {
   ok: (s: BridgeStatus) => boolean;
   /** Runtime permissions the system dialog can grant. */
   runtime?: Permission[];
+  /** True when any one of `runtime` is enough (e.g. location: fine OR coarse). */
+  runtimeAny?: boolean;
   /** For switches that only live in system Settings: opens the right page. */
   open?: () => void;
   /** Why it may fail on THIS kind of app (sideloaded, not from Play), shown when it is still off after trying. */
@@ -51,7 +53,7 @@ export const PERMISSIONS: PermDef[] = [
   { key: 'smsread', group: 'optional', grade: 'optional', bn: 'পুরোনো SMS পড়া', en: 'Read old SMS', whyBn: 'আগের SMS ইতিহাস হিসেবে আনতে (সেটিংস → পুরোনো SMS আনুন)। নতুন SMS ধরতে এটা লাগে না।', whyEn: 'To bring earlier SMS in as history (Settings → Bring in old SMS). Not needed for new SMS.', ok: (s) => !!s.smsRead, runtime: [P.READ_SMS] },
   { key: 'guard', group: 'background', grade: 'good', bn: 'সুরক্ষা (ডিভাইস অ্যাডমিন)', en: 'Protection (device admin)', whyBn: 'চালু থাকলে কেউ অ্যাপ মুছতে বা সুরক্ষা বন্ধ করতে চাইলে আপনার Telegram-এ সঙ্গে সঙ্গে খবর যায়। ফোনের কিছু মোছে না।', whyEn: 'Someone removing the app or its protection is reported to your Telegram at once. Never wipes anything.', ok: (s) => !!s.deviceAdmin, open: () => { requestDeviceAdmin(); } },
   { key: 'contacts', group: 'optional', grade: 'optional', bn: 'কন্টাক্টস (নাম চেনার জন্য)', en: 'Contacts (know names)', whyBn: 'SMS ও কলের নম্বরের পাশে আপনার ফোনে সেভ করা নাম দেখাতে।', whyEn: 'Shows the name saved on your phone next to SMS and call numbers.', ok: (s) => s.contacts, runtime: [P.READ_CONTACTS] },
-  { key: 'location', group: 'optional', grade: 'optional', bn: 'লোকেশন', en: 'Location', whyBn: '“রুটিন ও জায়গা” পাতায় এখনকার জায়গা সেভ করতে (যেমন অফিস, বাসা), যাতে সহকারী জানে আপনি কোথায় আছেন। না দিলেও বাকি সব চলবে।', whyEn: 'To save your current place (office, home) on the Routine page so the assistant knows where you are. Everything else works without it.', ok: (s) => s.location, runtime: [P.ACCESS_FINE_LOCATION, P.ACCESS_COARSE_LOCATION] },
+  { key: 'location', group: 'optional', grade: 'optional', bn: 'লোকেশন', en: 'Location', whyBn: '“রুটিন ও জায়গা” পাতায় এখনকার জায়গা সেভ করতে (যেমন অফিস, বাসা), যাতে সহকারী জানে আপনি কোথায় আছেন। না দিলেও বাকি সব চলবে।', whyEn: 'To save your current place (office, home) on the Routine page so the assistant knows where you are. Everything else works without it.', ok: (s) => s.location, runtime: [P.ACCESS_FINE_LOCATION, P.ACCESS_COARSE_LOCATION], runtimeAny: true },
   { key: 'callphone', group: 'optional', grade: 'good', bn: 'সরাসরি ফোন কল', en: 'Direct phone calls', whyBn: 'আপনার নির্দেশে সহকারী যেন ফোন থেকে সরাসরি সিম-কল ডায়াল করতে পারে।', whyEn: 'Lets the assistant dial SIM phone calls when asked.', ok: (s) => !!s.callPhone, runtime: [P.CALL_PHONE] },
 ];
 
@@ -63,11 +65,12 @@ export const specialDefs = (): PermDef[] => SPECIAL_ORDER.map((k) => PERMISSIONS
 
 export type Outcome = { ok: boolean; reasonBn: string; reasonEn: string };
 
-/** Ask for a runtime permission group and explain exactly what happened. */
-export async function requestRuntime(perms: Permission[]): Promise<Outcome> {
+/** Ask for a runtime permission group and explain exactly what happened.
+ *  `any` = একটিই যথেষ্ট (যেমন লোকেশন: fine অথবা coarse) — না দিলে সবগুলো লাগবে। */
+export async function requestRuntime(perms: Permission[], opts?: { any?: boolean }): Promise<Outcome> {
   const res = await PermissionsAndroid.requestMultiple(perms);
   const values = Object.values(res);
-  if (values.every((v) => v === 'granted')) return { ok: true, reasonBn: '', reasonEn: '' };
+  if (opts?.any ? values.some((v) => v === 'granted') : values.every((v) => v === 'granted')) return { ok: true, reasonBn: '', reasonEn: '' };
   if (values.some((v) => v === 'never_ask_again')) {
     return { ok: false, reasonBn: 'আগে একবার “না” বলা হয়েছিল, তাই ফোন আর জিজ্ঞেস করবে না। “সেটিংস খুলুন” চাপুন, তারপর অনুমতির পাতায় গিয়ে নিজে চালু করুন।', reasonEn: 'The phone will not ask again because it was refused before. Press “Open settings” and switch it on there.' };
   }

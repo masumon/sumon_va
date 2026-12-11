@@ -69,7 +69,7 @@ export default function ScriptsScreen() {
             <Card key={key} icon="text-box-outline" title={title}>
               <Text style={{ color: colors.textSecondary, fontSize: 13.5, lineHeight: 20, marginBottom: 8 }}>{hint}</Text>
               <AppTextInput multiline value={edits[key] ?? toPlain(scripts[lang]?.[key] ?? '', bn)} onChangeText={(v) => setEdits((e) => ({ ...e, [key]: v }))}
-                editable={key !== 'identity_reply' || true} accessibilityLabel={title} style={{ minHeight: 84, borderWidth: 1, borderColor: colors.border, borderRadius: 18, padding: 14, textAlignVertical: 'top', backgroundColor: colors.surfaceMuted, color: colors.textPrimary, fontSize: 15, lineHeight: 23 }} />
+                accessibilityLabel={title} style={{ minHeight: 84, borderWidth: 1, borderColor: colors.border, borderRadius: 18, padding: 14, textAlignVertical: 'top', backgroundColor: colors.surfaceMuted, color: colors.textPrimary, fontSize: 15, lineHeight: 23 }} />
             </Card>
           ))}
         </>

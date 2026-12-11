@@ -45,7 +45,7 @@ export default function SentAuditScreen() {
         <>
           <Hero icon="send-check" eyebrow={bn ? 'শেষ ৭ দিন' : 'Last 7 days'}
             title={bn ? `মোট ${formatBangladeshNumber(d.total, language)}টি বার্তা গেছে` : `${d.total} messages sent`}
-            subtitle={bn ? 'খরচ ৳০। কার কাছে পাঠানো হয়েছে, নাম লিখে খুঁজতে পারেন।' : 'Cost ৳0. Search by who received it.'} />
+            subtitle={bn ? 'কার কাছে পাঠানো হয়েছে, নাম লিখে খুঁজতে পারেন।' : 'Search by who received it.'} />
           <AppTextInput
             value={query}
             onChangeText={setQuery}

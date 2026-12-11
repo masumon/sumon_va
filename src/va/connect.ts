@@ -78,9 +78,12 @@ export function computeChecks(m: ModuleDef, { bridge, channels, received, instal
 
 export type Verdict = 'ok' | 'partial' | 'off';
 
-/** Green when messages really arrive, amber when set up but nothing seen yet, red when a required step is missing. */
+/** Green when messages really arrive and the phone can keep the background alive, amber when set up but nothing seen yet or the battery exemption is missing (it works now, but the phone may kill it), red when a required step is missing. */
 export function verdict(checks: Check[]): Verdict {
   const must = checks.filter((c) => c.key !== 'received' && c.key !== 'battery');
   if (must.some((c) => !c.ok)) return 'off';
+  // The battery check used to be ignored here, so a channel showed green while its own
+  // battery row was red — "can run in the background" failing means it will stop.
+  if (checks.find((c) => c.key === 'battery')?.ok === false) return 'partial';
   return checks.find((c) => c.key === 'received')?.ok ? 'ok' : 'partial';
 }

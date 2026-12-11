@@ -97,13 +97,13 @@ async def test_app_digest_includes_truth_and_consumes_p4_held(monkeypatch):
     db.add_all([waiting, p4])
     await db.commit()
     await _seed_yesterday(db, waiting)
-    await alerts_mod._record_held(db, "সাকিব", 4, "P4/P5 — ডাইজেস্টে যাবে", str(p4.id))
+    await alerts_mod._record_held(db, "সাকিব", 4, "এখনই জরুরি নয় — সকালের সারাংশে একসঙ্গে জানাবে", str(p4.id))
 
     assert await alerts_mod.send_app_digest(db) is True
     body = (await db.execute(select(InboxCommand).where(InboxCommand.kind == "alert"))).scalars().one().body
     assert "গতকাল: উত্তর গেছে ২টি" in body
     assert "একটাও চলছে না" in body  # AI broken is named in the digest
-    assert "ডাইজেস্টে রাখা ছিল (P4/P5" in body and "সাকিব" in body
+    assert "কম জরুরি বার্তা" in body and "সাকিব" in body
     held = await alerts_mod.held_alerts(db)
     assert all(h["p"] != 4 for h in held)  # digested = consumed, not repeated tomorrow
     await db.close()
@@ -139,7 +139,7 @@ async def test_held_digest_phone_alerts_p2_but_keeps_p4_for_morning(monkeypatch)
     db.add_all([urgent, social])
     await db.commit()
     await alerts_mod._record_held(db, "রহিম", 2, "নীরব সময়", str(urgent.id))
-    await alerts_mod._record_held(db, "সাকিব", 4, "P4/P5 — ডাইজেস্টে যাবে", str(social.id))
+    await alerts_mod._record_held(db, "সাকিব", 4, "এখনই জরুরি নয় — সকালের সারাংশে একসঙ্গে জানাবে", str(social.id))
 
     assert await alerts_mod.send_held_digest(db, {"limits": {}}) == 1  # only P2 rings
     cmds = (await db.execute(select(InboxCommand).where(InboxCommand.kind == "alert"))).scalars().all()
@@ -152,7 +152,7 @@ async def test_held_digest_phone_alerts_p2_but_keeps_p4_for_morning(monkeypatch)
 @pytest.mark.asyncio
 async def test_alarm_counts_exposure():
     db = await _make_db()
-    await alerts_mod._record_held(db, "সাকিব", 4, "P4/P5 — ডাইজেস্টে যাবে")
+    await alerts_mod._record_held(db, "সাকিব", 4, "এখনই জরুরি নয় — সকালের সারাংশে একসঙ্গে জানাবে")
     db.add(InboxCommand(device_id=None, kind="alert", target="p1", body="x"))
     await db.commit()
     counts = await alerts_mod.alarm_counts(db, {"limits": {"urgent_per_day": 5}})

@@ -25,7 +25,10 @@ export type BridgeStatus = {
   alertVolume: number;
   location: boolean;
   contacts: boolean;
-  storage: boolean;
+  /** Legacy, optional: native no longer reports it (surgical audit 2026-12-11) — no storage
+   *  permission is declared by design, shared media arrives via granted content:// URIs, so
+   *  the old required key could only ever be false. Readers must treat missing as "not needed". */
+  storage?: boolean;
   exactAlarm: boolean;
   fullScreen: boolean;
   /** READ_SMS granted (old SMS can be brought in). */
@@ -98,6 +101,14 @@ type Native = {
   openBatterySettings(): boolean;
   /** Vivo ব্যাটারি ব্যবহারের পাতা (High background power খুঁজতে) — ছাড়ের অনুরোধ নয়। */
   openBatteryUsageSettings(): boolean;
+  /** Vivo "High background power" পাতা — সঠিক Vivo পাতা খুললে true, না মিলে ব্যাটারি ব্যবহারের পাতায় পড়লে false। */
+  openVivoBackgroundPowerSettings?(): boolean;
+  /** Vivo অটোস্টার্ট পাতা — সঠিক পাতা খুললে true, না মিলে অ্যাপের তথ্যের পাতায় পড়লে false। */
+  openAutostartSettings?(): boolean;
+  /** আঙুলের ছাপ/মুখ সেট করার পাতা (API 30+), না থাকলে নিরাপত্তা সেটিংস। */
+  openBiometricEnroll?(): boolean;
+  /** এই অ্যাপের নিজের নোটিফিকেশন সেটিংস (API 26+)। */
+  openAppNotificationSettings?(): boolean;
   openAppSettings(): boolean;
   openExactAlarmSettings(): boolean;
   openFullScreenSettings(): boolean;
@@ -130,7 +141,7 @@ export const bridgeAvailable = native != null;
 export const emptyStatus: BridgeStatus = {
   paired: false, notificationAccess: false, smsReceive: false, smsSend: false, phoneState: false, callLog: false,
   postNotifications: false, batteryExempt: false, dndAccess: false, serviceAlive: false, queued: 0, lastOk: 0,
-  lastError: null, pollSeconds: 20, packages: [], accountName: null, accountEmail: null, activity: false, alertUrgent: 3, alertImportant: 2, alertNormal: 1, alertVolume: 3, location: false, contacts: false, storage: false, exactAlarm: false, fullScreen: false,
+  lastError: null, pollSeconds: 20, packages: [], accountName: null, accountEmail: null, activity: false, alertUrgent: 3, alertImportant: 2, alertNormal: 1, alertVolume: 3, location: false, contacts: false, exactAlarm: false, fullScreen: false,
   listenerConnected: false, listenerConnectedAt: 0, listenerDisconnectedAt: 0, listenerLastEventAt: 0, listenerLastEvent: null,
 };
 
@@ -221,6 +232,19 @@ export const openDndAccess = call('openDndAccess');
 export const openBatterySettings = call('openBatterySettings');
 /** Vivo "High background power": ব্যাটারি ব্যবহারের পাতা খোলে; পুরোনো বিল্ডে কিছু করে না। */
 export const openBatteryUsageSettings = call('openBatteryUsageSettings');
+/** Vivo-র সঠিক পাতা খুললে true, না মিলে বিকল্প পাতায় পড়লে false — পুরোনো বিল্ডে false। */
+export const openVivoBackgroundPowerSettings = (): boolean => {
+  try { return !!native?.openVivoBackgroundPowerSettings?.(); } catch { return false; }
+};
+export const openAutostartSettings = (): boolean => {
+  try { return !!native?.openAutostartSettings?.(); } catch { return false; }
+};
+export const openBiometricEnroll = (): boolean => {
+  try { return !!native?.openBiometricEnroll?.(); } catch { return false; }
+};
+export const openAppNotificationSettings = (): boolean => {
+  try { return !!native?.openAppNotificationSettings?.(); } catch { return false; }
+};
 export const openAppSettings = call('openAppSettings');
 
 /** Phase 5 — ফোনের তাপমাত্রা (0–6; -1 = এই ফোনে মাপা যায় না)। ৩+ মানে গরম — ছোট মডেল থামে। */

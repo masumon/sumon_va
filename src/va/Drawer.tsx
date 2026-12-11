@@ -37,7 +37,9 @@ export function Drawer() {
   const chans = useLoad(() => va.channels(), 'channels', 60000);
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);
   const ov = useLoad(() => va.overview(), 'overview', 30000);
-  const badgeFor = (href: string): number => href === '/inbox' ? (ov.data?.waiting ?? 0) : href === '/tasks' ? (ov.data?.tasks_open ?? 0) : href === '/alerts' ? (ov.data?.urgent ?? 0) : 0;
+  // Pending badge follows the server's total rule: held people are already inside
+  // waiting, so they are not added a second time.
+  const badgeFor = (href: string): number => href === '/inbox' ? (ov.data?.waiting ?? 0) : href === '/tasks' ? (ov.data?.tasks_open ?? 0) : href === '/pending' ? ((ov.data?.tasks_open ?? 0) + (ov.data?.waiting ?? 0) + (ov.data?.drafts ?? 0) + (ov.data?.failed_24h ?? 0)) : href === '/alerts' ? (ov.data?.urgent ?? 0) : 0;
   const tones = [accents.green, accents.blue, accents.orange, accents.purple, accents.red, accents.yellow];
   // Like Channels: a module whose settings switch is off stays out of the drawer too.
   const platforms = (cfg.data?.config as unknown as { platforms?: Record<string, { enabled?: boolean }> } | undefined)?.platforms;
@@ -109,7 +111,9 @@ export function Drawer() {
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   const veil = useAnimatedStyle(() => ({ opacity: 1 + x.value / panel }));
 
-  const go = (href: string) => { close(); router.push(href as never); };
+  // Already on that screen: close the drawer and stay — push would stack a
+  // duplicate of the same screen on every tap (Back then needs one press per tap).
+  const go = (href: string) => { close(); if (href === pathname) return; router.push(href as never); };
   const signOut = async () => {
     setConfirm(false);
     close();
@@ -129,7 +133,7 @@ export function Drawer() {
   return (
     <View style={[StyleSheet.absoluteFill, styles.layer]} pointerEvents={drawer ? 'auto' : 'none'}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.veil, veil]}>
-        <Pressable style={StyleSheet.absoluteFill} accessibilityLabel={bn ? 'মেনু বন্ধ করুন' : 'Close menu'} onPress={close} />
+        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={bn ? 'মেনু বন্ধ করুন' : 'Close menu'} onPress={close} />
       </Animated.View>
       <Animated.View style={[styles.panel, { width: panel, paddingTop: insets.top + spacing.sm, paddingBottom: insets.bottom + spacing.sm, paddingLeft: 14 + insets.left }, slide]}>
         <LinearGradient colors={design.drawerGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.account}>

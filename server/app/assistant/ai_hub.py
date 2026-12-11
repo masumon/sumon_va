@@ -655,8 +655,18 @@ async def connection_for(db: AsyncSession, provider: str) -> dict[str, Any] | No
 
 
 async def has_connections(db: AsyncSession) -> bool:
+    """True only when some enabled connection can actually answer right now.
+
+    A connection stuck on a limit (resting until its quota resets), a bad key,
+    or one with no proven model must NOT count as "connected": the overview
+    and the legacy Gemini path both read this, and counting a resting/limited
+    connection here is how the app showed AI as connected while no AI could
+    answer. A "limit" connection whose rest has expired counts again — it can
+    answer, and run() will try it."""
     await _load(db)
-    return any(c.get("enabled") and c.get("models") for c in _state["conns"] or [])
+    return any(c.get("enabled") and c.get("models") and c.get("status") != "bad"
+               and next_retry_at(c["id"]) is None
+               for c in _state["conns"] or [])
 
 
 # ── one call ─────────────────────────────────────────────────────────────────
@@ -1057,7 +1067,9 @@ async def summary(db: AsyncSession) -> dict[str, Any]:
     now_ts = time.time()
     health = {"ok": 0, "backup": 0, "down": 0}
     for c in conns:
-        if not c.get("enabled") or c.get("status") == "bad" or not c.get("models"):
+        if not c.get("enabled"):
+            continue  # switched off by the owner: neither working nor broken — never "down"
+        if c.get("status") == "bad" or not c.get("models"):
             health["down"] += 1
         elif c.get("status") == "limit" or _rest.get(c["id"], 0) > now_ts:
             health["backup"] += 1

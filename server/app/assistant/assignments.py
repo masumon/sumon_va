@@ -68,14 +68,16 @@ def asks_status(text: str) -> bool:
 
 
 def task_status(tasks: list[dict[str, Any]], now: datetime) -> list[tuple[str, str]]:
-    """[(status, plain Bangla line)] from what is really stored. Statuses: completed | delayed | open | proposed.
+    """[(status, plain Bangla line)] from what is really stored. Statuses: completed | delayed | open | proposed | abandoned.
     Never invents progress, a completion or a date."""
     now = pr.datetime.now(pr.timezone.utc) if now is None else (now if now.tzinfo else now.replace(tzinfo=pr.timezone.utc))
     out = []
     for t in tasks:
         due = t.get("due_at")
         due = due if (due is None or due.tzinfo) else due.replace(tzinfo=pr.timezone.utc)
-        if t.get("status") == "blocked" and not t.get("is_done"):
+        if t.get("source") == "abandoned" and not t.get("is_done"):
+            out.append(("abandoned", "অনেকদিন পার হয়ে গেছে বলে পরিত্যক্ত হিসেবে চিহ্নিত — শেষ হয়েছে বলে নয়, আপনি চাইলে আবার খুলতে পারেন"))
+        elif t.get("status") == "blocked" and not t.get("is_done"):
             out.append(("blocked", "বাধায় আটকে আছে" + (f": {t['blocker']}" if t.get("blocker") else "") + " — আপনার নিজের লেখা তথ্য"))
         elif t.get("status") == "in_progress" and t.get("progress") and not t.get("is_done"):
             out.append(("open", f"চলছে। আপনার শেষ আপডেট: {t['progress'][:120]}"))
@@ -101,7 +103,10 @@ def status_note(tasks: list[dict[str, Any]], now: datetime, private: bool) -> st
 
 
 def reminder_kind(due_at: Any, now: datetime, lead_min: int, sent: str | None) -> str | None:
-    """"due" (due within `lead_min` minutes) or "late" (overdue by at most 3 days), once each; None = nothing to say. 0 = off."""
+    """"due" (due within `lead_min` minutes) or "late" (overdue — however long
+    overdue), once each; None = nothing to say. 0 = off. An overdue task is
+    never silently dropped after 3 days: it stays "late" until the owner
+    acts, and the pending list surfaces it as long-overdue."""
     if not lead_min or due_at is None:
         return None
     due = due_at if due_at.tzinfo else due_at.replace(tzinfo=pr.timezone.utc)
@@ -109,6 +114,6 @@ def reminder_kind(due_at: Any, now: datetime, lead_min: int, sent: str | None) -
     left = (due - now).total_seconds() / 60
     if 0 < left <= lead_min and sent not in ("due", "late"):
         return "due"
-    if -3 * 24 * 60 <= left <= 0 and sent != "late":
+    if left <= 0 and sent != "late":
         return "late"
     return None

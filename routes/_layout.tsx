@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Stack, router, usePathname } from 'expo-router';
-import { KeyboardAvoidingView, StatusBar, useWindowDimensions, AppState } from 'react-native';
+import { KeyboardAvoidingView, Platform, StatusBar, useWindowDimensions, AppState } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -78,7 +78,10 @@ function AppNavigator() {
       {showHeader ? <AppHeader /> : null}
       {signedIn ? <HealthBanner /> : null}
       {signedIn ? <AutoSync /> : null}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
+      {/* Android already shrinks the window for the keyboard (adjustResize in the manifest),
+          so behaviour="padding" there would shift the content a second time. iOS still needs it.
+          (Matches the pattern already used in src/va/VoiceConversation.tsx.) */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <Stack
           screenOptions={{
             headerShown: false,

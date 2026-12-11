@@ -92,6 +92,9 @@ android {
         applicationId 'com.masumon.sumonva'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
+        // Single source of truth is app.json (version / android.versionCode) plus
+        // src/va/config.ts APP_VERSION (shown on About/Settings). Keep all three in
+        // step on every release; prebuild regenerates these two lines from app.json.
         versionCode 50
         versionName "1.0.2"
 

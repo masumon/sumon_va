@@ -57,11 +57,27 @@ async def _set_json(db: AsyncSession, key: str, value: Any, desc: str = "মা�
 
 # ── §21: Voice-scheduled time parsing (Asia/Dhaka) ───────────────────────────
 
-def parse_schedule_time_dhaka(text: str, now: datetime | None = None) -> datetime:
+# An EXPLICIT time expression only — a bare number is never a time. Before
+# this, the first number in the text won ("2 জনকে কাল কল করো" scheduled
+# 02:00). Accepted: 10:30 / ৫টা / 10am / "at 5" / a part-of-day word with a
+# number ("সকাল ১০"). Anything else → None: the caller must ask the owner
+# for a time instead of inventing one.
+_TIME_EXPLICIT = re.compile(
+    r"(\d{1,2})\s*[:.]\s*(\d{2})"  # 10:30
+    r"|(\d{1,2})\s*(?:টায়|টায়|টা|am|pm)"  # ৫টা / 10am
+    r"|\bat\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b"  # at 5 / at 5pm
+    r"|(?:সকাল|দুপুর|বিকাল|বিকেল|সন্ধ্যা|রাত|ভোর|morning|afternoon|evening|night)\s+(\d{1,2})(?::(\d{2}))?",  # সকাল ১০
+    re.I,
+)
+_PART_WORDS = ("দুপুর", "বিকাল", "বিকেল", "সন্ধ্যা", "রাত")
+
+
+def parse_schedule_time_dhaka(text: str, now: datetime | None = None) -> datetime | None:
     """Parse natural Bangla/Banglish/English schedule phrases into Asia/Dhaka datetime.
 
     Examples: "কাল সকাল ১০টায়", "আগামীকাল 10:30", "আজ বিকেল ৫টা", "tomorrow 10am".
-    Falls back cleanly to tomorrow 10:00 Dhaka when only day or neither is clear.
+    Returns None when the text names no explicit time — no invented default:
+    a job must never be scheduled for a guessed hour.
     """
     base = (now or brain.now_dhaka()).astimezone(brain.DHAKA)
     t = (text or "").translate(_BN_DIGITS).lower()
@@ -72,20 +88,26 @@ def parse_schedule_time_dhaka(text: str, now: datetime | None = None) -> datetim
     elif any(w in t for w in ("আগামীকাল", "আগামিকাল", "কালকে", "কাইল", "tomorrow", "tmrw")) or re.search(r"(?<![ঀ-৿])কাল(?![ঀ-৿])", t):
         day_offset = 1
 
-    hour, minute = 10, 0
-    m = re.search(r"(\d{1,2})(?:\s*[:.]\s*(\d{2}))?\s*(?:টায়|টা|am|pm)?", t)
-    if m:
-        hour = int(m.group(1))
-        minute = int(m.group(2) or 0)
-        if minute >= 60:
-            minute = 0
-        is_pm = ("pm" in t or any(w in t for w in ("দুপুর", "বিকাল", "বিকেল", "সন্ধ্যা", "রাত"))) and hour < 12
-        is_am = ("am" in t or any(w in t for w in ("সকাল", "ভোর"))) and hour == 12
-        if is_pm and not (any(w in t for w in ("দুপুর",)) and hour == 12):
-            hour += 12
-        elif is_am:
-            hour = 0
-        hour = max(0, min(23, hour))
+    m = _TIME_EXPLICIT.search(t)
+    if not m:
+        return None
+    if m.group(1) is not None:  # HH:MM
+        hour, minute = int(m.group(1)), int(m.group(2))
+    elif m.group(3) is not None:  # Nটা / N am|pm
+        hour, minute = int(m.group(3)), 0
+    elif m.group(4) is not None:  # at N[:MM] [am|pm]
+        hour, minute = int(m.group(4)), int(m.group(5) or 0)
+    else:  # part-of-day word + number
+        hour, minute = int(m.group(7)), int(m.group(8) or 0)
+    if minute >= 60:
+        minute = 0
+    is_pm = ("pm" in t or any(w in t for w in _PART_WORDS)) and hour < 12
+    is_am = ("am" in t or any(w in t for w in ("সকাল", "ভোর"))) and hour == 12
+    if is_pm and not (any(w in t for w in ("দুপুর",)) and hour == 12):
+        hour += 12
+    elif is_am:
+        hour = 0
+    hour = max(0, min(23, hour))
 
     target = (base + timedelta(days=day_offset)).replace(hour=hour, minute=minute, second=0, microsecond=0)
     if day_offset == 0 and target <= base:

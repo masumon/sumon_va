@@ -413,7 +413,7 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
                 items.append({"title": _label(c), "subtitle": f"{st.unanswered}টি বার্তা — {st.label}", "contact_id": str(c.id)})
         return _reply(intent, f"{len(items)} জনের উত্তর বাকি (কেউ উত্তর দিয়েছে এমন প্রমাণ নেই)" if items else "উত্তর বাকি আছে এমন কেউ পাইনি", items[:10])
     if intent == "tasks":
-        open_tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False).order_by(WaTask.due_at.asc().nullslast()).limit(10))).scalars().all()  # noqa: E712
+        open_tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned").order_by(WaTask.due_at.asc().nullslast()).limit(10))).scalars().all()  # noqa: E712
         items = [{"title": t.title, "subtitle": ("প্রস্তাবিত, নিশ্চিত করা হয়নি" if t.source == "proposed" else "খোলা") + (f", সময় {_when(t.due_at)}" if t.due_at else ""),
                   "contact_id": str(t.contact_id) if t.contact_id else ""} for t in open_tasks]
         return _reply(intent, f"{len(items)}টি খোলা কাজ" if items else "কোনো খোলা কাজ নেই", items)
@@ -421,7 +421,7 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
         title = p["msg"].strip()[:280]
         if len(title) < 2:
             return _reply("add_task", "কাজের বিবরণ বুঝতে পারিনি, আবার লিখুন")
-        existing_titles = (await db.execute(select(WaTask.title).where(WaTask.is_done == False))).scalars().all()  # noqa: E712
+        existing_titles = (await db.execute(select(WaTask.title).where(WaTask.is_done == False, WaTask.source != "abandoned"))).scalars().all()  # noqa: E712
         if any((t or "").strip().casefold() == title.casefold() for t in existing_titles):
             return _reply("add_task", f"এই কাজটি আগেই তালিকায় আছে: “{title}”")
         due_at = promises._due(title, now)[0] if _HAS_TIME.search(title) else None  # noqa: SLF001
@@ -456,6 +456,9 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
 
         target = contacts[0]
         when_dt = outbound_jobs.parse_schedule_time_dhaka(p.get("when") or text, now)
+        if when_dt is None:  # no explicit time named: never schedule a guessed hour — ask the owner
+            return _reply("schedule_outbound", f"কখন জানাব বুঝতে পারিনি — সময়টা লিখুন, যেমন ‘কাল সকাল ১০টায় {who}-কে কল করো’",
+                          [{"title": who, "subtitle": "সময় জানা যায়নি", "contact_id": str(target.id)}])
         job = await outbound_jobs.schedule_job(
             db,
             contact_id=str(target.id),
@@ -570,7 +573,7 @@ async def _overview_intents(db: AsyncSession, intent: str, p: dict[str, Any], no
             items.append({"title": _clip(n.text), "subtitle": f"নোট · {_label(c)}", "contact_id": str(c.id)})
         task_rows = (await db.execute(
             select(WaTask, WaContact).outerjoin(WaContact, WaContact.id == WaTask.contact_id)
-            .where(WaTask.is_done == False, WaTask.title.ilike(f"%{q}%"))  # noqa: E712
+            .where(WaTask.is_done == False, WaTask.source != "abandoned", WaTask.title.ilike(f"%{q}%"))  # noqa: E712
             .order_by(WaTask.created_at.desc()).limit(20)
         )).all()
         task_hits = 0
@@ -625,7 +628,7 @@ async def _overview_intents(db: AsyncSession, intent: str, p: dict[str, Any], no
         return _reply("smart_tasks", res.message or "টাস্ক সাজানো হয়েছে")
     if intent == "send_report_wa":
         rep = await alerts_mod.send_owner_report(db, cfg)
-        return _reply("send_report_wa", f"রিপোর্ট পাঠানো হয়েছে:\n{rep['text']}")
+        return _reply("send_report_wa", f"{rep.get('note_bn') or 'রিপোর্ট পাঠানো হয়েছে।'}\n{rep['text']}")
     if intent == "switch_role":
         q_role = (p.get("msg") or "").strip().lower()
         roles = cfg.get("custom_roles") or []
@@ -639,7 +642,14 @@ async def _overview_intents(db: AsyncSession, intent: str, p: dict[str, Any], no
         on = p.get("msg") == "on"
         for sc in ("app", "web"):
             sc_cfg = await wcfg.load_config(db, scope=sc)
-            await wcfg.save_config(db, {"enabled": True if on else sc_cfg.get("enabled"), "mode": "auto" if on else "shadow"}, scope=sc)
+            # Turning auto-replies back on must also lift the emergency stop:
+            # otherwise the owner hears "চালু হয়েছে ✓" while is_active() still
+            # stops every reply (the stop outlives a plain `enabled` flip).
+            patch: dict[str, Any] = {"enabled": True if on else sc_cfg.get("enabled"),
+                                      "mode": "auto" if on else "shadow"}
+            if on:
+                patch["master_plan"] = {"emergency_stop": False}
+            await wcfg.save_config(db, patch, scope=sc)
         return _reply("toggle_auto", "অটো-উত্তর চালু করা হয়েছে ✓" if on else "অটো-উত্তর বন্ধ করা হয়েছে (এখন শুধু খসড়া হবে)")
     if intent == "sync_catalog":
         from app.assistant import abo_store_sync
@@ -651,7 +661,7 @@ async def _overview_intents(db: AsyncSession, intent: str, p: dict[str, Any], no
     if intent == "rules":
         lim, rem = cfg.get("limits") or {}, cfg.get("reminders") or {}
         items = [
-            {"title": "সহকারী", "subtitle": ("চালু" if cfg.get("enabled") else "বন্ধ") + " · উত্তরের ধরন: " + ("নিজে নিজে" if cfg.get("mode") == "auto" else "খসড়া")},
+            {"title": "সহকারী", "subtitle": ("চালু" if wcfg.is_active(cfg) else ("জরুরি বন্ধ" if (cfg.get("master_plan") or {}).get("emergency_stop") else "বন্ধ")) + " · উত্তরের ধরন: " + ("নিজে নিজে" if cfg.get("mode") == "auto" else "খসড়া")},
             {"title": "জরুরি অ্যালার্ট", "subtitle": f"দিনে সর্বোচ্চ {lim.get('urgent_per_day', 5)}টি; নীরব সময় {lim.get('quiet_from', '23:00')}–{lim.get('quiet_to', '07:00')}"},
             {"title": "উত্তর বাকি রিমাইন্ডার", "subtitle": (f"{rem.get('unanswered_min')} মিনিট পর" if rem.get("unanswered_min") else "বন্ধ")},
             {"title": "বার্তা জমানো", "subtitle": f"{(cfg.get('grouping') or {}).get('window_min', 5)} মিনিট"},
@@ -659,5 +669,5 @@ async def _overview_intents(db: AsyncSession, intent: str, p: dict[str, Any], no
         return _reply("rules", "বর্তমান নিয়ম (বদলাতে নিয়ম স্ক্রিনে যান)", items)
     waiting = (await db.execute(select(WaContact.id).where(WaContact.unread > 0, WaContact.state != "done"))).all()
     st = brain.current_status(cfg)
-    bits = [f"সহকারী {'চালু' if cfg.get('enabled') else 'বন্ধ'}", f"এখনকার অবস্থা: {(st.get('label') or st.get('key') or '') if isinstance(st, dict) else st}", f"{len(waiting)} জন অপেক্ষায়"]
+    bits = [f"সহকারী {'চালু' if wcfg.is_active(cfg) else ('জরুরি বন্ধ' if (cfg.get('master_plan') or {}).get('emergency_stop') else 'বন্ধ')}", f"এখনকার অবস্থা: {(st.get('label') or st.get('key') or '') if isinstance(st, dict) else st}", f"{len(waiting)} জন অপেক্ষায়"]
     return _reply("system", " · ".join(str(b) for b in bits))

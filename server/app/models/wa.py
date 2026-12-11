@@ -98,9 +98,16 @@ class WaTask(Base):
     title: Mapped[str] = mapped_column(String(300), nullable=False)
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     is_done: Mapped[bool] = mapped_column(Boolean, default=False)
-    source: Mapped[str] = mapped_column(String(10), default="manual")  # manual | ai
+    source: Mapped[str] = mapped_column(String(10), default="manual")  # manual | ai | proposed | confirmed | pay_disput | abandoned
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# "abandoned" is a lifecycle state carried in WaTask.source (no schema change):
+# clean-old marks tasks long past due that nobody ever acted on. It means
+# "closed WITHOUT being done" — never "completed". Open-task queries must
+# exclude it, or the "cleared" tasks keep showing as open work.
+TASK_ABANDONED = "abandoned"
 
 
 class InboxDevice(Base):

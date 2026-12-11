@@ -36,6 +36,10 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const anchor = menuAnchor({ insetsTop: insets.top, screenWidth: width, screenHeight: height });
+  // menuAnchor sizes the drop-down from the screen WIDTH (×1.15) when the height
+  // is small, so on a short/landscape phone the menu could run past the bottom
+  // edge with its lowest items unreachable. Clamp it to the viewport.
+  const menuMaxHeight = Math.max(160, Math.min(anchor.maxHeight, height - anchor.top - 16));
   const { showSnackbar } = useAppFeedback();
   const c = contact;
 
@@ -103,8 +107,8 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
         <AppIcon name="dots-vertical" size={size} color={colors.textSecondary} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
-        <Pressable style={[styles.veil, { backgroundColor: colors.overlay }]} onPress={close} accessibilityLabel={bn ? 'বন্ধ' : 'Close'} />
-        <View style={{ position: 'absolute', top: anchor.top, right: anchor.right, width: anchor.width, maxHeight: anchor.maxHeight, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', padding: 6, opacity: busy ? 0.85 : 1 }}>
+        <Pressable style={[styles.veil, { backgroundColor: colors.overlay }]} accessibilityRole="button" onPress={close} accessibilityLabel={bn ? 'বন্ধ' : 'Close'} />
+        <View style={{ position: 'absolute', top: anchor.top, right: anchor.right, width: anchor.width, maxHeight: menuMaxHeight, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', padding: 6, opacity: busy ? 0.85 : 1 }}>
           <View style={[styles.head, { borderBottomColor: colors.border }]}>
             <BrandLogo brand={brandFor(c.channel, c.phone)} size={38} />
             <View style={{ flex: 1 }}>
@@ -113,7 +117,7 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
             </View>
             {sub ? <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'পেছনে' : 'Back'} onPress={() => setSub(null)} hitSlop={8} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><AppIcon name="arrow-left" size={22} color={colors.textPrimary} /></Pressable> : <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={close} hitSlop={8} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><AppIcon name="close" size={22} color={colors.textPrimary} /></Pressable>}
           </View>
-          <ScrollView style={{ maxHeight: anchor.maxHeight - 60 }}>
+          <ScrollView style={{ maxHeight: Math.max(100, menuMaxHeight - 60) }}>
             {sub === 'mode' ? (['inherit', 'auto', 'telegram', 'draft', 'notify'] as const).map((m) => choice(bn ? MODE[m].bn : MODE[m].en, c.mode === m, () => { void patch({ mode: m }, bn ? '✓ উত্তরের ধরন বদলানো হয়েছে' : '✓ Reply style updated'); close(); }))
               : sub === 'category' ? (CATEGORY_KEYS as readonly Category[]).map((k) => choice(`${bn ? CATEGORY[k].bn : CATEGORY[k].en}: ${bn ? CATEGORY[k].hintBn : CATEGORY[k].hintEn}`, c.category === k, () => { void patch({ category: k }, bn ? 'ভাগ সংরক্ষণ হয়েছে' : 'Group saved'); close(); }))
               : items.map(render)}

@@ -1,0 +1,60 @@
+"""Owner WhatsApp report channel: WhatsApp first, SMS only as honest fallback.
+
+Bug: the report to the owner's other WhatsApp arrived by SMS, never on
+WhatsApp. Causes pinned here on the server side: the queued target kept the
+raw number format ("017…") so the phone's WhatsApp reply-box/chat matching
+missed, and the API/UI claimed "sent on WhatsApp" when it was only queued.
+The phone side (PollService owner_wa) now tries WhatsApp Business first,
+confirms the Send tap, and reports an SMS fallback honestly in the ack.
+"""
+import pytest
+import pytest_asyncio
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.pool import StaticPool
+
+from app.assistant.channels import alerts
+from app.models.models import ActivityLog, Setting
+from app.models.wa import InboxCommand, InboxDevice, WaContact, WaMessage, WaNote, WaTask
+
+
+@pytest_asyncio.fixture
+async def Session():
+    engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    async with engine.begin() as conn:
+        for model in (Setting, ActivityLog, WaContact, WaMessage, WaNote, WaTask, InboxDevice, InboxCommand):
+            await conn.run_sync(model.__table__.create)
+    yield async_sessionmaker(engine, expire_on_commit=False)
+    await engine.dispose()
+
+
+def test_normalize_owner_number_all_formats_one_target():
+    for raw in ("01711223344", "+8801711223344", "8801711223344",
+                "008801711223344", "1711223344", "01711-223344", " 01711 223344 "):
+        assert alerts.normalize_owner_number(raw) == "8801711223344", raw
+    assert alerts.normalize_owner_number("") == ""
+    assert alerts.normalize_owner_number("Rahim") == "Rahim"  # saved name passes through
+
+
+@pytest.mark.asyncio
+async def test_send_owner_report_queues_canonical_whatsapp_first(Session):
+    async with Session() as s:
+        res = await alerts.send_owner_report(s, {"owner_whatsapp": "01711223344"})
+        assert res["whatsapp_queued"] is True
+        assert res["channel"] == "whatsapp_first_sms_fallback"
+        assert "SMS" in res["note_bn"]  # honest: queued is not delivered
+        cmds = (await s.execute(select(InboxCommand).where(InboxCommand.kind == "owner_wa"))).scalars().all()
+        assert len(cmds) == 1
+        assert cmds[0].target == "8801711223344"
+        assert "রিপোর্ট" in (cmds[0].body or "")
+
+
+@pytest.mark.asyncio
+async def test_send_owner_report_without_number_is_honest(Session):
+    async with Session() as s:
+        res = await alerts.send_owner_report(s, {"owner_whatsapp": ""})
+        assert res["whatsapp_queued"] is False
+        assert res["channel"] in ("telegram_only", "none")
+        assert "সেট করা নেই" in res["note_bn"]
+        cmds = (await s.execute(select(InboxCommand).where(InboxCommand.kind == "owner_wa"))).scalars().all()
+        assert cmds == []

@@ -77,7 +77,11 @@ async def test_device_ingest_self_replied_works_and_seals_private(Session):
         await s.refresh(c)
         await s.refresh(task)
         assert c.state == "owner" and c.unread == 0
-        assert task.is_done is True
+        # No auto-complete: the owner's reply only SUGGESTS the callback task
+        # might be done — the task stays open until he confirms it himself.
+        assert task.is_done is False
+        notes = (await s.execute(select(Notification).where(Notification.type == wa_flow.TASK_MAYBE_DONE_TYPE))).scalars().all()
+        assert len(notes) == 1 and "নিশ্চিত করবেন" in notes[0].title and "কলব্যাক করুন" in (notes[0].body or "")
         msgs = (await s.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.direction == "out"))).scalars().all()
         assert len(msgs) == 1
         assert msgs[0].body.startswith("enc1:")

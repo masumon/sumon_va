@@ -5,7 +5,8 @@
 * `reminder_reason` - is an "unanswered" reminder due? It never says "read": the phone cannot know that, only "no answer found".
 
 The owner's own answers are recognised through `reason in ("owner","manual")` (`sent-by-hand`, Telegram, approved by hand);
-the assistant's through every other real outgoing message. Drafts, failed and skipped messages are not answers.
+the assistant's through every other real outgoing message. Drafts, failed, skipped and merely QUEUED messages are not answers:
+a queued message is still sitting on the server — the phone has not sent it, so the thread is still unanswered.
 """
 from __future__ import annotations
 
@@ -17,7 +18,7 @@ from app.assistant import wa_brain as brain
 from app.assistant.call_context import is_call
 
 UTC = timezone.utc
-REAL_OUT = ("sent", "queued", "sending")
+REAL_OUT = ("sent", "sending")  # actually out (or on its way out). "queued" is NOT an answer: the phone has not sent it yet.
 OWNER = ("owner", "manual")
 NEEDS_ANSWER = ("none", "assistant_only", "new_inbound", "partial", "uncertain")
 

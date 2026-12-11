@@ -37,7 +37,7 @@ from app.core.database import get_db
 from app.core.device_auth import owner_or_device
 from app.core.rate_limit import rate_limit
 from app.core.security import require_role
-from app.models.models import ActivityLog
+from app.models.models import ActivityLog, Notification
 from app.models.wa import WaContact, WaMessage, WaNote, WaTask
 from app.schemas.schemas import ApiResponse
 
@@ -84,6 +84,11 @@ async def cron(token: str = Query(default="", max_length=64), db: AsyncSession =
 
 def _iso(d: datetime | None) -> str | None:
     return d.isoformat() if d else None
+
+
+def _aw(d: datetime | None) -> datetime | None:
+    """SQLite returns naive datetimes; Postgres returns aware ones. Normalise so Python-side comparisons never crash."""
+    return d if d is None or d.tzinfo else d.replace(tzinfo=timezone.utc)
 
 
 def _ago_bn(d: datetime | None) -> str:
@@ -282,7 +287,7 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
         func.count().filter((WaMessage.status == "failed") & (WaMessage.created_at >= now - timedelta(days=1)))).select_from(WaMessage)
         .where(WaMessage.status.in_(("draft", "queued", "failed"))))).one()
     tasks_open, tasks_late = (await db.execute(select(
-        func.count(), func.count().filter(WaTask.due_at.isnot(None) & (WaTask.due_at < now))).select_from(WaTask).where(WaTask.is_done == False))).one()  # noqa: E712
+        func.count(), func.count().filter(WaTask.due_at.isnot(None) & (WaTask.due_at < now))).select_from(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned"))).one()  # noqa: E712
     closing = (await db.execute(select(WaContact).where(
         WaContact.unread > 0, WaContact.state != "done", WaContact.last_inbound_at != None,  # noqa: E711
         WaContact.last_inbound_at < now - timedelta(hours=20), WaContact.last_inbound_at > now - timedelta(hours=24)).limit(10))).scalars().all()
@@ -293,11 +298,13 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
     sent_today = (await db.execute(select(func.count()).select_from(WaMessage).where(
         WaMessage.direction == "out", WaMessage.status == "sent", WaMessage.sent_at >= day_start))).scalar_one()
     held_reasons: dict[str, int] = {}
+    # No row cap: the reasons must add up to the `drafts` count above — the
+    # old LIMIT 200 silently dropped reasons past 200, so the breakdown never
+    # matched the count the app showed next to it.
     for (meta,) in (await db.execute(select(WaMessage.meta).where(
-            WaMessage.direction == "out", WaMessage.status == "draft").limit(200))).all():
+            WaMessage.direction == "out", WaMessage.status == "draft"))).all():
         reason = str((meta or {}).get("held_reason") or (meta or {}).get("rule") or "").strip()
-        if reason:
-            held_reasons[reason] = held_reasons.get(reason, 0) + 1
+        held_reasons[reason or "কারণ লেখা নেই"] = held_reasons.get(reason or "কারণ লেখা নেই", 0) + 1
     ai_cfg = cfg.get("ai") or {}
     ai_connected = False
     try:
@@ -316,7 +323,9 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
         urgent_total = (await db.execute(select(func.count()).select_from(WaContact).where(
             waiting_c & (WaContact.priority.in_((1, 2, 4)) | WaContact.id.in_(held_ids))))).scalar_one()
     return ApiResponse(data={
-        "enabled": cfg["enabled"], "mode": cfg["mode"], "status_now": brain.current_status(cfg), "connected": wa_send.ready(creds),
+        "enabled": cfg["enabled"], "active": wcfg.is_active(cfg),
+        "emergency_stop": bool((cfg.get("master_plan") or {}).get("emergency_stop")),
+        "mode": cfg["mode"], "status_now": brain.current_status(cfg), "connected": wa_send.ready(creds),
         "waiting": waiting, "urgent": urgent, "urgent_total": urgent_total, "drafts": drafts, "queued": queued, "failed_24h": failed,
         "sent_today": sent_today,
         "ai": {"enabled": bool(ai_cfg.get("enabled")), "connected": ai_connected, "voice": bool(ai_cfg.get("voice"))},
@@ -334,6 +343,80 @@ async def held_alerts_list(db: AsyncSession = Depends(get_db), _a: str = Depends
     Home card and this list can never disagree. Names only, never text."""
     active = await alerts_mod.active_held_alerts(db)
     return ApiResponse(data={"count": len(active), "items": active})
+
+
+@router.get("/admin/wa/pending", response_model=ApiResponse)
+async def pending_work(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """One honest "what still needs me" list: waiting people, held alerts,
+    drafts, failed replies (24h) and open tasks — with counts. Held data
+    comes from the SAME active_held_alerts() list as /held-alerts, so the
+    two can never disagree. Long-overdue tasks (3+ days past due) are
+    flagged, never silently dropped. Abandoned tasks are counted separately
+    and never listed as open. Read-only: nothing is confirmed or closed here."""
+    now = _now()
+    day_ago = now - timedelta(days=1)
+    waiting_c = (WaContact.unread > 0) & (WaContact.state != "done") & WaContact.category.is_distinct_from("spam")
+    waiting, urgent = (await db.execute(select(
+        func.count().filter(waiting_c), func.count().filter(waiting_c & WaContact.priority.in_((1, 2, 4)))).select_from(WaContact))).one()
+    waiting_rows = (await db.execute(select(WaContact).where(waiting_c).order_by(WaContact.priority, WaContact.last_message_at.desc().nullslast()).limit(30))).scalars().all()
+    active_held = await alerts_mod.active_held_alerts(db)
+    drafts_rows = (await db.execute(select(WaMessage).where(WaMessage.direction == "out", WaMessage.status == "draft")
+                                    .order_by(WaMessage.created_at.desc()).limit(30))).scalars().all()
+    failed_rows = (await db.execute(select(WaMessage).where(WaMessage.direction == "out", WaMessage.status == "failed", WaMessage.created_at >= day_ago)
+                                    .order_by(WaMessage.created_at.desc()).limit(30))).scalars().all()
+    queued = (await db.execute(select(func.count()).select_from(WaMessage).where(WaMessage.status == "queued"))).scalar_one()
+    open_tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned")  # noqa: E712
+                                   .order_by(WaTask.due_at.asc().nullslast(), WaTask.created_at.desc()).limit(50))).scalars().all()
+    tasks_abandoned = (await db.execute(select(func.count()).select_from(WaTask).where(WaTask.source == "abandoned"))).scalar_one()
+    suggestions = (await db.execute(select(Notification).where(Notification.type == flow.TASK_MAYBE_DONE_TYPE, Notification.is_deleted == False,  # noqa: E712
+                                                               Notification.created_at >= now - timedelta(days=7))
+                                    .order_by(Notification.created_at.desc()).limit(10))).scalars().all()
+    # names for the message rows (one query, no text beyond the owner's own draft preview)
+    msg_cids = {m.contact_id for m in drafts_rows + failed_rows if m.contact_id}
+    names = {c.id: (c.name or (c.phone or "").split(":", 1)[-1]) for c in
+             (await db.execute(select(WaContact).where(WaContact.id.in_(msg_cids)))).scalars().all()} if msg_cids else {}
+    tasks_late = [t for t in open_tasks if t.due_at and _aw(t.due_at) < now]
+    tasks_long = [t for t in tasks_late if _aw(t.due_at) < now - timedelta(days=3)]
+    tasks_proposed = [t for t in open_tasks if t.source == "proposed"]
+    items: list[dict[str, Any]] = []
+    for m in failed_rows:
+        items.append({"kind": "failed", "id": str(m.id), "contact_id": str(m.contact_id) if m.contact_id else None,
+                      "title": names.get(m.contact_id, ""), "detail": (m.error or "পাঠানো যায়নি")[:120],
+                      "priority": None, "due_at": None, "created_at": _iso(m.created_at),
+                      "late": False, "long_overdue": False, "proposed": False, "unread": None})
+    for c in waiting_rows:
+        items.append({"kind": "waiting", "id": str(c.id), "contact_id": str(c.id),
+                      "title": c.name or (c.phone or "").split(":", 1)[-1], "detail": (c.need or c.summary or "")[:120],
+                      "priority": c.priority, "due_at": None, "created_at": _iso(c.last_message_at),
+                      "late": False, "long_overdue": False, "proposed": False, "unread": c.unread})
+    for h in active_held:
+        items.append({"kind": "held", "id": str(h.get("contact_id") or ""), "contact_id": h.get("contact_id"),
+                      "title": h.get("name") or h.get("who") or "", "detail": str(h.get("why") or "")[:120],
+                      "priority": h.get("p") or h.get("priority"), "due_at": None, "created_at": h.get("ts"),
+                      "late": False, "long_overdue": False, "proposed": False, "unread": h.get("unread")})
+    for m in drafts_rows:
+        items.append({"kind": "draft", "id": str(m.id), "contact_id": str(m.contact_id) if m.contact_id else None,
+                      "title": names.get(m.contact_id, ""), "detail": (privacy.unseal(m.body) or "")[:120],
+                      "priority": None, "due_at": None, "created_at": _iso(m.created_at),
+                      "late": False, "long_overdue": False, "proposed": False, "unread": None})
+    for t in sorted(open_tasks, key=lambda x: (0 if (x.due_at and _aw(x.due_at) < now) else 1, _aw(x.due_at) or datetime.max.replace(tzinfo=timezone.utc))):
+        items.append({"kind": "task", "id": str(t.id), "contact_id": str(t.contact_id) if t.contact_id else None,
+                      "title": t.title, "detail": names.get(t.contact_id, "") if t.contact_id else "",
+                      "priority": None, "due_at": _iso(t.due_at), "created_at": _iso(t.created_at),
+                      "late": bool(t.due_at and _aw(t.due_at) < now), "long_overdue": bool(t.due_at and _aw(t.due_at) < now - timedelta(days=3)),
+                      "proposed": t.source == "proposed", "unread": None})
+    for n in suggestions:
+        items.append({"kind": "suggestion", "id": str(n.id), "contact_id": str((n.meta or {}).get("contact_id") or "") or None,
+                      "title": n.title, "detail": (n.body or "")[:200],
+                      "priority": None, "due_at": None, "created_at": _iso(n.created_at),
+                      "late": False, "long_overdue": False, "proposed": False, "unread": None})
+    counts = {"waiting": waiting, "urgent": urgent, "held": len(active_held), "drafts": len(drafts_rows), "queued": queued,
+              "failed_24h": len(failed_rows), "tasks_open": len(open_tasks), "tasks_proposed": len(tasks_proposed),
+              "tasks_late": len(tasks_late), "tasks_long_overdue": len(tasks_long), "tasks_abandoned": tasks_abandoned,
+              "suggestions": len(suggestions),
+              # held people are (almost always) already inside "waiting", so they are not added again here.
+              "total": waiting + len(drafts_rows) + len(failed_rows) + len(open_tasks) + len(suggestions)}
+    return ApiResponse(data={"counts": counts, "items": items})
 
 
 @router.post("/admin/wa/spam/clear", response_model=ApiResponse)
@@ -581,6 +664,7 @@ async def owner_reply(cid: uuid.UUID, body: TextIn, db: AsyncSession = Depends(g
     c.hold_until = _now() + timedelta(hours=int((await wcfg.load_config(db)).get("hold_hours", 12)))
     c.last_message_at = _now()
     await _promise_task(db, c, raw_text)
+    await flow.suggest_tasks_maybe_done(db, c)  # answered them: their open tasks MIGHT be done — suggest, never auto-close
     await alerts_mod.clear_held_for_contact(db, c)
     await db.commit()
     ok = await flow.deliver(db, m.id)
@@ -613,6 +697,7 @@ async def sent_by_hand(cid: uuid.UUID, body: TextIn, db: AsyncSession = Depends(
     c.hold_until = now + timedelta(hours=int((await wcfg.load_config(db)).get("hold_hours", 12)))
     c.last_message_at = c.last_outbound_at = now
     await _promise_task(db, c, raw_text)
+    await flow.suggest_tasks_maybe_done(db, c)  # answered them himself: their open tasks MIGHT be done — suggest, never auto-close
     await alerts_mod.clear_held_for_contact(db, c)
     await db.commit()
     return ApiResponse(message="চ্যাটে লিখে রাখা হলো")
@@ -670,6 +755,7 @@ async def approve(mid: uuid.UUID, body: TextIn | None = None, db: AsyncSession =
     await _promise_task(db, c, privacy.unseal(m.body))
     if c:
         c.unread = 0
+        await flow.suggest_tasks_maybe_done(db, c)  # approved a reply to them: their open tasks MIGHT be done — suggest, never auto-close
         await alerts_mod.clear_held_for_contact(db, c)
     await db.commit()
     ok = await flow.deliver(db, m.id)
@@ -751,10 +837,15 @@ class TaskIn(BaseModel):
 @router.get("/admin/wa/tasks", response_model=ApiResponse)
 async def tasks(show: str = Query("open", max_length=6), db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
     stmt = select(WaTask, WaContact.name, WaContact.phone).outerjoin(WaContact, WaContact.id == WaTask.contact_id)
-    stmt = stmt.where(WaTask.is_done == (show == "done")).order_by(WaTask.due_at.asc().nullslast(), WaTask.created_at.desc()).limit(100)
+    if show == "done":  # done OR abandoned (closed without being done — shown here, never as open)
+        stmt = stmt.where((WaTask.is_done == True) | (WaTask.source == "abandoned"))  # noqa: E712
+    else:  # open: abandoned tasks are closed, not open work
+        stmt = stmt.where(WaTask.is_done == False, WaTask.source != "abandoned")  # noqa: E712
+    stmt = stmt.order_by(WaTask.due_at.asc().nullslast(), WaTask.created_at.desc()).limit(100)
     return ApiResponse(data=[{"id": str(t.id), "title": t.title, "due_at": _iso(t.due_at), "is_done": t.is_done, "source": t.source,
                               "contact_id": str(t.contact_id) if t.contact_id else None, "who": n or p, "contact_name": n,
-                              "late": bool(t.due_at and not t.is_done and t.due_at < _now()), "proposed": t.source == "proposed"} for t, n, p in (await db.execute(stmt)).all()])
+                              "late": bool(t.due_at and not t.is_done and _aw(t.due_at) < _now()),
+                              "proposed": t.source == "proposed", "abandoned": t.source == "abandoned"} for t, n, p in (await db.execute(stmt)).all()])
 
 
 @router.post("/admin/wa/tasks", response_model=ApiResponse)
@@ -1491,30 +1582,32 @@ async def bulk_inbox_action(body: BulkInboxIn, db: AsyncSession = Depends(get_db
 
 @router.post("/admin/wa/tasks/clean-old", response_model=ApiResponse)
 async def clean_old_tasks(days: int = Query(7, ge=1, le=365), db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
-    """Close open tasks whose due time passed more than `days` days ago (the old panel's \"পুরোনো কাজ পরিষ্কার\"). Nothing is deleted."""
+    """Open tasks whose due time passed more than `days` days ago are marked ABANDONED — closed without being done, never
+    falsely "completed" (is_done stays False, done_at stays empty). Nothing is deleted; the owner can still see them
+    under show=done and reopen one by confirming it. Already-abandoned tasks are not counted again."""
     cutoff = datetime.now(timezone.utc) - timedelta(days=days)
-    rows = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.due_at.is_not(None), WaTask.due_at < cutoff))).scalars().all()  # noqa: E712
+    rows = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned", WaTask.due_at.is_not(None), WaTask.due_at < cutoff))).scalars().all()  # noqa: E712
     for t in rows:
-        t.is_done, t.done_at = True, datetime.now(timezone.utc)
+        t.source = "abandoned"
     await db.commit()
-    return ApiResponse(data={"closed": len(rows)}, message=f"{brain.bn_digits(len(rows))}টি পুরোনো কাজ বন্ধ করা হলো")
+    return ApiResponse(data={"abandoned": len(rows)}, message=f"{brain.bn_digits(len(rows))}টি পুরোনো কাজ পরিত্যক্ত হিসেবে চিহ্নিত করা হলো (শেষ হয়েছে বলে নয়)")
 
 
 @router.post("/admin/wa/tasks/smart-organize", response_model=ApiResponse)
 async def smart_organize_tasks(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
-    """Auto-confirm high-confidence proposed tasks and summarize open tasks by urgency."""
+    """Summarise open tasks by urgency for the owner to act on. It NEVER confirms anything: a proposed task stays
+    proposed until the owner confirms it (POST /tasks/{id}/confirm) — an automatic "confirmed" here would be a lie,
+    since no confidence check ever ran. Returns the proposed tasks so the owner can confirm or delete each one."""
     from app.assistant import assignments
 
-    open_tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False))).scalars().all()  # noqa: E712
-    confirmed = 0
-    for t in open_tasks:
-        if t.source == assignments.PROPOSED:
-            t.source = "ai"
-            confirmed += 1
-    await db.commit()
+    now = _now()
+    open_tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned"))).scalars().all()  # noqa: E712
+    proposed = [t for t in open_tasks if t.source == assignments.PROPOSED]
+    overdue = [t for t in open_tasks if t.due_at and _aw(t.due_at) < now]
     n = brain.bn_digits
-    return ApiResponse(data={"confirmed": confirmed, "total_open": len(open_tasks)},
-                       message=f"টাস্ক গুছানো হয়েছে: {n(confirmed)}টি প্রস্তাবিত কাজ নিশ্চিত করা হলো")
+    return ApiResponse(data={"confirmed": 0, "proposed": len(proposed), "total_open": len(open_tasks), "overdue": len(overdue),
+                             "items": [{"id": str(t.id), "title": t.title, "due_at": _iso(t.due_at)} for t in proposed[:20]]},
+                       message=f"খোলা কাজ {n(len(open_tasks))}টি (মেয়াদোত্তীর্ণ {n(len(overdue))}টি) — প্রস্তাবিত {n(len(proposed))}টি আপনার নিশ্চিতকরণের অপেক্ষায়, কোনোটিই নিজে থেকে নিশ্চিত করা হয়নি")
 
 
 # ── Phase 0 — "AI কী দেখল" (AI disclosure audit) ─────────────────────────────
@@ -1573,7 +1666,17 @@ async def digest_latest(db: AsyncSession = Depends(get_db), _a: str = Depends(ow
     plus this month's WhatsApp-API cost estimate. Read-only: it never sends
     anything and never marks the weekly mute-risk note (that write belongs
     to the real send). When nothing is waiting and nothing is due, lines is
-    empty and the app shows its own computed digest instead."""
+    empty and the app shows its own computed digest instead.
+
+    `pending` is the digest screen's "আজ বাকি" list: window-rescue people
+    first (free 24h window closing, via flow.window_rescue_list), then the
+    waiting people, then the due confirmed tasks — the same app-scoped
+    waiting/tasks the lines are built from, so the website's WhatsApp work
+    can never leak in. Item shape matches the unified /admin/wa/pending
+    items ({kind, id, contact_id, title, detail, ...}); rescue items add
+    remaining_min. A rescue person is not repeated as a waiting item.
+    Family/private chats appear by name only, never with their words —
+    the same rule as the lines. Empty list when nothing is left today."""
     from app.assistant import assignments
 
     now = flow.utcnow()
@@ -1582,8 +1685,12 @@ async def digest_latest(db: AsyncSession = Depends(get_db), _a: str = Depends(ow
                                 .order_by(WaContact.priority, WaContact.last_message_at.desc()).limit(50))).scalars().all()
     waiting = [c for c in waiting if c.category != "spam"]
     urgent = [c for c in waiting if c.priority in (1, 2, 4)]
-    tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.due_at.isnot(None), WaTask.source != assignments.PROPOSED,  # noqa: E712
-                                                   WaTask.due_at <= now + timedelta(days=1)).order_by(WaTask.due_at).limit(20))).scalars().all()
+    # Tasks are joined to their contact so the website's WhatsApp tasks never leak into the app's summary
+    # (a task with no contact is the owner's own — it belongs to both). Abandoned tasks are not open work.
+    tasks = (await db.execute(select(WaTask).outerjoin(WaContact, WaTask.contact_id == WaContact.id).where(
+        WaTask.is_done == False, WaTask.source != "abandoned", WaTask.due_at.isnot(None), WaTask.source != assignments.PROPOSED,  # noqa: E712
+        WaTask.due_at <= now + timedelta(days=1),
+        (WaTask.contact_id.is_(None)) | app_channel).order_by(WaTask.due_at).limit(20))).scalars().all()
     n = brain.bn_digits
     lines: list[str] = []
     if waiting or tasks:
@@ -1592,9 +1699,42 @@ async def digest_latest(db: AsyncSession = Depends(get_db), _a: str = Depends(ow
             who = c.name or c.phone.split(":", 1)[-1]
             lines.append(f"• {who}" + ("" if (c.is_family or privacy.is_private(c)) else f": {(c.need or c.summary or '')[:70]}"))
         lines += [f"✓ {t.title[:80]}" for t in tasks[:4]]
-    cfg = await wcfg.load_config(db)
+    # "আজ বাকি" list for the app's digest card, from the SAME app-scoped
+    # waiting/tasks as the lines above (no extra query, no web leak).
+    # window_rescue_list is called per contact so each rescue item keeps its
+    # exact contact_id; the selection rule itself stays in wa_flow.
+    pending: list[dict[str, Any]] = []
+    rescue_ids: set[Any] = set()
+    for c in waiting:
+        # _aw: a naive last_inbound_at (SQLite) must not crash the subtraction inside window_rescue_list.
+        rescue = flow.window_rescue_list([SimpleNamespace(name=c.name, phone=c.phone, last_inbound_at=_aw(c.last_inbound_at))], now)
+        if not rescue:
+            continue
+        rescue_ids.add(c.id)
+        remaining = int(rescue[0]["remaining_min"])
+        pending.append({"kind": "window_rescue", "id": str(c.id), "contact_id": str(c.id),
+                        "title": c.name or c.phone.split(":", 1)[-1],
+                        "detail": f"ফ্রি জানালা বন্ধ হতে {n(remaining)} মিনিট বাকি — তার আগে উত্তর দিন",
+                        "priority": c.priority, "due_at": None, "created_at": _iso(c.last_message_at),
+                        "late": False, "long_overdue": False, "proposed": False, "unread": c.unread,
+                        "remaining_min": remaining})
+    pending.sort(key=lambda it: it["remaining_min"])  # closing soonest first
+    for c in [c for c in waiting if c.id not in rescue_ids][:10]:
+        pending.append({"kind": "waiting", "id": str(c.id), "contact_id": str(c.id),
+                        "title": c.name or c.phone.split(":", 1)[-1],
+                        "detail": "" if (c.is_family or privacy.is_private(c)) else (c.need or c.summary or "")[:120],
+                        "priority": c.priority, "due_at": None, "created_at": _iso(c.last_message_at),
+                        "late": False, "long_overdue": False, "proposed": False, "unread": c.unread})
+    for t in tasks[:10]:
+        due = _aw(t.due_at)
+        pending.append({"kind": "task", "id": str(t.id), "contact_id": str(t.contact_id) if t.contact_id else None,
+                        "title": t.title, "detail": "", "priority": None, "due_at": _iso(t.due_at),
+                        "created_at": _iso(t.created_at), "late": bool(due and due < now),
+                        "long_overdue": bool(due and due < now - timedelta(days=3)),
+                        "proposed": False, "unread": None})
+    cfg = await wcfg.load_config(db, scope="app")  # app-scoped content: the app's own digest time, never the website's
     digest_time = str((cfg.get("notify") or {}).get("digest_time") or "08:00")
     cost = await flow.meta_cost_status(db)
     cost_note = (f"এই মাসে {n(int(cost['count']))}টি API উত্তর · ফ্রি বাকি আনুমানিক {n(int(cost['free_left']))}টি"
                  f" · আনুমানিক খরচ ${float(cost['estimated_cost_usd']):.2f}")
-    return ApiResponse(data={"at": None, "time": digest_time, "lines": lines, "cost_note": cost_note})
+    return ApiResponse(data={"at": None, "time": digest_time, "lines": lines, "cost_note": cost_note, "pending": pending})

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Defs, LinearGradient as SvgGrad, Path, Rect, Stop } from 'react-native-svg';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { num } from './bd';
 
-const SPLASH_DURATION_MS = 2200;
+const SPLASH_DURATION_MS = 2000;
 
 /**
  * Lightweight, self-contained opening screen with crisp inline vector mark.
@@ -13,13 +14,16 @@ const SPLASH_DURATION_MS = 2200;
  */
 export function Splash({ onFinish }: { onFinish: () => void }) {
   const reduce = useReducedMotion();
+  const insets = useSafeAreaInsets();
   const scale = useSharedValue(reduce ? 1 : 0.86);
   const lift = useSharedValue(reduce ? 1 : 0);
   const progress = useSharedValue(0);
-  const [secsLeft, setSecsLeft] = useState(2);
+  // Countdown starts from the real duration, so the spoken number is never longer than the splash itself.
+  const splashMs = reduce ? 1200 : SPLASH_DURATION_MS;
+  const [secsLeft, setSecsLeft] = useState(() => Math.round(splashMs / 1000));
 
   useEffect(() => {
-    const dur = reduce ? 1200 : SPLASH_DURATION_MS;
+    const dur = splashMs;
     scale.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) });
     lift.value = withDelay(300, withTiming(1, { duration: 500 }));
     progress.value = withTiming(1, { duration: dur, easing: Easing.linear });
@@ -31,15 +35,18 @@ export function Splash({ onFinish }: { onFinish: () => void }) {
       clearTimeout(t);
       clearInterval(iv);
     };
-  }, [onFinish, reduce, scale, lift, progress]);
+  }, [onFinish, reduce, scale, lift, progress, splashMs]);
 
   const markStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }], opacity: 0.25 + 0.75 * scale.value }));
   const footStyle = useAnimatedStyle(() => ({ opacity: lift.value }));
   const barStyle = useAnimatedStyle(() => ({ width: `${Math.round(progress.value * 100)}%` }));
 
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <LinearGradient colors={['#07503C', '#073B2E', '#04271E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fill}>
+    // No pointerEvents="none": taps must not reach the app underneath while the splash is up.
+    <View style={StyleSheet.absoluteFill}>
+      {/* Top stop equals the native splash background (#073B2E in app.json / colors.xml),
+          so the native-to-JS splash handoff has no colour jump. */}
+      <LinearGradient colors={['#073B2E', '#063326', '#04271E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fill}>
         <View style={styles.center}>
           <Animated.View style={[styles.mark, markStyle]}>
             <View style={styles.logoCard}>
@@ -63,7 +70,8 @@ export function Splash({ onFinish }: { onFinish: () => void }) {
             <Text style={styles.timer}>{secsLeft > 0 ? `প্রস্তুত হচ্ছে... ${num(secsLeft, true)} সেকেন্ড` : 'প্রস্তুত ✓'}</Text>
           </Animated.View>
         </View>
-        <Animated.View style={[styles.foot, footStyle]}>
+        {/* Footer clears the gesture bar on edge-to-edge phones; never less than the old 44. */}
+        <Animated.View style={[styles.foot, { paddingBottom: Math.max(44, insets.bottom + 24) }, footStyle]}>
           <Text style={styles.powered}>Powered by <Text style={styles.poweredBold}>ABO ENTERPRISE</Text></Text>
         </Animated.View>
       </LinearGradient>

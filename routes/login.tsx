@@ -236,6 +236,7 @@ export default function LoginScreen() {
             {pkNone ? <Text style={{ opacity: 0.8, fontSize: 13, lineHeight: 19, textAlign: 'center' }}>প্রথমবার হলে অন্যভাবে ঢুকুন, তারপর তালার পেজে বা সেটিংসে আঙুলের ছাপ চালু করে নিন।</Text> : null}
           </View>
           <AppButton variant="secondary" label={bn ? 'ফোন নম্বর দিয়ে ঢুকুন' : 'Sign in with phone number'} icon="phone-outline" accessibilityLabel={bn ? 'ফোন নম্বর দিয়ে ঢুকুন' : 'Sign in with phone number'} onPress={() => setStep('phone')} />
+          <AppButton variant="secondary" label={bn ? 'ইমেইল কোড দিয়ে ঢুকুন' : 'Sign in with an e-mail code'} icon="email-fast-outline" onPress={() => setStep('mail')} />
           <AppButton variant="secondary" label={bn ? 'কোড দিয়ে যুক্ত করুন' : 'Pair with a code'} icon="link-variant" onPress={() => router.push('/pair' as never)} />
           <AppButton variant="secondary" label={bn ? 'ইমেইল ও পাসওয়ার্ড' : 'E-mail and password'} icon="lock-outline" onPress={() => setStep('password')} />
           <InfoHint text={bn ? 'একবার ঢুকলে এই ফোন মনে রাখবে। পরের বার শুধু PIN বা আঙুলের ছাপ লাগবে। ফোন হারালে ওয়েবসাইট থেকে এক চাপে এই ফোনের ঢোকা বন্ধ করা যায়।' : 'Once signed in, this phone is remembered; next time only your PIN or fingerprint is needed. If the phone is lost, you can cut it off from the admin site with one tap.'} />

@@ -35,7 +35,7 @@ const VIEWS: { key: InboxView; bn: string; en: string }[] = [
 const VIEW_HINT: Partial<Record<InboxView, { bn: string; en: string }>> = {
   waiting: { bn: 'যাদের এখনো উত্তর দেওয়া হয়নি। খসড়া থাকলে সরাসরি “✓ খসড়া পাঠান” চাপুন।', en: 'People waiting for a reply. Tap Send draft if a draft is ready.' },
   urgent: { bn: 'জরুরি ও গুরুত্বপূর্ণ বার্তা—আগে এগুলো দেখুন।', en: 'Urgent messages: look at these first.' },
-  held: { bn: 'আটকে থাকা জরুরি অ্যালার্ট—এগুলোর এখনো উত্তর হয়নি। উত্তর দিলে বা শেষ করলে এখান থেকে যাবে।', en: 'Held urgent alerts — still waiting for a reply. Answering or marking done removes them.' },
+  held: { bn: 'আটকে থাকা জরুরি অ্যালার্ট—এগুলোর এখনো উত্তর হয়নি। কম জরুরিগুলো এখন alarm দেয়নি, সকালের সারাংশে একসঙ্গে জানাবে। উত্তর দিলে বা শেষ করলে এখান থেকে যাবে।', en: 'Held urgent alerts — still waiting for a reply. Less urgent ones get no alarm now and are told together in the morning summary. Answering or marking done removes them.' },
   drafts: { bn: 'সহকারী উত্তর লিখে রেখেছে। তালিকা থেকেই ১ ট্যাপে “✓ খসড়া পাঠান” চাপুন বা ভেতরে ঢুকে বদলান।', en: 'Assistant prepared a reply. Tap Send draft right from the list or open to edit.' },
   failed: { bn: 'এই উত্তরগুলো যায়নি। নাম চাপুন, বিকল্প উপায়ে (অ্যাপে/SMS) আবার পাঠান।', en: 'These did not go out. Open to retry via app or SMS.' },
   all: { bn: 'সব মাধ্যমের সবাই, নতুন ও জরুরি বার্তা আগে।', en: 'Everyone across all channels, newest first.' },

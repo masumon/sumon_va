@@ -142,7 +142,15 @@ export function AppHeader() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={bn ? 'অবস্থা দেখুন ও হালনাগাদ করুন' : 'See status and update'}
-        onPress={() => { if (mood === 'red' && !spin) router.push('/health' as never); else void doRefresh(); }}
+        onPress={() => {
+          // "সহকারী বন্ধ আছে" says the assistant is off — tapping it must go
+          // where it can be switched back on (নিয়ম ও অবস্থা, the master
+          // switch), not run a refresh that leaves it off and then reports
+          // "সব হালনাগাদ হয়েছে".
+          if (!assistantOn && !spin) { router.push('/rules' as never); return; }
+          if (mood === 'red' && !spin) router.push('/health' as never);
+          else void doRefresh();
+        }}
         style={({ pressed }) => [styles.titleBlock, styles.statusHit, pressed && styles.pressed]}
       >
         <Text numberOfLines={1} style={styles.brand}>{bn ? 'সুমন সহকারী' : 'Sumon Assistant'}</Text>
@@ -154,7 +162,12 @@ export function AppHeader() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={bn ? 'সহকারীর সঙ্গে কথা বলুন' : 'Talk to the assistant'}
-        onPress={() => router.push('/f0?voice=1' as never)}
+        onPress={() => {
+          // Same as the bottom bar's Talk button: already on /f0, push would
+          // stack a duplicate assistant screen per tap — replace instead.
+          if (pathname === '/f0') router.replace('/f0?voice=1' as never);
+          else router.push('/f0?voice=1' as never);
+        }}
         style={({ pressed }) => [styles.tile, styles.voiceTile, pressed && styles.pressed]}
       >
         <AppIcon name="microphone" size={23} color={design.lime} />

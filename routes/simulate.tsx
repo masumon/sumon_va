@@ -13,7 +13,7 @@ type Result = Awaited<ReturnType<typeof va.simulate>>;
 
 /** Try the assistant safely: write a message as if a person sent it and see what it would do. Nothing is sent to anyone. */
 export default function SimulateScreen() {
-  const { bn } = useKit();
+  const { bn, colors } = useKit();
   const { showSnackbar } = useAppFeedback();
   const [text, setText] = useState('');
   const [name, setName] = useState('');
@@ -46,6 +46,9 @@ export default function SimulateScreen() {
             {r.notify ? <AppBadge tone="danger" label={bn ? 'আপনাকে জানাত' : 'Would alert you'} /> : null}
             {r.ai_used ? <AppBadge tone="primary" label="AI" /> : null}
           </View>
+          <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary, marginBottom: 8 }}>
+            {bn ? `জরুরির মাত্রা: ${pr.explainBn}` : `Urgency: ${pr.explainEn}`}
+          </Text>
           {r.reply ? <Text style={{ lineHeight: 23, fontWeight: '600' }}>{r.reply}</Text> : <Text style={{ opacity: 0.7 }}>{bn ? 'কোনো উত্তর লিখত না।' : 'It would write no reply.'}</Text>}
           {r.summary ? <Text style={{ marginTop: 8, opacity: 0.85, lineHeight: 22 }}>{bn ? 'সারাংশ: ' : 'Summary: '}{r.summary}</Text> : null}
           {r.note ? <Text style={{ marginTop: 4, opacity: 0.7, fontSize: 12 }}>{r.note}</Text> : null}

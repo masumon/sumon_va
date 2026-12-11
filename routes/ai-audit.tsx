@@ -41,7 +41,7 @@ export default function AiAuditScreen() {
           <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 20, fontWeight: '800', color: colors.textPrimary }}>{formatBangladeshNumber(sentTotal, language)}</Text>
-              <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'মোট উত্তর গেছে' : 'Replies sent'}</Text>
+              <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'মোট সিদ্ধান্ত' : 'Total decisions'}</Text>
             </View>
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 20, fontWeight: '800', color: colors.primary }}>{formatBangladeshNumber(draftCount, language)}</Text>

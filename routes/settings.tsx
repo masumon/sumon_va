@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { SmsHistoryCard } from '../src/va/SmsHistoryCard';
 import { Pressable, View } from 'react-native';
@@ -115,7 +115,17 @@ export default function SettingsScreen() {
   const autoCfg = acfg.data?.config.automation;
   const limits = channels.data?.limits;
   const [pin, setPin] = useState('');
+  const [pinAgain, setPinAgain] = useState('');
   const [askOffPin, setAskOffPin] = useState(false);
+  // Fingerprint/face enrolment on this phone — the app-lock biometric switch below only
+  // means something when the phone itself has one set up (same check as lock-setup).
+  const [bio, setBio] = useState<boolean | null>(null);
+  useEffect(() => {
+    void (async () => {
+      try { setBio((await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync())); }
+      catch { setBio(false); }
+    })();
+  }, []);
   const [offPin, setOffPin] = useState('');
 
   const saveLimits = async (patch: Partial<Limits>) => {
@@ -183,10 +193,17 @@ export default function SettingsScreen() {
         </View>
         <ToggleRow icon="cellphone-lock" label={bn ? 'ছবি তোলা ও সাম্প্রতিক অ্যাপে লুকান' : 'Hide from screenshots and recents'} hint={bn ? 'চালু থাকলে ব্যাংক ও ব্যক্তিগত চ্যাটের স্ক্রিনশট কেউ তুলতে পারবে না।' : 'Nobody can capture your chats.'}
           value={p.blockScreenshots} onChange={(v) => void p.setBlockScreenshots(v)} />
+        {/* The biometric choice used to live only on the first-run lock screen, so after
+            onboarding there was nowhere to turn it on or off again. */}
+        <ToggleRow icon="fingerprint" label={bn ? 'আঙুলের ছাপ বা মুখ দিয়ে খোলা' : 'Open with fingerprint / face'}
+          hint={bio === false ? (bn ? 'এই ফোনে আঙুলের ছাপ বা ফেস আনলক সেট করা নেই। আগে ফোনের সেটিংসে গিয়ে সেট করুন।' : 'No fingerprint or face is set up on this phone yet — set one up in the phone’s settings first.') : (bn ? 'চালু থাকলে অ্যাপ খুলতে PIN-এর বদলে আঙুলের ছাপ বা মুখ চলবে; বন্ধ করলে শুধু PIN লাগবে।' : 'When on, fingerprint/face opens the app instead of the PIN; when off, only the PIN works.')}
+          value={bio === true && p.appLockBiometric} onChange={(v) => { if (bio === true) void p.setAppLockBiometric(v); }} />
         <Text style={{ marginTop: 12, fontWeight: '700' }}>{p.appLockEnabled ? (bn ? 'অ্যাপের তালা চালু আছে (PIN ও আঙুলের ছাপ)' : 'App lock is on (PIN and fingerprint)') : (bn ? 'অ্যাপের তালা বন্ধ আছে' : 'App lock is off')}</Text>
         <Field label={bn ? 'নতুন PIN (৪–৮ সংখ্যা)' : 'New PIN (4–8 digits)'} value={pin} onChangeText={(v) => setPin(v.replace(/\D/g, '').slice(0, 8))} keyboardType="numeric" secure hint={bn ? 'PIN লেখার সময় দেখা যাবে না।' : 'The PIN stays hidden while you type.'} />
-        <AppButton label={p.appLockEnabled ? (bn ? 'PIN বদলান' : 'Change PIN') : (bn ? 'অ্যাপের তালা চালু করুন' : 'Turn on app lock')} disabled={pin.length < 4}
-          onPress={() => { void p.setAppLockPin(pin).then(() => { setPin(''); showSnackbar(bn ? 'অ্যাপের তালা চালু হয়েছে' : 'App lock is on', 'success'); }); }} />
+        <Field label={bn ? 'একই PIN আবার লিখুন' : 'Repeat the PIN'} value={pinAgain} onChangeText={(v) => setPinAgain(v.replace(/\D/g, '').slice(0, 8))} keyboardType="numeric" secure />
+        {pinAgain.length > 0 && pin !== pinAgain ? <Text style={{ color: colors.danger, marginTop: 6, fontWeight: '700' }}>{bn ? 'দুটো PIN মিলছে না, আবার লিখুন' : 'The two PINs do not match'}</Text> : null}
+        <AppButton label={p.appLockEnabled ? (bn ? 'PIN বদলান' : 'Change PIN') : (bn ? 'অ্যাপের তালা চালু করুন' : 'Turn on app lock')} disabled={pin.length < 4 || pin !== pinAgain}
+          onPress={() => { void p.setAppLockPin(pin).then(() => { setPin(''); setPinAgain(''); showSnackbar(bn ? 'অ্যাপের তালা চালু হয়েছে' : 'App lock is on', 'success'); }); }} />
         {p.appLockEnabled ? (
           <>
             <AppButton

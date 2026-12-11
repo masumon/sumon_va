@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from 'react';
-import { AppState, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AppText as Text } from './AppText';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -199,8 +199,10 @@ export function LockGate({ children }: PropsWithChildren) {
 
   const styles = makeStyles(colors, design);
   const dotCount = Math.max(6, Math.min(8, entry.length));
+  // The pad + card need ~640dp stacked; on a short screen (small phone, large text)
+  // a fixed centred View clips the bottom row with no way to reach it — scroll instead.
   return (
-    <View style={styles.wrap} accessibilityViewIsModal accessibilityLabel={bn ? 'অ্যাপ লক' : 'App locked'}>
+    <ScrollView style={styles.wrap} contentContainerStyle={styles.wrapContent} showsVerticalScrollIndicator={false} accessibilityViewIsModal accessibilityLabel={bn ? 'অ্যাপ লক' : 'App locked'}>
       <Animated.View style={[styles.card, shakeStyle]}>
         <View style={styles.badge}><AppIcon name="lock-check-outline" size={control.iconSize + 12} color={design.lime} /></View>
         <View style={styles.dots}>
@@ -259,13 +261,14 @@ export function LockGate({ children }: PropsWithChildren) {
           );
         })}
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
 function makeStyles(colors: ReturnType<typeof useAppPreferences>['colors'], design: ReturnType<typeof useAppPreferences>['design']) {
   return StyleSheet.create({
-    wrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.xl, gap: spacing.lg, zIndex: layout.feedbackZIndex + 10, elevation: 2000 },
+    wrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.background, zIndex: layout.feedbackZIndex + 10, elevation: 2000 },
+    wrapContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.xl, gap: spacing.lg },
     card: { alignItems: 'center', gap: spacing.xs },
     badge: { width: 84, height: 84, borderRadius: 28, backgroundColor: design.deepGreen, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm, ...(design.heroShadow ?? {}) },
     dots: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md, marginBottom: spacing.xs },

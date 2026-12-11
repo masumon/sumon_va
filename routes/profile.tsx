@@ -28,11 +28,51 @@ export default function ProfileScreen() {
   const detail = useLoad(() => (cid ? va.contact(cid) : Promise.reject(new Error(bn ? 'এই ব্যক্তিকে পাওয়া যায়নি। আবার চেষ্টা করুন।' : 'This person could not be found. Please try again.'))), `contact:${cid}`, 30000);
   const c = detail.data?.contact;
 
+  // "আমার তথ্য" (More menu) opens /profile with no contact id — show the owner's
+  // own saved names instead of an error page.
+  if (!cid) {
+    return (
+      <Page title={bn ? 'আমার তথ্য' : 'My profile'} subtitle={bn ? 'আপনার নাম ও পরিচিতি' : 'Your name and details'} back={bn ? 'আরও' : 'More'}>
+        <OwnerProfile />
+      </Page>
+    );
+  }
+
   return (
     <Page title={bn ? 'ব্যক্তির প্রোফাইল' : 'Person profile'} subtitle={bn ? 'সম্পর্ক ও নিয়ম' : 'Relationship and rules'} back={bn ? 'চ্যাট' : 'Chat'} onRefresh={detail.reload} refreshing={detail.loading && !!detail.data}>
       <Status loading={detail.loading && !detail.data} error={detail.data ? null : detail.error} onRetry={detail.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
       {c ? <ProfileBody key={c.id} contact={c} onSaved={detail.reload} /> : null}
     </Page>
+  );
+}
+
+/** The owner's own saved names (assistant name, owner name, reply wording) — read-only here; edited in Rules. */
+function OwnerProfile() {
+  const { bn, colors } = useKit();
+  const cfg = useLoad(() => va.assistantConfig(), 'assistant-config-owner');
+  const c = cfg.data?.config;
+  const notSet = bn ? 'ঠিক করা হয়নি' : 'Not set';
+  return (
+    <>
+      <Status loading={cfg.loading && !cfg.data} error={cfg.data ? null : cfg.error} onRetry={cfg.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
+      {c ? (
+        <Card icon="account-circle-outline" title={bn ? 'আমার তথ্য' : 'My details'}>
+          {([
+            [bn ? 'আপনার নাম' : 'Your name', c.owner_name || notSet],
+            [bn ? 'সহকারীর নাম' : 'Assistant name', c.assistant_name || notSet],
+            [bn ? '“কখন উত্তর পাবেন” বলার ধরন' : 'Reply-time wording', c.reply_by || notSet],
+          ] as [string, string][]).map(([k, v], i, arr) => (
+            <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 14, paddingVertical: 11, borderBottomWidth: i < arr.length - 1 ? 1 : 0, borderBottomColor: colors.border }}>
+              <Text style={{ fontSize: 13.5, color: colors.textMuted }}>{k}</Text>
+              <Text style={{ flex: 1, textAlign: 'right', fontSize: 13.5, fontWeight: '700', color: colors.textPrimary }}>{v}</Text>
+            </View>
+          ))}
+          <View style={{ marginTop: 10 }}>
+            <AppButton variant="secondary" icon="account-edit-outline" label={bn ? 'নাম ও কথা বদলান' : 'Change names and wording'} onPress={() => router.push('/rules' as never)} />
+          </View>
+        </Card>
+      ) : null}
+    </>
   );
 }
 

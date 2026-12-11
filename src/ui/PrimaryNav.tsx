@@ -77,7 +77,12 @@ export function PrimaryNav() {
                 hitSlop={6}
                 onPress={() => {
                   tapSelect();
-                  router.push('/f0?voice=1' as never);
+                  // Already on the assistant screen: push would stack another /f0
+                  // on top of this one on every tap (Back then needs one press per
+                  // tap just to leave). Replace re-opens the voice conversation in
+                  // a fresh /f0 instead, without growing the stack.
+                  if (pathname === '/f0') router.replace('/f0?voice=1' as never);
+                  else router.push('/f0?voice=1' as never);
                 }}
                 style={({ pressed }) => [styles.centreWrap, expanded && styles.centreWrapExpanded, pressed && styles.pressed]}
               >

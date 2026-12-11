@@ -19,7 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from app.assistant import privacy
-from app.assistant.wa_config import DEFAULT_ASK_EN, DEFAULT_SAY_EN, fill
+from app.assistant.wa_config import DEFAULT_ASK_EN, DEFAULT_SAY_EN, fill, is_active
 
 logger = logging.getLogger(__name__)
 DHAKA = timezone(timedelta(hours=6))
@@ -663,11 +663,13 @@ def confidence_gate(d: "Decision", text: str, cfg: dict[str, Any]) -> dict[str, 
 
 def resolve_mode_engine(cfg: dict[str, Any], contact: Any, mode: str, engine: str) -> tuple[str, str, str]:
     """Mode-vs-engine precedence, in ONE place (Phase 4). Order:
-    master switch off → everything draft; telegram engine → draft (the owner
+    master switch off OR emergency stop → everything draft; telegram engine → draft (the owner
     decides on Telegram); notify mode → draft; otherwise the mode stands and
     the engine stands. Returns (mode, engine, reason)."""
-    if not cfg.get("enabled"):
-        return "draft", engine, "মাস্টার সুইচ বন্ধ"
+    if not is_active(cfg):
+        _mp = (cfg or {}).get("master_plan") or {}
+        stopped = bool(_mp.get("emergency_stop")) if isinstance(_mp, dict) else False
+        return "draft", engine, "জরুরি বন্ধ চালু আছে — অটো-উত্তর থেমে আছে" if stopped else "মাস্টার সুইচ বন্ধ"
     if engine == "telegram":
         return "draft", engine, "ইঞ্জিন Telegram — মালিক Telegram-এ সিদ্ধান্ত নেবেন"
     if getattr(contact, "mode", None) == "notify" or mode == "notify":

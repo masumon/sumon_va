@@ -18,8 +18,8 @@ export type VivoStep = {
   key: VivoStepKey;
   titleBn: string;
   howBn: string[];
-  /** 'battery' = ব্যাটারি-ছাড়ের অনুরোধ খুলুন · 'batteryUsage' = ব্যাটারি ব্যবহারের পাতা খুলুন · 'app' = অ্যাপের তথ্য খুলুন · 'manual' = হাতে করতে হবে */
-  open: 'battery' | 'batteryUsage' | 'app' | 'manual';
+  /** 'battery' = ব্যাটারি-ছাড়ের অনুরোধ খুলুন · 'batteryUsage' = ব্যাটারি ব্যবহারের পাতা খুলুন · 'vivoPower' = Vivo-র High background power পাতা · 'autostart' = Vivo অটোস্টার্ট পাতা · 'app' = অ্যাপের তথ্য খুলুন · 'manual' = হাতে করতে হবে */
+  open: 'battery' | 'batteryUsage' | 'vivoPower' | 'autostart' | 'app' | 'manual';
   doneLabelBn: string;
 };
 
@@ -32,10 +32,11 @@ export const VIVO_STEPS: VivoStep[] = [
   {
     key: 'high-bg-power',
     titleBn: 'পেছনে বেশি বিদ্যুৎ খরচ চালু (High background power)',
-    // বোতামটি ব্যাটারি ব্যবহারের পাতা খোলে — সেখানে এই অ্যাপটি খুঁজে চালু করতে হয়।
-    // ব্যাটারি-ছাড়ের অনুরোধের পাতা (openBatterySettings) এখানে ভুল পাতা, তাই আলাদা।
-    howBn: ['নিচের বোতামে ব্যাটারি ব্যবহারের পাতা খুলবে', 'সেখানে এই অ্যাপটি খুঁজে “পেছনে বেশি বিদ্যুৎ খরচ” চালু করুন'],
-    open: 'batteryUsage',
+    // বোতামটি Vivo-র নিজের "Background power consumption management" পাতা খোঁজে —
+    // না মিললে ব্যাটারি ব্যবহারের পাতায় পড়ে, তখন সেখান থেকে ফিরে সেটিংস → ব্যাটারি থেকে
+    // নিজে খুঁজতে হয়। ব্যাটারি-ছাড়ের অনুরোধের পাতা এখানে ভুল পাতা, তাই আলাদা।
+    howBn: ['নিচের বোতামে Vivo-র “পেছনে বেশি বিদ্যুৎ খরচ” পাতা খুলবে', 'সেখানে এই অ্যাপটি খুঁজে চালু করুন — না খুললে সেটিংস → ব্যাটারি → Background power consumption management খুঁজুন'],
+    open: 'vivoPower',
     doneLabelBn: 'চালু আছে ✓',
   },
   {
@@ -48,8 +49,10 @@ export const VIVO_STEPS: VivoStep[] = [
   {
     key: 'autostart',
     titleBn: 'অটোস্টার্ট চালু',
-    howBn: ['সেটিংস → অ্যাপ → এই অ্যাপ → অটোস্টার্ট চালু করুন', 'নইলে ফোন রিস্টার্টের পর সহকারী নিজে শুরু হবে না'],
-    open: 'app',
+    // App info-তে অটোস্টার্ট সুইচ নেই — বোতামটি Vivo-র অটোস্টার্ট পাতা খোঁজে।
+    // না খুললে সেটিংসের খোঁজে "Autostart" লিখে খুঁজতে হয়।
+    howBn: ['নিচের বোতামে Vivo-র অটোস্টার্ট পাতা খুলবে', 'সেখানে এই অ্যাপ চালু করুন — না খুললে সেটিংসে “Autostart” খুঁজুন'],
+    open: 'autostart',
     doneLabelBn: 'চালু আছে ✓',
   },
   {

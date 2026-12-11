@@ -19,7 +19,7 @@ import { ContactRow } from '../src/va/ContactRow';
 import { StatTile, TileGrid } from '../src/va/StatTile';
 import { MODULES } from '../src/va/modules';
 import { PERMISSIONS } from '../src/va/permissions';
-import { PRESENCE } from '../src/va/labels';
+import { HELD_P45_BN, HELD_P45_EN, PRESENCE } from '../src/va/labels';
 import { getStatus, testAlert } from '../modules/va-bridge';
 import { VoiceConversationModal } from '../src/va/VoiceConversation';
 
@@ -203,7 +203,7 @@ export default function DashboardScreen() {
               <Pressable
                 accessibilityRole="button"
                 disabled={busy}
-                onPress={() => void run(() => va.sendOwnerReport(), bn ? '✓ রিপোর্ট WhatsApp-এ পাঠানো হয়েছে' : '✓ Report sent')}
+                onPress={() => void run(() => va.sendOwnerReport(), bn ? '✓ রিপোর্ট WhatsApp-এ পাঠানোর জন্য দেওয়া হয়েছে — WhatsApp-এ না গেলে তবেই SMS যাবে' : '✓ Report queued for WhatsApp (SMS only if WhatsApp fails)')}
                 style={({ pressed }) => [{ flex: 1, minHeight: 56, paddingVertical: 12, paddingHorizontal: 10, borderRadius: 999, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', opacity: busy ? 0.6 : 1 }, pressed && !busy && { opacity: 0.75 }]}
               >
                 <Text numberOfLines={1} adjustsFontSizeToFit style={{ flexShrink: 1, color: '#073B2E', fontSize: 13, fontWeight: '800' }}>{bn ? 'WhatsApp রিপোর্ট' : 'WhatsApp Report'}</Text>
@@ -546,8 +546,8 @@ export default function DashboardScreen() {
       {o?.alerts_held && o.alerts_held.count > 0 ? (
         <Card icon="bell-sleep-outline" title={bn ? 'আটকে থাকা জরুরি অ্যালার্ট' : 'Held urgent alerts'}>
           <Text>{bn
-            ? `${n(o.alerts_held.count)}টি জরুরি অ্যালার্ট আটকে ছিল${heldReason ? ` — কারণ: ${heldReason}` : ''}। হারায়নি, জরুরি তালিকায় আছে।`
-            : `${o.alerts_held.count} urgent alert(s) were held back${heldReason ? ` — reason: ${heldReason}` : ''}. Not lost.`}</Text>
+            ? `${n(o.alerts_held.count)}টি জরুরি অ্যালার্ট আটকে ছিল${heldReason ? ` — কারণ: ${heldReason}` : ''}। ${HELD_P45_BN}`
+            : `${o.alerts_held.count} urgent alert(s) were held back${heldReason ? ` — reason: ${heldReason}` : ''}. ${HELD_P45_EN}`}</Text>
           {o.alerts_held.items.length > 0 ? (
             <Text style={{ opacity: 0.7, fontSize: 12, marginTop: 4 }}>{[...new Set(o.alerts_held.items.map((i) => i.who))].join(', ')}</Text>
           ) : null}
@@ -796,7 +796,7 @@ export default function DashboardScreen() {
         >
           <Text style={{ fontSize: 15, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'আমার অবস্থা ও নিয়ম ›' : 'My status & rules ›'}</Text>
           <Text numberOfLines={2} style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary }}>
-            {bn ? `ফোন হাতে থাকলে খসড়া: ${(c?.presence_draft_when_active ?? true) ? 'চালু ✓' : 'বন্ধ'} · কল উত্তর: ${(c?.call_tactical_reply ?? true) ? 'চালু ✓' : 'বন্ধ'}` : 'Sensor & call tactical active'}
+            {bn ? `ফোন হাতে থাকলে খসড়া: ${(c?.presence_draft_when_active ?? true) ? 'চালু ✓' : 'বন্ধ'} · কল উত্তর: ${(c?.call_tactical_reply ?? true) ? 'চালু ✓' : 'বন্ধ'}` : `Draft when holding phone: ${(c?.presence_draft_when_active ?? true) ? 'On ✓' : 'Off'} · Call reply: ${(c?.call_tactical_reply ?? true) ? 'On ✓' : 'Off'}`}
             {o?.presence && o.presence.state !== 'unknown' ? ` · ${bn ? PRESENCE[o.presence.state].bn : PRESENCE[o.presence.state].en}` : ''}
           </Text>
           <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '800', color: colors.primary }}>

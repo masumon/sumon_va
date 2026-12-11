@@ -265,10 +265,10 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
                         c.hold_until = now + timedelta(hours=int(cfg.get("hold_hours", 12)))
                         c.last_message_at = c.last_outbound_at = now
                         await alerts.clear_held_for_contact(db, c)
-                        # Auto-complete open callback tasks for this contact when the owner replies
-                        from sqlalchemy import update as _upd
-                        from app.models.wa import WaTask
-                        await db.execute(_upd(WaTask).where(WaTask.contact_id == c.id, WaTask.is_done == False).values(is_done=True, done_at=now))  # noqa: E712
+                        # The owner answered them on his phone: their open tasks MIGHT be done.
+                        # Never auto-close them — one reply can be about something else entirely —
+                        # surface a "মনে হচ্ছে শেষ হয়েছে — নিশ্চিত করবেন?" suggestion instead.
+                        await flow.suggest_tasks_maybe_done(db, c)
                     continue
                 if email_filter.is_email_source(it.channel, app_):  # mail: only what matters (promotions never reach the database)
                     known = (await db.execute(select(WaContact.id).where(WaContact.phone == key, (WaContact.is_vip == True) | (WaContact.is_family == True) | (WaContact.tags.isnot(None))).limit(1))).first() is not None  # noqa: E712
@@ -372,7 +372,9 @@ async def device_poll(wait: int = Query(default=0, ge=0, le=25), dev: InboxDevic
     # an alert names the chat it is about (its msg_id holds the contact id): the phone opens that chat when the alert is tapped
     return {"commands": [{"id": str(c.id), "kind": c.kind, "target": c.target, "body": c.body,
                           **({"open": f"contact?id={c.msg_id}"} if c.kind == "alert" and c.msg_id else {})} for c in rows],
-            "state": {"enabled": bool(cfg.get("enabled")), "auto": cfg.get("mode") == "auto", "limits": cfg.get("limits")},
+            "state": {"enabled": bool(cfg.get("enabled")), "active": wcfg.is_active(cfg),
+                      "emergency_stop": bool((cfg.get("master_plan") or {}).get("emergency_stop")),
+                      "auto": cfg.get("mode") == "auto", "limits": cfg.get("limits")},
             "changed": changed}
 
 

@@ -73,7 +73,7 @@ export function AppConfirmDialog({ visible, title, description, confirmLabel, ca
           no-ops and the sheet showed see-through. Modal's own fade carries the backdrop
           in and out; the card gets a small zoom for life. */}
       <ScrollView bounces={false} showsVerticalScrollIndicator={false} style={[styles.backdropScroll, { backgroundColor: colors.overlay }]} contentContainerStyle={styles.backdrop}>
-        <Pressable style={StyleSheet.absoluteFill} accessibilityLabel={cancelLabel} onPress={onCancel} />
+        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={cancelLabel} onPress={onCancel} />
         <Animated.View entering={reduceMotion ? undefined : ZoomIn.duration(180)} style={styles.dialogWrap}>
           <View style={[styles.dialog, { backgroundColor: colors.surface, borderColor: colors.border }]}>
             {icon ? (

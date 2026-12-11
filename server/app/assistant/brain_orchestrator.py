@@ -251,12 +251,15 @@ async def brain_status(db: AsyncSession) -> dict[str, Any]:
     """Unified Central Brain status snapshot for the app Command Center."""
     cfg = await wcfg.load_config(db, scope="app")
     mp = cfg.get("master_plan") or {}
-    emergency_stopped = bool(mp.get("emergency_stop")) or not bool(cfg.get("enabled", True))
+    # "emergency_stop" reports the real flag only: an owner who simply switched
+    # the master off has NOT hit emergency stop, and the app must not tell him
+    # otherwise (the old `or not enabled` conflated the two).
     return {
         "orchestrator": "SUMON VA Central Brain v1",
         "enabled": bool(cfg.get("enabled", True)),
+        "active": bool(cfg.get("enabled", True)) and not bool(mp.get("emergency_stop")),
         "mode": cfg.get("mode", "shadow"),
-        "emergency_stop": emergency_stopped,
+        "emergency_stop": bool(mp.get("emergency_stop")),
         "agents_count": len(SPECIALIST_AGENTS),
         "agents": list(SPECIALIST_AGENTS),
         "priority_levels": list(PRIORITY_META.values()),

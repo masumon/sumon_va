@@ -53,7 +53,7 @@ async def overview_text(db: AsyncSession, cfg: dict[str, Any]) -> str:
                                 .order_by(WaContact.priority, WaContact.last_message_at.desc()).limit(8))).scalars().all()
     _mask_names(*waiting)
     total_waiting = (await db.execute(select(func.count()).select_from(WaContact).where(WaContact.unread > 0, WaContact.state != "done"))).scalar_one()
-    tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False).order_by(WaTask.due_at.asc().nullslast()).limit(8))).scalars().all()  # noqa: E712
+    tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned").order_by(WaTask.due_at.asc().nullslast()).limit(8))).scalars().all()  # noqa: E712
     lines = [f"আমার অবস্থা এখন: {st['label']}। উত্তর দেওয়ার সময়: {cfg.get('reply_by', '')}।", f"অপেক্ষায় মোট {total_waiting} জন।"]
     for c in waiting:
         want = "ব্যক্তিগত বার্তা (লেখা দেওয়া হয়নি)" if privacy.is_private(c) else (c.need or c.summary or "")[:90]  # their words never go to an AI
@@ -135,7 +135,7 @@ async def suggest_reply(db: AsyncSession, contact_id: uuid.UUID, instruction: st
     st = brain.current_status(cfg)
     role = brain.role_for(c, c.category or "", cfg)  # per-person/category role, not just the globally active one
     notes = await flow.active_notes(db, c.id)
-    open_tasks = (await db.execute(select(WaTask.title).where(WaTask.contact_id == c.id, WaTask.is_done == False).limit(5))).scalars().all()  # noqa: E712
+    open_tasks = (await db.execute(select(WaTask.title).where(WaTask.contact_id == c.id, WaTask.is_done == False, WaTask.source != "abandoned").limit(5))).scalars().all()  # noqa: E712
     msgs = list(reversed((await db.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.status != "draft")
                                            .order_by(WaMessage.created_at.desc()).limit(15))).scalars().all()))
 

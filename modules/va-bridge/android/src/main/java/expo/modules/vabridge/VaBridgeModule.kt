@@ -68,14 +68,39 @@ class VaBridgeModule : Module() {
 
   private fun granted(permission: String) = ContextCompat.checkSelfPermission(ctx, permission) == PackageManager.PERMISSION_GRANTED
 
-  private fun open(intent: Intent) {
+  /** Start a settings page. Returns true only when some page actually opened: the
+   *  requested intent first, else this app's App-info page as fallback, else false.
+   *  Callers must not claim success from the return value alone — the UI re-reads
+   *  getStatus() when the owner comes back — but a false means "nothing opened". */
+  private fun open(intent: Intent): Boolean {
     try {
       ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+      return true
     } catch (_: Exception) {
       try {
         ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-      } catch (_: Exception) {}
+        return true
+      } catch (_: Exception) { return false }
     }
+  }
+
+  /** Try one explicit (undocumented, OEM-specific) settings component. Returns true
+   *  only when that exact component resolved and started — guarded by resolveActivity
+   *  so a missing/renamed component on another ROM can never crash or mislead. */
+  private fun tryOpenComponent(pkg: String, cls: String): Boolean {
+    return try {
+      val intent = Intent().setClassName(pkg, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      if (ctx.packageManager.resolveActivity(intent, 0) == null) false
+      else { ctx.startActivity(intent); true }
+    } catch (_: Exception) { false }
+  }
+
+  /** Try OEM components in order; fall back to [fallback] (usually App info) and
+   *  return true only when a precise OEM page actually opened. */
+  private fun openFirst(candidates: List<Pair<String, String>>, fallback: Intent): Boolean {
+    for ((pkg, cls) in candidates) if (tryOpenComponent(pkg, cls)) return true
+    open(fallback)
+    return false
   }
 
   override fun definition() = ModuleDefinition {
@@ -112,7 +137,10 @@ class VaBridgeModule : Module() {
         "alertUrgent" to Store.level(c, "p1", 3), "alertImportant" to Store.level(c, "p2", 2), "alertNormal" to Store.level(c, "other", 1), "alertVolume" to Store.prefs(c).getInt("alert_vol", 3),
         "location" to (granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)),
         "contacts" to granted(Manifest.permission.READ_CONTACTS),
-        "storage" to (if (Build.VERSION.SDK_INT >= 33) granted(Manifest.permission.READ_MEDIA_IMAGES) else granted(Manifest.permission.READ_EXTERNAL_STORAGE)),
+        // No "storage" entry (surgical audit, 2026-12-11): READ_MEDIA_IMAGES / READ_EXTERNAL_STORAGE
+        // is declared in no manifest and nothing reads the shared store through it (shared media
+        // arrives via granted content:// URIs), so the entry could only ever report a false
+        // "permission missing" — same reason the "microphone" entry below was removed (audit K3).
         // No "microphone" entry (audit K3, 2026-12-06): RECORD_AUDIO is not declared in any
         // manifest and nothing records audio (voice input goes through RecognizerIntent, which
         // needs no permission), so the entry could only ever report a false "permission missing".
@@ -384,9 +412,13 @@ class VaBridgeModule : Module() {
             if (preferBluetooth) {
               val btOk = Build.VERSION.SDK_INT < 31 || androidx.core.content.ContextCompat.checkSelfPermission(c, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
               if (btOk && am != null) {
-                @Suppress("DEPRECATION")
-                am.startBluetoothSco()
-                synchronized(audioLock) { activeTtsSco = true }
+                // SCO connect can fail (no headset, SCO busy, old phone): that must never kill the
+                // briefing itself — fall back to the speaker and keep speaking.
+                try {
+                  @Suppress("DEPRECATION")
+                  am.startBluetoothSco()
+                  synchronized(audioLock) { activeTtsSco = true }
+                } catch (_: Exception) {}
               }
             }
             mine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
@@ -436,7 +468,8 @@ class VaBridgeModule : Module() {
       val cleanPath = path.substringBefore('?')
       val hasTraversal = cleanPath.split('/').any { it == ".." || it == "." }
       val allowedPath = cleanPath.startsWith("/admin/wa/") || cleanPath.startsWith("/admin/inbox/") ||
-        cleanPath == "/admin/ai-hub" || cleanPath.startsWith("/admin/ai-hub/") || cleanPath == "/device/logout"
+        cleanPath == "/admin/ai-hub" || cleanPath.startsWith("/admin/ai-hub/") || cleanPath == "/device/logout" ||
+        cleanPath == "/device/pair-code"
       if (m !in setOf("GET", "POST", "PUT", "PATCH", "DELETE") || !allowedPath || hasTraversal) {
         promise.resolve(mapOf("status" to 0, "body" to "path not allowed"))
         return@AsyncFunction
@@ -473,11 +506,11 @@ class VaBridgeModule : Module() {
     }
     Function("clearAlertHistory") { PollService.clearHistory(ctx); true }
 
-    Function("openNotificationAccess") { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); true }
-    Function("openDndAccess") { open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)); true }
+    Function("openNotificationAccess") { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+    Function("openDndAccess") { open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
     Function("openBatterySettings") {
       val i = if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName)) else Intent(Settings.ACTION_SETTINGS)
-      open(i); true
+      open(i)
     }
     /** Vivo "High background power" পাতা: ব্যাটারি-ছাড়ের অনুরোধ (openBatterySettings) এখানে ভুল
      *  পাতা খোলে। ব্যাটারি ব্যবহারের পাতা (ACTION_POWER_USAGE_SUMMARY) খুলুন — সেখানে মালিক
@@ -485,10 +518,57 @@ class VaBridgeModule : Module() {
     Function("openBatteryUsageSettings") {
       try {
         ctx.startActivity(Intent(Settings.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
       } catch (_: Exception) {
         open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
       }
-      true
+    }
+    /** Vivo "High background power" (Settings → Battery → Background power consumption
+     *  management) — AOSP-এর কোনো intent এই পাতা খোলে না। Vivo-র নিজের কম্পোনেন্টগুলো
+     *  চেষ্টা করুন (undocumented, ROM ভেদে বদলাতে পারে — resolveActivity দিয়ে যাচাই করা
+     *  হয়, না মিললে কিছুই ভাঙে না); না মিললে ব্যাটারি ব্যবহারের পাতায় পড়ুন এবং false
+     *  ফেরান, যাতে UI সৎভাবে বলে সঠিক পাতা সরাসরি খোলা যায়নি। */
+    Function("openVivoBackgroundPowerSettings") {
+      openFirst(
+        listOf(
+          "com.vivo.abe" to "com.vivo.abe.ui.ExcessivePowerManagerActivity",
+          "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity",
+          "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+        ),
+        Intent(Settings.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      )
+    }
+    /** Vivo অটোস্টার্ট পাতা (Settings → Applications → Autostart / iManager → Autostart) —
+     *  App info-তে এই সুইচ নেই, তাই সেখানে পাঠানো ভুল। Vivo-র নিজের কম্পোনেন্ট চেষ্টা করুন;
+     *  না মিললে অ্যাপের তথ্যের পাতায় পড়ুন এবং false ফেরান। */
+    Function("openAutostartSettings") {
+      openFirst(
+        listOf(
+          "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
+          "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.BgStartUpManagerActivity",
+          "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.PurviewTabActivity",
+        ),
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+      )
+    }
+    /** আঙুলের ছাপ/মুখ সেট করা (Biometric enroll, API 30+): না থাকলে ফোনের নিরাপত্তা
+     *  সেটিংসে পড়ুন। false মানে কোনো পাতাই খোলা যায়নি। */
+    Function("openBiometricEnroll") {
+      if (Build.VERSION.SDK_INT >= 30) {
+        val authenticators = android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG or android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK
+        open(Intent(Settings.ACTION_BIOMETRIC_ENROLL).putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, authenticators))
+      } else {
+        open(Intent(Settings.ACTION_SECURITY_SETTINGS))
+      }
+    }
+    /** এই অ্যাপের নিজের নোটিফিকেশন সেটিংস (API 26+): POST_NOTIFICATIONS স্থায়ীভাবে
+     *  বন্ধ হলে এখান থেকে চালু করতে হয়। না থাকলে অ্যাপের তথ্যের পাতায় পড়ুন। */
+    Function("openAppNotificationSettings") {
+      if (Build.VERSION.SDK_INT >= 26) {
+        open(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
+      } else {
+        open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+      }
     }
     /** Phase 5 — ফোনের তাপমাত্রা (Android PowerManager thermal status, API 29+): 0=none, 1=light,
         2=moderate, 3=severe, 4=critical, 5=emergency, 6=shutdown. -1 = এই ফোনে মাপা যায় না।
@@ -529,11 +609,11 @@ class VaBridgeModule : Module() {
     }
     Function("openExactAlarmSettings") {
       val i = if (Build.VERSION.SDK_INT >= 31) Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName)) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))
-      open(i); true
+      open(i)
     }
     Function("openFullScreenSettings") {
       val i = if (Build.VERSION.SDK_INT >= 34) Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + ctx.packageName)) else Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))
-      open(i); true
+      open(i)
     }
     // Old SMS from the phone's own store (READ_SMS, owner decision): newest first, at most `limit`, only the last `days` (0 = all).
     AsyncFunction("smsHistory") { days: Int, limit: Int, promise: Promise ->
@@ -557,9 +637,8 @@ class VaBridgeModule : Module() {
       open(Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
         .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, Guard.component(ctx))
         .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION, "চালু থাকলে কেউ সুমন সহকারী মুছতে বা সুরক্ষা বন্ধ করতে চাইলে আপনার Telegram-এ সঙ্গে সঙ্গে খবর যাবে। এটি কখনো ফোনের কিছু মোছে না।"))
-      true
     }
-    Function("openAppSettings") { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))); true }
+    Function("openAppSettings") { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))) }
     AsyncFunction("readSharedMedia") { promise: Promise ->
       val act = appContext.currentActivity
       val intent = act?.intent
@@ -647,16 +726,23 @@ class VaBridgeModule : Module() {
           val tmp = java.io.File.createTempFile("va_voice_", ext, c.cacheDir)
           tmp.writeBytes(bytes)
           val mp = android.media.MediaPlayer()
-          mp.setAudioAttributes(
-            android.media.AudioAttributes.Builder()
-              .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-              .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
-              .build()
-          )
-          mp.setDataSource(tmp.absolutePath)
-          mp.setOnCompletionListener { stopAudioPlayer() }
-          mp.setOnErrorListener { _, _, _ -> stopAudioPlayer(); true }
-          mp.prepare()
+          try {
+            mp.setAudioAttributes(
+              android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            )
+            mp.setDataSource(tmp.absolutePath)
+            mp.setOnCompletionListener { stopAudioPlayer() }
+            mp.setOnErrorListener { _, _, _ -> stopAudioPlayer(); true }
+            mp.prepare()
+          } catch (e: Exception) {
+            // prepare()/setDataSource() failed before the player was handed to audioPlayer: it is
+            // ours to release, or every corrupt voice file leaks a native MediaPlayer.
+            try { mp.release() } catch (_: Exception) {}
+            throw e
+          }
           synchronized(audioLock) {
             audioPlayer = mp
             audioFile = tmp

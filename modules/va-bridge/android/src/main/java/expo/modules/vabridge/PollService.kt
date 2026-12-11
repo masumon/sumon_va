@@ -203,40 +203,64 @@ class PollService : Service() {
       } }
       "reply" -> if (ReplyBoxes.send(ctx, target, body)) null else "এই চ্যাটের নোটিফিকেশন আর ফোনে নেই, তাই উত্তর-বক্স পাওয়া যায়নি। Android শুধু নোটিফিকেশন থাকা অবস্থায় উত্তর পাঠাতে দেয়: ওই মানুষ আবার লিখলে “আবার পাঠান” চাপুন, নয়তো অ্যাপটি খুলে নিজে উত্তর দিন"
       "owner_wa" -> {
+        // WhatsApp FIRST, SMS only as an honest last fallback.
+        // The report goes TO the owner's other WhatsApp number, so it must be
+        // sent FROM the WhatsApp Business app (w4b) first — opening wa.me in
+        // the personal WhatsApp (logged in as that same other number) is a
+        // chat with oneself and never delivers. The old code tried personal
+        // WhatsApp first, marked "sent" as soon as a chat opened (before any
+        // Send tap), and otherwise fell back to SMS while reporting success:
+        // that is why reports arrived by SMS and never on WhatsApp.
         val clean = target.trim()
         if (clean.isEmpty()) "নম্বর খালি"
         else {
-          val keys = if (clean.startsWith("notif:")) listOf(clean) else listOf("notif:com.whatsapp:$clean", "notif:com.whatsapp.w4b:$clean")
+          val digits = clean.filter { it.isDigit() }
+          val canonical = when {
+            digits.startsWith("880") && digits.length == 13 -> digits
+            digits.startsWith("01") && digits.length == 11 -> "88$digits"
+            digits.startsWith("1") && digits.length == 10 -> "880$digits"
+            else -> digits
+          }
+          // 1) Live notification reply box, under every number format the
+          //    chat title might use (the box key is the chat NAME, so a raw
+          //    "017…" key almost never matched).
+          val variants = listOf(clean, canonical, "+$canonical",
+            if (canonical.startsWith("880")) "0" + canonical.drop(2) else canonical).distinct()
+          val keys = if (clean.startsWith("notif:")) listOf(clean)
+            else listOf("com.whatsapp.w4b", "com.whatsapp").flatMap { pkg -> variants.map { "notif:$pkg:$it" } }
           var sent = false
           for (k in keys) {
             if (ReplyBoxes.send(ctx, k, body)) { sent = true; break }
           }
+          // 2) Open the exact chat (Business app first) and let the opt-in
+          //    accessibility helper tap Send — success only when the tap is
+          //    CONFIRMED, not merely when the chat opened.
+          var waWhy = if (VaAutoSendService.isEnabled(ctx)) "WhatsApp চ্যাট খোলা যায়নি" else "WhatsApp অটো-পাঠানো (Accessibility) চালু নেই"
           if (!sent && VaAutoSendService.isEnabled(ctx)) {
-            val waPkgs = listOf("com.whatsapp", "com.whatsapp.w4b")
-            val installedPkg = waPkgs.firstOrNull {
-              try { ctx.packageManager.getPackageInfo(it, 0); true } catch (_: Exception) { false }
-            }
-            if (installedPkg != null) {
-              AutoSendQueue.arm(installedPkg, clean, 15_000L)
-              val (how, _) = ChatOpener.open(ctx, installedPkg, clean, body)
-              if (how == "chat") {
-                sent = true
-              } else {
-                AutoSendQueue.disarm()
-              }
+            for (pkg in listOf("com.whatsapp.w4b", "com.whatsapp")) {
+              val installed = try { ctx.packageManager.getPackageInfo(pkg, 0); true } catch (_: Exception) { false }
+              if (!installed) continue
+              AutoSendQueue.arm(pkg, canonical, 15_000L)
+              val (how, _) = ChatOpener.open(ctx, pkg, canonical, body)
+              if (how == "chat" && AutoSendQueue.awaitTapped(10_000L)) { sent = true; break }
+              AutoSendQueue.disarm("not_confirmed")
+              waWhy = "WhatsApp চ্যাট খুললেও Send চাপা নিশ্চিত হয়নি"
             }
           }
           if (sent) null
           else {
+            // 3) SMS fallback — reported honestly as a WhatsApp failure, so
+            //    the owner and the server both know which path it took.
             val guard = smsGuard(ctx, clean)
-            if (guard != null) guard
+            if (guard != null) "$waWhy; SMS-ও পাঠানো যায়নি: $guard"
             else try {
-              val number = clean.filter { it != ' ' && it != '-' && it != '(' && it != ')' }
+              val number = if (canonical.isNotEmpty()) "+$canonical" else clean.filter { it != ' ' && it != '-' && it != '(' && it != ')' }
               val sms = if (Build.VERSION.SDK_INT >= 31) ctx.getSystemService(SmsManager::class.java) else @Suppress("DEPRECATION") SmsManager.getDefault()
               sms.sendMultipartTextMessage(number, null, sms.divideMessage(body), null, null)
-              null
+              showAlert(ctx, "p3", "⚠ রিপোর্ট WhatsApp-এ যায়নি ($waWhy) — SMS-এ পাঠানো হয়েছে। WhatsApp-এ পেতে Accessibility অটো-পাঠানো চালু করুন।", "owner-wa-sms-$id")
+              "$waWhy — তাই রিপোর্ট SMS-এ পাঠানো হয়েছে (WhatsApp-এ নয়)"
             } catch (e: Exception) {
-              "রিলে পাঠানো যায়নি (${e.javaClass.simpleName})"
+              "$waWhy; SMS-ও পাঠানো যায়নি (${e.javaClass.simpleName})"
             }
           }
         }

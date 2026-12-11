@@ -68,7 +68,7 @@ export default function MoreScreen() {
         </View>
       ))}
       <View style={{ gap: 10 }}>
-        <Text style={{ fontWeight: '800', fontSize: 17, color: colors.textPrimary, marginTop: 6 }}>{bn ? 'খবর ও শেখা' : 'News & learning'}</Text>
+        <Text style={{ fontWeight: '800', fontSize: 17, color: colors.textPrimary, marginTop: 6 }}>{bn ? 'অ্যাকাউন্ট' : 'Account'}</Text>
         {[
           { href: '/profile', icon: 'account-circle-outline' as const, bn: 'আমার তথ্য', en: 'My profile', hintBn: 'আপনার নাম ও পরিচিতি', hintEn: 'Your name and details' },
         ].map((item) => (

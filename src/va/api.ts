@@ -23,7 +23,8 @@ function networkReason(reason?: string): string {
   if (reason.includes('SSL') || reason.includes('Certificate')) return 'নিরাপদ সংযোগ হয়নি। ফোনের তারিখ ও সময় ঠিক আছে কি না দেখুন';
   if (reason === 'not paired') return 'এই ফোন এখনও জোড়া লাগানো নেই। আবার ঢুকুন';
   if (reason === 'path not allowed') return 'এই কাজটা অ্যাপ থেকে করা যায় না';
-  return `সার্ভারের সাথে সংযোগ হয়নি (${reason})`;
+  // Never show the raw reason (a Java exception class name, e.g. SocketTimeoutException) to the owner.
+  return 'সার্ভারের সাথে সংযোগ হয়নি';
 }
 
 // Short cache + shared in-flight request for a few read-only GETs. Errors are never cached; any change (non-GET) clears everything.
@@ -320,8 +321,13 @@ export type AiAuditEntry = {
 export type AiAudit = { days: number; total: number; items: AiAuditEntry[] };
 
 /** Phase 7 — সার্ভারের লেখা সকালের ডাইজেস্ট (থাকলে)। সার্ভার এজেন্ট বানাচ্ছে:
- *  GET /admin/wa/digest/latest → { at, time, lines: string[], cost_note?: string } */
-export type DigestLatest = { at: string | null; time: string; lines: string[]; cost_note?: string | null };
+ *  GET /admin/wa/digest/latest → { at, time, lines: string[], cost_note?: string }
+ *  `pending` (থাকলে): সকালের ডাইজেস্টের বাকি তালিকা — window-rescue আইটেমসহ; আকৃতি
+ *  এখনো চূড়ান্ত নয় বলে unknown, src/va/digest.ts-এর digestPendingItems ঢিলেঢালাভাবে পড়ে। */
+export type DigestLatest = {
+  at: string | null; time: string; lines: string[]; cost_note?: string | null;
+  pending?: unknown;
+};
 
 /** Phase 1/3 — প্রতি-মানুষের প্রোফাইল। সার্ভার এজেন্ট বানাচ্ছে:
  *  PATCH /admin/wa/contacts/{id}/profile — engine-এর মতো profile JSON-এ মেশানো, স্কিমা বদল নয়। */
@@ -400,6 +406,11 @@ export const va = {
   aiAudit: (days = 7) => call<AiAudit>('GET', `/admin/wa/privacy/ai-audit?days=${days}`),
   /** Phase 7 — EXPECTED endpoint (server agent builds it): GET /admin/wa/digest/latest. */
   digestLatest: () => call<DigestLatest>('GET', '/admin/wa/digest/latest'),
+  /** এক সত্যি বাকি তালিকা — EXPECTED endpoint (server agent builds it in parallel):
+   *  GET /admin/wa/pending. পুরোনো সার্ভারে 404; তখন src/va/pending.ts-এর
+   *  loadPending() পুরোনো এন্ডপয়েন্টগুলো থেকে fallback বানায়। আকৃতি ঢিলেঢালা
+   *  (প্রতি অংশে সংখ্যা / তালিকা / {count, items}) — normalizer দেখুন। */
+  pending: () => call<Record<string, unknown>>('GET', '/admin/wa/pending'),
   reply: (id: string, text: string) => call<unknown>('POST', `/admin/wa/contacts/${id}/reply`, { text }),
   suggest: (id: string, opts: string | { instruction?: string; tone?: 'auto' | 'short' | 'warm' | 'formal'; avoid?: string[]; variant?: number } = '') => {
     const body = typeof opts === 'string' ? { instruction: opts } : { instruction: opts.instruction ?? '', tone: opts.tone ?? 'auto', avoid: opts.avoid ?? [], variant: opts.variant ?? 0 };
@@ -420,7 +431,7 @@ export const va = {
   smsImport: (items: { a: string; b: string; t: number; k: number }[], days: number) =>
     call<{ people: number; found: number; imported: number; duplicates: number; promotions_left_out: number }>('POST', '/admin/wa/sms/import', { items, days }),
   clearSpam: () => call<{ messages: number; people: number }>('POST', '/admin/wa/spam/clear', {}),
-  sendOwnerReport: () => call<{ text: string; telegram: boolean; whatsapp_queued: boolean }>('POST', '/admin/wa/report/send-owner', {}),
+  sendOwnerReport: () => call<{ text: string; telegram: boolean; whatsapp_queued: boolean; channel?: string; note_bn?: string }>('POST', '/admin/wa/report/send-owner', {}),
   bulkInbox: (action: 'auto_organize' | 'approve_all_drafts' | 'mark_done' | 'delete_contacts', contact_ids: string[] = []) =>
     call<{ drafted?: number; spam_cleared?: number; sent?: number; total?: number; count?: number }>('POST', '/admin/wa/inbox/bulk', { action, contact_ids }),
   cleanOldTasks: (days = 7) => call<{ closed: number }>('POST', `/admin/wa/tasks/clean-old?days=${days}`, {}),

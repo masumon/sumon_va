@@ -486,8 +486,31 @@ async def coex_status(db: AsyncSession = Depends(get_db), _a: str = Depends(owne
     has_creds = bool(creds.get("phone_number_id") and creds.get("token"))
     has_secret = bool(creds.get("app_secret"))
     coex_ok = wa_send.ready(creds) and not bool(lost)
+    # AI ready means a usable AI can actually answer — not just the switch
+    # sitting on (it defaults on). A resting/limited hub and no legacy key =
+    # not ready, even with the switch on.
     ai_on = bool((cfg.get("ai") or {}).get("enabled", True))
-    master_on = bool(cfg.get("enabled"))
+    ai_connected = False
+    if ai_on:
+        try:
+            from app.assistant import ai_hub as _hub
+
+            ai_connected = await _hub.has_connections(db)
+        except Exception:  # noqa: BLE001 — status must never break on the AI check
+            ai_connected = False
+        if not ai_connected:
+            try:
+                from app.assistant import ai_gemini as _ag
+
+                _gcfg = await _ag.load_config(db)
+                ai_connected = bool(_gcfg.get("enabled") and _gcfg.get("key"))
+            except Exception:  # noqa: BLE001
+                ai_connected = False
+    ai_ready = ai_on and ai_connected
+    # The master switch is only really on when the emergency stop is off too:
+    # `enabled` alone said "চালু" while every auto-reply was stopped.
+    emergency_stopped = bool((cfg.get("master_plan") or {}).get("emergency_stop"))
+    master_on = wcfg.is_active(cfg)
     voice_cfg = cfg.get("voice") or {"mode": "TEXT_AND_VOICE", "gender": "male", "on_text_inbound": False, "fallback_to_text": True}
     checks = [
         {"key": "creds", "label": "Phone Number ID ও Access Token", "ok": has_creds, "detail": "দুটোই বসানো আছে" if has_creds else "চাবি বসানো বাকি"},
@@ -496,10 +519,10 @@ async def coex_status(db: AsyncSession = Depends(get_db), _a: str = Depends(owne
         {"key": "history", "label": "পুরোনো চ্যাটের ইতিহাস", "ok": bool(hist_msgs or hist_dict.get("done")), "detail": f"{hist_msgs}টি বার্তা ({hist_pct}%)" if hist_msgs else "এখনও সিঙ্ক হয়নি"},
         {"key": "webhook_verified", "label": "Meta Webhook যাচাই", "ok": bool(hook_verified), "detail": f"যাচাই হয়েছে: {hook_verified}" if hook_verified else "Meta-তে নতুন Webhook URL বসাতে হবে"},
         {"key": "last_meta_msg", "label": "Meta থেকে লাইভ সিগন্যাল", "ok": bool(hook_ok), "detail": f"সর্বশেষ: {hook_ok}" if hook_ok else "এখনও সিগন্যাল আসেনি"},
-        {"key": "ai_ready", "label": "AI ব্রেইন ও সারাংশ", "ok": ai_on, "detail": "চালু আছে" if ai_on else "বন্ধ আছে"},
+        {"key": "ai_ready", "label": "AI ব্রেইন ও সারাংশ", "ok": ai_ready, "detail": "চালু আছে" if ai_ready else ("AI সুইচ বন্ধ আছে" if not ai_on else "কোনো AI সংযোগ এখন উত্তর দিতে পারছে না")},
         {"key": "abo_cache", "label": "ABO দোকান ক্যাটালগ সিঙ্ক", "ok": bool(abo_snap.get("synced_at")), "detail": f"হালনাগাদ: {abo_snap.get('synced_at')}" if abo_snap.get("synced_at") else "এখনও সিঙ্ক হয়নি"},
         {"key": "teach_voice", "label": "শেখানো নিয়ম ও বাংলা ভয়েস", "ok": True, "detail": f"{len(rules)}টি নিয়ম · ভয়েস: {voice_cfg.get('mode', 'TEXT_AND_VOICE')}"},
-        {"key": "master_switch", "label": "সহকারী মূল সুইচ", "ok": master_on, "detail": f"চালু ({cfg.get('mode', 'auto')})" if master_on else "নিরাপদে বন্ধ (প্রস্তুত হলে চালু করবেন)"},
+        {"key": "master_switch", "label": "সহকারী মূল সুইচ", "ok": master_on, "detail": "জরুরি বন্ধ চালু আছে — অটো-উত্তর থেমে আছে" if emergency_stopped else (f"চালু ({cfg.get('mode', 'auto')})" if master_on else "নিরাপদে বন্ধ (প্রস্তুত হলে চালু করবেন)")},
     ]
     ok_count = sum(1 for c in checks if c["ok"])
 
@@ -747,8 +770,17 @@ async def create_payment_check(body: PaymentIn, db: AsyncSession = Depends(get_d
 async def approve_payment_check(pid: str, body: PaymentApproveIn, db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
     try:
         rec = await wa_payments.approve_and_send_confirmation(db, pid, contact_id=body.contact_id, custom_message=body.custom_message)
-    except (LookupError, ValueError) as exc:
-        raise HTTPException(status_code=400, detail=str(exc))
+    except LookupError:
+        raise HTTPException(status_code=404, detail="পেমেন্ট রেকর্ড পাওয়া যায়নি")
+    except ValueError as exc:
+        # Internal codes (payment_already_closed, contact_required_for_send, …) must never reach the app as raw text.
+        code = str(exc)
+        detail = ("এই পেমেন্টের কাজ শেষ হয়ে গেছে" if code == "payment_already_closed" else
+                  "পেমেন্ট পাঠাতে ব্যক্তি দরকার — আগে ব্যক্তি ঠিক করুন" if code == "contact_required_for_send" else
+                  "পেমেন্ট জিজ্ঞাসার বার্তা খালি — কিছু লিখুন" if code == "empty_confirmation_message" else
+                  "জরুরি বন্ধ চালু আছে — পেমেন্ট জিজ্ঞাসা পাঠানো যাবে না" if code == "emergency_stop_active" else
+                  "পেমেন্ট জিজ্ঞাসা পাঠানো যায়নি")
+        raise HTTPException(status_code=400, detail=detail)
     return ApiResponse(data=rec, message="পেমেন্ট জিজ্ঞাসা পাঠানো হয়েছে")
 
 

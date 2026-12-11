@@ -13,7 +13,7 @@ import { InfoHint } from '../src/va/InfoHint';
 import { useLoad } from '../src/va/hooks';
 import { bd } from '../src/va/bd';
 import { GROUPS, PERMISSIONS, reasonFor, requestRuntime, specialDefs, type Outcome, type PermDef } from '../src/va/permissions';
-import { getStatus, openAppSettings, startService, testAlert } from '../modules/va-bridge';
+import { getStatus, openAppNotificationSettings, openAppSettings, startService, testAlert } from '../modules/va-bridge';
 
 /** Permission centre: every permission with the phone's own real answer — a tick when it works, and the exact reason when it does not. */
 export default function SetupScreen() {
@@ -32,7 +32,7 @@ export default function SetupScreen() {
     setBusy(def.key);
     try {
       if (def.runtime) {
-        const out = await requestRuntime(def.runtime);
+        const out = await requestRuntime(def.runtime, def.runtimeAny ? { any: true } : undefined);
         setLast((m) => ({ ...m, [def.key]: out }));
       } else {
         def.open?.();
@@ -58,7 +58,7 @@ export default function SetupScreen() {
     setBusy('all');
     try {
       for (const def of PERMISSIONS.filter((p) => p.runtime && !p.ok(getStatus()))) {
-        const out = await requestRuntime(def.runtime!);
+        const out = await requestRuntime(def.runtime!, def.runtimeAny ? { any: true } : undefined);
         setLast((m) => ({ ...m, [def.key]: out }));
       }
       await status.reload();
@@ -134,7 +134,8 @@ export default function SetupScreen() {
                       loading={busy === def.key}
                       onPress={() => void grant(def)}
                     />
-                    {reason ? <AppButton variant="secondary" label={bn ? 'অ্যাপের তথ্য খুলুন' : 'Open app info'} onPress={() => { openAppSettings(); }} /> : null}
+                    {def.key === 'notifications' && reason ? <AppButton variant="secondary" label={bn ? 'নোটিফিকেশন সেটিংস খুলুন' : 'Open notification settings'} onPress={() => { if (!openAppNotificationSettings()) showSnackbar(bn ? 'নোটিফিকেশন সেটিংস খোলা যায়নি' : 'Could not open notification settings', 'danger'); }} /> : null}
+                    {(!def.runtime && def.key !== 'service') || reason ? <AppButton variant="secondary" label={bn ? 'অ্যাপের তথ্য খুলুন' : 'Open app info'} onPress={() => { if (!openAppSettings()) showSnackbar(bn ? 'অ্যাপের তথ্যের পাতা খোলা যায়নি' : 'Could not open app info', 'danger'); }} /> : null}
                   </View>
                 ) : null}
               </Card>

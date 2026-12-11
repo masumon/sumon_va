@@ -10,13 +10,27 @@ export const CHANNEL: Record<Channel, { bn: string; en: string; icon: 'whatsapp'
   webhook: { bn: 'অন্য সংযোগ', en: 'Webhook', icon: 'webhook' },
 };
 
-export const PRIORITY: Record<number, { bn: string; en: string; tone: 'danger' | 'warning' | 'primary' | 'neutral' }> = {
-  1: { bn: 'জরুরি', en: 'Urgent', tone: 'danger' },
-  2: { bn: 'গুরুত্বপূর্ণ', en: 'Important', tone: 'warning' },
-  3: { bn: 'নতুন কাজ', en: 'New work', tone: 'primary' },
-  4: { bn: 'বারবার আসা', en: 'Repeated', tone: 'warning' },
-  5: { bn: 'সাধারণ', en: 'Normal', tone: 'neutral' },
+/** জরুরির মাত্রা ১–৫: ছোট ব্যাজের লেবেল (bn/en) + সহজ বাংলা ব্যাখ্যা — এই মাত্রার
+ *  বার্তা এলে কী হবে (এখনই জানাবে, নাকি সকালে একসঙ্গে)। শুধু লেবেল/ব্যাখ্যা;
+ *  কোন মাত্রায় কী হয়, সেই logic এখানে নয়, সার্ভারের নিয়মে। */
+export type PriorityMeta = { bn: string; en: string; tone: 'danger' | 'warning' | 'primary' | 'neutral'; explainBn: string; explainEn: string };
+export const PRIORITY: Record<number, PriorityMeta> = {
+  1: { bn: 'জরুরি', en: 'Urgent', tone: 'danger', explainBn: 'সবচেয়ে জরুরি, এখনই জানাবে', explainEn: 'Most urgent — you will be told right away' },
+  2: { bn: 'গুরুত্বপূর্ণ', en: 'Important', tone: 'warning', explainBn: 'জরুরি, এখনই জানাবে', explainEn: 'Urgent — you will be told right away' },
+  3: { bn: 'নতুন কাজ', en: 'New work', tone: 'primary', explainBn: 'সাধারণ জরুরি', explainEn: 'Ordinary urgency' },
+  4: { bn: 'বারবার আসা', en: 'Repeated', tone: 'warning', explainBn: 'কম জরুরি — এখন alarm নয়, সকালে একসঙ্গে জানাবে', explainEn: 'Less urgent — no alarm now, told together in the morning' },
+  5: { bn: 'সাধারণ', en: 'Normal', tone: 'neutral', explainBn: 'সবচেয়ে কম জরুরি — এখন alarm নয়, সকালে একসঙ্গে জানাবে', explainEn: 'Least urgent — no alarm now, told together in the morning' },
 };
+
+/** মাত্রা ১–৫-এর সহজ ব্যাখ্যা — ব্যাজের পাশে/নিচে দেখানোর জন্য। */
+export function priorityExplain(priority: number, bn: boolean): string {
+  const p = PRIORITY[priority] ?? PRIORITY[5]!;
+  return bn ? p.explainBn : p.explainEn;
+}
+
+/** Why some alerts wait instead of ringing now — in plain Bangla, for a non-technical owner. */
+export const HELD_P45_BN = 'এগুলো এখনই জরুরি নয়, তাই এখন alarm দেবে না; সকালের সারাংশে একসঙ্গে জানিয়ে দেবে। হারায়নি, তালিকায় আছে।';
+export const HELD_P45_EN = 'These are not urgent right now, so no alarm now; they will be told together in the morning summary. Not lost — they are in the list.';
 
 export const MODE: Record<Contact['mode'], { bn: string; en: string }> = {
   inherit: { bn: 'সাধারণ নিয়ম', en: 'Default rule' },

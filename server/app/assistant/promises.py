@@ -108,8 +108,11 @@ def _clock(s: str):
     return None
 
 
-def _due(s: str, now: datetime) -> tuple[datetime, bool]:
-    """Simple date words + clock → due time (Asia/Dhaka). Vague → next day 10:00. Second value: a clock time was given."""
+def _due(s: str, now: datetime) -> tuple[datetime | None, bool]:
+    """Simple date words + clock → due time (Asia/Dhaka). Vague (no date or
+    time named at all) → (None, False): a deadline is never invented — a
+    promise with no deadline is stored with no deadline. Second value: a
+    clock time was given."""
     n = now.astimezone(DHAKA) if now.tzinfo else now.replace(tzinfo=timezone.utc).astimezone(DHAKA)
     bn = s.replace("গতকাল", " ").replace("গত কাল", " ")
     low = bn.lower()
@@ -147,7 +150,7 @@ def _due(s: str, now: datetime) -> tuple[datetime, bool]:
         if d <= n:
             d = _at(n, 1 + extra, hour if hour is not None else 10, minute) if clk else n + timedelta(hours=2)
         return d, bool(clk)
-    return _at(n, 1, 10), False
+    return None, False  # no date and no time named: no deadline, never invented
 
 
 def _short(s: str, limit: int = 80) -> str:
@@ -167,10 +170,14 @@ def _kind(s: str) -> str:
     return "work"
 
 
-def detect_promise(text: str, now: datetime) -> dict | None:
-    """Return {"title", "due_at", "kind"} if the owner's own text holds a commitment, else None."""
+def detect_promises(text: str, now: datetime, cap: int = 3) -> list[dict[str, Any]]:
+    """All commitments in the owner's own text, oldest first (cap `cap`):
+    one message can hold several promises ("টাকা পাঠাব, আর কাল ফোন দেব") —
+    keeping only the first silently dropped the rest. Each item is
+    {"title", "due_at" (None when no date/time was named), "kind"}."""
     if not text or len(text.strip()) < 8:
-        return None
+        return []
+    out: list[dict[str, Any]] = []
     for coarse, clauses in _clean(text):
         if "?" in coarse or "？" in coarse:
             continue
@@ -180,35 +187,55 @@ def detect_promise(text: str, now: datetime) -> dict | None:
             if _BN_NEG.search(s) or _EN_NEG.search(s):
                 continue
             kind = _kind(s)
-            due, has_clock = _due(coarse, now)
+            # The date/time belongs to THIS clause when it names one ("কাল
+            # টাকা পাঠাব, আর পরশু ফোন দেব" → tomorrow, day after); only
+            # when the clause names none does the rest of the sentence
+            # supply it ("দেখা করব, কাল বিকাল ৫টায়").
+            due, has_clock = _due(s, now)
+            if due is None:
+                due, has_clock = _due(coarse, now)
             body = _short(s, 80 - len(PREFIX[kind]) - 1)
             title = f"{PREFIX[kind]} {body}"
-            if kind == "meeting" and has_clock:  # the meeting moment travels with the task
+            if kind == "meeting" and has_clock and due is not None:  # the meeting moment travels with the task
                 stamp = f" ({due:%d/%m %H:%M})"
                 title = f"{PREFIX[kind]} {_short(s, 80 - len(PREFIX[kind]) - 1 - len(stamp))}{stamp}"
-            return {"title": title, "due_at": due, "kind": kind}
-    return None
+            out.append({"title": title, "due_at": due, "kind": kind})
+            if len(out) >= max(1, cap):
+                return out
+    return out
+
+
+def detect_promise(text: str, now: datetime) -> dict | None:
+    """First commitment only (backwards-compatible shorthand for detect_promises)."""
+    found = detect_promises(text, now, cap=1)
+    return found[0] if found else None
 
 
 async def track_promise(db: Any, contact: Any, text: str, now: datetime | None = None) -> Any | None:
-    """Add one open WaTask for a promise in the owner's outgoing text (deduped by title per contact). Caller commits."""
+    """Add one open WaTask per promise in the owner's outgoing text (deduped
+    by title per contact). Returns the first task created, or None. Caller commits."""
     from sqlalchemy import select
 
     from app.assistant import privacy
     from app.models.wa import WaTask, utcnow
 
-    found = detect_promise(text or "", now or utcnow())
+    found = detect_promises(text or "", now or utcnow())
     if not found or contact is None:
         return None
-    if privacy.is_private(contact):
-        title = GENERIC_TITLE
-    else:  # "<name>: <promise>" so the task list says who it is about
-        who = _short(str(getattr(contact, "name", None) or getattr(contact, "phone", None) or "").split(":")[-1], 40)
-        title = f"{who}: {found['title']}" if who else found["title"]
     open_titles = {t for (t,) in (await db.execute(select(WaTask.title).where(
-        WaTask.is_done == False, WaTask.contact_id == contact.id))).all()}  # noqa: E712
-    if title in open_titles:
-        return None
-    task = WaTask(contact_id=contact.id, title=title[:300], due_at=found["due_at"], source="ai")
-    db.add(task)
-    return task
+        WaTask.is_done == False, WaTask.source != "abandoned", WaTask.contact_id == contact.id))).all()}  # noqa: E712
+    first: Any | None = None
+    for item in found:
+        if privacy.is_private(contact):
+            title = GENERIC_TITLE
+        else:  # "<name>: <promise>" so the task list says who it is about
+            who = _short(str(getattr(contact, "name", None) or getattr(contact, "phone", None) or "").split(":")[-1], 40)
+            title = f"{who}: {item['title']}" if who else item["title"]
+        if title in open_titles:
+            continue
+        task = WaTask(contact_id=contact.id, title=title[:300], due_at=item["due_at"], source="ai")
+        db.add(task)
+        open_titles.add(title)
+        if first is None:
+            first = task
+    return first

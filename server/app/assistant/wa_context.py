@@ -98,39 +98,44 @@ def resolve_context(
     else:
         msg_signal = CONTEXT_UNKNOWN
 
-    # Firewall combination: explicit MIXED contact switches cleanly by message signal
+    # Firewall combination: explicit MIXED contact switches cleanly by message signal.
+    # This MUST agree with wa_brain.shop_context (M021): shop/catalog facts need
+    # BOTH a business side AND a shop question in this very message. A personal
+    # contact never gets shop facts, whatever the message asks, and a business
+    # contact talking about something personal gets none either.
     if contact_default == CONTEXT_PERSONAL:
         if msg_signal == CONTEXT_BUSINESS and not is_family:
             final_ctx = CONTEXT_MIXED
-            allow_biz, allow_per = True, True
-            reason = "ব্যক্তিগত পরিচিতি হলেও বার্তায় ব্যবসার প্রসঙ্গ আছে"
+            allow_biz, allow_per = False, True
+            reason = "ব্যক্তিগত পরিচিতি — বার্তায় ব্যবসার প্রসঙ্গ থাকলেও ক্যাটালগের তথ্য দেওয়া হয় না (দামের প্রশ্ন মালিকের কাছে ধরা হয়)"
         else:
             final_ctx = CONTEXT_PERSONAL
             allow_biz, allow_per = False, True
-            reason = "ব্যক্তিগত/পারিবারিক কনটেক্সট — ব্যবসায়িক ক্যাটালগ সম্পূর্ণ আলাদা রাখা হয়েছে"
+            reason = "ব্যক্তিগত/পারিবারিক কনটেক্সট — ব্যবসায়িক ক্যাটালগ সম্পূর্ণ আলাদা রাখা হয়েছে"
     elif contact_default == CONTEXT_BUSINESS:
         if msg_signal == CONTEXT_PERSONAL and not has_biz:
-            # Business client asking after health/wellbeing stays courteous without personal memory dump
+            # Business client asking after health/wellbeing stays courteous without personal memory dump —
+            # and without shop facts either: this message is personal, not a shop question.
             final_ctx = CONTEXT_BUSINESS
-            allow_biz, allow_per = True, False
-            reason = "ব্যবসায়িক পরিচিতি — ব্যক্তিগত পারিবারিক স্মৃতি শেয়ার বন্ধ"
+            allow_biz, allow_per = False, False
+            reason = "ব্যবসায়িক পরিচিতি হলেও এই বার্তা ব্যক্তিগত — ক্যাটালগের তথ্য দেওয়া হবে না"
         else:
             final_ctx = CONTEXT_BUSINESS
             allow_biz, allow_per = True, False
-            reason = "ব্যবসায়িক/অফিশিয়াল কনটেক্সট — ব্যক্তিগত স্মৃতি বিচ্ছিন্ন"
+            reason = "ব্যবসায়িক/অফিশিয়াল কনটেক্সট — ব্যক্তিগত স্মৃতি বিচ্ছিন্ন"
     elif contact_default == CONTEXT_MIXED:
         if msg_signal == CONTEXT_PERSONAL:
             final_ctx = CONTEXT_PERSONAL
             allow_biz, allow_per = False, True
-            reason = "মিশ্র পরিচিতি — এই বার্তা ব্যক্তিগত বিষয়ের"
+            reason = "মিশ্র পরিচিতি — এই বার্তা ব্যক্তিগত বিষয়ের"
         elif msg_signal == CONTEXT_BUSINESS:
             final_ctx = CONTEXT_BUSINESS
             allow_biz, allow_per = True, False
-            reason = "মিশ্র পরিচিতি — এই বার্তা ব্যবসার বিষয়ের"
+            reason = "মিশ্র পরিচিতি — এই বার্তা ব্যবসার বিষয়ের"
         else:
             final_ctx = CONTEXT_MIXED
-            allow_biz, allow_per = True, True
-            reason = "মিশ্র পরিচিতি — সাবধানে প্রাসঙ্গিক কনটেক্সট অনুযায়ী উত্তর"
+            allow_biz, allow_per = False, True
+            reason = "মিশ্র পরিচিতি — এই বার্তায় ব্যবসার প্রসঙ্গ নেই, তাই ক্যাটালগের তথ্য দেওয়া হবে না"
     else:
         # UNKNOWN contact: infer from message signal, never leak unverified personal data
         if msg_signal == CONTEXT_BUSINESS:

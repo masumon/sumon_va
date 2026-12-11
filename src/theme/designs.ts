@@ -114,7 +114,7 @@ export function getDesignTokens(id: DesignId, mode: Mode): DesignTokens {
 /** The list the Settings screen shows. `swatch` = three colours that identify the design at a glance. */
 export const DESIGN_INFO: { id: DesignId; bn: string; en: string; hintBn: string; hintEn: string; swatch: [string, string, string] }[] = [
   { id: 'aurora', bn: 'সবুজ সতেজ', en: 'Fresh green', hintBn: 'হালকা সবুজ পটভূমি, গাঢ় সবুজ ও লেবু-সবুজ', hintEn: 'Pale sage, deep green and lime', swatch: ['#07503C', '#052E25', '#C8F169'] },
-  { id: 'prime', bn: 'প্রিমিয়াম', en: 'Premium', hintBn: 'গভীর রং, জ্বলজ্বলে গ্রেডিয়েন্ট', hintEn: 'Deep colour with glowing gradients', swatch: ['#4F46E5', '#0891B2', '#F59E0B'] },
+  { id: 'prime', bn: 'প্রিমিয়াম', en: 'Premium', hintBn: 'গভীর রং, জ্বলজ্বলে গ্রেডিয়েন্ট', hintEn: 'Deep colour with glowing gradients', swatch: ['#0F766E', '#0284C7', '#2DD4BF'] },
   { id: 'warm', bn: 'রঙিন উষ্ণ', en: 'Warm and colourful', hintBn: 'উষ্ণ রং, বড় গোল কার্ড', hintEn: 'Warm colours, big rounded cards', swatch: ['#EA580C', '#DB2777', '#86EFAC'] },
 ];
 
