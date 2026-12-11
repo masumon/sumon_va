@@ -21,7 +21,9 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant import f0 as f0_mod
+from app.assistant import followup as followup_mod
 from app.assistant import history_import
+from app.assistant import owner_memory as owner_memory_mod
 from app.assistant import task_details
 from app.assistant import identity, memory, presence, privacy, relationship
 from app.assistant import wa_brain as brain
@@ -761,6 +763,95 @@ async def add_task(body: TaskIn, db: AsyncSession = Depends(get_db), _a: str = D
     db.add(t)
     await db.commit()
     return ApiResponse(data={"id": str(t.id)}, message="কাজ যোগ হয়েছে")
+
+
+# ── Muse-মতো Memory / Tracking / Follow-up (2026-12-11) ─────────────────────
+# Owner memory lives in the existing Setting row "va_owner_memory" (JSON list);
+# no schema change. Follow-up counts come from the tables that already exist.
+OWNER_MEMORY_KEY = "va_owner_memory"
+
+
+async def _owner_memory(db: AsyncSession) -> list[dict[str, Any]]:
+    import json
+
+    try:
+        raw = await flow._get_val(db, OWNER_MEMORY_KEY)
+        data = json.loads(raw) if raw else []
+        return data if isinstance(data, list) else []
+    except ValueError:
+        return []
+
+
+async def _save_owner_memory(db: AsyncSession, entries: list[dict[str, Any]]) -> None:
+    import json
+
+    await flow._set_val(db, OWNER_MEMORY_KEY, json.dumps(entries, ensure_ascii=False))
+    await db.commit()
+
+
+class OwnerMemoryIn(BaseModel):
+    kind: str = Field(min_length=3, max_length=12)
+    text: str = Field(min_length=3, max_length=300)
+    entry_id: str | None = Field(default=None, max_length=20)
+
+
+@router.get("/admin/wa/owner-memory", response_model=ApiResponse)
+async def owner_memory(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """Owner-level memory: decisions, preferences, prohibitions, facts."""
+    entries = await _owner_memory(db)
+    return ApiResponse(data={"entries": owner_memory_mod.active(entries),
+                             "summary": owner_memory_mod.summary_bn(entries)})
+
+
+@router.post("/admin/wa/owner-memory", response_model=ApiResponse)
+async def owner_memory_add(body: OwnerMemoryIn, db: AsyncSession = Depends(get_db),
+                           _a: str = Depends(owner_or_device(OWNER))):
+    """Add a memory, or correct one (entry_id set → old entry is superseded, kept)."""
+    entries = await _owner_memory(db)
+    try:
+        if body.entry_id:
+            entries = owner_memory_mod.correct(entries, body.entry_id, body.text)
+        else:
+            entries = owner_memory_mod.add(entries, body.kind, body.text)
+    except (ValueError, KeyError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    await _save_owner_memory(db, entries)
+    return ApiResponse(data={"entries": owner_memory_mod.active(entries)}, message="মনে রাখা হয়েছে")
+
+
+@router.get("/admin/wa/follow-up", response_model=ApiResponse)
+async def follow_up(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """One truth: done / pending / blocked, percent, waiting, next actions."""
+    now = _now()
+    cfg = await wcfg.load_config(db, force=True, scope="app")
+    tasks_open, tasks_late = (await db.execute(select(
+        func.count(), func.count().filter(WaTask.due_at.isnot(None) & (WaTask.due_at < now))).select_from(WaTask).where(WaTask.is_done == False))).one()  # noqa: E712
+    tasks_done = (await db.execute(select(func.count()).select_from(WaTask).where(WaTask.is_done == True))).scalar_one()  # noqa: E712
+    tasks_proposed = (await db.execute(select(func.count()).select_from(WaTask).where(
+        WaTask.is_done == False, WaTask.source == "proposed"))).scalar_one()  # noqa: E712
+    waiting_c = (WaContact.unread > 0) & (WaContact.state != "done") & WaContact.category.is_distinct_from("spam")
+    waiting, urgent = (await db.execute(select(
+        func.count().filter(waiting_c), func.count().filter(waiting_c & WaContact.priority.in_((1, 2, 4)))).select_from(WaContact))).one()
+    nxt = (await db.execute(select(WaTask).where(WaTask.is_done == False).order_by(  # noqa: E712
+        WaTask.due_at.asc().nullslast(), WaTask.created_at.desc()).limit(5))).scalars().all()
+    lead = int(((cfg.get("reminders") or {}).get("task_lead_min", 0) or 0))
+    return ApiResponse(data=followup_mod.compute(
+        tasks_open=int(tasks_open), tasks_done=int(tasks_done), tasks_late=int(tasks_late),
+        tasks_proposed=int(tasks_proposed), waiting=int(waiting), urgent=int(urgent),
+        next_tasks=[{"id": str(t.id), "title": t.title, "due_at": _iso(t.due_at),
+                     "late": bool(t.due_at and t.due_at < now)} for t in nxt]) | {
+        "reminders_on": bool(lead and cfg.get("enabled")),
+        "reminders_lead_min": lead,
+    })
+
+
+@router.post("/admin/wa/follow-up/auto-do", response_model=ApiResponse)
+async def follow_up_auto_do(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """Assistant does what it safely can by itself (app closed or not): run the
+    approved background sweep — due queued replies, held digests, task reminders.
+    It never completes a task on the owner's behalf; that still needs the owner."""
+    out = await flow.run_cron(db)
+    return ApiResponse(data={"ran": out}, message="সহকারী নিজে যা পারত তা করে নিয়েছে")
 
 
 class F0In(BaseModel):

@@ -145,6 +145,8 @@ export type ChannelsInfo = {
 };
 
 export type Task = { id: string; title: string; due_at: string | null; is_done: boolean; source: string; contact_name?: string | null; contact_phone?: string | null; proposed?: boolean };
+export type FollowUp = { total: number; done: number; pending: number; blocked: number; proposed: number; percent: number; waiting: number; urgent: number; held: number; next: { id: string; title: string; due_at: string | null; late: boolean }[]; summary: string; reminders_on: boolean; reminders_lead_min: number };
+export type OwnerMemoryEntry = { id: string; kind: 'decision' | 'preference' | 'prohibition' | 'fact'; text: string; created_at: string; superseded_by: string | null };
 
 export type StatusDef = { key: string; label: string; say: string; say_en?: string };
 export type ScheduleBlock = { days: number[]; from: string; to: string; status: string };
@@ -339,6 +341,10 @@ export const va = {
   loginPhone: () => call<{ set: boolean; masked: string }>('GET', '/admin/inbox/login-phone'),
   setLoginPhone: (phone: string) => call<{ set: boolean; masked: string }>('PUT', '/admin/inbox/login-phone', { phone }),
   tasks: (show: 'open' | 'done' = 'open') => call<Task[]>('GET', `/admin/wa/tasks?show=${show}`),
+  followUp: () => call<FollowUp>('GET', '/admin/wa/follow-up'),
+  followUpAutoDo: () => call<{ ran: Record<string, unknown> }>('POST', '/admin/wa/follow-up/auto-do', {}),
+  ownerMemory: () => call<{ entries: OwnerMemoryEntry[]; summary: string }>('GET', '/admin/wa/owner-memory'),
+  ownerMemoryAdd: (kind: string, text: string, entry_id?: string) => call<unknown>('POST', '/admin/wa/owner-memory', { kind, text, entry_id }),
   addTask: (title: string, due_at?: string, contact_id?: string) => call<unknown>('POST', '/admin/wa/tasks', { title, due_at, contact_id }),
   sentByHand: (id: string, text: string) => call<unknown>('POST', `/admin/wa/contacts/${id}/sent-by-hand`, { text }),
   clearChat: (id: string) => call<{ removed: number }>('POST', `/admin/inbox/contacts/${id}/clear`, {}),
