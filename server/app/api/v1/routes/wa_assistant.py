@@ -304,16 +304,34 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
         ai_connected = bool(await ai_hub.has_connections(db))
     except Exception:  # noqa: BLE001 — status must never break the overview
         ai_connected = False
+    # Held alerts: count and list come from the SAME active list, so Home can
+    # never show "157 held" above an empty list again. urgent_total counts
+    # distinct people (urgent-priority OR held), never the same person twice.
+    active_held = await alerts_mod.active_held_alerts(db)
+    held_ids = [uuid.UUID(i["contact_id"]) for i in active_held if i.get("contact_id")]
+    urgent_total = urgent
+    if held_ids:
+        urgent_total = (await db.execute(select(func.count()).select_from(WaContact).where(
+            waiting_c & (WaContact.priority.in_((1, 2, 4)) | WaContact.id.in_(held_ids))))).scalar_one()
     return ApiResponse(data={
         "enabled": cfg["enabled"], "mode": cfg["mode"], "status_now": brain.current_status(cfg), "connected": wa_send.ready(creds),
-        "waiting": waiting, "urgent": urgent, "drafts": drafts, "queued": queued, "failed_24h": failed,
+        "waiting": waiting, "urgent": urgent, "urgent_total": urgent_total, "drafts": drafts, "queued": queued, "failed_24h": failed,
         "sent_today": sent_today,
         "ai": {"enabled": bool(ai_cfg.get("enabled")), "connected": ai_connected, "voice": bool(ai_cfg.get("voice"))},
         "held": {"count": drafts, "reasons": held_reasons},
         "tasks_open": tasks_open, "tasks_late": tasks_late, "window_closing": [_contact(c) for c in closing],
         "presence": await presence.summary(db),
-        "alerts_held": (lambda h: {"count": len(h), "items": h[-5:]})(await alerts_mod.held_alerts(db)),
+        "alerts_held": {"count": len(active_held), "items": active_held[-5:]},
     })
+
+
+@router.get("/admin/wa/held-alerts", response_model=ApiResponse)
+async def held_alerts_list(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """The real held-alerts list: one entry per contact still waiting, P5
+    digest-only alerts included. Count == len(items) by construction, so the
+    Home card and this list can never disagree. Names only, never text."""
+    active = await alerts_mod.active_held_alerts(db)
+    return ApiResponse(data={"count": len(active), "items": active})
 
 
 @router.post("/admin/wa/spam/clear", response_model=ApiResponse)
@@ -351,6 +369,9 @@ async def contacts(view: str = Query("all", max_length=20), q: str = Query("", m
         stmt = stmt.where(WaContact.category.is_distinct_from("spam"))  # spam lives only in its own folder
     if view == "urgent":
         stmt = stmt.where(WaContact.unread > 0, WaContact.state != "done", WaContact.priority.in_((1, 2, 4)))
+    elif view == "held":  # people with a still-waiting held alert — same active list as /held-alerts, P5 included
+        held_ids = [uuid.UUID(i["contact_id"]) for i in await alerts_mod.active_held_alerts(db) if i.get("contact_id")]
+        stmt = stmt.where(WaContact.id.in_(held_ids)) if held_ids else stmt.where(WaContact.unread < 0)
     elif view == "waiting":
         stmt = stmt.where(WaContact.unread > 0, WaContact.state != "done")
     elif view == "owner":

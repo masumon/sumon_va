@@ -67,7 +67,7 @@ async function rawCall<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', p
 }
 
 export type Channel = 'whatsapp' | 'telegram' | 'sms' | 'notif' | 'email' | 'webhook';
-export type View = 'all' | 'urgent' | 'waiting' | 'drafts' | 'failed' | 'owner' | 'done' | 'blocked' | 'family' | 'vip' | 'work' | 'business' | 'personal' | 'social' | 'spam';
+export type View = 'all' | 'urgent' | 'held' | 'waiting' | 'drafts' | 'failed' | 'owner' | 'done' | 'blocked' | 'family' | 'vip' | 'work' | 'business' | 'personal' | 'social' | 'spam';
 
 export type Tag = { label: string; value: string; important: boolean };
 export type Category = 'business' | 'partner' | 'office' | 'service' | 'family' | 'relative' | 'friend' | 'personal' | 'social' | 'finance' | 'medical' | 'religious' | 'official' | 'expat' | 'spam';
@@ -116,7 +116,7 @@ export type OverviewAiStatus = {
 };
 
 export type Overview = {
-  enabled: boolean; mode: 'auto' | 'shadow'; waiting: number; urgent: number; drafts: number; queued: number; failed_24h: number;
+  enabled: boolean; mode: 'auto' | 'shadow'; waiting: number; urgent: number; urgent_total?: number; drafts: number; queued: number; failed_24h: number;
   tasks_open: number; tasks_late: number;
   /** Messages sent today. Optional/backward-compatible: absent on older servers — Home hides it, never guesses 0. */
   sent_today?: number;
@@ -128,7 +128,7 @@ export type Overview = {
     count: number;
     /** Why alerts were held (plain Bangla from the server). Optional: older servers only carry it per item in `why`. */
     reason?: string | null;
-    items: { who: string; p: number; why: string; ts: string }[];
+    items: { who: string; p: number; why: string; ts: string; cid?: string; contact_id?: string; unread?: number; priority?: number; state?: string }[];
   };
   presence?: { state: 'active' | 'idle' | 'still' | 'moving' | 'unknown'; seen_at: string | null };
 };
@@ -381,6 +381,8 @@ export const va = {
   // spans the fastest poller (health, 15 s), so the duplicate 15 s/20 s/30 s polls reuse one fetch
   // instead of each hitting the free server and its small DB pool.
   overview: () => cachedGet<Overview>('/admin/wa/overview', 20000),
+  /** Held alerts, one entry per contact still waiting — count == len(items). */
+  heldAlerts: () => call<{ count: number; items: { who: string; p: number; why: string; ts: string; cid?: string; contact_id?: string }[] }>('GET', '/admin/wa/held-alerts'),
   contacts: (view: View, q = '', page = 1, src: string[] = []) =>
     call<{ items: Contact[]; total: number; page: number }>('GET', `/admin/wa/contacts?view=${view}&q=${encodeURIComponent(q)}&page=${page}&src=${encodeURIComponent(src.join(','))}`),
   business: () => call<{ available?: boolean; pending_orders: number; pending_bookings: number; new_leads: number; new_applications: number }>('GET', '/admin/inbox/business'),

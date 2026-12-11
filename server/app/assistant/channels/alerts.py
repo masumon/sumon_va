@@ -269,6 +269,53 @@ async def held_alerts(db: AsyncSession, hours: int = 24) -> list[dict[str, Any]]
     return [item for _, item in await _held_rows(db, hours)]
 
 
+async def active_held_alerts(db: AsyncSession, hours: int = 24) -> list[dict[str, Any]]:
+    """Held alerts that are still actually waiting — the truth Home's count and
+    the held list must both show. A held row stops being active once its
+    contact was answered / marked done / has nothing unread, so a stale row
+    can never inflate the count. One entry per contact (latest row wins), and
+    P5 digest-only alerts are included: they were held too, even though the
+    urgent inbox view (priorities 1/2/4) never showed them. A row with no
+    live contact (deleted with spam-clear, or a legacy blob item with no
+    usable id) and a spam-category contact are NOT active: the inbox list is
+    contact-based and can never show them, so counting them would reopen the
+    count != list bug. The raw digest (held_alerts) still keeps every row.
+    Names only, never message text."""
+    import uuid as _uuid
+
+    rows = await _held_rows(db, hours)
+    cids = {i.get("cid", "") for _, i in rows}
+    ids = set()
+    for cid in cids:
+        try:
+            ids.add(_uuid.UUID(str(cid)))
+        except (ValueError, AttributeError, TypeError):
+            continue
+    contacts: dict[str, WaContact] = {}
+    if ids:
+        from sqlalchemy import select
+
+        for c in (await db.execute(select(WaContact).where(WaContact.id.in_(ids)))).scalars().all():
+            contacts[str(c.id)] = c
+    by_contact: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    for _rid, item in rows:
+        cid = str(item.get("cid") or "")
+        c = contacts.get(cid)
+        if c is None:
+            continue  # no live contact to open or reply to — not a waiting person
+        if c.unread <= 0 or c.state == "done" or c.is_blocked or c.category == "spam":
+            continue  # answered / done / blocked / spam: no longer waiting, whatever the row says
+        item = dict(item)
+        item.update({"contact_id": str(c.id), "name": c.name, "phone": c.phone,
+                     "unread": c.unread, "priority": c.priority, "state": c.state})
+        key = cid
+        if key not in by_contact:
+            order.append(key)
+        by_contact[key] = item  # latest row per contact wins
+    return [by_contact[k] for k in order]
+
+
 async def _record_held(db: AsyncSession, who: str, priority: int, reason: str, contact_id: str | None = None,
                        is_family: bool = False) -> None:
     """Held alerts are durable DB rows now (notifications table, type held_alert):

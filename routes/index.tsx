@@ -87,7 +87,10 @@ export default function DashboardScreen() {
   // P0-3: held urgent alerts ARE urgent — count them everywhere the hero counts urgent,
   // so "০ জরুরি" can never sit above "৩০টি জরুরি অ্যালার্ট আটকে আছে" again.
   const held = o?.alerts_held?.count ?? 0;
-  const urgentTotal = (o?.urgent ?? 0) + held;
+  // Server sends the distinct-people total (urgent-priority OR held); older
+  // servers don't, so fall back to the sum — never count one person twice
+  // when the server already de-duplicated.
+  const urgentTotal = o?.urgent_total ?? (o?.urgent ?? 0) + held;
   // Held reason: prefer the server's top-level reason, else the per-item reasons
   // it already sends — never assume quiet hours when the server said otherwise.
   const heldReason = o?.alerts_held?.reason?.trim()
@@ -548,7 +551,7 @@ export default function DashboardScreen() {
           {o.alerts_held.items.length > 0 ? (
             <Text style={{ opacity: 0.7, fontSize: 12, marginTop: 4 }}>{[...new Set(o.alerts_held.items.map((i) => i.who))].join(', ')}</Text>
           ) : null}
-          <View style={{ marginTop: 8 }}><AppButton variant="secondary" label={bn ? 'জরুরিগুলো দেখুন' : 'See urgent'} onPress={() => go('/inbox', { view: 'urgent' })} /></View>
+          <View style={{ marginTop: 8 }}><AppButton variant="secondary" label={bn ? 'জরুরিগুলো দেখুন' : 'See urgent'} onPress={() => go('/inbox', { view: 'held' })} /></View>
         </Card>
       ) : null}
 
