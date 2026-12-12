@@ -549,7 +549,7 @@ class VaBridgeModule : Module() {
      *  এই অ্যাপটি খুঁজে High background power চালু করবেন। না খুললে অ্যাপের তথ্যের পাতায় পড়ুন। */
     Function("openBatteryUsageSettings") {
       try {
-        ctx.startActivity(Intent(Settings.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        ctx.startActivity(Intent(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
       } catch (_: Exception) {
         open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
@@ -567,7 +567,7 @@ class VaBridgeModule : Module() {
           "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity",
           "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
         ),
-        Intent(Settings.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(Intent.ACTION_POWER_USAGE_SUMMARY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
       )
     }
     /** Vivo অটোস্টার্ট পাতা (Settings → Applications → Autostart / iManager → Autostart) —
