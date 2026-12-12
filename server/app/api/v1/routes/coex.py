@@ -193,7 +193,10 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
     # back alone — its valid siblings in the same payload still land, and the
     # webhook still answers 200 so Meta does not redeliver the poison forever.
     new_ids: list[uuid.UUID] = []
-    media_tasks: list[tuple[str, uuid.UUID]] = []
+    # (media_id, message_id, transcribe_owner_voice) — inbound audio is
+    # transcribed by process_inbound; an owner voice echo has no inbound
+    # processing, so its media task transcribes too.
+    media_tasks: list[tuple[str, uuid.UUID, bool]] = []
 
     async def _safe_record_event(field: str, detail: str, pid: str) -> None:
         try:
@@ -228,7 +231,7 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                     m = coexist.as_dict(raw_m)
                     if not m:
                         continue
-                    pending_media: list[tuple[str, uuid.UUID]] = []
+                    pending_media: list[tuple[str, uuid.UUID, bool]] = []
                     pending_new: list[uuid.UUID] = []
                     try:
                         async with db.begin_nested():
@@ -314,7 +317,7 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                             if media and not is_self:
                                 # Phase 9: fetch the bytes promptly (media IDs die in 7 days)
                                 # in a background task, so the webhook's 200 stays fast.
-                                pending_media.append((media, msg.id))
+                                pending_media.append((media, msg.id, False))
                             if (_now() - ts) <= flow.WINDOW and not is_self:
                                 pending_new.append(msg.id)
                     except Exception:  # noqa: BLE001 — poison-item isolation (incl. IntegrityError)
@@ -344,8 +347,19 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                     m = coexist.as_dict(raw_m)
                     if not m:
                         continue
+                    pending_media: list[tuple[str, uuid.UUID, bool]] = []
                     try:
                         async with db.begin_nested():
+                            ts, ts_valid = coexist.webhook_timestamp(m.get("timestamp"))
+                            # Echo parity: the owner's own edit/revoke/reaction is
+                            # NOT a new reply — apply it to the original row (an
+                            # outbound row for edit/revoke; the reacted-to row for
+                            # a reaction, by="owner"), with no fake bubble, no
+                            # hold and no cancelling queued assistant replies.
+                            if await coexist.edit_or_revoke(db, m, _text_of, direction="out"):
+                                continue
+                            if await coexist.link_reaction(db, m, "owner", ts):
+                                continue
                             wid = coexist.scalar_str(m.get("id"), 120)
                             key, bsuid = coexist.identity_key(m.get("to"), m.get("to_user_id"))
                             if not wid or not key:
@@ -356,21 +370,47 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                             contact = await flow.upsert_contact(
                                 db, key, coexist.scalar_str(profile.get("name"), 120) or None)
                             coexist.apply_profile_meta(contact, profile, bsuid)
-                            kind, body, media = _text_of(m)
-                            safe_echo, _ = privacy.mask_secrets((body or "")[:4000])
+                            # Echo parity with inbound: rich parsing (contact
+                            # card/poll meta), reply context, media arrival
+                            # meta + expiry, masked flag.
+                            kind, body, media, rich_meta = _rich_text_of(m)
+                            safe_echo, masked = privacy.mask_secrets((body or "")[:4000])
                             stored_echo = privacy.seal(safe_echo) if privacy.is_private(contact) else safe_echo
-                            ts, ts_valid = coexist.webhook_timestamp(m.get("timestamp"))
+                            reply_meta = await coexist.reply_context_meta(db, m)
                             echo_meta: dict[str, Any] = {
+                                **rich_meta,
                                 **coexist.identity_meta(key, bsuid, profile),
                                 **({"media_id": media} if media else {}),
+                                **({"masked": True} if masked else {}),
+                                **reply_meta,
                                 **({} if ts_valid else {"timestamp_invalid": True}),
                             }
-                            db.add(WaMessage(
+                            if media:
+                                echo_meta = coexist.media_arrival_meta(echo_meta, media, kind, _now())
+                            echo_row = WaMessage(
                                 contact_id=contact.id, direction="out", wa_id=wid, kind=kind,
                                 body=stored_echo, status="sent", reason="owner", sent_at=ts, created_at=ts,
                                 meta=echo_meta or None,
-                            ))
+                            )
+                            db.add(echo_row)
                             await db.flush()
+                            if media:
+                                # Fetch the bytes promptly (media IDs die in 7
+                                # days) in the background, like inbound; an
+                                # owner voice note is also transcribed there.
+                                pending_media.append((media, echo_row.id, kind == "audio"))
+                            if kind == "text" and safe_echo:
+                                # The same reply may already exist via the
+                                # notification self_replied path — discard that
+                                # twin so it is not shown twice. Secondary: a
+                                # dedup failure never loses the echo itself.
+                                try:
+                                    async with db.begin_nested():
+                                        await coexist.discard_notification_self_reply_twin(
+                                            db, contact=contact, body_plain=safe_echo,
+                                            ts=ts, echo_wa_id=wid)
+                                except Exception:  # noqa: BLE001
+                                    pass
                             # The owner answered personally: any assistant reply still
                             # queued for this person is now redundant — cancel it. A
                             # delayed old echo only cancels replies queued before it.
@@ -393,6 +433,7 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                                 pass
                     except Exception:  # noqa: BLE001 — poison-echo isolation
                         continue
+                    media_tasks.extend(pending_media)
 
             elif field == "history":
                 try:
@@ -433,11 +474,17 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
 
     await db.commit()
     wake.notify()
-    for media_id, message_id in media_tasks:
-        background.add_task(
-            coexist.download_and_record_media, media_id, message_id, creds,
-            allow_storage=coexist.media_storage_enabled(cfg),
-        )
+    for media_id, message_id, owner_voice in media_tasks:
+        if owner_voice:
+            background.add_task(
+                coexist.download_and_transcribe_owner_media, media_id, message_id, creds,
+                allow_storage=coexist.media_storage_enabled(cfg), cfg=cfg,
+            )
+        else:
+            background.add_task(
+                coexist.download_and_record_media, media_id, message_id, creds,
+                allow_storage=coexist.media_storage_enabled(cfg),
+            )
     for mid in new_ids:
         background.add_task(flow.process_inbound, mid)
     return {"ok": True}

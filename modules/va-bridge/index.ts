@@ -11,6 +11,8 @@ export type BridgeStatus = {
   callLog: boolean;
   postNotifications: boolean;
   batteryExempt: boolean;
+  /** Accessibility auto-send service (VaAutoSendService) on? Optional: older native builds do not report it (undefined = ask isAccessibilityEnabled()). */
+  accessibilityOn?: boolean;
   dndAccess: boolean;
   serviceAlive: boolean;
   queued: number;
@@ -58,6 +60,18 @@ export type BridgeStatus = {
   /** Epoch ms of the last recorded listener event. */
   listenerLastEventAt?: number;
   listenerLastEvent?: 'connected' | 'disconnected' | 'posted' | 'removed' | null;
+  /**
+   * Honest call/SMS capture truth. Optional: older native builds do not report
+   * them (undefined = unknown). Outgoing SMS needs READ_SMS, outgoing SIM calls
+   * need READ_CALL_LOG, WhatsApp answered/outgoing calls need notification
+   * access. `captureOwnWhatsAppSent` is always false: the owner's own sent
+   * WhatsApp messages produce no notification, so they are only seen when a
+   * chat notification happens to show them.
+   */
+  captureOutgoingSms?: boolean;
+  captureOutgoingCall?: boolean;
+  captureWhatsAppCall?: boolean;
+  captureOwnWhatsAppSent?: boolean;
 };
 
 /** Result of the native streaming file hash. On failure `error` is a stable code
@@ -142,7 +156,7 @@ export const bridgeAvailable = native != null;
 
 export const emptyStatus: BridgeStatus = {
   paired: false, notificationAccess: false, smsReceive: false, smsSend: false, phoneState: false, callLog: false,
-  postNotifications: false, batteryExempt: false, dndAccess: false, serviceAlive: false, queued: 0, lastOk: 0,
+  postNotifications: false, batteryExempt: false, accessibilityOn: false, dndAccess: false, serviceAlive: false, queued: 0, lastOk: 0,
   lastError: null, pollSeconds: 20, packages: [], accountName: null, accountEmail: null, activity: false, alertUrgent: 3, alertImportant: 2, alertNormal: 1, alertVolume: 3, location: false, contacts: false, exactAlarm: false, fullScreen: false,
   listenerConnected: false, listenerConnectedAt: 0, listenerDisconnectedAt: 0, listenerLastEventAt: 0, listenerLastEvent: null,
 };

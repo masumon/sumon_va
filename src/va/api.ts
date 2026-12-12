@@ -143,7 +143,7 @@ export type ChannelsInfo = {
   channels: { key: Channel; label: string; can_auto: boolean; icon: string; messages: number }[];
   settings: { telegram: { enabled: boolean; auto: boolean }; device: { enabled: boolean; auto_sms: boolean }; email?: { enabled: boolean } };
   email?: { configured: boolean; inbound_configured?: boolean };
-  telegram: { configured: boolean; owner_set: boolean; secret_set: boolean; bot?: string; url?: string; pending?: number; last_error?: string; error?: string };
+  telegram: { configured: boolean; owner_set: boolean; secret_set: boolean; bot?: string; url?: string; pending?: number; last_error?: string; error?: string; hint_bn?: string };
   devices: { id: string; name: string; paired_at: string; last_seen_at: string | null; revoked: boolean }[];
 };
 
@@ -451,7 +451,10 @@ export const va = {
   analyzeMedia: (mime: string, data_b64: string, name = '', caption = '') =>
     call<{ ok: boolean; kind: 'audio' | 'image' | 'video'; summary: string; pattern?: string; suggested_reply?: string }>('POST', '/admin/wa/analyze-media', { mime, data_b64, name, caption }),
   channels: () => cachedGet<ChannelsInfo>('/admin/inbox/channels', 8000),
-  connectTelegram: () => call<{ url?: string; bot?: string }>('POST', '/admin/inbox/telegram/connect', {}),
+  // Paste-in connect: the token/owner id go to the server once and are stored encrypted there;
+  // the server never sends them back, so the fields start empty every time (empty = keep saved).
+  connectTelegram: (d: { bot_token?: string; owner_id?: string } = {}) =>
+    call<{ ok?: boolean; url?: string; bot?: string; owner_set?: boolean; configured?: boolean; secret_set?: boolean }>('POST', '/admin/inbox/telegram/connect', d),
   createPairCode: () => call<{ code: string; minutes: number }>('POST', '/device/pair-code', {}),
   killSwitch: (on: boolean) => call<{ kill_switch_on: boolean }>('POST', '/admin/inbox/kill-switch', { on }),
   config: () => call<Record<string, unknown>>('GET', '/admin/wa/config'),

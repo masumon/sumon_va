@@ -12,6 +12,7 @@ import { Hero, HeroStat } from '../src/va/Hero';
 import { Page } from '../src/va/Page';
 import { HERO_BAD, HERO_OK, HERO_WARN } from '../src/va/bd';
 import { startService } from '../modules/va-bridge';
+import { PhoneSwitchesCard } from '../src/va/PhoneSwitchesCard';
 
 const SEV = { critical: { tone: 'danger' as const, bn: 'গুরুতর', en: 'Serious', icon: 'alert-circle' as const }, warn: { tone: 'warning' as const, bn: 'সতর্কতা', en: 'Warning', icon: 'alert' as const }, info: { tone: 'neutral' as const, bn: 'তথ্য', en: 'Info', icon: 'information-outline' as const } };
 
@@ -46,6 +47,8 @@ export default function HealthScreen() {
           <HeroStat value={bridge.serviceAlive ? (bn ? 'চালু' : 'On') : (bn ? 'বন্ধ' : 'Off')} label={bn ? 'সংযোগ' : 'Sync'} />
         </View>
       </Hero>
+
+      <PhoneSwitchesCard onChanged={reload} />
 
       {issues.length === 0 ? <EmptyNote icon={loading ? 'timer-sand' : 'check-circle-outline'} text={loading ? (bn ? 'ফোন ও সহকারীর সিস্টেমের অবস্থা দেখে নিচ্ছি…' : 'Checking phone and assistant system status…') : (bn ? 'কোনো সমস্যা নেই। বার্তা আসছে, সংযোগ ঠিক আছে, সব অনুমতি দেওয়া আছে, AI চলছে।' : 'No problems. Messages arrive, the connection is fine, permissions are complete, the AI works.')} /> : null}
       {issues.map((i) => {

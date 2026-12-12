@@ -112,7 +112,16 @@ class VaNotificationListener : NotificationListenerService() {
       val extras = n.extras ?: return
       if (extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0 || extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false)) return
       val rawTitle = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
-      val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
+      var text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
+      // A photo notification sometimes carries only the picture, no words: still a photo from that person.
+      if (text.isEmpty() && extras.containsKey(Notification.EXTRA_PICTURE)) text = "📷 Photo"
+      // WhatsApp answered/outgoing calls: the ongoing call notification is the only trace Android
+      // gives another app. Remember the session now; when that notification ends, WaCallTracker
+      // queues an honest record (direction only when the text really said incoming/calling).
+      if (sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b") {
+        val (waChat, waGroup) = chatOf(extras)
+        WaCallTracker.posted(ctx, sbn, waChat, waGroup, text)
+      }
       // Native replacement for MacroDroid: capture WhatsApp / Messenger missed call notifications before CATEGORY_CALL filter skips them.
       // (Was `(category == CALL || regex) && regex` — the category half could never change the
       // outcome, so it is dropped; the text itself must say "missed call". Category CALL alone
@@ -122,7 +131,10 @@ class VaNotificationListener : NotificationListenerService() {
         if (callChat.isNotEmpty() && callChat.lowercase() !in SELF_NAMES) {
           val mcKey = "${sbn.packageName}|$callChat|${sbn.postTime / 60000}"
           if (!Outbox.duplicate("mc|$mcKey")) {
-            val mcItem = item("call", "notif", callChat, sbn.packageName, "[মিসড কল]", "mc:" + sha(mcKey), null, false)
+            // Keep voice vs video honest: the notification text is the only place that says which.
+            val mcLabel = if (text.contains("video", ignoreCase = true) || text.contains("ভিডিও")) "[মিসড ভিডিও কল]" else "[মিসড কল]"
+            val mcItem = item("call", "notif", callChat, sbn.packageName, mcLabel, "mc:" + sha(mcKey), null, false,
+              direction = "in", kind = "call", atMs = sbn.postTime)
             persistExec.execute {
               try {
                 Outbox.add(ctx, mcItem)
@@ -194,6 +206,12 @@ class VaNotificationListener : NotificationListenerService() {
     try {
       if (!Store.paired(ctx) || sbn.packageName == ctx.packageName || sbn.packageName !in Store.packages(ctx)) return
       val n = sbn.notification ?: return
+      // A WhatsApp call notification ending = the call ended (or never connected).
+      // This must run before the ongoing-notification filter below drops it.
+      if (sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b") {
+        val callText = (n.extras?.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: n.extras?.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
+        WaCallTracker.removed(ctx, sbn, callText)
+      }
       if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
       if (n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE or Notification.FLAG_NO_CLEAR) != 0) return
       val extras = n.extras ?: return
@@ -280,6 +298,137 @@ class VaNotificationListener : NotificationListenerService() {
     private val MISSED_CALL_NOTIF = Regex("(missed\\s+(?:voice\\s+|video\\s+|group\\s+)?call|মিসড\\s*(?:ভয়েস|ভয়েস|ভিডিও)?\\s*কল)", RegexOption.IGNORE_CASE)
     private val COUNT = Regex("\\s*\\(\\d+\\s+[^)]*\\)(:.*)?$")  // " (2 messages): ~ Rahim" -> ""
     private val SUMMARY = Regex("^\\d+\\s+(new\\s+)?(messages?|chats?|conversations?).*", RegexOption.IGNORE_CASE)
+  }
+}
+
+/**
+ * WhatsApp answered/outgoing call records from notifications — the only trace Android
+ * allows another app to see. A call session is remembered (encrypted prefs, so a process
+ * kill mid-call keeps it) from the ringing/ongoing call notification; when that exact
+ * notification is removed the call is over and one honest record is queued:
+ * direction "in" only if the text said incoming, "out" only if it said calling,
+ * otherwise "unknown" (joined mid-call). Duration is approximate (notification
+ * lifetime), and the label says প্রায়. An incoming ring that never connected queues
+ * nothing here — the missed-call notification path already covers it.
+ * Limit, honestly: if WhatsApp shows no call notification (owner turned them off,
+ * or the call happened on another linked device), there is nothing to record.
+ */
+object WaCallTracker {
+  private const val KEY = "wa_call_sessions"
+  private val MISSED = Regex("(missed\\s+(?:voice\\s+|video\\s+|group\\s+)?call|মিসড\\s*(?:ভয়েস|ভয়েস|ভিডিও)?\\s*কল)", RegexOption.IGNORE_CASE)
+  private val CALL_WORDS = Regex("(voice call|video call|incoming call|ongoing call|calling|ভয়েস কল|ভিডিও কল|কল আসছে|কল করা হচ্ছে)", RegexOption.IGNORE_CASE)
+  private val INCOMING = Regex("(incoming|কল আসছে|ইনকামিং)", RegexOption.IGNORE_CASE)
+  private val CALLING = Regex("(calling|dialing|কল করা হচ্ছে|রিং হচ্ছে)", RegexOption.IGNORE_CASE)
+  private val ONGOING = Regex("(ongoing|চলমান)", RegexOption.IGNORE_CASE)
+  private val CLOCK = Regex("\\b\\d{1,2}:\\d{2}(?::\\d{2})?\\b")
+  private val SELF = setOf("you", "আপনি", "me", "আমি", "whatsapp", "whatsapp business")
+
+  private fun keyOf(sbn: StatusBarNotification): String = sbn.key ?: "${sbn.packageName}|${sbn.id}|${sbn.tag}"
+
+  @Synchronized
+  fun posted(ctx: Context, sbn: StatusBarNotification, chat: String, group: Boolean, text: String) {
+    try {
+      val n = sbn.notification ?: return
+      if (chat.isBlank() || chat.lowercase() in SELF || text.isBlank() || MISSED.containsMatchIn(text)) return
+      val extras = n.extras ?: return
+      val chronometer = extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER, false)
+      // Strict on purpose: a chat message saying "calling you later" must never become a call.
+      // A real WhatsApp call notification is category CALL, has a chronometer, or is ongoing.
+      val ongoingFlag = n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_NO_CLEAR) != 0
+      val isCall = n.category == Notification.CATEGORY_CALL || chronometer || (ongoingFlag && CALL_WORDS.containsMatchIn(text))
+      if (!isCall) return
+      val ongoing = chronometer || ONGOING.containsMatchIn(text) || (CALL_WORDS.containsMatchIn(text) && CLOCK.containsMatchIn(text))
+      val dir = when {
+        INCOMING.containsMatchIn(text) -> "in"
+        CALLING.containsMatchIn(text) -> "out"
+        else -> "unknown"
+      }
+      val all = load(ctx)
+      prune(all)
+      val k = keyOf(sbn)
+      val s = all.optJSONObject(k) ?: org.json.JSONObject()
+        .put("pkg", sbn.packageName).put("chat", chat.take(60)).put("group", group)
+        .put("firstAt", sbn.postTime).put("dir", "unknown").put("ongoingAt", 0L).put("video", false)
+      if (s.optString("dir", "unknown") == "unknown" && dir != "unknown") s.put("dir", dir)
+      if (text.contains("video", ignoreCase = true) || text.contains("ভিডিও")) s.put("video", true)
+      if (ongoing && s.optLong("ongoingAt", 0L) == 0L) {
+        // The notification's own "when" is the call start on WhatsApp; trust it only when sane.
+        val whenMs = n.`when`
+        s.put("ongoingAt", if (whenMs in (sbn.postTime - 4 * 3600_000L)..sbn.postTime) whenMs else sbn.postTime)
+      }
+      all.put(k, s)
+      save(ctx, all)
+    } catch (_: Exception) {}
+  }
+
+  @Synchronized
+  fun removed(ctx: Context, sbn: StatusBarNotification, text: String) {
+    try {
+      val all = load(ctx)
+      val k = keyOf(sbn)
+      val s = all.optJSONObject(k) ?: return
+      all.remove(k)
+      save(ctx, all)
+      val chat = s.optString("chat")
+      val pkg = s.optString("pkg", sbn.packageName)
+      val dir = s.optString("dir", "unknown")
+      val firstAt = s.optLong("firstAt", sbn.postTime)
+      val ongoingAt = s.optLong("ongoingAt", 0L)
+      val video = s.optBoolean("video", false) || text.contains("video", ignoreCase = true) || text.contains("ভিডিও")
+      val now = System.currentTimeMillis()
+      if (chat.isBlank() || now - firstAt > 6 * 3600_000L) return  // too old to trust
+      val kindWord = if (video) "ভিডিও কল" else "কল"
+      val (label, durSec) = when {
+        ongoingAt > 0L -> {
+          val dur = ((now - ongoingAt) / 1000).coerceIn(0L, 4 * 3600L)
+          val who = when (dir) {
+            "in" -> "WhatsApp $kindWord ধরেছিলেন"
+            "out" -> "আপনি WhatsApp $kindWord করেছেন"
+            else -> "WhatsApp $kindWord হয়েছে"
+          }
+          "[$who · কথা: প্রায় ${durLabel(dur)}]" to dur
+        }
+        dir == "out" -> "[আপনি WhatsApp $kindWord করেছেন · কথা হয়নি]" to 0L
+        else -> return  // incoming ring, never connected: the missed-call path covers it
+      }
+      val ext = "wc:" + sha("$pkg|$chat|${firstAt / 60000}")
+      val record = item("record", "notif", chat, pkg, label, ext, null, s.optBoolean("group", false),
+        direction = dir, kind = "call", durationSec = durSec, atMs = firstAt)
+      Thread {
+        try {
+          Outbox.add(ctx, record)
+          Awake.hold(ctx, 25_000, "wa-call") { Outbox.flush(ctx) }
+        } catch (_: Exception) {}
+      }.start()
+    } catch (_: Exception) {}
+  }
+
+  private fun durLabel(sec: Long): String {
+    val m = sec / 60
+    val s = sec % 60
+    return when {
+      m > 0 && s > 0 -> "$m মিনিট $s সেকেন্ড"
+      m > 0 -> "$m মিনিট"
+      else -> "$s সেকেন্ড"
+    }
+  }
+
+  private fun load(ctx: Context): org.json.JSONObject =
+    try { org.json.JSONObject(Store.prefs(ctx).getString(KEY, "{}") ?: "{}") } catch (_: Exception) { org.json.JSONObject() }
+
+  private fun save(ctx: Context, all: org.json.JSONObject) {
+    try { Store.prefs(ctx).edit().putString(KEY, all.toString()).apply() } catch (_: Exception) {}
+  }
+
+  private fun prune(all: org.json.JSONObject) {
+    val cutoff = System.currentTimeMillis() - 6 * 3600_000L
+    val dead = ArrayList<String>()
+    val keys = all.keys()
+    while (keys.hasNext()) {
+      val k = keys.next()
+      if ((all.optJSONObject(k)?.optLong("firstAt", 0L) ?: 0L) < cutoff) dead.add(k)
+    }
+    for (k in dead) all.remove(k)
   }
 }
 
@@ -412,23 +561,43 @@ class CallReceiver : BroadcastReceiver() {
               var log = lastCallSince(ctx, since - 30_000L)
               val canRead = androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_CALL_LOG) ==
                 android.content.pm.PackageManager.PERMISSION_GRANTED
-              if ((log == null || log.second == UNREADABLE) && canRead) { Thread.sleep(3000); log = lastCallSince(ctx, since - 30_000L) }  // slow phones write it late
+              if ((log == null || log.type == UNREADABLE) && canRead) { Thread.sleep(3000); log = lastCallSince(ctx, since - 30_000L) }  // slow phones write it late
               val missed = when {
                 log == null -> !wasAnswered && !canRead
-                log.second == UNREADABLE -> !wasAnswered
-                else -> log.second == android.provider.CallLog.Calls.MISSED_TYPE || log.second == android.provider.CallLog.Calls.REJECTED_TYPE
+                log.type == UNREADABLE -> !wasAnswered
+                else -> log.type == android.provider.CallLog.Calls.MISSED_TYPE || log.type == android.provider.CallLog.Calls.REJECTED_TYPE
               }
-              val durSec = log?.third ?: 0L
+              val durSec = log?.durSec ?: 0L
               var queued = false
-              if (missed) {
-                val from = log?.first?.takeIf { it.isNotBlank() } ?: guess ?: "অজানা নম্বর"
-                Outbox.add(ctx, item("call", "sms", from, null, "", "c:" + sha("$from|$since"), contactName(ctx, from)))
-                queued = true
-              } else if (durSec > 0L && !log?.first.isNullOrBlank()) {
-                val from = log!!.first!!.trim()
-                val label = durLabel(durSec)
-                Outbox.add(ctx, item("call", "sms", from, null, "[কথা: $label]", "cd:" + sha("$from|$since|$durSec"), contactName(ctx, from)))
-                queued = true
+              val logNumber = log?.number?.takeIf { it.isNotBlank() }?.trim()
+              when {
+                missed -> {
+                  val from = logNumber ?: guess ?: "অজানা নম্বর"
+                  Outbox.add(ctx, item("call", "sms", from, null, "", "c:" + sha("$from|$since"), contactName(ctx, from),
+                    direction = "in", kind = "call", durationSec = 0L, atMs = log?.dateMs ?: since))
+                  queued = true
+                }
+                // The owner's own outgoing SIM call: a record, never filed as an incoming talked call.
+                log != null && log.type == android.provider.CallLog.Calls.OUTGOING_TYPE && logNumber != null -> {
+                  val label = if (durSec > 0L) "[আপনি কল করেছেন · কথা: ${durLabel(durSec)}]" else "[আপনি কল করেছেন · কথা হয়নি]"
+                  Outbox.add(ctx, item("record", "sms", logNumber, null, label,
+                    "oc:" + sha("$logNumber|${log.dateMs}"), contactName(ctx, logNumber),
+                    direction = "out", kind = "call", durationSec = durSec, atMs = log.dateMs))
+                  queued = true
+                }
+                log != null && log.type == android.provider.CallLog.Calls.BLOCKED_TYPE && logNumber != null -> {
+                  Outbox.add(ctx, item("record", "sms", logNumber, null, "[ব্লক করা কল]",
+                    "bc:" + sha("$logNumber|${log.dateMs}"), contactName(ctx, logNumber),
+                    direction = "in", kind = "call", durationSec = 0L, atMs = log.dateMs))
+                  queued = true
+                }
+                durSec > 0L && logNumber != null -> {
+                  // Incoming call the owner answered (or answered on another device).
+                  Outbox.add(ctx, item("call", "sms", logNumber, null, "[কল ধরেছিলেন · কথা: ${durLabel(durSec)}]",
+                    "cd:" + sha("$logNumber|$since|$durSec"), contactName(ctx, logNumber),
+                    direction = "in", kind = "call", durationSec = durSec, atMs = log?.dateMs ?: since))
+                  queued = true
+                }
               }
               if (queued) {
                 Awake.hold(ctx, 25_000, "call-flush") { Outbox.flush(ctx) }
@@ -443,7 +612,22 @@ class CallReceiver : BroadcastReceiver() {
   }
 
   companion object {
-    private fun durLabel(sec: Long): String {
+    /** One call-log row: who, which kind (incoming/outgoing/missed/…), talk seconds, and when it started. */
+    class LogEntry(val number: String?, val type: Int, val durSec: Long, val dateMs: Long)
+
+    /** Newest call-log entry since `fromMs`, or null when none; type UNREADABLE when the log cannot be read. */
+    fun lastCallSince(ctx: Context, fromMs: Long): LogEntry? = try {
+      ctx.contentResolver.query(
+        android.provider.CallLog.Calls.CONTENT_URI,
+        arrayOf(android.provider.CallLog.Calls.NUMBER, android.provider.CallLog.Calls.TYPE,
+          android.provider.CallLog.Calls.DURATION, android.provider.CallLog.Calls.DATE),
+        "${android.provider.CallLog.Calls.DATE} >= ?", arrayOf(fromMs.toString()), "${android.provider.CallLog.Calls.DATE} DESC"
+      )?.use { c ->
+        if (c.moveToFirst()) LogEntry(c.getString(0), c.getInt(1), c.getLong(2), c.getLong(3)) else null
+      }
+    } catch (_: Exception) { LogEntry(null, UNREADABLE, 0L, 0L) }  // a read error is "unknown", never "no call happened"
+
+    fun durLabel(sec: Long): String {
       val m = sec / 60
       val s = sec % 60
       return when {
@@ -453,21 +637,133 @@ class CallReceiver : BroadcastReceiver() {
       }
     }
 
-    /** (number, type, durationSec) of the newest call-log entry since `fromMs`, or null when none / unreadable. */
-    fun lastCallSince(ctx: Context, fromMs: Long): Triple<String?, Int, Long>? = try {
-      ctx.contentResolver.query(
-        android.provider.CallLog.Calls.CONTENT_URI,
-        arrayOf(android.provider.CallLog.Calls.NUMBER, android.provider.CallLog.Calls.TYPE, android.provider.CallLog.Calls.DURATION),
-        "${android.provider.CallLog.Calls.DATE} >= ?", arrayOf(fromMs.toString()), "${android.provider.CallLog.Calls.DATE} DESC"
-      )?.use { c ->
-        if (c.moveToFirst()) Triple(c.getString(0), c.getInt(1), c.getLong(2)) else null
-      }
-    } catch (_: Exception) { Triple(null, UNREADABLE, 0L) }  // a read error is "unknown", never "no call happened"
-
     const val UNREADABLE = -1
     private const val K_SINCE = "ring_since"
     private const val K_NUMBER = "ring_number"
     private const val K_ANSWERED = "ring_answered"
+  }
+}
+
+/**
+ * Catch-up sync for what no broadcast announces: SMS the owner sent from the phone's
+ * own SMS app (there is no "SMS sent" broadcast for other apps — the sent box in the
+ * SMS store is the truth, needs READ_SMS) and SIM calls from the call log (needs
+ * READ_CALL_LOG), including outgoing calls and any call the receiver missed while
+ * the process was dead. Watermarks in encrypted prefs; first run looks back 48 h
+ * only, at most 50 rows of each kind per pass, oldest first, so a big store can
+ * never flood the queue. Every row carries a hashed ext_id and the server also
+ * dedupes twins (receiver vs sync, app-sent SMS vs store), so re-reading the
+ * watermark boundary is harmless. Runs from the poll loop about once a minute.
+ * Honest limits: no READ_SMS = no outgoing-SMS records; no READ_CALL_LOG = no
+ * outgoing-call records (incoming missed/answered still work from the receiver).
+ */
+object PhoneSync {
+  private const val K_SMS_WM = "sync_sms_out_wm"
+  private const val K_CALL_WM = "sync_call_wm"
+  private const val LOOKBACK_MS = 48 * 3600_000L
+  private const val MAX_PER_PASS = 50
+  @Volatile private var lastRunAt = 0L
+
+  /** Throttled entry point for the poll loop. Returns how many records were queued. */
+  @Synchronized
+  fun maybeSync(ctx: Context): Int {
+    val now = System.currentTimeMillis()
+    if (now - lastRunAt < 60_000L || !Store.paired(ctx)) return 0
+    lastRunAt = now
+    var queued = 0
+    try { queued += syncSentSms(ctx) } catch (_: Exception) {}
+    try { queued += syncCallLog(ctx) } catch (_: Exception) {}
+    return queued
+  }
+
+  private fun granted(ctx: Context, perm: String): Boolean =
+    androidx.core.content.ContextCompat.checkSelfPermission(ctx, perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+  private fun watermark(ctx: Context, key: String): Long {
+    val wm = Store.prefs(ctx).getLong(key, 0L)
+    return if (wm > 0L) wm else System.currentTimeMillis() - LOOKBACK_MS
+  }
+
+  private fun syncSentSms(ctx: Context): Int {
+    if (!granted(ctx, android.Manifest.permission.READ_SMS)) return 0  // watermark stays: granting later still catches 48 h
+    val wm = watermark(ctx, K_SMS_WM)
+    var queued = 0
+    var newest = wm
+    ctx.contentResolver.query(
+      android.provider.Telephony.Sms.CONTENT_URI,
+      arrayOf(android.provider.Telephony.Sms.ADDRESS, android.provider.Telephony.Sms.BODY, android.provider.Telephony.Sms.DATE),
+      "${android.provider.Telephony.Sms.DATE} >= ? AND ${android.provider.Telephony.Sms.TYPE} = ?",
+      arrayOf(wm.toString(), android.provider.Telephony.Sms.MESSAGE_TYPE_SENT.toString()),
+      "${android.provider.Telephony.Sms.DATE} ASC",
+    )?.use { c ->
+      while (c.moveToNext() && queued < MAX_PER_PASS) {
+        val address = c.getString(0)?.trim().orEmpty()
+        val body = c.getString(1).orEmpty()
+        val date = c.getLong(2)
+        if (date > newest) newest = date
+        if (address.isEmpty() || body.isBlank()) continue
+        Outbox.add(ctx, item("record", "sms", address, null, body,
+          "os:" + sha("$address|$date|$body"), contactName(ctx, address),
+          direction = "out", kind = "text", atMs = date))
+        queued++
+      }
+    }
+    // Scanned to the end: step past the boundary row so it is not re-uploaded every minute.
+    // Stopped at the cap: stay on the boundary (server dedupes it) so nothing after it is lost.
+    if (newest > wm) Store.prefs(ctx).edit().putLong(K_SMS_WM, if (queued < MAX_PER_PASS) newest + 1 else newest).apply()
+    return queued
+  }
+
+  private fun syncCallLog(ctx: Context): Int {
+    if (!granted(ctx, android.Manifest.permission.READ_CALL_LOG)) return 0
+    val wm = watermark(ctx, K_CALL_WM)
+    var queued = 0
+    var newest = wm
+    val now = System.currentTimeMillis()
+    ctx.contentResolver.query(
+      android.provider.CallLog.Calls.CONTENT_URI,
+      arrayOf(android.provider.CallLog.Calls.NUMBER, android.provider.CallLog.Calls.TYPE,
+        android.provider.CallLog.Calls.DURATION, android.provider.CallLog.Calls.DATE),
+      "${android.provider.CallLog.Calls.DATE} >= ?", arrayOf(wm.toString()),
+      "${android.provider.CallLog.Calls.DATE} ASC",
+    )?.use { c ->
+      while (c.moveToNext() && queued < MAX_PER_PASS) {
+        val number = c.getString(0)?.trim().orEmpty()
+        val type = c.getInt(1)
+        val dur = c.getLong(2)
+        val date = c.getLong(3)
+        if (date > newest) newest = date
+        if (number.isEmpty()) continue
+        val name = contactName(ctx, number)
+        val record = when (type) {
+          android.provider.CallLog.Calls.OUTGOING_TYPE -> item("record", "sms", number, null,
+            if (dur > 0L) "[আপনি কল করেছেন · কথা: ${CallReceiver.durLabel(dur)}]" else "[আপনি কল করেছেন · কথা হয়নি]",
+            "oc:" + sha("$number|$date"), name, direction = "out", kind = "call", durationSec = dur, atMs = date)
+          android.provider.CallLog.Calls.INCOMING_TYPE,
+          android.provider.CallLog.Calls.ANSWERED_EXTERNALLY_TYPE ->
+            if (dur > 0L) item("record", "sms", number, null,
+              "[কল ধরেছিলেন · কথা: ${CallReceiver.durLabel(dur)}]",
+              "ic:" + sha("$number|$date|$dur"), name, direction = "in", kind = "call", durationSec = dur, atMs = date)
+            else null
+          android.provider.CallLog.Calls.MISSED_TYPE, android.provider.CallLog.Calls.REJECTED_TYPE ->
+            // A fresh missed call still alerts (the receiver may have been dead);
+            // an old one from the 48 h catch-up is a quiet record, never a late alarm.
+            if (now - date <= 15 * 60_000L) item("call", "sms", number, null, "[মিসড কল]",
+              "mc2:" + sha("$number|$date"), name, direction = "in", kind = "call", durationSec = 0L, atMs = date)
+            else item("record", "sms", number, null, "[মিসড কল]",
+              "mc2:" + sha("$number|$date"), name, direction = "in", kind = "call", durationSec = 0L, atMs = date)
+          android.provider.CallLog.Calls.BLOCKED_TYPE -> item("record", "sms", number, null, "[ব্লক করা কল]",
+            "bc:" + sha("$number|$date"), name, direction = "in", kind = "call", durationSec = 0L, atMs = date)
+          else -> null  // voicemail/unknown types: not guessed at
+        }
+        if (record != null) {
+          Outbox.add(ctx, record)
+          queued++
+        }
+      }
+    }
+    if (newest > wm) Store.prefs(ctx).edit().putLong(K_CALL_WM, if (queued < MAX_PER_PASS) newest + 1 else newest).apply()
+    return queued
   }
 }
 

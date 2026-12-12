@@ -1228,7 +1228,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 </View>
                 {fallbacks.includes('auto') && !a11yOn ? (
                   <View style={{ marginTop: 4 }}>
-                    <AppButton variant="secondary" icon="cog-outline" label={bn ? 'ফোনের সাহায্য সেটিংস খুলুন' : 'Open phone help settings'} onPress={() => { if (!openAccessibilitySettings()) showSnackbar(bn ? 'ফোনের সাহায্য সেটিংস খোলা যায়নি' : 'Could not open phone help settings', 'danger'); }} />
+                    <AppButton variant="secondary" icon="cog-outline" label={bn ? 'এই অ্যাপের সুইচের পাতা খুলুন (Accessibility)' : 'Open this app’s switch page (Accessibility)'} onPress={() => { if (!openAccessibilitySettings()) showSnackbar(bn ? 'সুইচের পাতা খোলা যায়নি — ফোনের সেটিংস → Accessibility-তে গিয়ে “সুমনের সহকারী (অটো-পাঠানো)” চালু করুন' : 'Could not open the switch page — go to Settings → Accessibility and turn on this app', 'danger'); }} />
                   </View>
                 ) : null}
               </View>

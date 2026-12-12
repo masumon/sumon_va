@@ -50,6 +50,9 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<Contact[]>([]);
   const [tgConnecting, setTgConnecting] = useState(false);
+  // Pasted once, sent to the server, then cleared — the server stores them encrypted and never sends them back.
+  const [tgToken, setTgToken] = useState('');
+  const [tgOwnerId, setTgOwnerId] = useState('');
   useEffect(() => { const t = setTimeout(() => { setTerm(q); setPage(1); }, 400); return () => clearTimeout(t); }, [q]);
 
   const list = useLoad(async () => {
@@ -124,27 +127,54 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
 
       {mod.auto === 'telegram' && d ? (
         <Card icon="send-outline" title={bn ? 'টেলিগ্রাম বট' : 'Telegram bot'}>
-          <Text style={{ marginBottom: 6, fontSize: 14, lineHeight: 20, color: colors.textSecondary }}>{!d.telegram.configured ? (bn ? 'বট এখনো যুক্ত হয়নি। নিচের ধাপগুলো অনুসরণ করে যুক্ত করুন।' : 'The bot is not connected yet. Follow the steps below.') : (bn ? `বট যুক্ত আছে: @${d.telegram.bot ?? ''}` : `Bot connected: @${d.telegram.bot ?? ''}`)}</Text>
-          {d.telegram.configured && !d.telegram.url ? (
-            <View style={{ marginBottom: 8 }}>
-              <AppButton
-                icon="link-variant-plus"
-                label={bn ? 'এখনই Telegram সংযোগ চালু করুন' : 'Connect Telegram now'}
-                loading={tgConnecting}
-                onPress={() => {
-                  setTgConnecting(true);
-                  void va.connectTelegram()
-                    .then(async () => {
-                      clearApiCache();
-                      await info.reload();
-                      showSnackbar(bn ? '✓ Telegram বটের সংযোগ চালু হয়েছে' : '✓ Telegram connected', 'success');
-                    })
-                    .catch((e) => showSnackbar(e instanceof Error ? e.message : '', errTone(e)))
-                    .finally(() => setTgConnecting(false));
-                }}
-              />
-            </View>
-          ) : null}
+          <Text style={{ marginBottom: 6, fontSize: 14, lineHeight: 20, color: colors.textSecondary }}>
+            {d.telegram.configured
+              ? (bn ? `বট যুক্ত আছে: @${d.telegram.bot ?? ''}${d.telegram.url ? ' · বার্তা আসার পথ চালু' : ' · বার্তা আসার পথ এখনো চালু হয়নি'}${d.telegram.owner_set ? ' · আপনার আইডি বসানো আছে' : ' · আপনার আইডি এখনো বসানো হয়নি'}` : `Bot connected: @${d.telegram.bot ?? ''}${d.telegram.url ? ' · messages can arrive' : ' · messages cannot arrive yet'}${d.telegram.owner_set ? ' · your id is set' : ' · your id is not set yet'}`)
+              : (bn ? 'বট এখনো যুক্ত হয়নি। নিচের ঘরে গোপন চাবি বসিয়ে “সংযোগ করুন” চাপুন।' : 'The bot is not connected yet. Paste the secret key below and press “Connect”.')}
+          </Text>
+          {bn && d.telegram.hint_bn ? <Text style={{ marginBottom: 8, fontSize: 13.5, lineHeight: 19, color: colors.textMuted }}>{d.telegram.hint_bn}</Text> : null}
+          <Field
+            label={bn ? 'বটের গোপন চাবি' : 'Bot secret key'}
+            value={tgToken}
+            onChangeText={(v) => setTgToken(v.trim())}
+            placeholder={d.telegram.configured ? (bn ? 'বসানো আছে — বদলাতে চাইলে নতুনটা বসান' : 'Already set — paste a new one only to change it') : '123456789:AA…'}
+            secure
+            hint={bn ? 'Telegram-এ @BotFather → /mybots → আপনার বট → API Token থেকে কপি করুন। বসানোর পর এখানে আর দেখা যাবে না, কাউকে দেখাবেন না।' : 'Copy it from @BotFather → /mybots → your bot → API Token. It is never shown here again; do not share it.'}
+          />
+          <Field
+            label={bn ? 'আপনার Telegram আইডি' : 'Your Telegram id'}
+            value={tgOwnerId}
+            onChangeText={(v) => setTgOwnerId(v.replace(/[০-৯]/gu, (x) => String('০১২৩৪৫৬৭৮৯'.indexOf(x))).replace(/\D/g, '').slice(0, 20))}
+            placeholder={d.telegram.owner_set ? (bn ? 'বসানো আছে — বদলাতে চাইলে নতুনটা বসান' : 'Already set — paste a new one only to change it') : (bn ? 'যেমন: 123456789' : 'e.g. 123456789')}
+            keyboardType="numeric"
+            hint={bn ? 'বটকে /start, তারপর /id লিখলে যে সংখ্যাটা আসবে সেটা। এটা বসালে নির্দেশ ও জরুরি খবর শুধু আপনার কাছেই যাবে।' : 'Write /start then /id to the bot and put the number here, so commands and urgent news reach only you.'}
+          />
+          <View style={{ marginBottom: 8 }}>
+            <AppButton
+              icon="link-variant-plus"
+              label={bn ? 'সংযোগ করুন' : 'Connect'}
+              loading={tgConnecting}
+              onPress={() => {
+                if (!d.telegram.configured && !tgToken) {
+                  showSnackbar(bn ? 'আগে বটের গোপন চাবিটা বসান: @BotFather → /mybots → আপনার বট → API Token থেকে কপি করুন।' : 'Paste the bot secret key first: @BotFather → /mybots → your bot → API Token.', 'warning');
+                  return;
+                }
+                setTgConnecting(true);
+                void va.connectTelegram({ ...(tgToken ? { bot_token: tgToken } : {}), ...(tgOwnerId ? { owner_id: tgOwnerId } : {}) })
+                  .then(async (r) => {
+                    setTgToken('');
+                    setTgOwnerId('');
+                    clearApiCache();
+                    await info.reload();
+                    showSnackbar(r.owner_set
+                      ? (bn ? `✓ Telegram বট যুক্ত হয়েছে: @${r.bot ?? ''}` : `✓ Telegram connected: @${r.bot ?? ''}`)
+                      : (bn ? `✓ বট যুক্ত হয়েছে: @${r.bot ?? ''}। এবার বটকে /id লিখে সংখ্যাটা উপরের ঘরে বসিয়ে আবার “সংযোগ করুন” চাপুন।` : `✓ Bot connected: @${r.bot ?? ''}. Now write /id to the bot and save the number above.`), 'success');
+                  })
+                  .catch((e) => showSnackbar(e instanceof Error ? e.message : '', errTone(e)))
+                  .finally(() => setTgConnecting(false));
+              }}
+            />
+          </View>
           <ToggleRow icon="send" label={bn ? 'টেলিগ্রাম চালু' : 'Telegram on'} value={d.settings.telegram.enabled} onChange={(v) => void save({ channels: { telegram: { enabled: v } } })} />
           <ToggleRow icon="robot-outline" label={bn ? 'বট নিজে উত্তর দেবে' : 'Bot replies by itself'} hint={bn ? 'বন্ধ থাকলে শুধু খসড়া তৈরি হবে, আপনি দেখে পাঠাবেন।' : 'Off means drafts only; you review and send.'} value={d.settings.telegram.auto} onChange={(v) => void save({ channels: { telegram: { auto: v } } })} />
         </Card>

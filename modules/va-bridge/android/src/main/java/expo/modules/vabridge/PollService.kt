@@ -111,6 +111,8 @@ class PollService : Service() {
       if (nudge) { nudge = false; failures = 0 }
       try {
         if (!Store.paired(ctx)) { Thread.sleep(5000); continue }
+        // Catch up outgoing SMS / SIM call records (throttled inside to once a minute), then upload.
+        try { PhoneSync.maybeSync(ctx) } catch (_: Exception) {}
         // Uploading and reporting run with the CPU held awake (capped), so they finish even with the screen off.
         Awake.hold(ctx, 40_000, "upload") { Outbox.flush(ctx); Presence.report(ctx) }
         failures = if (pollOnce(ctx, mine)) 0 else failures + 1

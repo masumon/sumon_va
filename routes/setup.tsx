@@ -13,6 +13,7 @@ import { InfoHint } from '../src/va/InfoHint';
 import { useLoad } from '../src/va/hooks';
 import { bd } from '../src/va/bd';
 import { GROUPS, PERMISSIONS, reasonFor, requestRuntime, specialDefs, type Outcome, type PermDef } from '../src/va/permissions';
+import { PhoneSwitchesCard } from '../src/va/PhoneSwitchesCard';
 import { getStatus, openAppNotificationSettings, openAppSettings, startService, testAlert } from '../modules/va-bridge';
 
 /** Permission centre: every permission with the phone's own real answer — a tick when it works, and the exact reason when it does not. */
@@ -80,6 +81,8 @@ export default function SetupScreen() {
         <Text style={{ marginTop: 8, opacity: 0.75, fontSize: 13, lineHeight: 19 }}>{bn ? 'এই অ্যাপ শুধু আপনার নিজের ফোনেই চলে, তাই সব অনুমতি দিলে সবচেয়ে ভালো কাজ করবে।' : 'This app runs only on your own phone, so it works best when you allow everything'}</Text>
         <View style={{ marginTop: 10 }}><AppButton label={bn ? 'সব অনুমতি একসাথে দিন' : 'Ask for all at once'} icon="shield-check-outline" accessibilityLabel={bn ? 'সব অনুমতি একসাথে দিন' : 'Ask for all permissions at once'} loading={busy === 'all'} onPress={() => void grantAllRuntime()} /></View>
       </Card>
+
+      <PhoneSwitchesCard onChanged={() => void status.reload()} />
 
       {walking ? (
         <Card icon="stairs" title={bn ? `বিশেষ অনুমতি (${bd(specialDone)}/${bd(special.length)})` : `Special access (${specialDone}/${special.length})`}>

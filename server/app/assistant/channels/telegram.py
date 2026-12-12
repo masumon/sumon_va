@@ -2,8 +2,15 @@
 
 Safety rules kept here:
 * a request is accepted only with the secret header Telegram echoes back (set when the webhook is registered);
-* commands that change anything (/stop, /resume, /baki) work only for TELEGRAM_OWNER_ID — anyone else gets a plain reply;
-* /id is open to everyone on purpose: it is how the owner finds the id to put in TELEGRAM_OWNER_ID.
+* commands that change anything (/stop, /resume, /baki) work only for the owner's Telegram id — anyone else gets a plain reply;
+* /id is open to everyone on purpose: it is how the owner finds the id to paste into the app.
+
+Where the bot token / owner id / webhook secret come from: the owner may paste the token and his id
+in the app (Telegram module screen); they are stored Fernet-encrypted in the `settings` table
+(`va_telegram_secrets_enc`, like the WhatsApp/call/ABO secrets), never returned to the app and never
+logged. Stored values win; the old Render env vars (TELEGRAM_BOT_TOKEN / TELEGRAM_OWNER_ID /
+TELEGRAM_WEBHOOK_SECRET) stay as fallback so an env-only setup keeps working unchanged. The webhook
+secret is generated automatically when neither place has one.
 """
 from __future__ import annotations
 
@@ -11,6 +18,8 @@ import hashlib
 import hmac
 import json
 import logging
+import re
+import secrets as _secrets
 import time
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -29,6 +38,8 @@ from app.assistant.channels import phone_login
 from app.assistant.channels.ingest import ingest
 from app.assistant.wa_send import SendError
 from app.core.config import settings
+from app.core.totp_crypto import decrypt_totp_secret as _dec, encrypt_totp_secret as _enc  # generic Fernet helper
+from app.models.models import Setting
 from app.models.wa import WaContact, WaMessage, WaTask
 
 logger = logging.getLogger(__name__)
@@ -48,26 +59,138 @@ SOURCE_BN = {"manual": "আপনি নিজে বেছেছেন", "sched
 DURATIONS = [(30, "৩০ মিনিট"), (60, "১ ঘণ্টা"), (120, "২ ঘণ্টা")]
 
 
+# ── bot token / owner id / webhook secret: app-saved (encrypted) first, env fallback ─────────────
+SECRETS_KEY = "va_telegram_secrets_enc"
+SECRET_FIELDS = ("bot_token", "owner_id", "webhook_secret")
+_SECRETS_CACHE: dict[str, Any] = {"at": 0.0, "data": {}}
+_SECRETS_TTL_S = 60  # lazy re-read: a save on another instance is picked up within a minute
+TOKEN_RE = re.compile(r"^\d+:[A-Za-z0-9_-]{10,}$")
+_BN_DIGITS = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
+
+
+def _cached(field: str) -> str:
+    return str((_SECRETS_CACHE.get("data") or {}).get(field) or "").strip()
+
+
+def bot_token() -> str:
+    return _cached("bot_token") or (settings.TELEGRAM_BOT_TOKEN or "").strip()
+
+
+def owner_id() -> str:
+    return _cached("owner_id") or (settings.TELEGRAM_OWNER_ID or "").strip()
+
+
+def webhook_secret() -> str:
+    return _cached("webhook_secret") or (settings.TELEGRAM_WEBHOOK_SECRET or "").strip()
+
+
 def configured() -> bool:
-    return bool(settings.TELEGRAM_BOT_TOKEN)
+    return bool(bot_token())
 
 
 def is_owner(user_id: Any) -> bool:
-    owner = (settings.TELEGRAM_OWNER_ID or "").strip()
+    owner = owner_id()
     return bool(owner) and str(user_id) == owner
 
 
 def verify_secret(header: str | None) -> bool:
-    secret = settings.TELEGRAM_WEBHOOK_SECRET or ""
+    secret = webhook_secret()
     return bool(secret) and hmac.compare_digest(secret, header or "")
 
 
-async def _call(method: str, payload: dict[str, Any]) -> dict[str, Any]:
-    if not configured():
-        raise SendError("Telegram বট এখনও সংযুক্ত নয় (TELEGRAM_BOT_TOKEN নেই)")
+def normalize_owner_id(raw: Any) -> str:
+    """Digits only (Bangla digits accepted); '' when it is not a plain Telegram user id."""
+    v = str(raw or "").strip().translate(_BN_DIGITS).replace(" ", "")
+    return v if v.isdigit() and len(v) <= 20 else ""
+
+
+def _apply_cache(data: dict[str, str]) -> None:
+    _SECRETS_CACHE.update(at=time.monotonic(), data=dict(data))
+    # Mirror app-saved values into settings so older sync callers that still read
+    # settings.TELEGRAM_* (alerts, dispatch, AI hub notice) see the same bot/owner.
+    # Only fields actually stored are mirrored; env-only setups are untouched.
+    if data.get("bot_token"):
+        settings.TELEGRAM_BOT_TOKEN = data["bot_token"]
+    if data.get("owner_id"):
+        settings.TELEGRAM_OWNER_ID = data["owner_id"]
+    if data.get("webhook_secret"):
+        settings.TELEGRAM_WEBHOOK_SECRET = data["webhook_secret"]
+    _INFO_CACHE.update(at=0.0, value=None)  # the bot may have changed; forget the old username/webhook info
+
+
+def _reset_secrets_cache() -> None:
+    """Tests only: forget the in-memory copy (stored row and env are untouched)."""
+    _SECRETS_CACHE.update(at=0.0, data={})
+    _INFO_CACHE.update(at=0.0, value=None)
+
+
+async def _secrets_row(db: AsyncSession) -> Setting | None:
+    return (await db.execute(select(Setting).where(Setting.key == SECRETS_KEY, Setting.is_deleted == False))).scalar_one_or_none()  # noqa: E712
+
+
+async def get_stored_secrets(db: AsyncSession) -> dict[str, str]:
+    row = await _secrets_row(db)
+    if not row or not row.value:
+        return {}
+    try:
+        data = json.loads(_dec(row.value))
+    except Exception:  # noqa: BLE001 — unreadable → treated as not set (env fallback still applies)
+        return {}
+    return {k: str(v).strip() for k, v in data.items() if k in SECRET_FIELDS and str(v).strip()}
+
+
+async def load_secrets(db: AsyncSession, force: bool = False) -> dict[str, str]:
+    """Fill the in-memory cache from the encrypted row (lazy, TTL-cached; force after a save)."""
+    if not force and _SECRETS_CACHE["at"] and time.monotonic() - _SECRETS_CACHE["at"] < _SECRETS_TTL_S:
+        return dict(_SECRETS_CACHE["data"])
+    data = await get_stored_secrets(db)
+    _apply_cache(data)
+    return data
+
+
+async def ensure_loaded(db: AsyncSession) -> None:
+    """Lazy load that never breaks the caller: on a DB hiccup the env fallback (or the last cache) stands."""
+    try:
+        await load_secrets(db)
+    except Exception:  # noqa: BLE001 — type only in the log; values must never be logged
+        logger.warning("telegram secrets load failed: %s", "db-error")
+
+
+async def save_secrets(db: AsyncSession, patch: dict[str, str]) -> dict[str, str]:
+    """Merge non-empty fields into the encrypted row, commit, and refresh the cache at once.
+    An empty value keeps what is stored. The stored values are never returned to the app."""
+    data = await get_stored_secrets(db)
+    for k in SECRET_FIELDS:
+        v = str(patch.get(k) or "").strip()
+        if v:
+            data[k] = v[:600]
+    row = await _secrets_row(db)
+    if row:
+        row.value, row.is_secret, row.is_editable = _enc(json.dumps(data)), True, False
+    else:
+        db.add(Setting(key=SECRETS_KEY, value=_enc(json.dumps(data)), data_type="json", is_secret=True,
+                       is_editable=False, description="Telegram বটের গোপন তথ্য (অ্যাপের Telegram পাতা থেকে বদলান)"))
+    await db.commit()
+    _apply_cache(data)
+    return data
+
+
+async def ensure_webhook_secret(db: AsyncSession) -> str:
+    """The webhook secret, generating and storing one when neither the app row nor env has it."""
+    await load_secrets(db, force=True)
+    if webhook_secret():
+        return webhook_secret()
+    data = await save_secrets(db, {"webhook_secret": _secrets.token_urlsafe(32)})
+    return data["webhook_secret"]
+
+
+async def _call(method: str, payload: dict[str, Any], token: str | None = None) -> dict[str, Any]:
+    tok = (token or bot_token()).strip()
+    if not tok:
+        raise SendError("Telegram বট এখনও সংযুক্ত নয় — অ্যাপের Telegram পাতায় বটের গোপন চাবি বসিয়ে “সংযোগ করুন” চাপুন")
     try:
         async with httpx.AsyncClient(timeout=15) as client:
-            r = await client.post(f"{API}/bot{settings.TELEGRAM_BOT_TOKEN}/{method}", json=payload)
+            r = await client.post(f"{API}/bot{tok}/{method}", json=payload)
     except httpx.HTTPError as exc:
         raise SendError(f"Telegram-এ পৌঁছানো যায়নি: {type(exc).__name__}") from exc
     data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
@@ -106,7 +229,7 @@ async def fetch_file(file_id: str) -> tuple[str, bytes]:
     if not path or int(meta.get("file_size") or 0) > max_b:
         raise SendError("ফাইলটি বড় বা পাওয়া যায়নি")
     async with httpx.AsyncClient(timeout=30) as client:
-        r = await client.get(f"{API}/file/bot{settings.TELEGRAM_BOT_TOKEN}/{path}")
+        r = await client.get(f"{API}/file/bot{bot_token()}/{path}")
     if r.status_code != 200:
         raise SendError("ফাইল নামানো যায়নি")
     if low.endswith((".jpg", ".jpeg")):
@@ -127,10 +250,15 @@ async def fetch_file(file_id: str) -> tuple[str, bytes]:
 async def set_webhook(url: str) -> str:
     """Register our URL with Telegram (also asks for Business updates). Returns Telegram's own answer."""
     data = await _call("setWebhook", {
-        "url": url, "secret_token": settings.TELEGRAM_WEBHOOK_SECRET, "drop_pending_updates": False,
+        "url": url, "secret_token": webhook_secret(), "drop_pending_updates": False,
         "allowed_updates": ["message", "callback_query", "business_message", "business_connection", "edited_business_message"],
     })
     return str(data.get("description") or "ok")
+
+
+async def get_me(token: str | None = None) -> dict[str, Any]:
+    """Ask Telegram who this bot is (validates a pasted token before it is saved). Raises SendError."""
+    return (await _call("getMe", {}, token=token)).get("result") or {}
 
 
 _INFO_CACHE: dict[str, Any] = {"at": 0.0, "value": None}
@@ -293,7 +421,7 @@ def _card_digest(contact_id: Any, incoming: WaMessage, draft: WaMessage | None, 
         "draft_id": str(draft.id) if draft is not None else "",
         "draft_body": (draft.body or "") if draft is not None else "",
     }, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-    key = (settings.SECRET_KEY or settings.TELEGRAM_WEBHOOK_SECRET or "").encode()
+    key = (settings.SECRET_KEY or webhook_secret() or "").encode()
     return hmac.new(key, payload.encode(), hashlib.sha256).hexdigest()
 
 
@@ -350,7 +478,8 @@ def _approval_keyboard(draft_id: uuid.UUID, contact_id: uuid.UUID | None = None)
 
 async def send_approval(db: AsyncSession, contact: WaContact, incoming: WaMessage, text: str, draft: WaMessage | None) -> None:
     """Tell the owner on Telegram; never raises (a Telegram hiccup must not lose the message or the draft)."""
-    if not (configured() and settings.TELEGRAM_OWNER_ID):
+    await ensure_loaded(db)
+    if not (configured() and owner_id()):
         return
     from app.assistant.channels import label as channel_label  # local: avoids an import cycle
     # Private/family chats: the words (and the draft) never leave for Telegram —
@@ -367,7 +496,7 @@ async def send_approval(db: AsyncSession, contact: WaContact, incoming: WaMessag
         lines += ["", "⚙ এই মানুষের উত্তর দেওয়ার ধরন বদলাতে নিচের বোতাম চাপুন — পরের বার্তা থেকে সেভাবেই উত্তর যাবে।"]
     lines += ["", "↩ এই বার্তার Reply-তে নিজে লিখলে সেটাই ওই মানুষের কাছে যাবে। ✏️ বোতাম চাপলেও Reply-তে ঠিক করা উত্তর লিখুন।"]
     try:
-        mid = await send_text(settings.TELEGRAM_OWNER_ID, chr(10).join(lines),
+        mid = await send_text(owner_id(), chr(10).join(lines),
                               reply_markup=_approval_keyboard(draft.id, contact.id) if draft is not None else _engine_keyboard(contact.id))
     except SendError as exc:
         # No exc_info: the chained httpx error can carry the bot-token URL.
@@ -682,6 +811,7 @@ async def owner_media(db: AsyncSession, chat_id: Any, kind: str, file_id: str, c
 
 async def handle_update(db: AsyncSession, update: dict[str, Any]) -> list[uuid.UUID]:
     """Process one Telegram update. Returns the ids of new inbound messages for the brain to answer."""
+    await ensure_loaded(db)
     if update.get("callback_query"):
         await handle_callback(db, update["callback_query"])
         return []

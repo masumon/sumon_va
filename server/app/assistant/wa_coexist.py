@@ -323,14 +323,22 @@ async def account_update(db: AsyncSession, val: dict[str, Any],
     return False
 
 
-async def edit_or_revoke(db: AsyncSession, m: dict[str, Any], text_of: TextOf) -> bool:
+async def edit_or_revoke(db: AsyncSession, m: dict[str, Any], text_of: TextOf,
+                         direction: str = "in") -> bool:
+    """Apply an edit/revoke to the original row. ``direction`` is whose message
+    was edited: "in" for a contact's edit (messages webhook), "out" for the
+    owner's own edit arriving as a smb_message_echoes echo. Matching the
+    direction means an owner edit can never rewrite a contact's inbound row
+    (or vice versa) even if an id were somehow reused. Returns True when the
+    item WAS an edit/revoke (handled — never store it as its own bubble)."""
     msg = as_dict(m)
     t = scalar_str(msg.get("type"), 30)
     if t not in ("edit", "revoke"):
         return False
     body = as_dict(msg.get(t))
     orig = scalar_str(body.get("original_message_id"), 120)
-    row = (await db.execute(select(WaMessage).where(WaMessage.wa_id == orig, WaMessage.direction == "in"))).scalar_one_or_none() if orig else None
+    row = (await db.execute(select(WaMessage).where(
+        WaMessage.wa_id == orig, WaMessage.direction == direction))).scalar_one_or_none() if orig else None
     if row:
         if t == "revoke":
             row.body, row.transcript = DELETED_TEXT, None
@@ -591,6 +599,102 @@ async def cancel_queued_assistant_replies(
         cancelled += int(result.rowcount or 0)
         db.expire(row)
     return cancelled
+
+
+# ── Cross-path dedup: notification self_replied twin of an owner echo ────────
+# The same owner reply sent from the WhatsApp Business app can be recorded
+# twice: once by the phone's notification listener (inbox.py self_replied —
+# contact key "notif:com.whatsapp.w4b:<sender name>", wa_id "self:<ext>",
+# meta via=phone-self) and once by Meta's smb_message_echoes webhook (the
+# real wa_id, on the person's phone-keyed contact). The echo is the richer
+# record, so when it lands the recent notification twin is discarded
+# (merged_into the echo) instead of showing the reply twice.
+SELF_REPLY_TWIN_WINDOW_S = 300  # ±5 minutes around the echo timestamp
+_SELF_REPLY_NOTIF_PREFIX = "notif:com.whatsapp.w4b:"
+
+
+def _norm_body(text: Any) -> str:
+    """Comparison form for twin matching: unsealed, secret-masked (the echo
+    body is masked at ingest, the notification body is not), whitespace-
+    collapsed and case-folded."""
+    plain = privacy.unseal(text if isinstance(text, str) else "") or ""
+    masked, _ = privacy.mask_secrets(plain[:4000])
+    return " ".join(masked.split()).casefold()
+
+
+def _norm_name(text: Any) -> str:
+    return " ".join(scalar_str(text, 120).split()).casefold().lstrip("~").strip()
+
+
+async def discard_notification_self_reply_twin(
+    db: AsyncSession,
+    *,
+    contact: WaContact,
+    body_plain: str,
+    ts: datetime,
+    echo_wa_id: str,
+) -> int:
+    """Discard the notification-path twin of an owner text echo. Returns 1
+    when a twin was discarded, else 0.
+
+    A twin must be a recent (±5 min) phone-self row with the same body.
+    Same-person resolution, strongest first: the notification sender is the
+    person's number (digits match), or their name matches the echo contact's
+    name/profile name. A name mismatch (saved name vs profile name is common)
+    only still merges when the body is distinctive (≥12 chars) and it is the
+    ONLY candidate — a short generic "ok" to a differently-named person is
+    kept rather than risk deleting a real reply to someone else."""
+    want = _norm_body(body_plain)
+    if not want:
+        return 0
+    lo = ts - timedelta(seconds=SELF_REPLY_TWIN_WINDOW_S)
+    hi = ts + timedelta(seconds=SELF_REPLY_TWIN_WINDOW_S)
+    rows = (await db.execute(
+        select(WaMessage).where(
+            WaMessage.direction == "out", WaMessage.status == "sent",
+            WaMessage.reason == "owner", WaMessage.kind == "text",
+            WaMessage.wa_id.like("self:%"),
+            WaMessage.created_at >= lo, WaMessage.created_at <= hi,
+        ).order_by(WaMessage.created_at.desc()).limit(20))).scalars().all()
+    candidates: list[tuple[WaMessage, WaContact | None]] = []
+    for row in rows:
+        if (row.meta if isinstance(row.meta, dict) else {}).get("via") != "phone-self":
+            continue
+        if _norm_body(row.body) != want:
+            continue
+        twin_contact = await db.get(WaContact, row.contact_id)
+        candidates.append((row, twin_contact))
+    if not candidates:
+        return 0
+
+    echo_digits = _digits_tail(str(contact.phone or ""))
+    echo_names = {_norm_name(contact.name),
+                  _norm_name(as_dict(contact.profile).get("profile_name"))} - {""}
+
+    def _same_person(twin_contact: WaContact | None) -> bool:
+        key = str(getattr(twin_contact, "phone", "") or "")
+        if not key.startswith(_SELF_REPLY_NOTIF_PREFIX):
+            return False
+        sender = key[len(_SELF_REPLY_NOTIF_PREFIX):]
+        sender_digits = re.sub(r"\D", "", sender)
+        if len(sender_digits) >= 7 and echo_digits:
+            return echo_digits.endswith(sender_digits[-15:]) or sender_digits.endswith(echo_digits)
+        return bool(_norm_name(sender) and _norm_name(sender) in echo_names)
+
+    chosen = next((row for row, tc in candidates if _same_person(tc)), None)
+    if chosen is None and len(candidates) == 1 and len(want) >= 12:
+        # Unresolvable person (saved-vs-profile name) but a distinctive body
+        # with exactly one twin in the window: it is the same reply.
+        only_row, only_contact = candidates[0]
+        if str(getattr(only_contact, "phone", "") or "").startswith(_SELF_REPLY_NOTIF_PREFIX):
+            chosen = only_row
+    if chosen is None:
+        return 0
+    chosen.status = "discarded"
+    chosen.meta = {**(chosen.meta if isinstance(chosen.meta, dict) else {}),
+                   "merged_into": echo_wa_id[:120], "deduped_by_echo": True}
+    await db.flush()
+    return 1
 
 
 async def history(db: AsyncSession, cfg: dict[str, Any], val: dict[str, Any], text_of: TextOf) -> int:
@@ -1094,4 +1198,54 @@ async def download_and_record_media(media_id: str, message_id: Any, creds: dict[
         result["reason"] = f"db: {type(exc).__name__}"
         return result
     result.update({"ok": True, "size": len(raw), "mime": mime, "storage": storage})
+    return result
+
+
+async def download_and_transcribe_owner_media(
+    media_id: str, message_id: Any, creds: dict[str, str],
+    *, allow_storage: bool = False, cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Owner-voice echo parity: download/record the media like inbound, then
+    transcribe the owner's own voice note through the existing inbound
+    transcribe path (wa_flow._transcribe — Whisper-first, media-id cache,
+    ai/voice switches all respected there).
+
+    Privacy gate first: a family/personal contact's chat never goes to an AI
+    service unless the owner's family_ai switch lifts it (wa_flow._ai_may_read,
+    the same gate inbound voice uses) — the owner's words to them are treated
+    the same. A stored transcript is secret-masked and sealed for private
+    contacts, exactly like the echo body. Never raises; runs in its own
+    session as a background task after the webhook's fast 200."""
+    result = await download_and_record_media(
+        media_id, message_id, creds, allow_storage=allow_storage)
+    if not result.get("ok"):
+        return result
+    from app.core.database import AsyncSessionLocal
+
+    try:
+        async with AsyncSessionLocal() as db:
+            row = await db.get(WaMessage, message_id)
+            if row is None or row.kind != "audio" or row.transcript:
+                return result
+            contact = await db.get(WaContact, row.contact_id)
+            if contact is None or not flow._ai_may_read(cfg or {}, contact):
+                result["transcribed"] = False
+                result["transcribe_skipped"] = "privacy_gate"
+                return result
+            text, why = await flow._transcribe(db, cfg or {}, media_id)
+            if text:
+                masked, _ = privacy.mask_secrets(text[:4000])
+                row.transcript = privacy.seal(masked) if privacy.is_private(contact) else masked
+                row.meta = {**(row.meta if isinstance(row.meta, dict) else {}),
+                            "owner_voice_transcribed": True}
+                result["transcribed"] = True
+            elif why:
+                # Allowed but failed: show the Bangla reason, like inbound.
+                row.transcript = privacy.seal(why) if privacy.is_private(contact) else why
+                row.meta = {**(row.meta if isinstance(row.meta, dict) else {}),
+                            "transcribe_error": why}
+                result["transcribed"] = False
+            await db.commit()
+    except Exception as exc:  # noqa: BLE001 — transcription is secondary; the echo row stands
+        result["transcribe_reason"] = type(exc).__name__
     return result

@@ -255,13 +255,22 @@ fun cleanText(s: String): String = s.filter { !it.isISOControl() || it == '\n' |
 
 fun sha(text: String): String = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }.take(24)
 
-/** One message for the server. `sender` is a phone number (SMS/call) or the name the chat app shows. */
-fun item(type: String, channel: String, sender: String, app: String?, body: String, ext: String, name: String? = null, group: Boolean = false): JSONObject =
+/**
+ * One message for the server. `sender` is a phone number (SMS/call) or the name the chat app shows.
+ * Optional honesty fields, only sent when the phone really knows them: `direction` (in/out/unknown),
+ * `kind` (text/call/photo/video/…), `durationSec` (call/voice/video length), `atMs` (when it really
+ * happened — a synced record keeps its own time, not the upload time).
+ */
+fun item(type: String, channel: String, sender: String, app: String?, body: String, ext: String, name: String? = null, group: Boolean = false,
+         direction: String? = null, kind: String? = null, durationSec: Long? = null, atMs: Long? = null): JSONObject =
   JSONObject().put("type", type).put("channel", channel).put("sender", cleanText(sender).take(60)).put("body", cleanText(body).take(4000))
-    .put("ext_id", cleanText(ext).take(80)).put("at", System.currentTimeMillis()).apply {
+    .put("ext_id", cleanText(ext).take(80)).put("at", atMs ?: System.currentTimeMillis()).apply {
       if (app != null) put("app", cleanText(app).take(60))
       if (!name.isNullOrBlank()) put("name", cleanText(name).take(120))
       if (group) put("group", true)
+      if (direction != null) put("direction", direction)
+      if (kind != null) put("kind", kind)
+      if (durationSec != null && durationSec >= 0) put("duration_sec", durationSec)
     }
 
 /** The name saved for this number in the phone's contacts (needs the Contacts permission; null otherwise). */

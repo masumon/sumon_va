@@ -140,6 +140,7 @@ class VaBridgeModule : Module() {
         "callLog" to granted(Manifest.permission.READ_CALL_LOG),
         "postNotifications" to (Build.VERSION.SDK_INT < 33 || granted(Manifest.permission.POST_NOTIFICATIONS)),
         "batteryExempt" to (power?.isIgnoringBatteryOptimizations(c.packageName) ?: false),
+        "accessibilityOn" to VaAutoSendService.isEnabled(c),
         "dndAccess" to (nm?.isNotificationPolicyAccessGranted ?: false),
         "activity" to (Build.VERSION.SDK_INT < 29 || granted(Manifest.permission.ACTIVITY_RECOGNITION)),
         "alertUrgent" to Store.level(c, "p1", 3), "alertImportant" to Store.level(c, "p2", 2), "alertNormal" to Store.level(c, "other", 1), "alertVolume" to Store.prefs(c).getInt("alert_vol", 3),
@@ -155,6 +156,15 @@ class VaBridgeModule : Module() {
         // The app side removed its entry earlier (see src/va/permissions.ts); this completes it.
         "exactAlarm" to (if (Build.VERSION.SDK_INT >= 31) (c.getSystemService(android.app.AlarmManager::class.java)?.canScheduleExactAlarms() ?: false) else true),
         "smsRead" to granted(Manifest.permission.READ_SMS),
+        // Honest capture truth for call/SMS records (health screen can show these as-is):
+        // outgoing SMS needs READ_SMS (sent box), outgoing SIM calls need READ_CALL_LOG,
+        // WhatsApp answered/outgoing calls need notification access. The owner's own sent
+        // WhatsApp messages produce no notification, so they can only be seen when a chat
+        // notification happens to show them — never claim otherwise.
+        "captureOutgoingSms" to granted(Manifest.permission.READ_SMS),
+        "captureOutgoingCall" to granted(Manifest.permission.READ_CALL_LOG),
+        "captureWhatsAppCall" to NotificationManagerCompat.getEnabledListenerPackages(c).contains(c.packageName),
+        "captureOwnWhatsAppSent" to false,
         "callPhone" to granted(Manifest.permission.CALL_PHONE),
         "bluetooth" to (Build.VERSION.SDK_INT < 31 || granted(Manifest.permission.BLUETOOTH_CONNECT)),
         "deviceAdmin" to Guard.active(c),
@@ -364,10 +374,24 @@ class VaBridgeModule : Module() {
     /** Solution 3: Opt-in Accessibility auto-send helpers. */
     Function("isAccessibilityEnabled") { VaAutoSendService.isEnabled(ctx) }
     Function("openAccessibilitySettings") {
+      // সরাসরি এই অ্যাপের নিজের সার্ভিসের সুইচ-পাতায় যাওয়ার চেষ্টা: AOSP Settings
+      // ACTION_ACCESSIBILITY_SETTINGS-এর সাথে fragment-args-এ সার্ভিসের component
+      // নাম পেলে সেই সার্ভিসের পাতাই খোলে। কিছু ROM (Vivo সহ) extra উপেক্ষা করে
+      // সাধারণ Accessibility তালিকা খুলতে পারে — তাই UI দুই ক্ষেত্রেরই নির্দেশ
+      // দেয় ("তালিকা এলে সুমনের সহকারী (অটো-পাঠানো) চাপুন"), ভান করে না।
+      val comp = android.content.ComponentName(ctx, VaAutoSendService::class.java).flattenToString()
+      val args = android.os.Bundle().apply { putString(":settings:fragment_args_key", comp) }
+      val deep = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+        .putExtra(":settings:fragment_args_key", comp)
+        .putExtra(":settings:show_fragment_args", args)
       try {
-        ctx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        ctx.startActivity(deep.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         true
-      } catch (_: Exception) { false }
+      } catch (_: Exception) {
+        // গভীর লিংক ব্যর্থ হলে সাধারণ Accessibility তালিকা; তাও না হলে open()
+        // অ্যাপ-তথ্যের পাতায় পড়ে, কিছুই না খুললে false।
+        open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+      }
     }
     Function("autoSendInApp") { pkg: String, name: String, text: String ->
       if (!Store.packages(ctx).contains(pkg) && pkg !in Store.DEFAULT_PACKAGES) return@Function mapOf("armed" to false, "how" to "none", "reason" to "unsupported")
