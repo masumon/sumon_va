@@ -1229,6 +1229,7 @@ async def daily_check(db: AsyncSession) -> dict[str, Any]:
     if broken:  # this server sends no e-mail: the owner hears it on Telegram and in the phone's alert list
         try:
             from app.assistant.channels import telegram, wake
+            from app.assistant.channels.alerts import with_open_marker
             from app.core.config import settings
             from app.models.wa import InboxCommand
 
@@ -1236,7 +1237,7 @@ async def daily_check(db: AsyncSession) -> dict[str, Any]:
             text = f"⚠ AI সংযোগ কাজ করছে না: {names}। মেনু → AI সংযোগ পাতায় নতুন চাবি দিন; অন্য সংযোগ দিয়ে কাজ চলছে।"
             if telegram.configured() and settings.TELEGRAM_OWNER_ID:
                 await telegram.send_text(settings.TELEGRAM_OWNER_ID, text)
-            db.add(InboxCommand(device_id=None, kind="alert", target="p3", body=text[:400]))
+            db.add(InboxCommand(device_id=None, kind="alert", target="p3", body=with_open_marker(text, "ai")))
             await db.commit()
             wake.notify()
         except Exception as exc:  # noqa: BLE001 — type only: notice text/URLs must not reach logs

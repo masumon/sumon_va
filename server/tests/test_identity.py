@@ -182,7 +182,7 @@ async def test_a_missed_call_sees_the_same_persons_whatsapp_message_and_task(Ses
     async def fake_presence(db, cfg):
         return cfg
 
-    async def fake_push(db, cfg, contact, d, label=None):
+    async def fake_push(db, cfg, contact, d, label=None, **k):
         sent.append(d.summary + " | " + d.note)
         return True
 
@@ -216,7 +216,7 @@ async def test_process_works_end_to_end_on_a_database_without_the_person_column(
     async def fake_presence(db, cfg):
         return cfg
 
-    async def fake_push(db, cfg, contact, d, label=None):
+    async def fake_push(db, cfg, contact, d, label=None, **k):
         sent.append(d.summary)
         return True
 

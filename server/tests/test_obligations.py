@@ -103,7 +103,7 @@ def alerts_sent(monkeypatch):
     async def fake_presence(db, c):
         return c
 
-    async def fake_push(db, c, contact, d, label=None):
+    async def fake_push(db, c, contact, d, label=None, **k):
         sent.append({"p": d.priority, "note": d.note})
         return True
 

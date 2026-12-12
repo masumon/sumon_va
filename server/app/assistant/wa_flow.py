@@ -1268,6 +1268,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         "confidence": round(float(getattr(d, "confidence", 0.0) or 0.0), 3),
         "confidence_parts": getattr(d, "confidence_parts", None) or {},
         "role": _role_id,
+        "roles": [str(x) for x in (getattr(d, "roles", None) or ([_role_id] if _role_id else []))],
         "gate": {"action": gate_decision.get("action"), "reason": gate_decision.get("reason")},
         "source": d.source,
         "provider": (getattr(d, "confidence_parts", None) or {}).get("provider") or (d.source if d.ai_used else None),
@@ -1505,7 +1506,7 @@ async def send_task_reminders(db: AsyncSession, now: datetime) -> int:
         stand_in = contact or WaContact(phone="task:", channel="device", name="আপনার কাজ", is_family=False, is_vip=False)
         text = (f"⏰ কাজের সময় ঘনিয়েছে: {t.title[:80]}" if kind == "due" else f"⏰ কাজের সময় পেরিয়ে গেছে: {t.title[:80]}")
         d = brain.Decision(priority=3, summary=text, notify=True)
-        if await alerts.push_owner(db, cfg, stand_in, d, label="কাজের সময়"):
+        if await alerts.push_owner(db, cfg, stand_in, d, label="কাজের সময়", open_path="tasks"):
             sent_map[str(t.id)] = kind
             sent += 1
     if sent:

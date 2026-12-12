@@ -2,15 +2,19 @@
   "expo": {
     "name": "সুমনের ভার্চুয়াল সহকারী",
     "slug": "sumon-va",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "scheme": "sumonva",
     "icon": "./assets/icon.png",
     "backgroundColor": "#073B2E",
+    "notification": {
+      "icon": "./assets/notification-icon.png",
+      "color": "#0E7C5B"
+    },
     "android": {
       "package": "com.masumon.sumonva",
-      "versionCode": 50,
+      "versionCode": 51,
       "permissions": [
         "POST_NOTIFICATIONS",
         "RECEIVE_BOOT_COMPLETED",

@@ -635,9 +635,13 @@ async def _overview_intents(db: AsyncSession, intent: str, p: dict[str, Any], no
         hit = next((r for r in roles if isinstance(r, dict) and (q_role in str(r.get("name", "")).lower() or q_role in str(r.get("id", "")).lower())), None)
         if not hit:
             avail = ", ".join(str(r.get("name", "")) for r in roles if isinstance(r, dict))
-            return _reply("switch_role", f"এই নামের রোল পাইনি। আছে: {avail}")
-        await wcfg.save_config(db, {"active_role": hit["id"]}, scope="app")
-        return _reply("switch_role", f"রোল চালু হয়েছে: {hit['name']}")
+            return _reply("switch_role", f"এই নামের ভূমিকা পাইনি। আছে: {avail}")
+        ids = wcfg.active_role_ids(cfg)
+        if hit["id"] not in ids:
+            ids = [*ids, hit["id"]]
+        await wcfg.save_config(db, {"active_roles": ids}, scope="app")
+        names = " + ".join(str(r.get("name") or r["id"]) for r in wcfg.active_role_objs({**cfg, "active_roles": ids}))
+        return _reply("switch_role", f"ভূমিকা চালু হয়েছে: {hit['name']}। এখন চালু আছে: {names} (আগেরগুলোও চালু থাকল)")
     if intent == "toggle_auto":
         on = p.get("msg") == "on"
         for sc in ("app", "web"):

@@ -87,7 +87,7 @@ def test_app_conversation_never_rings_the_website_bell(monkeypatch):
     async def fake_bell(db, **kw):
         bell.append(kw)
 
-    async def fake_push(db, cfg, contact, d):
+    async def fake_push(db, cfg, contact, d, **k):
         pushed.append(contact.channel)
         return True
 

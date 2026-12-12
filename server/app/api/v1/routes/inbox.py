@@ -598,9 +598,18 @@ async def device_poll(wait: int = Query(default=0, ge=0, le=25), dev: InboxDevic
             c.status = "fetched"
     if any(c.status == "fetched" for c in rows):
         await db.commit()
-    # an alert names the chat it is about (its msg_id holds the contact id): the phone opens that chat when the alert is tapped
-    return {"commands": [{"id": str(c.id), "kind": c.kind, "target": c.target, "body": c.body,
-                          **({"open": f"contact?id={c.msg_id}"} if c.kind == "alert" and c.msg_id else {})} for c in rows],
+    # Every alert carries where a tap lands ("open"): the producer's stamped
+    # destination when present, else inferred (chat alerts name their contact
+    # in msg_id; digest/held/AI/ABO/task notices go to their own page). The
+    # marker is stripped here, so it never shows on the phone.
+    def _cmd(c):
+        if c.kind != "alert":
+            return {"id": str(c.id), "kind": c.kind, "target": c.target, "body": c.body}
+        dest, clean = alerts.split_open_marker(c.body)
+        return {"id": str(c.id), "kind": c.kind, "target": c.target, "body": clean,
+                "open": dest or alerts.infer_open_path(clean, c.msg_id)}
+
+    return {"commands": [_cmd(c) for c in rows],
             "state": {"enabled": bool(cfg.get("enabled")), "active": wcfg.is_active(cfg),
                       "emergency_stop": bool((cfg.get("master_plan") or {}).get("emergency_stop")),
                       "auto": cfg.get("mode") == "auto", "limits": cfg.get("limits")},

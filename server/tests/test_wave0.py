@@ -481,7 +481,7 @@ async def test_app_alert_counts_as_sent_only_when_it_really_went_out(monkeypatch
 
     sent = {"ok": False}
 
-    async def fake_push(db, cfg, contact, d, label=None):
+    async def fake_push(db, cfg, contact, d, label=None, **k):
         return sent["ok"]
 
     monkeypatch.setattr(wa_flow.alerts, "push_owner", fake_push)

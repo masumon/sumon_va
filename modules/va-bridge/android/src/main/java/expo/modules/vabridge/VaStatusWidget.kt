@@ -1,6 +1,5 @@
 package expo.modules.vabridge
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
@@ -36,11 +35,12 @@ class VaStatusWidget : AppWidgetProvider() {
         else -> "সিঙ্ক থেমে আছে — খুলতে ট্যাপ করুন"
       }
       views.setTextViewText(R.id.va_widget_status, line)
-      val launch = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
-      if (launch != null) {
-        val pi = PendingIntent.getActivity(ctx, 901, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        views.setOnClickPendingIntent(R.id.va_widget_root, pi)
+      // Healthy → home; something wrong (or not paired yet) → the page that fixes it.
+      val pi = when {
+        !Store.paired(ctx) -> NotifUi.openPendingIntent(ctx, "login", 901)
+        else -> PollService.serviceOpenIntent(ctx)
       }
+      if (pi != null) views.setOnClickPendingIntent(R.id.va_widget_root, pi)
       mgr.updateAppWidget(id, views)
     }
   }

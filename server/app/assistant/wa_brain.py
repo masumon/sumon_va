@@ -194,8 +194,10 @@ def current_status(cfg: dict[str, Any], now: datetime | None = None) -> dict[str
     return {"key": key, "label": row.get("label", key), "say": say, "say_en": row.get("say_en") or DEFAULT_SAY_EN.get(key, ""), "source": source}
 
 
-def ai_context(cfg: dict[str, Any], now: datetime | None = None) -> str:
-    """Time/place + active custom role block for ALL AI prompts (both auto-replies and drafts)."""
+def ai_context(cfg: dict[str, Any], now: datetime | None = None, include_roles: bool = True) -> str:
+    """Time/place + every active role block for ALL AI prompts (both auto-replies
+    and drafts). Several roles can be on at once; wcfg.merged_role applies the
+    conflict rules (privacy first, urgent-only filter next, cautious wins)."""
     from app.assistant import timectx
     from app.assistant import wa_config as wcfg
 
@@ -204,9 +206,9 @@ def ai_context(cfg: dict[str, Any], now: datetime | None = None) -> str:
     owner = cfg.get("owner_name", "")
     st = {**st, "say": fill(st.get("say", ""), owner=owner)}
     base = timectx.context_block(now, st)
-    role = wcfg.active_role_obj(cfg)
-    if role.get("instruction"):
-        base += f"\nসক্রিয় রোল ({role.get('name', '')}): {role.get('instruction', '')}"
+    if include_roles:
+        role = wcfg.merged_role(wcfg.active_role_objs(cfg))
+        base += f"\nসক্রিয় ভূমিকা ({role.get('name', '')}): {role.get('instruction', '')}"
     return base
 
 
@@ -461,6 +463,7 @@ class Decision:
     confidence: float = 0.0
     confidence_parts: dict[str, Any] = field(default_factory=dict)
     role: str = ""
+    roles: list[str] = field(default_factory=list)  # every active role id (multi-select)
     lang_profile: dict[str, Any] = field(default_factory=dict)
 
 
@@ -541,11 +544,11 @@ def rule_match_for(reason: str, has_reply: bool) -> float:
     return 0.6 if has_reply else 0.4
 
 
-# Per-category/per-person role binding (Phase 4): roles used to be only a line
-# in the AI prompt — decide() never read them. Now the role is resolved here
-# and stored on the Decision; an "urgent_only" (low auto_level) role holds
-# every non-urgent reply for the owner. A per-person role in the contact's
-# profile wins over the category default, which wins over the global role.
+# Per-category/per-person role binding (Phase 4) + multi-select roles: the
+# owner's active roles all apply together (see roles_for); an "urgent_only"
+# (low auto_level) role among them holds every non-urgent reply for the
+# owner. A per-person role in the contact's profile leads, then the category
+# default (within the owner's pick), then the rest of the pick.
 CATEGORY_ROLES: dict[str, str] = {
     "family": "personal_secretary", "personal": "personal_secretary",
     "business": "shop_manager", "partner": "shop_manager", "service": "shop_manager",
@@ -553,24 +556,39 @@ CATEGORY_ROLES: dict[str, str] = {
 }
 
 
-def role_for(contact: Any, category: str, cfg: dict[str, Any]) -> dict[str, Any]:
-    """The role that governs this person/category (dict with id/name/tone/
-    auto_level/instruction)."""
-    from app.assistant.wa_config import active_role_obj
+def roles_for(contact: Any, category: str, cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every role governing this person/category, lead first.
 
+    The owner's active pick (one, two, three or all roles) always applies
+    together. A per-person saved role is an explicit owner binding, so it
+    leads even if it is not in the global pick. The category default only
+    reorders the pick once the owner has saved a multi-select selection —
+    a role he turned off is never silently switched back on; on legacy
+    single-role data it keeps its old behaviour (category role leads)."""
+    from app.assistant import wa_config as wcfg
+
+    roles = wcfg._role_list(cfg)
+    by_id = {str(r["id"]): r for r in roles}
+    active = wcfg.active_role_objs(cfg)
+    lead: list[dict[str, Any]] = []
     prof = getattr(contact, "profile", None) or {}
-    saved = str(prof.get("role") or "").strip()
-    roles = cfg.get("custom_roles") or []
+    saved = by_id.get(str(prof.get("role") or "").strip())
     if saved:
-        for r in roles:
-            if isinstance(r, dict) and r.get("id") == saved:
-                return r
-    want = CATEGORY_ROLES.get(category or "")
-    if want:
-        for r in roles:
-            if isinstance(r, dict) and r.get("id") == want:
-                return r
-    return active_role_obj(cfg)
+        lead.append(saved)
+    want = by_id.get(CATEGORY_ROLES.get(category or "") or "")
+    if want and want not in lead and (not wcfg.roles_explicit(cfg)
+                                      or str(want["id"]) in wcfg.active_role_ids(cfg)):
+        lead.append(want)
+    return lead + [r for r in active if r not in lead]
+
+
+def role_for(contact: Any, category: str, cfg: dict[str, Any]) -> dict[str, Any]:
+    """The effective role for this person/category: all active roles merged
+    under the conflict rules (dict with id/ids/name/tone/auto_level/
+    instruction; id = lead role, for older callers/traces)."""
+    from app.assistant import wa_config as wcfg
+
+    return wcfg.merged_role(roles_for(contact, category, cfg))
 
 
 def saved_language(contact: Any) -> str:
@@ -689,16 +707,19 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
     except Exception:  # noqa: BLE001 — language profile must never break a reply
         d.lang_profile = {}
     try:
-        d.role = str(role_for(contact, d.category, cfg).get("id") or "")
+        _eff_role = role_for(contact, d.category, cfg)
+        d.role = str(_eff_role.get("id") or "")
+        d.roles = [str(x) for x in (_eff_role.get("ids") or [])]
     except Exception:  # noqa: BLE001
-        d.role = ""
-    # Role binding: an "urgent_only" (low auto_level) role holds every
-    # non-urgent reply for the owner instead of auto-sending it.
+        d.role, d.roles = "", []
+    # Role binding: if ANY active role is "urgent_only" (low auto_level) it
+    # wins over freer roles — every non-urgent reply is held for the owner
+    # instead of auto-sending, however many other roles are also on.
     try:
         role = role_for(contact, d.category, cfg)
         if str(role.get("auto_level") or "") == "low" and d.reply and d.priority > 1:
             d.handoff, d.notify = True, True
-            d.note = (d.note + " · " if d.note else "") + "রোল: শুধু জরুরি উত্তর নিজে যাবে — মালিকের কাছে ধরা হলো"
+            d.note = (d.note + " · " if d.note else "") + "ভূমিকা: শুধু জরুরি উত্তর নিজে যাবে — মালিকের কাছে ধরা হলো"
     except Exception:  # noqa: BLE001
         pass
     # Price-ask hold: a drafted reply to "দাম কত?" goes to the owner first

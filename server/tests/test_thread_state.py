@@ -163,7 +163,7 @@ async def run_reminders(s, monkeypatch, on=True):
     async def fake_cfg(db, force=False, scope=None):
         return {**cfg(), "enabled": on, "reminders": {"unanswered_min": 15, "only_important": True}}
 
-    async def fake_push(db, conf, contact, d, label=None):
+    async def fake_push(db, conf, contact, d, label=None, **k):
         sent.append((contact.name, d.summary, label))
         return True
 

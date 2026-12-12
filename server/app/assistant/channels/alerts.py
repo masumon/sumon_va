@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -22,6 +23,80 @@ from app.core.config import settings
 from app.models.wa import InboxCommand, WaContact
 
 logger = logging.getLogger(__name__)
+
+# ── Notification deep links: where a tap on the phone alert lands ─────────────
+# One small vocabulary, shared with the phone (NotifUi.kt) and the app
+# (src/va/deepLink.ts): a bare page name from this allowlist, "inbox?view=…"
+# with a known view, or "contact?id=<uuid>" for that chat. Anything else is
+# invalid and the phone safely opens the app home instead — never a crash,
+# never an arbitrary route. There is no column for the destination on
+# inbox_commands, so producers stamp it as a first-line marker on the alert
+# body; device_poll strips the marker and sends it as the command's "open"
+# field, so the marker itself never reaches the phone screen (and an old app
+# build simply sees the clean body it always saw).
+OPEN_PAGES = frozenset({
+    "inbox", "alerts", "tasks", "digest", "health", "ai", "call-log",
+    "followup", "pending", "tracking", "settings", "setup", "report",
+    "login", "channels", "communication", "coex", "memory", "routine",
+    "rules", "more", "profile", "about", "master-plan",
+})
+OPEN_INBOX_VIEWS = frozenset({
+    "waiting", "urgent", "held", "drafts", "vip", "family", "business",
+    "personal", "social", "failed", "spam", "done", "all",
+})
+_OPEN_MARKER = "[[va-open:"
+_CONTACT_OPEN = re.compile(r"^contact\?id=[0-9a-fA-F-]{32,36}$")
+
+
+def valid_open_path(path: str | None) -> str | None:
+    """The path itself when it is a known destination, else None."""
+    p = (path or "").strip().lstrip("/")
+    if p in OPEN_PAGES or _CONTACT_OPEN.match(p):
+        return p
+    if p.startswith("inbox?view=") and p[len("inbox?view="):] in OPEN_INBOX_VIEWS:
+        return p
+    return None
+
+
+def with_open_marker(body: str, open_path: str | None, limit: int = 400) -> str:
+    """Stamp the tap destination on an alert body (first line). The marker
+    rides on top of the usual `limit` chars of real text — it must never eat
+    into the message itself. An invalid destination stamps nothing."""
+    p = valid_open_path(open_path)
+    return f"{_OPEN_MARKER}{p}]]\n{body[:limit]}" if p else body[:limit]
+
+
+def split_open_marker(body: str | None) -> tuple[str | None, str | None]:
+    """(destination, clean body). A malformed marker is dropped, not shown."""
+    text = body or ""
+    if text.startswith(_OPEN_MARKER):
+        head, _, rest = text.partition("\n")
+        if head.endswith("]]"):
+            return valid_open_path(head[len(_OPEN_MARKER):-2]), rest
+    return None, body
+
+
+def infer_open_path(body: str | None, msg_id: object = None) -> str:
+    """Destination for an alert queued before markers existed (they live at
+    most ALERT_TTL, but a tap must still land right). Chat alerts name their
+    contact in msg_id; the standalone notices are known by their first line."""
+    text = body or ""
+    first = text.split("\n", 1)[0]
+    if msg_id is None:
+        if text.startswith("☀"):
+            return "digest"
+        if text.startswith("⏸"):
+            return "inbox?view=waiting"
+        if text.startswith("⚠") and "AI সংযোগ" in first:
+            return "ai"
+    if "ABO Enterprise" in first or (msg_id is None and ("হট লিড" in text or "ABO-র" in text)):
+        return "alerts"  # the ABO event itself lives in the notification centre
+    if "কাজের সময়" in first or "\n⏰ কাজের সময়" in text:
+        return "tasks"
+    if msg_id is not None:
+        return f"contact?id={msg_id}"
+    return "alerts"
+
 HARD_CEILING_EXTRA = 5  # priority-1 alerts may pass the daily cap, but never by more than this
 
 # ── Phase 7 notification policy (defaults — the 5/day budget already existed and is kept) ──
@@ -663,7 +738,7 @@ async def send_held_digest(db: AsyncSession, cfg: dict[str, Any]) -> int:
             await telegram.send_text(settings.TELEGRAM_OWNER_ID, text)
         except Exception:  # noqa: BLE001
             logger.warning("held digest telegram failed", exc_info=True)
-    db.add(InboxCommand(device_id=None, kind="alert", target="p2", body=text[:400]))
+    db.add(InboxCommand(device_id=None, kind="alert", target="p2", body=with_open_marker(text, "inbox?view=waiting")))
     await _queue_owner_whatsapp(db, cfg, text)
     await db.commit()
     wake.notify()
@@ -740,7 +815,7 @@ async def send_app_digest(db: AsyncSession) -> bool:
             await telegram.send_text(settings.TELEGRAM_OWNER_ID, text)
         except Exception:  # noqa: BLE001
             logger.warning("app digest telegram failed", exc_info=True)
-    db.add(InboxCommand(device_id=None, kind="alert", target="p3", body=text[:400]))
+    db.add(InboxCommand(device_id=None, kind="alert", target="p3", body=with_open_marker(text, "digest")))
     try:
         if app_cfg is None:
             from app.assistant import wa_config as wcfg
@@ -767,7 +842,7 @@ async def send_app_digest(db: AsyncSession) -> bool:
     return True
 
 
-async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, d: "brain.Decision", label: str | None = None) -> bool:
+async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, d: "brain.Decision", label: str | None = None, open_path: str | None = None) -> bool:
     """Send the alert if the limits allow. Returns True when something was sent.
     P4/P5 (non-family) never ring the phone: held for the morning digest."""
     try:
@@ -823,7 +898,11 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
                     target = "p3"
         except Exception:  # noqa: BLE001 — the matrix must never break alerting
             pass
-        db.add(InboxCommand(device_id=None, kind="alert", target=target, body=text[:400], msg_id=contact.id))  # alerts: msg_id = the CONTACT, so a tap opens that chat
+        # Tap destination: the caller's page when given (ABO → alerts, task → tasks),
+        # else that contact's chat, else the notification centre. msg_id stays the
+        # CONTACT either way — clear_alert matching depends on it.
+        dest = valid_open_path(open_path) or (f"contact?id={contact.id}" if contact.id else "alerts")
+        db.add(InboxCommand(device_id=None, kind="alert", target=target, body=with_open_marker(text, dest), msg_id=contact.id))
         await _queue_owner_whatsapp(db, cfg, text)
         today = now.strftime("%Y-%m-%d")
         await flow._set_val(db, "inbox_alerts", f"{today}:{await _count_today(db, today) + 1}")
@@ -833,7 +912,7 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
             # no message words ever ride the FCM payload). Never breaks alerting.
             if await fcm_enabled(db):
                 await send_fcm_wake(db, title="জরুরি বার্তা", body="অ্যাপে দেখুন।",
-                                    data={"priority": str(d.priority), "kind": "alert"})
+                                    data={"priority": str(d.priority), "kind": "alert", "open": dest})
         except Exception:  # noqa: BLE001
             logger.warning("fcm wake failed", exc_info=True)
         return True

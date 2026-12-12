@@ -33,15 +33,10 @@ class PollService : Service() {
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     try {
       channels(this)
-      val bootNote = Notification.Builder(this, CH_SERVICE)
-        .setContentTitle("সহকারী চলছে")
-        .setContentText("বার্তার দিকে নজর রাখছি")
-        .setSmallIcon(smallIcon(this))
-        .setColor(NotifUi.BRAND)
-        .setOngoing(true)
-        .setOnlyAlertOnce(true)
-        .apply { NotifUi.logoBitmap(this@PollService)?.let { setLargeIcon(it) } }
-        .build()
+      // The designed note itself from the very first moment (new logo, brand
+      // colour, whole words when opened) — a plainer boot note here is what
+      // the owner kept seeing, so the redesign looked like it never happened.
+      val bootNote = serviceNote(this)
       // Phase 10 (verified 2026-12-08): API 34+ uses FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
       // which is EXEMPT from the Android 15 dataSync/mediaProcessing 6h/24h cap — the poll loop
       // is a messaging service, not a data sync, so the cap cannot kill the 2–3-day run.
@@ -52,9 +47,6 @@ class PollService : Service() {
         Build.VERSION.SDK_INT >= 29 -> startForeground(1, bootNote, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         else -> startForeground(1, bootNote)
       }
-      try {
-        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).notify(1, serviceNote(this))
-      } catch (_: Exception) {}
     } catch (e: Exception) {
       // The phone refused a foreground start (e.g. started from the background): stop quietly instead of crashing the app.
       running = false
@@ -288,10 +280,21 @@ class PollService : Service() {
   }
 
   companion object {
-    const val CH_SERVICE = "va_service"
-    const val CH_URGENT = "va_urgent_v2"
-    const val CH_NORMAL = "va_normal_v2"
-    const val CH_PROBLEM = "va_problem_v1"
+    // Channel IDs are versioned on purpose: once a channel exists on the
+    // phone its importance/sound/visibility are frozen (the owner's Settings
+    // choices win over anything the code later asks for), so a redesign that
+    // reuses the old ID is invisible. v3 = the WhatsApp-style design round;
+    // channels() deletes every older ID so the new look really shows.
+    const val CH_SERVICE = "va_service_v3"
+    const val CH_URGENT = "va_urgent_v3"
+    const val CH_NORMAL = "va_normal_v3"
+    const val CH_PROBLEM = "va_problem_v2"
+    private val OLD_CHANNELS = listOf(
+      "va_service", "va_service_v2",
+      "va_urgent", "va_urgent_v2",
+      "va_normal", "va_normal_v2",
+      "va_problem", "va_problem_v1",
+    )
     @Volatile var alive = false
     @Volatile private var nudge = false
     @Volatile private var generation = 0
@@ -316,8 +319,25 @@ class PollService : Service() {
     fun channels(ctx: Context) {
       if (Build.VERSION.SDK_INT < 26) return
       val nm = ctx.getSystemService(NotificationManager::class.java)
-      nm.createNotificationChannel(NotificationChannel(CH_SERVICE, "সহকারী চলছে", NotificationManager.IMPORTANCE_MIN))
-      nm.createNotificationChannel(NotificationChannel(CH_NORMAL, "গুরুত্বপূর্ণ বার্তা", NotificationManager.IMPORTANCE_HIGH).apply { enableVibration(false) })
+      // Remove every older channel: their frozen settings (importance,
+      // minimized/silent choices from before the redesign) must not keep
+      // hiding the new look. Deleting also clears any note still on them.
+      for (old in OLD_CHANNELS) try { nm.deleteNotificationChannel(old) } catch (_: Exception) {}
+      // IMPORTANCE_LOW, not MIN: a MIN channel is minimized into the silent
+      // pile at the bottom of the shade with no large icon or colour shown —
+      // the "সহকারী চলছে" note the owner sees all day looked unchanged.
+      // LOW is still silent (no sound, no vibration, no badge).
+      nm.createNotificationChannel(NotificationChannel(CH_SERVICE, "সহকারী চলছে", NotificationManager.IMPORTANCE_LOW).apply {
+        description = "সহকারী চলছে কিনা সবসময় দেখা যায়"
+        setSound(null, null)
+        enableVibration(false)
+        setShowBadge(false)
+      })
+      nm.createNotificationChannel(NotificationChannel(CH_NORMAL, "গুরুত্বপূর্ণ বার্তা", NotificationManager.IMPORTANCE_HIGH).apply {
+        description = "নতুন বার্তা — খুললে পুরো লেখা ও উত্তর দেওয়ার জায়গা"
+        enableVibration(false)  // vibration is done by Alert.vibrate at the strength the owner chose
+        lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+      })
       // The app's own "something is wrong" notes: visible, but never an alarm and never past Do-not-disturb.
       nm.createNotificationChannel(NotificationChannel(CH_PROBLEM, "অ্যাপের সমস্যা", NotificationManager.IMPORTANCE_DEFAULT).apply { enableVibration(false) })
       val urgent = NotificationChannel(CH_URGENT, "জরুরি (অ্যালার্ম)", NotificationManager.IMPORTANCE_HIGH).apply {
@@ -330,10 +350,23 @@ class PollService : Service() {
       nm.createNotificationChannel(urgent)
     }
 
-    /** The app's own monochrome status icon (configured in app.json); a system icon if it is missing. */
+    /**
+     * The new logo's monochrome silhouette (drawable/notification_icon,
+     * configured in app.json). Looked up by name because this module cannot
+     * see the app module's R class — which is exactly why res/raw/keep.xml
+     * must keep it: the release resource shrinker otherwise strips a
+     * name-only reference and the shade shows a blank/placeholder icon.
+     * The size check catches that stripped placeholder (a 1x1 dummy) and
+     * falls back to a visible system icon instead of an invisible one.
+     */
     fun smallIcon(ctx: Context): Int {
       val id = try { ctx.resources.getIdentifier("notification_icon", "drawable", ctx.packageName) } catch (_: Exception) { 0 }
-      return if (id != 0) id else android.R.drawable.stat_notify_chat
+      if (id == 0) return android.R.drawable.stat_notify_chat
+      val real = try {
+        val d = ctx.getDrawable(id)
+        d != null && d.intrinsicWidth > 2 && d.intrinsicHeight > 2
+      } catch (_: Exception) { false }
+      return if (real) id else android.R.drawable.stat_notify_chat
     }
 
     private fun openIntent(ctx: Context, code: Int): PendingIntent? {
@@ -341,10 +374,15 @@ class PollService : Service() {
       return PendingIntent.getActivity(ctx, code, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    private fun openAction(ctx: Context): Notification.Action? {
-      val pi = openIntent(ctx, 1) ?: return null
+    /** "খুলুন" goes to the very same place as tapping the note itself — never just home. */
+    private fun openAction(ctx: Context, open: PendingIntent? = null): Notification.Action? {
+      val pi = open ?: openIntent(ctx, 1) ?: return null
       return Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(ctx, smallIcon(ctx)), "খুলুন", pi).build()
     }
+
+    /** The running note: healthy → home, something wrong → the health page that says what. */
+    fun serviceOpenIntent(ctx: Context): PendingIntent? =
+      if (healthy(ctx)) openIntent(ctx, 0) else NotifUi.openPendingIntent(ctx, "health", 0)
 
     private fun healthy(ctx: Context) = try { Store.prefs(ctx).getString("last_error", null) == null } catch (_: Exception) { true }
 
@@ -364,8 +402,9 @@ class PollService : Service() {
         .setVisibility(Notification.VISIBILITY_PUBLIC)
       NotifUi.logoBitmap(ctx)?.let { b.setLargeIcon(it) }
       if (Build.VERSION.SDK_INT >= 26) b.setColorized(true)
-      openIntent(ctx, 0)?.let { b.setContentIntent(it) }
-      openAction(ctx)?.let { b.addAction(it) }
+      val open = serviceOpenIntent(ctx)
+      open?.let { b.setContentIntent(it) }
+      openAction(ctx, open)?.let { b.addAction(it) }
       return b.build()
     }
 
@@ -406,21 +445,28 @@ class PollService : Service() {
       } catch (_: Exception) { return fb }
     }
 
-    /** Tapping an alert opens the chat it is about ("contact?id=<uuid>" from the server); anything else just opens the app. */
-    private fun chatIntent(ctx: Context, open: String, id: String): PendingIntent? = try {
-      if (!Regex("""^contact\?id=[0-9a-fA-F-]{32,36}$""").matches(open)) null else {
-        val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("sumonva://$open")).setPackage(ctx.packageName)
-          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        PendingIntent.getActivity(ctx, ("open" + id).hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    /**
+     * Where tapping this alert lands: the destination the server stamped on it
+     * (its chat, tasks, digest, alerts, … — NotifUi.validOpenPath is the gate),
+     * else the page a phone-made alert is about, else the notification centre
+     * (the alert is listed there), so a tap is never a dead end or just home.
+     */
+    private fun alertOpenPath(openPath: String, id: String): String =
+      NotifUi.validOpenPath(openPath) ?: when {
+        id == "problem-401" -> "login"          // "লগইন শেষ — আবার ঢুকুন"
+        id.startsWith("problem-") -> "health"   // an app problem: the page that explains it
+        id.startsWith("owner-wa-sms-") -> "setup"  // "Accessibility অটো-পাঠানো চালু করুন"
+        id.startsWith("test-") -> ""            // the Settings test note: just open the app
+        else -> "alerts"
       }
-    } catch (_: Exception) { null }
 
     fun showAlert(ctx: Context, target: String, text: String, id: String, openPath: String = "", repeat: Boolean = false) {
       channels(ctx)
       val urgent = target == "p1"
       val problem = target == "p3" && id.startsWith("problem-")
       val channel = if (urgent) CH_URGENT else if (problem) CH_PROBLEM else CH_NORMAL
-      val open = chatIntent(ctx, openPath, id) ?: openIntent(ctx, 0)
+      val dest = alertOpenPath(openPath, id)
+      val open = NotifUi.openPendingIntent(ctx, dest, ("open" + id).hashCode())
       val p = parse(urgent, text)
       val family = text.startsWith("👪")
       val zone = zoneOf(target, id)
@@ -459,8 +505,13 @@ class PollService : Service() {
       if (p.ok && !problem) b.setStyle(NotifUi.messagingStyle(title, letter, color, bigText, System.currentTimeMillis()))
       else b.setStyle(Notification.BigTextStyle().bigText(bigText))
       NotifUi.letterBitmap(letter, color)?.let { b.setLargeIcon(it) }
-      val groupKey = if (p.ok && appLabel.isNotEmpty()) "va_" + appLabel else null
-      if (groupKey != null) b.setGroup(groupKey)
+      // No manual group + summary: with a summary posted, the shade shows
+      // ONLY the plain summary ("WhatsApp Business / নতুন বার্তা") and hides
+      // this designed note — MessagingStyle panel, per-app colour and the
+      // reply box — inside the collapsed group. That is a big part of why
+      // the redesign "did not change anything" on the phone. Each alert now
+      // stands alone like a WhatsApp chat note; Android still auto-bundles
+      // if many pile up.
       if (open != null) b.setContentIntent(open)
       if (replyKey != null || smsNumber != null) {
         NotifUi.replyAction(
@@ -468,20 +519,19 @@ class PollService : Service() {
           NotifUi.ReplyTarget(
             alertId = id, who = title, platformLabel = p.sub, pkg = replyPkg ?: "",
             mode = if (smsNumber != null) "sms" else "box",
-            incoming = bigText, subText = chip, color = color, letter = letter, openPath = openPath,
+            incoming = bigText, subText = chip, color = color, letter = letter, openPath = dest,
           )
         )?.let { b.addAction(it) }
       }
-      openAction(ctx)?.let { b.addAction(it) }
-      if (zone != "info") inboxAction(ctx)?.let { b.addAction(it) }
+      openAction(ctx, open)?.let { b.addAction(it) }
+      if (zone != "info" && dest != "inbox" && !dest.startsWith("inbox?")) inboxAction(ctx)?.let { b.addAction(it) }
       if (urgent && open != null) b.setFullScreenIntent(open, true)
       if (urgent) b.setDeleteIntent(UrgentRepeat.ackIntent(ctx, id))  // Round 2: dismissing the alert acknowledges it — repeats stop
       val nm = ctx.getSystemService(NotificationManager::class.java)
       nm.notify(id.hashCode(), b.build())
-      if (!repeat) try { addHistory(ctx, id, p, if (family) plainFamily else p.text, target, zone, openPath) } catch (_: Exception) {}
-      if (groupKey != null) postSummary(ctx, nm, groupKey, appLabel, p.sub, color, open)
+      if (!repeat) try { addHistory(ctx, id, p, if (family) plainFamily else p.text, target, zone, dest) } catch (_: Exception) {}
       Alert.fire(ctx, target)
-      if (urgent && !repeat) UrgentRepeat.arm(ctx, id, target, text, openPath)  // Round 2: keep coming back until acknowledged
+      if (urgent && !repeat) UrgentRepeat.arm(ctx, id, target, text, dest)  // Round 2: keep coming back until acknowledged
     }
 
     // ---- how serious it is, in plain words (the colour says which app) ----
@@ -490,30 +540,11 @@ class PollService : Service() {
     private fun zoneWord(zone: String) = when (zone) { "danger" -> "জরুরি"; "warning" -> "গুরুত্বপূর্ণ"; else -> "নতুন বার্তা" }
 
     private fun inboxAction(ctx: Context): Notification.Action? = try {
-      val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("sumonva://inbox")).setPackage(ctx.packageName)
+      val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("sumonva://inbox?view=waiting")).setPackage(ctx.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
       val pi = PendingIntent.getActivity(ctx, 2, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
       Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(ctx, smallIcon(ctx)), "সব বার্তা", pi).build()
     } catch (_: Exception) { null }
-
-    /** One quiet summary per app so its alerts stack together; opened, it lists the recent ones. It never rings by itself. */
-    private fun postSummary(ctx: Context, nm: NotificationManager, groupKey: String, platform: String, historySub: String, color: Int, open: PendingIntent?) {
-      try {
-        val lines = history(ctx).filter { it.optString("sub") == historySub }
-          .takeLast(5).map { h -> (h.optString("title") + ": " + h.optString("text")).take(90) }
-        val sb = Notification.Builder(ctx, CH_NORMAL)
-          .setSmallIcon(smallIcon(ctx)).setColor(color).setContentTitle(platform).setContentText("নতুন বার্তা")
-          .setGroup(groupKey).setGroupSummary(true).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
-          .setOnlyAlertOnce(true).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE)
-        if (lines.isNotEmpty()) {
-          val inbox = Notification.InboxStyle().setBigContentTitle(platform)
-          lines.forEach { inbox.addLine(it) }
-          sb.setStyle(inbox)
-        }
-        NotifUi.logoBitmap(ctx)?.let { sb.setLargeIcon(it) }
-        if (open != null) sb.setContentIntent(open)
-        nm.notify(("summary:" + groupKey).hashCode(), sb.build())
-      } catch (_: Exception) {}
-    }
 
     // ---- alert history (for the in-app notification centre) ----
     private val historyLock = Any()

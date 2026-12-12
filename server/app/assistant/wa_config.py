@@ -334,14 +334,112 @@ from app.assistant.master_plan import switches as _mp_switches  # noqa: E402
 DEFAULT_CONFIG["master_plan"] = {name: default for name, (default, _note) in _mp_switches.SWITCHES.items()}
 
 
+# ── সহকারীর ভূমিকা: একসঙ্গে একাধিক চালু (multi-select) ─────────────────────
+# New storage: cfg["active_roles"] = [role_id, ...] (owner's explicit pick —
+# two, three or all of them at once). cfg["active_role"] is kept in sync as
+# the FIRST active id so older app versions / older data keep working.
+# Legacy configs have no "active_roles" key at all: they mean the single
+# cfg["active_role"], exactly as before (nothing is migrated or rewritten
+# until the owner actually changes roles). At least one role is always on.
+
+_FALLBACK_ROLE = {"id": "personal_secretary", "name": "ব্যক্তিগত সচিব", "tone": "warm",
+                  "auto_level": "balanced", "instruction": ""}
+
+
+def _role_list(cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    return [r for r in (cfg.get("custom_roles") or []) if isinstance(r, dict) and r.get("id")]
+
+
+def normalize_role_ids(ids: Any, roles: list[dict[str, Any]]) -> list[str]:
+    """Valid, de-duplicated role ids in the owner's order (unknown ids dropped)."""
+    known = {str(r["id"]) for r in roles}
+    out: list[str] = []
+    if isinstance(ids, (list, tuple)):
+        for raw in ids:
+            rid = str(raw or "").strip()[:80]
+            if rid in known and rid not in out:
+                out.append(rid)
+    return out[:50]
+
+
+def roles_explicit(cfg: dict[str, Any]) -> bool:
+    """True once the owner has saved a multi-select pick (new storage)."""
+    return isinstance(cfg.get("active_roles"), list)
+
+
+def active_role_ids(cfg: dict[str, Any]) -> list[str]:
+    """Ids of every role currently on. Legacy single-role data → [active_role]."""
+    roles = _role_list(cfg)
+    if roles_explicit(cfg):
+        ids = normalize_role_ids(cfg.get("active_roles"), roles)
+        if ids:
+            return ids
+        # Every picked role was deleted: fall back, never leave zero roles.
+    legacy = normalize_role_ids([cfg.get("active_role")], roles)
+    if legacy:
+        return legacy
+    return [str(roles[0]["id"])] if roles else [str(_FALLBACK_ROLE["id"])]
+
+
+def active_role_objs(cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    """Every role currently on, in the owner's pick order."""
+    by_id = {str(r["id"]): r for r in _role_list(cfg)}
+    objs = [by_id[rid] for rid in active_role_ids(cfg) if rid in by_id]
+    return objs or [dict(_FALLBACK_ROLE)]
+
+
 def active_role_obj(cfg: dict[str, Any]) -> dict[str, Any]:
-    """Return the currently active role dict from cfg['custom_roles']."""
-    rid = str(cfg.get("active_role") or "personal_secretary")
-    roles = cfg.get("custom_roles") or []
-    for r in roles:
-        if isinstance(r, dict) and r.get("id") == rid:
-            return r
-    return roles[0] if roles and isinstance(roles[0], dict) else {"id": "personal_secretary", "name": "ব্যক্তিগত সচিব", "tone": "warm", "auto_level": "balanced", "instruction": ""}
+    """The first active role (kept for older callers that expect one role)."""
+    return active_role_objs(cfg)[0]
+
+
+# Conflict rules when several roles are on together (safest wins):
+#   1. ব্যক্তিগত তথ্য সুরক্ষা সবার উপরে — no role may share private info,
+#      codes/OTP or money details; that line always heads the prompt block.
+#   2. "শুধু জরুরি" (auto_level=low) beats every freer role: the effective
+#      auto_level is the LOWEST of the active roles, so a non-urgent reply
+#      is held for the owner even if another role would auto-send it.
+#   3. Tone: short (urgent filter) > formal > warm > auto — the most
+#      restrained tone wins, unless a per-person/category lead role sets it
+#      (see wa_brain.roles_for, which passes the lead first).
+#   4. Every active role's instruction is included; if two instructions
+#      conflict, the more cautious one wins (promise/share less, hold for
+#      the owner) — stated explicitly in the prompt block.
+_AUTO_RANK = {"low": 0, "balanced": 1, "high": 2}
+_TONE_RANK = {"auto": 0, "warm": 1, "formal": 2, "short": 3}
+ROLE_SAFETY_LINE = ("সবার উপরের নিয়ম: ব্যক্তিগত তথ্য, কোড/OTP, টাকা-পয়সার গোপন কথা "
+                    "কোনো ভূমিকাতেই কাউকে বলবে না; সন্দেহ হলে উত্তর না পাঠিয়ে মালিকের কাছে ধরবে।")
+
+
+def effective_auto_level(roles: list[dict[str, Any]]) -> str:
+    levels = [str(r.get("auto_level") or "balanced") for r in roles]
+    return min(levels, key=lambda lv: _AUTO_RANK.get(lv, 1)) if levels else "balanced"
+
+
+def effective_tone(roles: list[dict[str, Any]]) -> str:
+    tones = [str(r.get("tone") or "auto") for r in roles]
+    return max(tones, key=lambda t: _TONE_RANK.get(t, 0)) if tones else "auto"
+
+
+def merged_role(roles: list[dict[str, Any]]) -> dict[str, Any]:
+    """One effective role dict from several active roles (conflict rules above).
+    `id` stays the lead (first) role so traces/older callers keep working;
+    `ids` carries every active role."""
+    roles = [r for r in roles if isinstance(r, dict) and r.get("id")] or [dict(_FALLBACK_ROLE)]
+    # Urgent-filter (low) instructions first, then the rest in pick order.
+    ordered = sorted(roles, key=lambda r: _AUTO_RANK.get(str(r.get("auto_level") or "balanced"), 1))
+    lines = [f"- {r.get('name', '')}: {r.get('instruction', '')}" for r in ordered if str(r.get("instruction") or "").strip()]
+    instruction = ROLE_SAFETY_LINE
+    if lines:
+        instruction += "\nচালু ভূমিকাগুলো (সবগুলো একসঙ্গে মানবে; দুটো নির্দেশে সংঘর্ষ হলে বেশি সতর্কটাই মানবে):\n" + "\n".join(lines)
+    return {
+        "id": str(roles[0]["id"]),
+        "ids": [str(r["id"]) for r in roles],
+        "name": " + ".join(str(r.get("name") or r["id"]) for r in roles),
+        "tone": effective_tone(roles),
+        "auto_level": effective_auto_level(roles),
+        "instruction": instruction,
+    }
 
 READINESS_LABELS = {
     "backup": "ফোনের WhatsApp Business-এ চ্যাটের কপি নিয়েছি",
@@ -503,6 +601,12 @@ async def load_config(db: AsyncSession, force: bool = False, scope: str | None =
     stored_plats = stored.get("platforms") if isinstance(stored, dict) else None
     if isinstance(stored_plats, dict) and "whatsapp" in stored_plats and "whatsapp_personal" not in stored_plats:
         cfg["platforms"]["whatsapp_personal"] = copy.deepcopy(cfg["platforms"]["whatsapp"])
+    # Multi-select roles: a stored pick is pruned to roles that still exist and
+    # active_role re-synced to the first pick. Legacy configs (no active_roles
+    # key) are left untouched — they keep meaning the single active_role.
+    if isinstance(cfg.get("active_roles"), list):
+        cfg["active_roles"] = active_role_ids(cfg)
+        cfg["active_role"] = cfg["active_roles"][0]
     _cache[sc] = (time.monotonic(), cfg)
     return copy.deepcopy(cfg)
 
@@ -522,6 +626,29 @@ async def save_config(db: AsyncSession, patch: dict[str, Any], scope: str | None
     if "places" in clean:
         from app.assistant.timectx import normalize_places
         clean["places"] = normalize_places(clean["places"])
+    # Multi-select roles (active_roles is not in DEFAULT_CONFIG on purpose:
+    # its absence marks legacy single-role data, so it is handled by hand).
+    roles_now = _role_list({**current, **({"custom_roles": clean["custom_roles"]} if "custom_roles" in clean else {})})
+    if "active_roles" in patch:
+        ids = normalize_role_ids(patch.get("active_roles"), roles_now)
+        if not ids:  # empty/garbage pick: keep what was on, never zero roles
+            ids = normalize_role_ids(active_role_ids(current), roles_now) or \
+                ([str(roles_now[0]["id"])] if roles_now else [str(_FALLBACK_ROLE["id"])])
+        clean["active_roles"] = ids
+        clean["active_role"] = ids[0]
+    elif "active_role" in patch:
+        # Older app version picking one role: that becomes the whole pick.
+        ids = normalize_role_ids([patch.get("active_role")], roles_now)
+        if ids:
+            clean["active_roles"] = ids
+            clean["active_role"] = ids[0]
+    elif "custom_roles" in clean and roles_explicit(current):
+        ids = normalize_role_ids(current.get("active_roles"), roles_now) or \
+            ([str(roles_now[0]["id"])] if roles_now else [str(_FALLBACK_ROLE["id"])])
+        clean["active_roles"] = ids
+        clean["active_role"] = ids[0]
+    elif "custom_roles" in clean and not normalize_role_ids([current.get("active_role")], roles_now) and roles_now:
+        clean["active_role"] = str(roles_now[0]["id"])  # legacy pick was deleted
     # lists are replaced as a whole (the panel sends the full list), dicts are merged key by key
     merged = deep_merge(current, clean)
     await _put(db, SCOPES[sc], json.dumps(merged, ensure_ascii=False), False)

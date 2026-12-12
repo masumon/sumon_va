@@ -10,6 +10,7 @@ import { formatBangladeshDateTime } from '../src/i18n/date-time';
 import { num } from '../src/va/bd';
 import { useHealth } from '../src/va/useHealth';
 import { Page } from '../src/va/Page';
+import { parseOpenPath } from '../src/va/deepLink';
 import { alertHistory, clearAlertHistory, type AlertHistoryItem } from '../modules/va-bridge';
 
 const SEV = {
@@ -30,17 +31,15 @@ export default function AlertsScreen() {
   const load = useCallback(() => { setItems([...alertHistory()].sort((a, b) => b.at - a.at)); }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  // Every alert opens its place: the chat it is about, else the right inbox list (never a dead tap).
+  // Every alert opens its place: the destination stamped on it (its chat,
+  // tasks, digest, … — validated, never an arbitrary route), else the page
+  // a phone-made problem is about, else the right inbox list (never a dead tap).
   const open = (a: AlertHistoryItem) => {
-    const id = (a.open ?? '').match(/^contact\?id=([0-9a-fA-F-]{32,36})$/)?.[1];
-    if (id) { router.push({ pathname: '/contact', params: { id } } as never); return; }
-    if (a.target.startsWith('/')) {
-      const [path, query] = a.target.split('?');
-      const params = Object.fromEntries(new URLSearchParams(query ?? '').entries());
-      router.push((query ? { pathname: path, params } : path) as never);
-      return;
-    }
+    const dest = parseOpenPath(a.open);
+    if (dest) { router.push(dest as never); return; }
+    if (a.id === 'problem-401') { router.push('/login' as never); return; }
     if (a.id.startsWith('problem-')) { router.push('/health' as never); return; }
+    if (a.id.startsWith('owner-wa-sms-')) { router.push('/setup' as never); return; }
     router.push({ pathname: '/inbox', params: { view: a.target === 'p1' ? 'urgent' : 'waiting' } } as never);
   };
 

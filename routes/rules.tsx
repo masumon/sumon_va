@@ -15,6 +15,7 @@ import { InfoHint } from '../src/va/InfoHint';
 import { num } from '../src/va/bd';
 import { SegmentedTabs } from '../src/va/SegmentedTabs';
 import { TeachAndSylhetiCards, VoiceSettingsCard } from '../src/va/VoiceAndTeachCards';
+import { activeRoleIds, rolePatch, toggleRole } from '../src/va/roles';
 import { typography } from '../src/theme';
 
 type RulesTab = 'main' | 'categories' | 'speed' | 'spam';
@@ -167,20 +168,32 @@ export default function RulesScreen() {
                   </View>
                 </Card>
 
-                <Card icon="account-tie-outline" title={bn ? 'সহকারীর ভূমিকা' : 'Assistant role'}>
-                  <InfoHint text={bn ? 'সহকারী এখন কোন ভূমিকায় উত্তর দেবে তা ১ ট্যাপে বাছুন বা নিজের মতো নতুন রোল বানান।' : 'Pick a role or create your own custom assistant role.'} />
+                <Card icon="account-tie-outline" title={bn ? 'সহকারীর ভূমিকা' : 'Assistant roles'}>
+                  <InfoHint text={bn ? 'একসঙ্গে দুটি, তিনটি বা সবগুলো ভূমিকাই চালু রাখতে পারবেন — একটা চালু করলে বাকিগুলো বন্ধ হবে না। চালু সব ভূমিকা মিলেই সহকারী উত্তর দেবে। কোনো নির্দেশে সংঘর্ষ হলে নিরাপদ নিয়ম চলবে: ব্যক্তিগত তথ্যের সুরক্ষা সবার উপরে, আর “শুধু জরুরি ফিল্টার” চালু থাকলে অজরুরি উত্তর নিজে না গিয়ে আপনার কাছে ধরা থাকবে। অন্তত একটি ভূমিকা চালু রাখতে হবে।' : 'Keep two, three or all roles on together — turning one on never turns another off. If instructions conflict, the safe rule wins: private information is protected first, and with the urgent-only filter on, non-urgent replies wait for you. At least one role stays on.'} />
+                  {(c.custom_roles ?? []).length > 1 && activeRoleIds(c).length < (c.custom_roles ?? []).length ? (
+                    <AppButton variant="secondary" icon="check-all" label={bn ? 'সবগুলো ভূমিকা একসঙ্গে চালু করুন' : 'Turn all roles on together'}
+                      onPress={() => void save(rolePatch((c.custom_roles ?? []).map((r) => r.id)))} />
+                  ) : null}
                   {(c.custom_roles ?? []).map((r) => {
-                    const active = c.active_role === r.id;
+                    const active = activeRoleIds(c).includes(r.id);
                     return (
                       <View key={r.id} style={{ padding: 16, borderRadius: 24, borderWidth: 1, borderColor: active ? colors.primary : colors.border, backgroundColor: active ? colors.primaryTint : colors.surfaceMuted, gap: 4 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                          <Text style={[typography.callout, { color: active ? colors.primary : colors.textPrimary, flex: 1 }]}>{r.name}{active ? (bn ? ' (সক্রিয় ✓)' : ' (Active ✓)') : ''}</Text>
+                          <Text style={[typography.callout, { color: active ? colors.primary : colors.textPrimary, flex: 1 }]}>{r.name}{active ? (bn ? ' (চালু আছে ✓)' : ' (On ✓)') : ''}</Text>
                           <View style={{ flexDirection: 'row', gap: 6 }}>
-                            {!active ? (
-                              <Pressable accessibilityRole="button" onPress={() => void save({ active_role: r.id })} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.primary }}>
-                                <Text style={[typography.label, { color: colors.onPrimary }]}>{bn ? 'চালু করুন' : 'Activate'}</Text>
-                              </Pressable>
-                            ) : null}
+                            <Pressable
+                              accessibilityRole="switch"
+                              accessibilityState={{ checked: active }}
+                              accessibilityLabel={bn ? `${r.name} ভূমিকা ${active ? 'বন্ধ' : 'চালু'} করুন` : `Turn ${r.name} ${active ? 'off' : 'on'}`}
+                              onPress={() => {
+                                const next = toggleRole(activeRoleIds(c), r.id);
+                                if (next.blockedLast) { showSnackbar(bn ? 'অন্তত একটি ভূমিকা চালু রাখুন' : 'Keep at least one role on', 'info'); return; }
+                                void save(rolePatch(next.ids));
+                              }}
+                              style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: active ? colors.surface : colors.primary, borderWidth: active ? 1 : 0, borderColor: colors.primary }}
+                            >
+                              <Text style={[typography.label, { color: active ? colors.primary : colors.onPrimary }]}>{active ? (bn ? 'বন্ধ করুন' : 'Turn off') : (bn ? 'চালু করুন' : 'Turn on')}</Text>
+                            </Pressable>
                             {!r.builtin ? (
                               <Pressable accessibilityRole="button" onPress={() => setDropRole(r)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.danger }}>
                                 <Text style={[typography.label, { color: colors.danger }]}>{bn ? 'মুছুন' : 'Delete'}</Text>
@@ -202,7 +215,8 @@ export default function RulesScreen() {
                     onPress={() => {
                       const id = `role_${Date.now()}`;
                       const next: CustomRole[] = [...(c.custom_roles ?? []), { id, name: newRoleName.trim(), tone: 'warm', auto_level: 'balanced', instruction: newRoleInstr.trim(), builtin: false }];
-                      void save({ custom_roles: next, active_role: id }).then((ok) => { if (ok) { setNewRoleName(''); setNewRoleInstr(''); } });
+                      // নতুন ভূমিকা আগের চালুগুলোর সঙ্গে একসঙ্গে চালু হয় — আগেরগুলো বন্ধ হয় না।
+                      void save({ custom_roles: next, ...rolePatch([...activeRoleIds(c), id]) }).then((ok) => { if (ok) { setNewRoleName(''); setNewRoleInstr(''); } });
                     }}
                   />
                 </Card>
@@ -225,8 +239,8 @@ export default function RulesScreen() {
                   setDropRole(null);
                   if (!target) return;
                   const next = (c.custom_roles ?? []).filter((x) => x.id !== target.id);
-                  const nextActive = c.active_role === target.id ? (next[0]?.id ?? 'personal_secretary') : c.active_role;
-                  void save({ custom_roles: next, active_role: nextActive });
+                  const remaining = activeRoleIds(c).filter((id) => id !== target.id);
+                  void save({ custom_roles: next, ...rolePatch(remaining.length ? remaining : [next[0]?.id ?? 'personal_secretary']) });
                 }}
               />
             </>

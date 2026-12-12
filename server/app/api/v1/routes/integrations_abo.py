@@ -166,7 +166,7 @@ async def _notify_owner_bg(text: str, priority: int) -> None:
             stand_in = WaContact(phone="abo:alerts", channel="device", name="ABO Enterprise",
                                  is_family=False, is_vip=False)
             d = brain.Decision(priority=priority, summary=text, notify=True)
-            await alerts.push_owner(db, cfg, stand_in, d, label="ABO")
+            await alerts.push_owner(db, cfg, stand_in, d, label="ABO", open_path="alerts")
     except Exception:  # noqa: BLE001 — a failed owner alert must never surface anywhere
         logger.exception("ABO owner notify failed")
 

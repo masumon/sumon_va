@@ -318,7 +318,7 @@ async def test_cron_reminds_only_for_confirmed_tasks_once_per_stage(Session, mon
         k.update(enabled=True, reminders={"unanswered_min": 0, "only_important": True, "task_lead_min": 60})
         return k
 
-    async def fake_push(db, conf, contact, d, label=None):
+    async def fake_push(db, conf, contact, d, label=None, **k):
         sent.append((d.summary, label))
         return True
 

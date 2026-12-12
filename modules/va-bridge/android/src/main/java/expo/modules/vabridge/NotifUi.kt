@@ -277,13 +277,49 @@ object NotifUi {
     } catch (_: Exception) { null }
   }
 
-  /** Opens the chat in the app ("contact?id=…"), or just the app. Same rule as the alert tap. */
+  // ---- where a tap lands ----
+  // One small vocabulary, shared with the server (alerts.OPEN_PAGES) and the
+  // app (src/va/deepLink.ts): a bare page name from this allowlist,
+  // "inbox?view=…" with a known view, or "contact?id=<uuid>" for that chat.
+  // Anything else is invalid and the tap safely opens the app home instead —
+  // never a crash, never an arbitrary route from a stray payload.
+  private val OPEN_PAGES = setOf(
+    "inbox", "alerts", "tasks", "digest", "health", "ai", "call-log",
+    "followup", "pending", "tracking", "settings", "setup", "report",
+    "login", "channels", "communication", "coex", "memory", "routine",
+    "rules", "more", "profile", "about", "master-plan",
+  )
+  private val OPEN_INBOX_VIEWS = setOf(
+    "waiting", "urgent", "held", "drafts", "vip", "family", "business",
+    "personal", "social", "failed", "spam", "done", "all",
+  )
+
+  /** The path itself when it is a known destination, else null. */
+  fun validOpenPath(openPath: String): String? {
+    val p = openPath.trim().removePrefix("/")
+    return when {
+      p in OPEN_PAGES -> p
+      Regex("""^contact\?id=[0-9a-fA-F-]{32,36}$""").matches(p) -> p
+      p.startsWith("inbox?view=") && p.removePrefix("inbox?view=") in OPEN_INBOX_VIEWS -> p
+      else -> null
+    }
+  }
+
+  /**
+   * Opens the alert's own place in the app (its chat, the tasks page, the
+   * digest, …) — also when the app was fully closed: the deep-link intent
+   * starts MainActivity (singleTask) and expo-router lands on that route.
+   * An unknown or empty path just opens the app home. Same rule everywhere:
+   * the alert tap, its "খুলুন" button, the group summary, the reply redraw.
+   */
   fun openPendingIntent(ctx: Context, openPath: String, code: Int): PendingIntent? = try {
-    val intent = if (Regex("""^contact\?id=[0-9a-fA-F-]{32,36}$""").matches(openPath)) {
-      Intent(Intent.ACTION_VIEW, android.net.Uri.parse("sumonva://$openPath")).setPackage(ctx.packageName)
+    val dest = validOpenPath(openPath)
+    val intent = if (dest != null) {
+      Intent(Intent.ACTION_VIEW, android.net.Uri.parse("sumonva://$dest")).setPackage(ctx.packageName)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     } else {
       ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
+        ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     }
     intent?.let { PendingIntent.getActivity(ctx, code, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) }
   } catch (_: Exception) { null }

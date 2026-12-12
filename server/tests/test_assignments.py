@@ -105,8 +105,8 @@ def alerts_sent(monkeypatch):
     async def fake_presence(db, cfg):
         return cfg
 
-    async def fake_push(db, cfg, contact, d, label=None):
-        sent.append({"who": contact.name, "p": d.priority, "summary": d.summary, "note": d.note})
+    async def fake_push(db, cfg, contact, d, label=None, open_path=None):
+        sent.append({"who": contact.name, "p": d.priority, "summary": d.summary, "note": d.note, "open_path": open_path})
         return True
 
     monkeypatch.setattr(wa_flow.wcfg, "load_config", fake_cfg)

@@ -11,6 +11,7 @@ import { AppBottomSheet } from '../src/ui/AppBottomSheet';
 import { useAppPreferences } from '../src/app/AppPreferences';
 import { formatBangladeshNumber } from '../src/i18n/date-time';
 import { va, clearApiCache, type Contact, type Task, errTone } from '../src/va/api';
+import { activeRoleNames } from '../src/va/roles';
 import { useLoad } from '../src/va/hooks';
 import { useShell } from '../src/va/shell';
 import { snapshotAgeLabel, stalenessLevel } from '../src/va/staleness';
@@ -194,7 +195,7 @@ export default function DashboardScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
           <View style={{ flex: 1 }}>
             <Text style={{ color: heroSoft, fontSize: 11.5, fontWeight: '700', letterSpacing: 0.3 }}>
-              {c?.custom_roles?.find((r) => r.id === c.active_role)?.name || (bn ? 'ব্যক্তিগত সহকারী' : 'Personal Assistant')}
+              {activeRoleNames(c) || (bn ? 'ব্যক্তিগত সহকারী' : 'Personal Assistant')}
             </Text>
             <Text style={{ color: heroInk, fontSize: 24, fontWeight: '800', marginTop: 2, lineHeight: 32 }}>{welcome}</Text>
             <Text style={{ color: heroInk, fontSize: 16, fontWeight: '800', marginTop: 6 }}>{bn ? 'এখন কী করবেন?' : 'What to do now?'}</Text>

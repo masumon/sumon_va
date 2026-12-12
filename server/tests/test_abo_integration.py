@@ -45,8 +45,8 @@ def make_client(Session, monkeypatch, calls: list):
     """The app under test + a push_owner spy recording (priority, summary, who)."""
     Sess, _ = Session
 
-    async def spy(db, cfg, contact, d, label=None):
-        calls.append({"priority": d.priority, "summary": d.summary, "who": contact.name, "label": label})
+    async def spy(db, cfg, contact, d, label=None, open_path=None):
+        calls.append({"priority": d.priority, "summary": d.summary, "who": contact.name, "label": label, "open_path": open_path})
         return True
 
     monkeypatch.setattr(alerts, "push_owner", spy)
@@ -93,6 +93,7 @@ async def test_alert_stored_with_bangla_text_and_owner_notified(Session, monkeyp
     assert n.meta["payload"] == ALERT and n.meta["automation"] == "backup" and n.is_read is False
     # background notify fired once, at normal priority for a warning, with the full Bangla text
     assert len(calls) == 1 and calls[0]["priority"] == abo.PRIO_WARNING
+    assert calls[0]["open_path"] == "alerts"  # tap lands in the notification centre
     assert calls[0]["who"] == "ABO Enterprise" and "⚠️ ABO-র নিজে চলা কাজে সমস্যা" in calls[0]["summary"]
 
 

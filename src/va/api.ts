@@ -167,7 +167,10 @@ export type AssistantConfig = {
   presence_draft_when_active?: boolean;
   owner_whatsapp?: string;
   owner_alert_to_number?: boolean;
+  /** প্রথম চালু ভূমিকা (পুরনো সংস্করণের জন্য); সব চালু ভূমিকা active_roles-এ। */
   active_role?: string;
+  /** একসঙ্গে চালু সব ভূমিকা। পুরনো সার্ভার/তথ্যে নেই — তখন active_role-ই একমাত্র চালু। */
+  active_roles?: string[];
   custom_roles?: CustomRole[];
   automation?: { auto_spam_clean?: boolean; auto_callback_done?: boolean; daily_briefing?: boolean; briefing_time?: string };
   grouping?: { window_min: number };

@@ -161,11 +161,11 @@ async def suggest_reply(db: AsyncSession, contact_id: uuid.UUID, instruction: st
     address = dw.address_for(c)
     fallback = dw.rule_draft(pat, lang, address, family, variant)
     base = {"pattern": pat.label, "kind": pat.kind, "private": private, "note": PRIVATE_NOTE if private else "", "tone": tone,
-            "role": str(role.get("id") or "")}
+            "role": str(role.get("id") or ""), "roles": [str(x) for x in (role.get("ids") or [])]}
 
     thread = "\n".join(f"{'সে' if m.direction == 'in' else 'আমি'}: {words(m)[:240]}" for m in msgs)
     p = c.profile or {}
-    role_line = f"সক্রিয় রোল: {role.get('name', '')} — {role.get('instruction', '')}\n" if role.get("instruction") else ""
+    role_line = f"সক্রিয় ভূমিকা: {role.get('name', '')} — {role.get('instruction', '')}\n"
     rel_str = (c.relation or "").strip()
     persona_rule = (
         "আচরণ ও সুর: এটি পরিবারের/কাছের মানুষ — আপন, উষ্ণ ও ঘরোয়া সুরে কথা বলো।\n"
@@ -187,7 +187,7 @@ async def suggest_reply(db: AsyncSession, contact_id: uuid.UUID, instruction: st
         + persona_rule
         + role_line
         + _clone_dna_block(cfg, c)
-        + brain.ai_context(cfg)
+        + brain.ai_context(cfg, include_roles=False)
     )
     user = (f"PROFILE: সম্বোধন={address or c.name or ''}; সুর={p.get('tone', '')}; সম্পর্ক={c.relation or ''}; বৈশিষ্ট্য={p.get('reply_length') or p.get('style', '')}\n"
             f"শেষ বার্তার ধরন: {pat.label} — {pat.hint}\n"
@@ -262,7 +262,7 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
         if lang == "en"
         else "ভাষা নিয়ম: প্রেরক বাংলা/বাংলিশে লিখেছে, তাই স্বাভাবিক ভদ্র বাংলায় উত্তর দাও। প্রেরক সালাম না দিলে কখনোই 'ওয়ালাইকুম আসসালাম' লিখবে না।\n"
     )
-    role_line = f"সক্রিয় রোল ({role.get('name', '')}): {role.get('instruction', '')}\n" if role.get("instruction") else ""
+    role_line = f"সক্রিয় ভূমিকা ({role.get('name', '')}): {role.get('instruction', '')}\n"
     dna_line = _clone_dna_block(cfg, contact)
     # M021: answer ONLY the current question, in this person's language and
     # relationship tone — never a shop/product template unless THEY asked
@@ -296,7 +296,7 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
         "প্রসঙ্গের বাইরে যাবে না, আগের কোনো টেমপ্লেট টেনে আনবে না। "
         + tone_line + shop_line
         + "নিজে থেকে দাম, তারিখ, টাকা বা কোনো প্রতিশ্রুতি বানাবে না; শুধু NOTES, বাকি কাজ ও বর্তমান অবস্থার তথ্য ব্যবহার করো।\n"
-        + role_line + dna_line + brain.ai_context(cfg)
+        + role_line + dna_line + brain.ai_context(cfg, include_roles=False)
     )
     user = (
         f"অবস্থা: {st['label']} ({_status_say(cfg, st)}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"

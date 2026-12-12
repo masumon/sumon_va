@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notification small icon (the new logo silhouette) is looked up by NAME
+     at runtime (Resources.getIdentifier in PollService.smallIcon), because the
+     va-bridge module cannot reference the app module's R class. The release
+     build shrinks resources (enableShrinkResourcesInReleaseBuilds=true), and a
+     resource referenced only by a name string looks "unused" to the shrinker:
+     without this keep rule it was stripped from the installed release APK, so
+     the new logo never appeared in the notification shade even though the code
+     was correct. Keep it (and the launcher mipmaps, for the same reason). -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@drawable/notification_icon,@mipmap/ic_launcher,@mipmap/ic_launcher_round" />
