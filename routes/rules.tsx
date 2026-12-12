@@ -143,6 +143,7 @@ export default function RulesScreen() {
                 title={bn ? 'আরও বিস্তারিত দেখুন (দ্বিতীয় WhatsApp, ভূমিকা ও সময়সূচি)' : 'Show more details (second WhatsApp, roles & routine)'}
               >
                 <Card icon="whatsapp" title={bn ? 'আমার দ্বিতীয় WhatsApp নম্বর (সব খবর)' : 'My second WhatsApp number'}>
+                  <ToggleRow icon="bell-ring-outline" label={bn ? 'নম্বরে alert পাঠান' : 'Send alerts to the number'} hint={bn ? 'চালু থাকলে জরুরি জানান, সারাংশ ও রিপোর্ট এই নম্বরে যাবে (আগে WhatsApp, না গেলে SMS)। বন্ধ থাকলে নম্বরে কিছুই যাবে না — WhatsApp-ও নয়, SMS-ও নয়। একই জানান বারবার যাবে না।' : 'On: alerts, summaries and reports go to this number (WhatsApp first, SMS only if that fails). Off: nothing goes to the number at all. The same alert is never repeated.'} value={c.owner_alert_to_number ?? true} onChange={(v) => void save({ owner_alert_to_number: v })} />
                   <Field label={bn ? 'খবর পাওয়ার WhatsApp নম্বর' : 'Second WhatsApp number'} value={ownerWa ?? (c.owner_whatsapp ?? '')} onChangeText={setOwnerWa} placeholder={bn ? 'যেমন: 017XXXXXXXX' : 'e.g. 017XXXXXXXX'} hint={bn ? 'বট দেখার সময় না পেলেও জরুরি জানান, খসড়া ও সারাংশ আপনার এই আলাদা WhatsApp নম্বরে যাবে।' : 'Urgent alerts & summaries also go to this number.'} />
                   <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                     <View style={{ flex: 1 }}>
@@ -157,7 +158,7 @@ export default function RulesScreen() {
                         onPress={() => {
                           setSendingReport(true);
                           void va.sendOwnerReport()
-                            .then((r) => showSnackbar(r.whatsapp_queued ? (bn ? '✓ রিপোর্ট WhatsApp-এ পাঠানো হয়েছে' : 'Report queued for WhatsApp') : (bn ? '✓ রিপোর্ট Telegram-এ পাঠানো হয়েছে' : 'Report sent to Telegram'), 'success'))
+                            .then((r) => showSnackbar(r.whatsapp_queued ? (bn ? '✓ রিপোর্ট WhatsApp-এ পাঠানোর জন্য দেওয়া হয়েছে' : 'Report queued for WhatsApp') : (bn && r.note_bn ? r.note_bn : r.telegram ? (bn ? '✓ রিপোর্ট Telegram-এ পাঠানো হয়েছে' : 'Report sent to Telegram') : (bn ? 'রিপোর্ট নম্বরে যায়নি' : 'Report not sent to the number')), r.whatsapp_queued || r.telegram ? 'success' : 'info'))
                             .catch((e: unknown) => showSnackbar(e instanceof Error ? e.message : '', errTone(e)))
                             .finally(() => setSendingReport(false));
                         }}

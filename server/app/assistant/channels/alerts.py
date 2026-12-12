@@ -421,7 +421,16 @@ def normalize_owner_number(raw: str) -> str:
     return digits if 8 <= len(digits) <= 15 else num[:80]
 
 
-def _queue_owner_whatsapp(db: AsyncSession, cfg: dict[str, Any] | None, text: str) -> bool:
+OWNER_ALERT_DEDUP_HOURS = 6  # the same alert/report text to the owner's number at most once in this window
+
+
+def owner_alert_to_number_on(cfg: dict[str, Any] | None) -> bool:
+    """The owner's "নম্বরে alert পাঠান" switch. Default ON (the old behaviour,
+    shown honestly in the app); only an explicit False turns it off."""
+    return (cfg or {}).get("owner_alert_to_number") is not False
+
+
+async def _queue_owner_whatsapp(db: AsyncSession, cfg: dict[str, Any] | None, text: str) -> bool:
     """If the owner configured a personal 2nd WhatsApp number (`owner_whatsapp`), queue a phone relay command.
 
     WhatsApp FIRST: the phone tries the WhatsApp reply box, then opening the
@@ -430,17 +439,39 @@ def _queue_owner_whatsapp(db: AsyncSession, cfg: dict[str, Any] | None, text: st
     SMS is only the phone's last fallback when WhatsApp truly fails, and the
     phone reports that honestly in the command ack instead of pretending the
     WhatsApp send succeeded.
+
+    The owner's switch gates everything here — this is the single choke
+    point for alerts, digests and reports to that number, so OFF means no
+    WhatsApp and no SMS fallback either. The same text is also de-duplicated:
+    an identical alert already queued/sent within the cooldown window (or
+    still pending) is not queued again, so one alert never nags repeatedly.
     """
+    if not owner_alert_to_number_on(cfg):
+        return False
     num = normalize_owner_number(str((cfg or {}).get("owner_whatsapp") or ""))
     if not num or not text:
         return False
-    db.add(InboxCommand(device_id=None, kind="owner_wa", target=num[:80], body=text[:600]))
+    body = text[:600]
+    from sqlalchemy import or_, select
+
+    since = flow.utcnow() - timedelta(hours=OWNER_ALERT_DEDUP_HOURS)
+    dup = (await db.execute(
+        select(InboxCommand.id).where(
+            InboxCommand.kind == "owner_wa",
+            InboxCommand.target == num[:80],
+            InboxCommand.body == body,
+            or_(InboxCommand.created_at >= since, InboxCommand.done_at.is_(None)),
+        ).limit(1)
+    )).first()
+    if dup:
+        return False
+    db.add(InboxCommand(device_id=None, kind="owner_wa", target=num[:80], body=body))
     return True
 
 
 async def relay_to_owner_whatsapp(db: AsyncSession, cfg: dict[str, Any], text: str) -> bool:
     """Explicitly send an organized update to the owner's 2nd WhatsApp number."""
-    if not _queue_owner_whatsapp(db, cfg, text):
+    if not await _queue_owner_whatsapp(db, cfg, text):
         return False
     await db.commit()
     wake.notify()
@@ -479,7 +510,7 @@ async def send_owner_report(db: AsyncSession, cfg: dict[str, Any]) -> dict[str, 
             tg_ok = True
         except Exception:  # noqa: BLE001
             logger.warning("owner report telegram failed", exc_info=True)
-    wa_ok = _queue_owner_whatsapp(db, cfg, text)
+    wa_ok = await _queue_owner_whatsapp(db, cfg, text)
     if wa_ok:
         await db.commit()
         wake.notify()
@@ -490,7 +521,12 @@ async def send_owner_report(db: AsyncSession, cfg: dict[str, Any]) -> dict[str, 
     return {"text": text, "telegram": tg_ok, "whatsapp_queued": wa_ok,
             "channel": "whatsapp_first_sms_fallback" if wa_ok else "telegram_only" if tg_ok else "none",
             "note_bn": ("রিপোর্ট WhatsApp-এ পাঠানোর জন্য ফোনে পাঠানো হয়েছে — WhatsApp-এ না গেলে তবেই SMS যাবে, আর কোন পথে গেল তা জানা যাবে।"
-                        if wa_ok else "WhatsApp রিপোর্টের নম্বর সেট করা নেই, তাই WhatsApp-এ রিপোর্ট যায়নি।")}
+                        if wa_ok else
+                        "“নম্বরে alert পাঠান” বন্ধ আছে, তাই রিপোর্ট নম্বরে যায়নি (WhatsApp/SMS কোনোটাই নয়)। চালু করতে নিয়ম পাতায় বোতামটি on করুন।"
+                        if not owner_alert_to_number_on(cfg) else
+                        "WhatsApp রিপোর্টের নম্বর সেট করা নেই, তাই WhatsApp-এ রিপোর্ট যায়নি।"
+                        if not normalize_owner_number(str((cfg or {}).get("owner_whatsapp") or "")) else
+                        "একই রিপোর্ট কিছুক্ষণ আগেই নম্বরে গেছে, তাই আবার পাঠানো হয়নি।")}
 
 
 async def yesterday_counts(db: AsyncSession, now: datetime | None = None) -> dict[str, int]:
@@ -628,7 +664,7 @@ async def send_held_digest(db: AsyncSession, cfg: dict[str, Any]) -> int:
         except Exception:  # noqa: BLE001
             logger.warning("held digest telegram failed", exc_info=True)
     db.add(InboxCommand(device_id=None, kind="alert", target="p2", body=text[:400]))
-    _queue_owner_whatsapp(db, cfg, text)
+    await _queue_owner_whatsapp(db, cfg, text)
     await db.commit()
     wake.notify()
     return len(phone_items)
@@ -710,7 +746,7 @@ async def send_app_digest(db: AsyncSession) -> bool:
             from app.assistant import wa_config as wcfg
 
             app_cfg = await wcfg.load_config(db, scope="app")
-        _queue_owner_whatsapp(db, app_cfg, text)
+        await _queue_owner_whatsapp(db, app_cfg, text)
     except Exception:  # noqa: BLE001
         pass
     if digest_held:  # digested = consumed, in the DB as in the legacy blob
@@ -788,7 +824,7 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
         except Exception:  # noqa: BLE001 — the matrix must never break alerting
             pass
         db.add(InboxCommand(device_id=None, kind="alert", target=target, body=text[:400], msg_id=contact.id))  # alerts: msg_id = the CONTACT, so a tap opens that chat
-        _queue_owner_whatsapp(db, cfg, text)
+        await _queue_owner_whatsapp(db, cfg, text)
         today = now.strftime("%Y-%m-%d")
         await flow._set_val(db, "inbox_alerts", f"{today}:{await _count_today(db, today) + 1}")
         await db.commit()

@@ -58,3 +58,35 @@ async def test_send_owner_report_without_number_is_honest(Session):
         assert "সেট করা নেই" in res["note_bn"]
         cmds = (await s.execute(select(InboxCommand).where(InboxCommand.kind == "owner_wa"))).scalars().all()
         assert cmds == []
+
+
+@pytest.mark.asyncio
+async def test_alert_to_number_off_sends_nothing(Session):
+    """“নম্বরে alert পাঠান” OFF: no command is queued, so neither WhatsApp
+    nor the phone's SMS fallback can reach the number."""
+    async with Session() as s:
+        cfg = {"owner_whatsapp": "01711223344", "owner_alert_to_number": False}
+        res = await alerts.send_owner_report(s, cfg)
+        assert res["whatsapp_queued"] is False
+        assert "বন্ধ আছে" in res["note_bn"]
+        assert await alerts.relay_to_owner_whatsapp(s, cfg, "জরুরি জানান") is False
+        cmds = (await s.execute(select(InboxCommand).where(InboxCommand.kind == "owner_wa"))).scalars().all()
+        assert cmds == []
+
+
+@pytest.mark.asyncio
+async def test_same_alert_not_repeated(Session):
+    """The same alert text to the number is queued once, not again and again."""
+    async with Session() as s:
+        cfg = {"owner_whatsapp": "01711223344", "owner_alert_to_number": True}
+        assert await alerts.relay_to_owner_whatsapp(s, cfg, "জরুরি জানান: একই কথা") is True
+        assert await alerts.relay_to_owner_whatsapp(s, cfg, "জরুরি জানান: একই কথা") is False
+        assert await alerts.relay_to_owner_whatsapp(s, cfg, "জরুরি জানান: অন্য কথা") is True
+        cmds = (await s.execute(select(InboxCommand).where(InboxCommand.kind == "owner_wa"))).scalars().all()
+        assert len(cmds) == 2
+
+
+def test_alert_to_number_default_is_on_and_honest():
+    assert alerts.owner_alert_to_number_on({}) is True
+    assert alerts.owner_alert_to_number_on(None) is True
+    assert alerts.owner_alert_to_number_on({"owner_alert_to_number": False}) is False

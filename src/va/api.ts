@@ -166,6 +166,7 @@ export type AssistantConfig = {
   call_tactical_reply?: boolean;
   presence_draft_when_active?: boolean;
   owner_whatsapp?: string;
+  owner_alert_to_number?: boolean;
   active_role?: string;
   custom_roles?: CustomRole[];
   automation?: { auto_spam_clean?: boolean; auto_callback_done?: boolean; daily_briefing?: boolean; briefing_time?: string };

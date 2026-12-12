@@ -203,6 +203,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "presence_draft_when_active": True,  # when the phone screen is on and touched within 90s, make a draft instead of auto-sending
     "call_tactical_reply": True,         # tactful status-aware & context-aware reply on missed/incoming calls + callback task
     "owner_whatsapp": "",                # owner's personal 2nd WhatsApp number for receiving organized updates & urgent alerts
+    "owner_alert_to_number": True,       # "নম্বরে alert পাঠান" switch: False = no alert/report to that number at all (WhatsApp or SMS)
     # All 15 unified categories across every channel (family/personal default auto=False for strict safety).
     "categories": {
         "business": {"auto": True},
