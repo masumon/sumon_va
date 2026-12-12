@@ -54,3 +54,26 @@ export function voiceListenHint(bn: boolean): string {
 export function voiceListenPill(bn: boolean): string {
   return bn ? 'সহকারীর সঙ্গে কথা · খুললেই শুনবে' : 'Talking with assistant · listens on open';
 }
+
+export type VoicePanelState = 'idle' | 'listening' | 'thinking' | 'speaking';
+
+/**
+ * ভয়েস প্যানেলের অবস্থা — এক নজরে বোঝা যায় এমন সহজ বাংলা:
+ * বড় করে কী হচ্ছে (শুনছি/ভাবছি/বলছি), নিচে ছোট করে এখন কী করতে হবে।
+ */
+export function voicePanelState(state: VoicePanelState, bn: boolean): { title: string; hint: string } {
+  if (!bn) {
+    switch (state) {
+      case 'listening': return { title: 'Listening…', hint: 'Please speak now' };
+      case 'thinking': return { title: 'Thinking…', hint: 'Please wait a moment' };
+      case 'speaking': return { title: 'Speaking…', hint: 'Tap Stop to interrupt' };
+      default: return { title: 'Ready', hint: 'Tap the mic to speak' };
+    }
+  }
+  switch (state) {
+    case 'listening': return { title: 'শুনছি…', hint: 'এবার বলুন' };
+    case 'thinking': return { title: 'ভাবছি…', hint: 'একটু অপেক্ষা করুন' };
+    case 'speaking': return { title: 'বলছি…', hint: 'থামাতে চাইলে “থামান” চাপ দিন' };
+    default: return { title: 'তৈরি আছি', hint: 'বলতে মাইকে চাপ দিন' };
+  }
+}

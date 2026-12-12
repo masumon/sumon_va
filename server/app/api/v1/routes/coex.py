@@ -93,11 +93,11 @@ def _text_of(m: dict[str, Any]) -> tuple[str, str, str]:
                                         coexist.scalar_str(sub.get("address"), 300)) if p)
         lat, lon = sub.get("latitude"), sub.get("longitude")
         coords = f"{lat},{lon}" if isinstance(lat, (int, float)) and not isinstance(lat, bool) else ""
-        return "other", f"[লোকেশন: {label or coords or 'লোকেশন'}]", ""
+        return "other", f"[জায়গা: {label or coords or 'জায়গা'}]", ""
     if t == "sticker":
         return "other", "[স্টিকার]", coexist.scalar_str(sub.get("id"), 120)
     if t == "reaction":
-        return "other", f"[রিঅ্যাকশন: {coexist.scalar_str(sub.get('emoji'), 12) or '👍'}]", ""
+        return "other", f"[ইমোজি সাড়া: {coexist.scalar_str(sub.get('emoji'), 12) or '👍'}]", ""
     if t == "contacts":  # Phase 9: parse the vCard (name/phone) instead of dropping it to "[contacts]"
         return "other", coexist.parse_contact_card(msg)[0], ""
     if t in ("poll", "poll_update"):  # Phase 9: parse question/options/votes instead of "[poll]"
@@ -400,14 +400,14 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                         await coexist.history(db, cfg, val, _text_of)
                 except Exception:  # noqa: BLE001 — a poison history change loses only itself
                     continue
-                await _safe_record_event(field, "পুরোনো চ্যাট সিঙ্ক", pid)
+                await _safe_record_event(field, "পুরোনো চ্যাট মিলিয়ে নেওয়া", pid)
             elif field == "smb_app_state_sync":
                 try:
                     async with db.begin_nested():
                         await coexist.contacts_sync(db, val)
                 except Exception:  # noqa: BLE001
                     continue
-                await _safe_record_event(field, "ফোনের কন্ট্যাক্ট সিঙ্ক", pid)
+                await _safe_record_event(field, "ফোনের পরিচিতজন মিলিয়ে নেওয়া", pid)
             elif field == "account_update":
                 # Identifiers, when present, must match this account (entry id = WABA id).
                 expected = {"phone_number_id": creds.get("phone_number_id"), "waba_id": creds.get("waba_id")}
@@ -513,16 +513,16 @@ async def coex_status(db: AsyncSession = Depends(get_db), _a: str = Depends(owne
     master_on = wcfg.is_active(cfg)
     voice_cfg = cfg.get("voice") or {"mode": "TEXT_AND_VOICE", "gender": "male", "on_text_inbound": False, "fallback_to_text": True}
     checks = [
-        {"key": "creds", "label": "Phone Number ID ও Access Token", "ok": has_creds, "detail": "দুটোই বসানো আছে" if has_creds else "চাবি বসানো বাকি"},
-        {"key": "app_secret", "label": "App Secret যাচাই", "ok": has_secret, "detail": "সুরক্ষিতভাবে সংরক্ষিত" if has_secret else "App Secret বসানো বাকি"},
-        {"key": "coex_active", "label": "Coexistence সংযোগ (ফোন + সার্ভার)", "ok": coex_ok, "detail": "যুক্ত ও সচল" if coex_ok else (lost or "সংযোগ চালু হয়নি")},
-        {"key": "history", "label": "পুরোনো চ্যাটের ইতিহাস", "ok": bool(hist_msgs or hist_dict.get("done")), "detail": f"{hist_msgs}টি বার্তা ({hist_pct}%)" if hist_msgs else "এখনও সিঙ্ক হয়নি"},
-        {"key": "webhook_verified", "label": "Meta Webhook যাচাই", "ok": bool(hook_verified), "detail": f"যাচাই হয়েছে: {hook_verified}" if hook_verified else "Meta-তে নতুন Webhook URL বসাতে হবে"},
-        {"key": "last_meta_msg", "label": "Meta থেকে লাইভ সিগন্যাল", "ok": bool(hook_ok), "detail": f"সর্বশেষ: {hook_ok}" if hook_ok else "এখনও সিগন্যাল আসেনি"},
-        {"key": "ai_ready", "label": "AI ব্রেইন ও সারাংশ", "ok": ai_ready, "detail": "চালু আছে" if ai_ready else ("AI সুইচ বন্ধ আছে" if not ai_on else "কোনো AI সংযোগ এখন উত্তর দিতে পারছে না")},
-        {"key": "abo_cache", "label": "ABO দোকান ক্যাটালগ সিঙ্ক", "ok": bool(abo_snap.get("synced_at")), "detail": f"হালনাগাদ: {abo_snap.get('synced_at')}" if abo_snap.get("synced_at") else "এখনও সিঙ্ক হয়নি"},
-        {"key": "teach_voice", "label": "শেখানো নিয়ম ও বাংলা ভয়েস", "ok": True, "detail": f"{len(rules)}টি নিয়ম · ভয়েস: {voice_cfg.get('mode', 'TEXT_AND_VOICE')}"},
-        {"key": "master_switch", "label": "সহকারী মূল সুইচ", "ok": master_on, "detail": "জরুরি বন্ধ চালু আছে — অটো-উত্তর থেমে আছে" if emergency_stopped else (f"চালু ({cfg.get('mode', 'auto')})" if master_on else "নিরাপদে বন্ধ (প্রস্তুত হলে চালু করবেন)")},
+        {"key": "creds", "label": "নম্বরের আইডি ও গোপন চাবি", "ok": has_creds, "detail": "দুটোই বসানো আছে" if has_creds else "চাবি বসানো বাকি"},
+        {"key": "app_secret", "label": "গোপন সংকেত যাচাই", "ok": has_secret, "detail": "সুরক্ষিতভাবে সংরক্ষিত" if has_secret else "গোপন সংকেত বসানো বাকি"},
+        {"key": "coex_active", "label": "WhatsApp Business সংযোগ (ফোন + সহকারীর সিস্টেম)", "ok": coex_ok, "detail": "যুক্ত ও সচল" if coex_ok else (lost or "সংযোগ চালু হয়নি")},
+        {"key": "history", "label": "পুরোনো চ্যাটের ইতিহাস", "ok": bool(hist_msgs or hist_dict.get("done")), "detail": f"{hist_msgs}টি বার্তা ({hist_pct}%)" if hist_msgs else "এখনও মিলিয়ে নেওয়া হয়নি"},
+        {"key": "webhook_verified", "label": "Meta সংযোগ যাচাই", "ok": bool(hook_verified), "detail": f"যাচাই হয়েছে: {hook_verified}" if hook_verified else "Meta-তে নতুন সংযোগের ঠিকানা বসাতে হবে"},
+        {"key": "last_meta_msg", "label": "Meta থেকে সরাসরি খবর", "ok": bool(hook_ok), "detail": f"সর্বশেষ: {hook_ok}" if hook_ok else "এখনও খবর আসেনি"},
+        {"key": "ai_ready", "label": "AI বুদ্ধি ও সারাংশ", "ok": ai_ready, "detail": "চালু আছে" if ai_ready else ("AI সুইচ বন্ধ আছে" if not ai_on else "কোনো AI সংযোগ এখন উত্তর দিতে পারছে না")},
+        {"key": "abo_cache", "label": "ABO দোকান পণ্যের তালিকা মিলিয়ে নেওয়া", "ok": bool(abo_snap.get("synced_at")), "detail": f"হালনাগাদ: {abo_snap.get('synced_at')}" if abo_snap.get("synced_at") else "এখনও মিলিয়ে নেওয়া হয়নি"},
+        {"key": "teach_voice", "label": "শেখানো নিয়ম ও বাংলা ভয়েস", "ok": True, "detail": f"{len(rules)}টি নিয়ম · ভয়েস: {'লেখা ও ভয়েস' if voice_cfg.get('mode', 'TEXT_AND_VOICE') == 'TEXT_AND_VOICE' else 'শুধু ভয়েস' if voice_cfg.get('mode') == 'VOICE' else 'শুধু লেখা'}"},
+        {"key": "master_switch", "label": "সহকারীর সব চালু/বন্ধ সুইচ", "ok": master_on, "detail": "জরুরি বন্ধ চালু আছে — নিজে উত্তর থেমে আছে" if emergency_stopped else ("চালু (নিজে উত্তর)" if cfg.get('mode', 'auto') == 'auto' else "চালু (শুধু খসড়া)" if master_on else "নিরাপদে বন্ধ (প্রস্তুত হলে চালু করবেন)")},
     ]
     ok_count = sum(1 for c in checks if c["ok"])
 
@@ -555,7 +555,7 @@ async def coex_save_secrets(body: CoexSecretsIn, db: AsyncSession = Depends(get_
     saved = await wcfg.save_secrets(db, patch)
     _audit(db, admin_id, "wa_coex_secrets", None, {"fields": list(patch.keys())})
     await db.commit()
-    return ApiResponse(data={"secrets": wcfg.masked(saved)}, message="WhatsApp Coexistence গোপন তথ্য সংরক্ষিত হয়েছে")
+    return ApiResponse(data={"secrets": wcfg.masked(saved)}, message="WhatsApp Business গোপন তথ্য সংরক্ষিত হয়েছে")
 
 
 @router.post("/admin/wa/coex/test", response_model=ApiResponse)
@@ -614,13 +614,13 @@ async def coex_pair_html(t: str = Query(..., max_length=120), db: AsyncSession =
     es_cfg = creds.get("es_config_id", "")
     html = f"""<!DOCTYPE html>
 <html lang="bn"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>সুমন VA · WhatsApp Coexistence সংযোগ</title>
+<title>সুমন VA · WhatsApp Business সংযোগ</title>
 <style>body{{font-family:system-ui,sans-serif;background:#071913;color:#ecfdf5;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:20px}}
 .card{{max-width:440px;width:100%;background:#0f241d;border:1px solid rgba(52,211,153,.28);border-radius:22px;padding:28px;text-align:center}}
 button{{background:linear-gradient(135deg,#059669,#0d9488);color:#fff;border:0;border-radius:14px;padding:14px 22px;font-size:15px;font-weight:700;width:100%;cursor:pointer;margin-top:16px}}
 p{{color:#a7f3d0;font-size:13px;line-height:1.6}}</style></head>
 <body><div class="card"><h2>📱 সুমন VA · WhatsApp সংযোগ</h2>
-<p>ফোনের WhatsApp Business অ্যাপ চালু রেখেই ২৪ ঘণ্টা ক্লাউড সহকারী যুক্ত করতে নিচের বাটনে চাপুন।</p>
+<p>ফোনের WhatsApp Business অ্যাপ চালু রেখেই ২৪ ঘণ্টা সহকারী যুক্ত রাখতে নিচের বোতামে চাপুন।</p>
 <button onclick="launch()">WhatsApp সংযোগ শুরু করুন</button><p id="st"></p></div>
 <script src="https://connect.facebook.net/en_US/sdk.js" async defer></script>
 <script>
@@ -629,7 +629,7 @@ window.fbAsyncInit=function(){{FB.init({{appId:"{app_id}",autoLogAppEvents:true,
 window.addEventListener("message",e=>{{if(!e.origin.endsWith("facebook.com"))return;try{{const d=JSON.parse(e.data);if(d.type==="WA_EMBEDDED_SIGNUP"&&d.data)metaInfo=d.data;}}catch(_){{}}}});
 function launch(){{
   const st=document.getElementById("st");
-  if(!"{app_id}"||!"{es_cfg}"){{st.textContent="প্রথমে সুমন VA অ্যাপে App ID ও Config ID সংরক্ষণ করুন।";return;}}
+  if(!"{app_id}"||!"{es_cfg}"){{st.textContent="প্রথমে সুমন VA অ্যাপে অ্যাপের পরিচিতি নম্বর ও সংযোগের নম্বর সংরক্ষণ করুন।";return;}}
   FB.login(r=>{{
     const code=r&&r.authResponse&&r.authResponse.code;
     if(!code){{st.textContent="সংযোগ বাতিল হয়েছে।";return;}}
@@ -679,9 +679,9 @@ async def sync_abo_cache(body: AboSyncIn | None = None, db: AsyncSession = Depen
     await db.commit()
     counts = res.get("counts") or {}
     msg = (
-        f"ক্যাটালগ ক্যাশ হালনাগাদ হয়েছে: পণ্য {counts.get('products', 0)}টি, সেবা {counts.get('services', 0)}টি, কম্বো {counts.get('combos', 0)}টি"
+        f"পণ্যের তালিকার জমানো তথ্য হালনাগাদ হয়েছে: পণ্য {counts.get('products', 0)}টি, সেবা {counts.get('services', 0)}টি, কম্বো {counts.get('combos', 0)}টি"
         if res.get("ok")
-        else f"API সংযোগ হয়নি ({res.get('last_error') or 'ত্রুটি'}) — আগের ক্যাশ অক্ষত আছে"
+        else f"সংযোগ হয়নি ({res.get('last_error') or 'ত্রুটি'}) — আগের জমানো তথ্য অক্ষত আছে"
     )
     return ApiResponse(data=res, message=msg)
 
@@ -830,16 +830,16 @@ async def coex_fetch_media(
 ):
     mid = (media_id or "").strip()
     if not mid or len(mid) > 120 or "/" in mid or ".." in mid:
-        raise HTTPException(status_code=400, detail="সঠিক মিডিয়া আইডি নয়")
+        raise HTTPException(status_code=400, detail="এই ফাইলটি খুঁজে পাওয়া যায়নি")
     creds = await wcfg.get_secrets(db)
     if not wa_send.ready(creds):
-        raise HTTPException(status_code=503, detail="WhatsApp Coexistence সংযোগ চালু নেই")
+        raise HTTPException(status_code=503, detail="WhatsApp Business সংযোগ চালু নেই")
     try:
         mime, raw = await wa_send.fetch_media(creds, mid)
     except wa_send.SendError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     if len(raw) > MAX_INLINE_MEDIA_BYTES:
-        raise HTTPException(status_code=413, detail="ফাইলটি ৬ MB-এর বড় — সরাসরি WhatsApp অ্যাপে দেখুন")
+        raise HTTPException(status_code=413, detail="ফাইলটি অনেক বড় — সরাসরি WhatsApp খুলে দেখুন")
     return ApiResponse(data={
         "media_id": mid,
         "mime": mime,
@@ -858,7 +858,7 @@ async def coex_send_voice(
 
     cfg = await wcfg.load_config(db)
     if not wcfg.is_active(cfg):
-        raise HTTPException(status_code=409, detail="মূল সহকারী বা ইমার্জেন্সি স্টপ বন্ধ অবস্থায় আছে — আগে চালু করুন")
+        raise HTTPException(status_code=409, detail="সহকারী বন্ধ আছে বা জরুরি বন্ধ চালু আছে — আগে ঠিক করুন")
     c = await db.get(WaContact, body.contact_id)
     if not c:
         raise HTTPException(status_code=404, detail="ব্যক্তি পাওয়া যায়নি")
@@ -868,7 +868,7 @@ async def coex_send_voice(
         raise HTTPException(status_code=400, detail="ভয়েস নোট সরাসরি শুধু WhatsApp চ্যাটে পাঠানো যায়")
     creds = await wcfg.get_secrets(db)
     if not wa_send.ready(creds):
-        raise HTTPException(status_code=503, detail="WhatsApp Coexistence সংযোগ চালু নেই")
+        raise HTTPException(status_code=503, detail="WhatsApp Business সংযোগ চালু নেই")
 
     tts = await wa_voice_tts.synthesize_bangla_voice(body.text, gender=body.gender)
     if not tts:
@@ -919,18 +919,18 @@ async def coex_send_reaction(
     if not c:
         raise HTTPException(status_code=404, detail="ব্যক্তি পাওয়া যায়নি")
     if c.channel != "whatsapp":
-        raise HTTPException(status_code=400, detail="রিঅ্যাকশন শুধু WhatsApp চ্যাটে কাজ করে")
+        raise HTTPException(status_code=400, detail="ইমোজি সাড়া শুধু WhatsApp চ্যাটে কাজ করে")
     creds = await wcfg.get_secrets(db)
     if not wa_send.ready(creds):
-        raise HTTPException(status_code=503, detail="WhatsApp Coexistence সংযোগ চালু নেই")
+        raise HTTPException(status_code=503, detail="WhatsApp Business সংযোগ চালু নেই")
     res_id = await wa_send.send_reaction(creds, c.phone, body.wa_id, body.emoji)
     if not res_id:
-        raise HTTPException(status_code=502, detail="রিঅ্যাকশন পাঠানো যায়নি")
+        raise HTTPException(status_code=502, detail="ইমোজি সাড়া পাঠানো যায়নি")
     row = (await db.execute(select(WaMessage).where(WaMessage.wa_id == body.wa_id, WaMessage.contact_id == c.id))).scalar_one_or_none()
     if row:
         row.meta = {**(row.meta or {}), "reaction": body.emoji}
         await db.commit()
-    return ApiResponse(data={"ok": True, "emoji": body.emoji}, message=f"রিঅ্যাকশন পাঠানো হয়েছে {body.emoji}")
+    return ApiResponse(data={"ok": True, "emoji": body.emoji}, message=f"ইমোজি সাড়া পাঠানো হয়েছে {body.emoji}")
 
 
 # ── 5. OTP Password Reset for Owner Account ──────────────────────────────────

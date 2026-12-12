@@ -135,7 +135,7 @@ def feed_correction(corrections: dict[str, int], topic: str, person_key: str) ->
     proposal = None
     if tier == "hook":
         proposal = {"topic": topic, "person_key": person_key, "corrections": count,
-                    "status": "proposed", "note": "একই সংশোধন ৩ বার — টেমপ্লেটের প্রস্তাব, মালিকের অনুমোদন লাগবে"}
+                    "status": "proposed", "note": "একই সংশোধন ৩ বার — তৈরি বার্তার প্রস্তাব, মালিকের অনুমোদন লাগবে"}
     return {"tier": tier, "count": count, "proposal": proposal}
 
 

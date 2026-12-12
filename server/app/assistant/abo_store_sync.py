@@ -161,7 +161,7 @@ async def _save_cached_store(db: AsyncSession, snapshot: dict[str, Any]) -> None
                 data_type="json",
                 is_secret=False,
                 is_editable=False,
-                description="ABO Enterprise API থেকে সিঙ্ক করা লোকাল ক্যাটালগ ক্যাশ",
+                description="ABO Enterprise থেকে মিলিয়ে এখানে জমানো পণ্যের তালিকা",
             )
         )
     await db.commit()
@@ -385,7 +385,7 @@ async def sync_abo_store(
             next_snap["last_error"] = "; ".join(errors) if errors else None
             _COOLDOWN_UNTIL = 0.0
         else:
-            next_snap["last_error"] = "; ".join(errors) or "সিঙ্ক ব্যর্থ হয়েছে"
+            next_snap["last_error"] = "; ".join(errors) or "মিলিয়ে নেওয়া ব্যর্থ হয়েছে"
             _COOLDOWN_UNTIL = time.monotonic() + _ERROR_COOLDOWN_SEC
 
         await _save_cached_store(db, next_snap)

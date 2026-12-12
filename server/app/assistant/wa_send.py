@@ -177,10 +177,10 @@ async def send_audio(creds: dict[str, str], to: str, media_id: str, *, voice: bo
 
 
 SEND_REASONS = {  # Meta's sending error codes → what the owner should do
-    190: "টোকেনের মেয়াদ শেষ বা ভুল — System user-এর স্থায়ী টোকেন বানিয়ে বসান",
+    190: "চাবির মেয়াদ শেষ বা ভুল — System user-এর স্থায়ী চাবি বানিয়ে বসান",
     130429: "Meta কিছুক্ষণের জন্য পাঠানো সীমিত করেছে — একটু পরে আবার চেষ্টা করুন",
-    131000: "Meta সার্ভারে সাময়িক ত্রুটি হয়েছে — একটু পরে নিজে থেকেই আবার চেষ্টা হবে",
-    131005: "Meta এই টোকেনকে বার্তা পাঠাতে দিচ্ছে না (অনুমতি নেই) — System user-এর স্থায়ী টোকেন বানান, তাতে অ্যাপ ও এই WhatsApp অ্যাকাউন্ট যোগ করে দুটি অনুমতি দিন",
+    131000: "Meta-তে সাময়িক ত্রুটি হয়েছে — একটু পরে নিজে থেকেই আবার চেষ্টা হবে",
+    131005: "Meta এই চাবিকে বার্তা পাঠাতে দিচ্ছে না (অনুমতি নেই) — System user-এর স্থায়ী চাবি বানান, তাতে অ্যাপ ও এই WhatsApp অ্যাকাউন্ট যোগ করে দুটি অনুমতি দিন",
     131016: "Meta WhatsApp সেবা সাময়িকভাবে ব্যস্ত — একটু পরে নিজে থেকেই আবার চেষ্টা হবে",
     131026: "নম্বরটি WhatsApp-এ নেই বা বার্তা নিতে পারছে না",
     131030: "এই নম্বর পরীক্ষার নম্বরের প্রাপক-তালিকায় নেই — Meta-র API Setup পাতায় নম্বরটি যোগ করুন",
@@ -214,7 +214,7 @@ def send_reason(err: dict[str, Any]) -> str:
     code = err.get("code")
     subcode = err.get("subcode")
     details = str(err.get("details") or "").strip()
-    head = SEND_REASONS.get(code) or ("টোকেনের মেয়াদ শেষ — নতুন স্থায়ী টোকেন বসান" if err.get("status") == 401 else "Meta বার্তাটি নেয়নি")
+    head = SEND_REASONS.get(code) or ("চাবির মেয়াদ শেষ — নতুন স্থায়ী চাবি বসান" if err.get("status") == 401 else "Meta বার্তাটি নেয়নি")
     meta_parts = [f"#{code}" if code is not None else ""]
     if subcode:
         meta_parts.append(f"sub:{subcode}")
@@ -234,8 +234,8 @@ def _media_why(r: httpx.Response) -> str:
     if r.status_code in (400, 404):
         return "ছবিটি আর পাওয়া যাচ্ছে না"  # old media id: expired or deleted on Meta's side
     if r.status_code in (401, 403):
-        return "Meta সংযোগের অনুমতি নেই — টোকেন দেখুন"
-    return "মিডিয়া ডাউনলোড হয়নি"
+        return "Meta সংযোগের অনুমতি নেই — চাবি দেখুন"
+    return "ছবি-ভিডিও ডাউনলোড হয়নি"
 
 
 async def fetch_media(creds: dict[str, str], media_id: str) -> tuple[str, bytes]:
@@ -261,7 +261,7 @@ async def fetch_media(creds: dict[str, str], media_id: str) -> tuple[str, bytes]
             except Exception:  # noqa: BLE001 — a non-JSON meta body is a download failure, not a crash
                 parsed = None
             if not isinstance(parsed, dict) or not parsed.get("url"):
-                raise SendError("মিডিয়া ডাউনলোড হয়নি")
+                raise SendError("ছবি-ভিডিও ডাউনলোড হয়নি")
             info = parsed
             try:
                 declared = int(info.get("file_size") or 0)
@@ -299,7 +299,7 @@ async def fetch_media(creds: dict[str, str], media_id: str) -> tuple[str, bytes]
 async def check(creds: dict[str, str]) -> dict[str, Any]:
     """Ask Meta about the phone number id — proves the id and token work together and checks Coexistence vs Cloud API."""
     if not ready(creds):
-        return {"ok": False, "message": "প্রথমে Phone Number ID আর Access Token বসান"}
+        return {"ok": False, "message": "প্রথমে নম্বরের আইডি আর গোপন চাবি বসান"}
     url = f"{GRAPH}/{_ver(creds)}/{creds['phone_number_id']}"
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=6.0)) as client:
@@ -320,14 +320,14 @@ async def check(creds: dict[str, str]) -> dict[str, Any]:
         ""
         if real_coexist
         else (
-            "সতর্কতা: নম্বরটি শুধু ফোনের WhatsApp অ্যাপে লিংক আছে, এখনো Cloud API Coexistence চালু হয়নি — তাই সার্ভারে মেসেজ আসবে না!"
+            "সতর্কতা: নম্বরটি শুধু ফোনের WhatsApp অ্যাপে যুক্ত আছে, এখনো WhatsApp Business চালু হয়নি — তাই সহকারীর সিস্টেমে বার্তা আসবে না!"
             if on_biz
-            else "সতর্কতা: এটি শুধু Cloud API / Test নম্বর — ফোনের WhatsApp Business অ্যাপের সাথে Coexistence যুক্ত নেই!"
+            else "সতর্কতা: এটি শুধু WhatsApp Business সংযোগ / পরীক্ষার নম্বর — ফোনের WhatsApp Business অ্যাপের সাথে WhatsApp Business সংযোগ যুক্ত নেই!"
         )
     )
     return {
         "ok": True,
-        "message": "রিয়েল Coexistence সংযোগ ঠিক আছে" if real_coexist else "সংযোগ আছে, তবে Coexistence চালু নয়",
+        "message": "আসল WhatsApp Business সংযোগ ঠিক আছে" if real_coexist else "সংযোগ আছে, তবে WhatsApp Business সংযোগ চালু নয়",
         "number": d.get("display_phone_number"),
         "name": d.get("verified_name"),
         "quality": d.get("quality_rating"),
@@ -364,18 +364,18 @@ async def trigger_coexistence_sync(creds: dict[str, str]) -> dict[str, Any]:
     check(creds) so the owner gets a clear, accurate Bangla confirmation instead of a raw #135000 error.
     """
     if not ready(creds):
-        return {"ok": False, "message": "আগে Phone Number ID ও Access Token সংরক্ষণ করুন"}
+        return {"ok": False, "message": "আগে নম্বরের আইডি ও গোপন চাবি সংরক্ষণ করুন"}
     pid = creds["phone_number_id"]
     c_ok, c_res = await graph_post(creds, f"{pid}/smb_app_data", {"messaging_product": "whatsapp", "sync_type": "smb_app_state_sync"})
     h_ok, h_res = await graph_post(creds, f"{pid}/smb_app_data", {"messaging_product": "whatsapp", "sync_type": "history"})
     ok = c_ok or h_ok
     already_synced = False
     if c_ok and h_ok:
-        msg = "ফোনের কন্টাক্ট ও পুরোনো চ্যাট সিঙ্ক করার নির্দেশ Meta-কে পাঠানো হয়েছে — কয়েক মিনিটের মধ্যে ইনবক্সে চলে আসবে"
+        msg = "ফোনের পরিচিতজন ও পুরোনো চ্যাট মিলিয়ে নেওয়ার নির্দেশ Meta-কে পাঠানো হয়েছে — কয়েক মিনিটের মধ্যে বার্তার বাক্সে চলে আসবে"
     elif h_ok:
-        msg = "পুরোনো চ্যাট সিঙ্ক শুরু হয়েছে (কন্টাক্ট সিঙ্ক আগেই সম্পন্ন হয়েছে)"
+        msg = "পুরোনো চ্যাট মিলিয়ে নেওয়া শুরু হয়েছে (পরিচিতজন মিলিয়ে নেওয়া আগেই সম্পন্ন হয়েছে)"
     elif c_ok:
-        msg = "ফোনের কন্টাক্ট সিঙ্ক শুরু হয়েছে (চ্যাট হিস্ট্রি সিঙ্ক আগেই সম্পন্ন হয়েছে)"
+        msg = "ফোনের পরিচিতজন মিলিয়ে নেওয়া শুরু হয়েছে (পুরোনো চ্যাট মিলিয়ে নেওয়া আগেই সম্পন্ন হয়েছে)"
     else:
         h_err = h_res.get("error") or {}
         c_err = c_res.get("error") or {}
@@ -393,11 +393,11 @@ async def trigger_coexistence_sync(creds: dict[str, str]) -> dict[str, Any]:
             ok = True
             already_synced = True
             num = chk.get("number") or "ফোনের WhatsApp"
-            msg = f"ফোনের WhatsApp সংযোগ সচল আছে ({num}) — শুরুর এককালীন পুরোনো চ্যাট সিঙ্ক আগেই সম্পন্ন হয়েছে। এখন ফোনের নতুন সব চ্যাট ও কন্টাক্ট স্বয়ংক্রিয়ভাবে রিয়েল-টাইমে যুক্ত হচ্ছে।"
+            msg = f"ফোনের WhatsApp সংযোগ সচল আছে ({num}) — শুরুর এককালীন পুরোনো চ্যাট মিলিয়ে নেওয়া আগেই সম্পন্ন হয়েছে। এখন ফোনের নতুন সব চ্যাট ও পরিচিতজন স্বয়ংক্রিয়ভাবে রিয়েল-টাইমে যুক্ত হচ্ছে।"
         elif chk.get("ok"):
             ok = True
             already_synced = True
-            msg = "ফোনের চ্যাট ও কন্টাক্ট সিঙ্ক ইতিমধ্যে সক্রিয় আছে — নতুন মেসেজ স্বয়ংক্রিয়ভাবে ইনবক্সে আসছে।"
+            msg = "ফোনের চ্যাট ও পরিচিতজন মিলিয়ে নেওয়া ইতিমধ্যে সক্রিয় আছে — নতুন বার্তা স্বয়ংক্রিয়ভাবে বার্তার বাক্সে আসছে।"
         else:
             msg = chk.get("message") or f"Meta সংযোগ যাচাই করুন: {send_reason(h_err or c_err)}"
     return {
@@ -460,13 +460,13 @@ def explain(err: dict[str, Any]) -> str:
     """Meta's error in plain Bangla (the raw Meta text is always shown next to it)."""
     code, status, msg = err.get("code"), err.get("status"), (err.get("message") or "").lower()
     if status == 0:
-        return "সার্ভার থেকে Meta-র সঙ্গে যোগাযোগ করা যায়নি। একটু পরে আবার চেষ্টা করুন।"
+        return "সহকারীর সিস্টেম থেকে Meta-র সঙ্গে যোগাযোগ করা যায়নি। একটু পরে আবার চেষ্টা করুন।"
     if code == 190 or ("access token" in msg and ("expired" in msg or "invalid" in msg or "parse" in msg)):
-        return "Access Token ভুল বা মেয়াদ শেষ। নতুন স্থায়ী টোকেন বানিয়ে বসান।"
+        return "গোপন চাবি ভুল বা মেয়াদ শেষ। নতুন স্থায়ী চাবি বানিয়ে বসান।"
     if code in (10, 200, 299) or "permission" in msg:
-        return "টোকেনের অনুমতি কম। টোকেন বানানোর সময় whatsapp_business_messaging ও whatsapp_business_management দুটোই টিক দিতে হবে, আর অ্যাপটি System user-এর অ্যাসেটে যোগ থাকতে হবে।"
+        return "চাবির অনুমতি কম। চাবি বানানোর সময় whatsapp_business_messaging ও whatsapp_business_management দুটোই টিক দিতে হবে, আর অ্যাপটি System user-এর অ্যাসেটে যোগ থাকতে হবে।"
     if code == 100 or "does not exist" in msg or "unsupported get" in msg:
-        return "Phone Number ID ভুল, অথবা এই টোকেন ওই নম্বর দেখার অধিকার রাখে না। ID আবার কপি করুন এবং System user-কে WhatsApp অ্যাকাউন্ট যোগ করুন।"
+        return "নম্বরের আইডি ভুল, অথবা এই চাবি ওই নম্বর দেখার অধিকার রাখে না। ID আবার কপি করুন এবং System user-কে WhatsApp অ্যাকাউন্ট যোগ করুন।"
     if code in (4, 17, 32, 613, 80007) or status == 429:
         return "Meta কিছুক্ষণের জন্য অনুরোধ সীমিত করেছে। ১০ মিনিট পরে আবার চেষ্টা করুন।"
     return "Meta একটি সমস্যা জানিয়েছে। নিচের Meta-র লেখাটি দেখুন।"

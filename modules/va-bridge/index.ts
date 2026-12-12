@@ -1,4 +1,6 @@
-import { requireOptionalNativeModule } from 'expo-modules-core';
+import { requireNativeViewManager, requireOptionalNativeModule } from 'expo-modules-core';
+import type { ComponentType } from 'react';
+import type { ViewProps } from 'react-native';
 
 export type BridgeStatus = {
   paired: boolean;
@@ -407,3 +409,24 @@ export const hashFileSha256 = async (path: string): Promise<string> => {
   if (!/^[0-9a-f]{64}$/.test(digest)) throw new Error(r?.error ?? 'hash-failed');
   return digest;
 };
+
+
+/** চ্যাটের ভেতরে ভিডিও চালানোর native view (VaVideoView.kt)। পুরনো সংস্করণে এই অংশ
+ * না থাকলে null — পর্দা তখন সৎভাবে জানাবে, ভুয়া play দেখাবে না। */
+export type VaVideoViewProps = ViewProps & {
+  uri?: string | null;
+  playing?: boolean;
+  onVideoError?: (event: { nativeEvent: { what?: number; extra?: number } }) => void;
+  onVideoEnd?: (event: { nativeEvent: { ended?: boolean } }) => void;
+};
+
+let cachedVideoView: ComponentType<VaVideoViewProps> | null | undefined;
+export function getVaVideoView(): ComponentType<VaVideoViewProps> | null {
+  if (cachedVideoView !== undefined) return cachedVideoView;
+  try {
+    cachedVideoView = requireNativeViewManager<VaVideoViewProps>('VaBridge', 'VaVideoView');
+  } catch {
+    cachedVideoView = null;
+  }
+  return cachedVideoView;
+}

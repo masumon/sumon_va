@@ -39,7 +39,7 @@ export function HistoryImport({ contactId, isPrivate }: { contactId: string; isP
       setText(null); setSpeakers([]); setReport(r);
       showSnackbar(bn ? `${num(r.imported ?? 0, true)}টি নতুন বার্তা ইতিহাসে রাখা হলো` : `${r.imported ?? 0} new messages kept as history`, 'success');
     } catch (e) {
-      showSnackbar(errTone(e) === 'info' ? (bn ? 'সার্ভার এখনও কাজ করতে পারে। একটু পরে দেখুন, সঙ্গে সঙ্গে আবার চাপবেন না' : 'The server may still be working. Check later; do not press again right away') : (e instanceof Error ? e.message : ''), errTone(e));
+      showSnackbar(errTone(e) === 'info' ? (bn ? 'সহকারীর সিস্টেম এখনও কাজ করতে পারে। একটু পরে দেখুন, সঙ্গে সঙ্গে আবার চাপবেন না' : 'The assistant system may still be working. Check later; do not press again right away') : (e instanceof Error ? e.message : ''), errTone(e));
     } finally { running.current = false; setBusy(false); }
   };
 

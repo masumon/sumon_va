@@ -64,7 +64,7 @@ def test_switch_on_details_present_but_runtime_missing_is_noop(monkeypatch):
     monkeypatch.setitem(sys.modules, "livekit.agents", None)
     res = livekit_worker.ensure_worker(FULL_CFG, FULL_SECRETS)
     assert res == {"ok": False, "reason": "livekit_not_installed",
-                   "note": "livekit-agents ইনস্টল নেই — ওয়ার্কার চালানো যাবে না"}
+                   "note": "দরকারি অংশ বসানো নেই — সরাসরি কলের কাজ চালানো যাবে না"}
 
 
 class _FakeProc:

@@ -28,7 +28,7 @@ export default function PairScreen() {
       if (r.ok) { showSnackbar(bn ? 'ফোন যুক্ত হয়েছে' : 'Phone connected', 'success'); router.replace('/lock-setup' as never); }
       else showSnackbar(r.error ?? (bn ? 'যুক্ত হয়নি, কোডটা দেখে আবার চেষ্টা করুন' : 'Could not connect — check the code and try again'), 'danger');
     } catch {
-      showSnackbar(bn ? 'যুক্ত করা গেল না। অ্যাপ বন্ধ করে আবার খুলে চেষ্টা করুন।' : 'Pairing failed. Close and reopen the app and try again; if it still fails, clear the app data in phone settings', 'danger');
+      showSnackbar(bn ? 'যুক্ত করা গেল না। অ্যাপ বন্ধ করে আবার খুলে চেষ্টা করুন।' : 'Connecting failed. Close and reopen the app and try again; if it still fails, clear the app data in phone settings', 'danger');
     } finally { setBusy(false); }
   };
 
@@ -45,7 +45,7 @@ export default function PairScreen() {
   if (paired) {
     return (
       <Page title={bn ? 'কোড দিয়ে যুক্ত করুন' : 'Pair with a code'} subtitle={bn ? 'নতুন ফোন যুক্ত করুন' : 'Connect a new phone'} back={bn ? 'লগইন' : 'Sign in'} bottomPadding={48}>
-        <Hero icon="link-variant" eyebrow={bn ? 'এই ফোন যুক্ত আছে' : 'This phone is paired'} title={bn ? 'নতুন ফোনের জন্য কোড বানান' : 'Make a code for a new phone'} subtitle={bn ? 'নতুন ফোনে এই একই পাতা খুলে নিচের কোডটি লিখুন।' : 'On the new phone, open this same page and type the code below.'} />
+        <Hero icon="link-variant" eyebrow={bn ? 'এই ফোন যুক্ত আছে' : 'This phone is connected'} title={bn ? 'নতুন ফোনের জন্য কোড বানান' : 'Make a code for a new phone'} subtitle={bn ? 'নতুন ফোনে এই একই পাতা খুলে নিচের কোডটি লিখুন।' : 'On the new phone, open this same page and type the code below.'} />
         <Card icon="key-outline" title={bn ? 'নতুন ফোনের কোড' : 'Code for the new phone'}>
           <Text style={{ lineHeight: 24 }}>
             {bn
@@ -70,7 +70,7 @@ export default function PairScreen() {
         </Text>
       </Card>
       <Card>
-        <Field label={bn ? 'যুক্ত করার কোড' : 'Pairing code'} value={code} onChangeText={(v) => setCode(v.toUpperCase())} placeholder="ABCD2345" autoFocus />
+        <Field label={bn ? 'যুক্ত করার কোড' : 'Connecting code'} value={code} onChangeText={(v) => setCode(v.toUpperCase())} placeholder="ABCD2345" autoFocus />
         <Field label={bn ? 'এই ফোনের নাম' : 'Name for this phone'} value={name} onChangeText={setName} />
       </Card>
       <AppButton label={bn ? 'যুক্ত করুন' : 'Connect'} icon="link-variant" loading={busy} disabled={code.trim().length < 6} onPress={() => void submit()} />

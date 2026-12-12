@@ -46,7 +46,7 @@ async def _get_json(db: AsyncSession, key: str, default: Any) -> Any:
         return default
 
 
-async def _set_json(db: AsyncSession, key: str, value: Any, desc: str = "মাস্টার প্ল্যান ডেটা") -> None:
+async def _set_json(db: AsyncSession, key: str, value: Any, desc: str = "সব ব্যবস্থার তথ্য") -> None:
     payload = json.dumps(value, ensure_ascii=False)
     row = (await db.execute(select(Setting).where(Setting.key == key))).scalar_one_or_none()
     if row:
@@ -150,7 +150,7 @@ async def schedule_job(
         "created_at": brain.now_dhaka().isoformat(timespec="seconds"),
     }
     jobs.insert(0, job)
-    await _set_json(db, JOBS_KEY, jobs[:100], "নির্ধারিত কল ও ফলো-আপ তালিকা")
+    await _set_json(db, JOBS_KEY, jobs[:100], "নির্ধারিত কল ও খোঁজ রাখা তালিকা")
     await db.commit()
     return job
 
@@ -217,7 +217,7 @@ async def run_due_jobs(db: AsyncSession, now: datetime, cfg: dict[str, Any]) -> 
             res = await live_call.create_outbound_call(j["phone"], room, cfg=cfg, secrets=secrets)
             if res.get("ok"):
                 j["status"] = "done"
-                j["result"] = "লাইভ কল সংযুক্ত হয়েছে (LiveKit SIP)"
+                j["result"] = "সরাসরি কল যুক্ত হয়েছে"
                 done = True
             else:
                 plan = live_call.amd_fallback_plan("no_answer", j["attempts"] - 1)
@@ -258,7 +258,7 @@ async def run_due_jobs(db: AsyncSession, now: datetime, cfg: dict[str, Any]) -> 
                 j["result"] = "WhatsApp/ফোন বার্তায় পাঠানো হয়েছে" if j["status"] == "done" else (msg.error or "পাঠানো যায়নি")
             else:
                 j["status"] = "failed"
-                j["result"] = "লাইভ কল চালু নেই ও কন্টাক্ট মেলেনি"
+                j["result"] = "সরাসরি কল চালু নেই ও পরিচিতজন মেলেনি"
 
         processed += 1
         changed = True
@@ -290,7 +290,7 @@ async def record_audit(db: AsyncSession, event: str, detail: str, cfg: dict[str,
     chain = security_guard.AuditChain(settings.SECRET_KEY)
     # Keep verification consistent on a bounded ring buffer by resetting cleanly if sliced
     entry = chain.append(entries, event[:60], detail[:200])
-    await _set_json(db, AUDIT_KEY, entries[-100:], "অপরিবর্তনীয় HMAC অডিট চেইন")
+    await _set_json(db, AUDIT_KEY, entries[-100:], "বদল ধরা পড়ে এমন হিসাবের খাতা")
     return entry
 
 

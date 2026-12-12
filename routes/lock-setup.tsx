@@ -73,9 +73,9 @@ export default function LockSetupScreen() {
           </View>
         ) : null}
       </Card>
-      <Card icon="fingerprint" title={bn ? 'সাইন-ইনের পাসকি (না করলেও চলবে)' : 'Sign-in passkey (optional)'}>
-        <Text style={{ opacity: 0.75, marginBottom: 8 }}>{bn ? 'সাইন-ইনের পাসকি — শুধু পরের বার সাইন-ইন করার সময় আঙুলের ছাপ চলবে। অ্যাপের তালা খুলতে এটা কাজ করে না; তালা খুলতে ওপরের সুইচ চালু থাকলে PIN-এর বদলে ফোনের আঙুলের ছাপ বা মুখ চলবে।' : 'Sign-in passkey — only for signing in next time with your fingerprint. It does not unlock the app; to unlock the app, the switch above lets your fingerprint or face work instead of the PIN.'}</Text>
-        <AppButton variant="secondary" icon="fingerprint" loading={pkBusy} disabled={passkeyDone} label={passkeyDone ? (bn ? 'চালু আছে ✓' : 'On ✓') : (bn ? 'এই ফোনে চালু করুন' : 'Turn it on for this phone')} accessibilityLabel={bn ? 'সাইন-ইনের পাসকি এই ফোনে চালু করুন' : 'Turn on the sign-in passkey for this phone'} onPress={() => void makePasskey()} />
+      <Card icon="fingerprint" title={bn ? 'সাইন-ইনে আঙুলের ছাপ (না করলেও চলবে)' : 'Fingerprint sign-in (optional)'}>
+        <Text style={{ opacity: 0.75, marginBottom: 8 }}>{bn ? 'সাইন-ইনে আঙুলের ছাপ — শুধু পরের বার সাইন-ইন করার সময় আঙুলের ছাপ চলবে। অ্যাপের তালা খুলতে এটা কাজ করে না; তালা খুলতে ওপরের সুইচ চালু থাকলে PIN-এর বদলে ফোনের আঙুলের ছাপ বা মুখ চলবে।' : 'Fingerprint sign-in — only for signing in next time with your fingerprint. It does not unlock the app; to unlock the app, the switch above lets your fingerprint or face work instead of the PIN.'}</Text>
+        <AppButton variant="secondary" icon="fingerprint" loading={pkBusy} disabled={passkeyDone} label={passkeyDone ? (bn ? 'চালু আছে ✓' : 'On ✓') : (bn ? 'এই ফোনে চালু করুন' : 'Turn it on for this phone')} accessibilityLabel={bn ? 'সাইন-ইনে আঙুলের ছাপ এই ফোনে চালু করুন' : 'Turn on fingerprint sign-in for this phone'} onPress={() => void makePasskey()} />
       </Card>
       <AppButton label={bn ? 'তালা চালু করুন' : 'Turn on the lock'} icon="shield-lock-outline" disabled={!ok} onPress={() => void save()} />
       <AppButton variant="ghost" label={bn ? 'এখন নয়' : 'Not now'} onPress={() => router.replace('/tour' as never)} />

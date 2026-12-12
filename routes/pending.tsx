@@ -21,8 +21,8 @@ import { priorityExplain } from '../src/va/labels';
  */
 const SECTION_LINK: Record<PendingSectionKey, { href: string; params?: Record<string, string>; bn: string; en: string }> = {
   tasks: { href: '/tasks', bn: 'কাজের তালিকা দেখুন', en: 'See tasks' },
-  waiting: { href: '/inbox', params: { view: 'waiting' }, bn: 'ইনবক্সে দেখুন', en: 'See in inbox' },
-  held: { href: '/inbox', params: { view: 'held' }, bn: 'আটকে থাকা দেখুন', en: 'See held' },
+  waiting: { href: '/inbox', params: { view: 'waiting' }, bn: 'বার্তার বাক্সে দেখুন', en: 'See in messages' },
+  held: { href: '/inbox', params: { view: 'held' }, bn: 'আটকে থাকা দেখুন', en: 'See waiting' },
   drafts: { href: '/inbox', params: { view: 'drafts' }, bn: 'খসড়া দেখুন', en: 'See drafts' },
   failed: { href: '/inbox', params: { view: 'failed' }, bn: 'ব্যর্থগুলো দেখুন', en: 'See failed' },
   suggestions: { href: '/tasks', bn: 'কাজের তালিকা দেখুন', en: 'See tasks' },
@@ -51,7 +51,7 @@ export default function PendingScreen() {
       onRefresh={() => { void pend.reload(); }}
       refreshing={pend.loading && !!data}
     >
-      <Hero icon="clipboard-list-outline" title={bn ? 'বাকি কাজ' : 'Pending work'} subtitle={bn ? 'আগে জরুরি ও আটকে থাকাগুলো দেখুন, তারপর বাকিগুলো।' : 'Held and urgent first, then the rest.'}>
+      <Hero icon="clipboard-list-outline" title={bn ? 'বাকি কাজ' : 'Pending work'} subtitle={bn ? 'আগে জরুরি ও আটকে থাকাগুলো দেখুন, তারপর বাকিগুলো।' : 'Waiting and urgent first, then the rest.'}>
         {data?.total !== null && data?.total !== undefined ? (
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <HeroStat value={formatBangladeshNumber(data.total, language)} label={bn ? 'মোট বাকি' : 'Total pending'} />
@@ -63,8 +63,8 @@ export default function PendingScreen() {
       {data?.source === 'fallback' ? (
         <Text style={{ fontSize: 12.5, lineHeight: 19, color: colors.textMuted, paddingHorizontal: 4 }}>
           {bn
-            ? 'সার্ভারের একক বাকি তালিকা এখনো আসেনি — তাই আলাদা তালিকা (কাজ, ইনবক্স, আটকে থাকা) থেকে দেখানো হচ্ছে। সংখ্যা আলাদা উৎসের, তবু সত্যি।'
-            : 'The server’s single pending list has not arrived yet — this is combined from the separate lists (tasks, inbox, held). The numbers are from those sources.'}
+            ? 'সহকারীর সিস্টেমের একক বাকি তালিকা এখনো আসেনি — তাই আলাদা তালিকা (কাজ, বার্তার বাক্স, আটকে থাকা) থেকে দেখানো হচ্ছে। সংখ্যা আলাদা উৎসের, তবু সত্যি।'
+            : 'The assistant system’s single pending list has not arrived yet — this is combined from the separate lists (tasks, messages, waiting). The numbers are from those sources.'}
         </Text>
       ) : null}
       <Status
@@ -84,7 +84,7 @@ export default function PendingScreen() {
           <Card key={key} title={`${pendingSectionLabel(key, bn)}${section.count !== null ? ` (${num(section.count, bn)})` : ''}`}>
             {section.unavailable ? (
               <Text style={{ fontSize: 14, lineHeight: 22, color: colors.textSecondary }}>
-                {bn ? 'এই অংশটা এখন দেখা যাচ্ছে না — সার্ভার থেকে আনা যায়নি। একটু পরে আবার দেখুন।' : 'This part cannot be shown right now — it could not be loaded from the server. Try again later.'}
+                {bn ? 'এই অংশটা এখন দেখা যাচ্ছে না — সহকারীর সিস্টেম থেকে আনা যায়নি। একটু পরে আবার দেখুন।' : 'This part cannot be shown right now — it could not be loaded from the assistant system. Try again later.'}
               </Text>
             ) : section.count === 0 ? (
               <Text style={{ fontSize: 14, lineHeight: 22, color: colors.textSecondary }}>

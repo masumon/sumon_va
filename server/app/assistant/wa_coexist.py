@@ -309,7 +309,7 @@ async def account_update(db: AsyncSession, val: dict[str, Any],
         why = LOST_REASONS.get(scalar_str(info.get("reason"), 60), "কারণ জানানো হয়নি")
         by = "আপনার দিক থেকে" if info.get("initiated_by") == "USER" else "WhatsApp-এর সিস্টেম থেকে"
         await flow._set_val(db, LOST_KEY, why)
-        await alert(db, "lost", "WhatsApp Coexistence সংযোগ কেটে গেছে",
+        await alert(db, "lost", "WhatsApp Business সংযোগ কেটে গেছে",
                     f"{why} ({by})। অ্যাপের মাধ্যম পাতায় গিয়ে আবার সংযোগ দিন।", hours=1)
         return True
     if ev == "ACCOUNT_OFFBOARDED":
@@ -318,7 +318,7 @@ async def account_update(db: AsyncSession, val: dict[str, Any],
         return True
     if ev == "ACCOUNT_RECONNECTED":
         await flow._set_val(db, LOST_KEY, "")
-        await alert(db, "back", "WhatsApp সংযোগ ফিরে এসেছে", "সহকারী আবার ক্লাউড থেকে বার্তা পাচ্ছে।", hours=1, severity="info")
+        await alert(db, "back", "WhatsApp সংযোগ ফিরে এসেছে", "সহকারী আবার ইন্টারনেট থেকে বার্তা পাচ্ছে।", hours=1, severity="info")
         return True
     return False
 
@@ -403,7 +403,7 @@ async def record_only_message(
         if wa_type == "unsupported":
             who = (key or scalar_str(msg.get("from"), 40))[-4:]
             await _safe_alert(db, f"unsup-{who}", "একটি বার্তা এখানে আসেনি — ফোনের WhatsApp-এ দেখুন",
-                              "কেউ বিশেষ ধরনের বার্তা পাঠিয়েছে যা ক্লাউডে পড়া যায়নি।", hours=0.17, severity="info")
+                              "কেউ বিশেষ ধরনের বার্তা পাঠিয়েছে যা সহকারীর সিস্টেমে পড়া যায়নি।", hours=0.17, severity="info")
         return True
     when = ts or webhook_timestamp(msg.get("timestamp"))[0]
     contact = await flow.upsert_contact(db, key, scalar_str(as_dict(profile).get("name"), 120) or None)
@@ -424,7 +424,7 @@ async def record_only_message(
     if wa_type == "unsupported":
         who = key[-4:]
         await _safe_alert(db, f"unsup-{who}", "একটি বার্তা এখানে আসেনি — ফোনের WhatsApp-এ দেখুন",
-                          f"কেউ (…{who}) বিশেষ ধরনের বার্তা পাঠিয়েছে যা ক্লাউডে পড়া যায়নি।",
+                          f"কেউ (…{who}) বিশেষ ধরনের বার্তা পাঠিয়েছে যা সহকারীর সিস্টেমে পড়া যায়নি।",
                           hours=0.17, severity="info")
     return True
 
@@ -677,7 +677,7 @@ async def history(db: AsyncSession, cfg: dict[str, Any], val: dict[str, Any], te
                 contact.last_message_at = latest_ts
         if contact and latest_in_body:
             try:  # summary enrichment is secondary; never lose imported rows to it
-                if not getattr(contact, "need", None) or getattr(contact, "need", None) == "ফোনের কন্টাক্ট তালিকা থেকে যুক্ত":
+                if not getattr(contact, "need", None) or getattr(contact, "need", None) == "ফোনের পরিচিতজন তালিকা থেকে যুক্ত":
                     k_in = brain.classify_kind(latest_in_body, config)
                     cat_in = brain.category_for(latest_in_body, config, contact, k_in, "whatsapp")
                     p_in, _ = brain.rule_priority(latest_in_body, config, contact, k_in, False)
@@ -800,7 +800,7 @@ async def contacts_sync(db: AsyncSession, val: dict[str, Any]) -> int:
                     inferred_cat = None
                 safe_cat = inferred_cat if inferred_cat not in ("personal", "business") else None
                 contact = WaContact(phone=key, name=nm[:120], category=safe_cat, state="done", unread=0,
-                                    need="ফোনের কন্টাক্ট তালিকা থেকে যুক্ত")
+                                    need="ফোনের পরিচিতজন তালিকা থেকে যুক্ত")
                 apply_profile_meta(contact, {"name": nm}, bsuids.get(key, ""))
                 db.add(contact)
                 n += 1
@@ -835,8 +835,8 @@ def parse_contact_card(m: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         shown.append(" — ".join(p for p in (name, phones[0] if phones else "", company) if p) or "কন্ট্যাক্ট")
         parsed.append({"name": name, "phones": phones[:5], "company": company})
     if not parsed:
-        return "[কন্ট্যাক্ট]", {"contact_card": {"name": "", "phones": []}}
-    body = "[কন্ট্যাক্ট: " + "; ".join(shown) + "]"
+        return "[পরিচিতজন]", {"contact_card": {"name": "", "phones": []}}
+    body = "[পরিচিতজন: " + "; ".join(shown) + "]"
     first = parsed[0]
     return body, {"contact_card": first, "contact_cards": parsed}
 

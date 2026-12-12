@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -22,6 +22,9 @@ import { PERMISSIONS } from '../src/va/permissions';
 import { HELD_P45_BN, HELD_P45_EN, PRESENCE } from '../src/va/labels';
 import { getStatus, testAlert } from '../modules/va-bridge';
 import { VoiceConversationModal } from '../src/va/VoiceConversation';
+
+/** One stable row handler for every list on this screen (see ContactRow). */
+const openContact = (c: Contact) => router.push({ pathname: '/contact', params: { id: c.id } } as never);
 
 type Lens = 'personal' | 'business';
 type HomeTab = 'urgent' | 'drafts' | 'tasks';
@@ -63,13 +66,17 @@ export default function DashboardScreen() {
   // P1-15/R5: one overview poll carries all the counts (30s); each contact list only
   // polls while its own tab is showing (60s), and every list still refreshes instantly
   // on onInboxChanged (see hooks.ts) and on pull-to-refresh — so nothing goes stale.
+  // A hidden tab/lens does not even fetch its first load (enabled): opening Home used
+  // to fire nine requests at once, six of them for lists nobody was looking at. The
+  // tab badges read their counts from overview, so nothing shown goes missing; a tab
+  // fetches (from cache instantly, then quietly) the moment it is opened.
   const overview = useLoad(() => va.overview(), 'overview', 30000);
-  const family = useLoad(() => va.contacts('family'), 'family', homeTab === 'urgent' && lens === 'personal' ? 60000 : undefined);
-  const urgent = useLoad(() => va.contacts('urgent'), 'urgent', homeTab === 'urgent' && lens === 'personal' ? 60000 : undefined);
-  const drafts = useLoad(() => va.contacts('drafts'), 'drafts-home', homeTab === 'drafts' ? 60000 : undefined);
-  const work = useLoad(() => va.contacts('work'), 'work', homeTab === 'urgent' && lens === 'business' ? 60000 : undefined);
-  const biz = useLoad(() => va.business(), 'business', homeTab === 'urgent' && lens === 'business' ? 60000 : undefined);
-  const tasks = useLoad(() => va.tasks('open'), 'tasks-open', homeTab === 'tasks' ? 60000 : undefined);
+  const family = useLoad(() => va.contacts('family'), 'family', 60000, { enabled: homeTab === 'urgent' && lens === 'personal' });
+  const urgent = useLoad(() => va.contacts('urgent'), 'urgent', 60000, { enabled: homeTab === 'urgent' && lens === 'personal' });
+  const drafts = useLoad(() => va.contacts('drafts'), 'drafts-home', 60000, { enabled: homeTab === 'drafts' });
+  const work = useLoad(() => va.contacts('work'), 'work', 60000, { enabled: homeTab === 'urgent' && lens === 'business' });
+  const biz = useLoad(() => va.business(), 'business', 60000, { enabled: homeTab === 'urgent' && lens === 'business' });
+  const tasks = useLoad(() => va.tasks('open'), 'tasks-open', 60000, { enabled: homeTab === 'tasks' });
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);
   const aiHub = useLoad(() => va.aiHub(), 'ai-hub', 60000);
   const [busy, setBusy] = useState(false);
@@ -111,7 +118,7 @@ export default function DashboardScreen() {
   const summary = !o
     ? (bn ? 'আপনার বার্তাগুলো দেখে নিচ্ছি…' : 'Checking your messages…')
     : held > 0
-      ? (bn ? `${n(held)}টি জরুরি অ্যালার্ট আটকে আছে${heldReason ? ` (${heldReason})` : ''}${o.drafts > 0 ? ` · ${n(o.drafts)}টি খসড়া অপেক্ষায়` : ''}` : `${held} urgent alerts held${heldReason ? ` (${heldReason})` : ''}`)
+      ? (bn ? `${n(held)}টি জরুরি জানান আটকে আছে${heldReason ? ` (${heldReason})` : ''}${o.drafts > 0 ? ` · ${n(o.drafts)}টি খসড়া অপেক্ষায়` : ''}` : `${held} urgent messages waiting${heldReason ? ` (${heldReason})` : ''}`)
       : o.urgent > 0 || o.drafts > 0
         ? (bn ? `${n(o.urgent)}টি জরুরি বার্তা ও ${n(o.drafts)}টি খসড়া অপেক্ষায়` : `${o.urgent} urgent & ${o.drafts} drafts waiting`)
         : o.waiting > 0
@@ -123,17 +130,27 @@ export default function DashboardScreen() {
   const openTasks = tasks.data ?? [];
   const go = (href: string, params?: Record<string, string>) => router.push((params ? { pathname: href, params } : href) as never);
 
-  const reloadAll = () => {
-    void overview.reload();
-    void family.reload();
-    void urgent.reload();
-    void drafts.reload();
-    void work.reload();
-    void biz.reload();
-    void tasks.reload();
-    void cfg.reload();
-    void aiHub.reload();
-  };
+  // Pull-to-refresh / a row changed: reload what is on screen, not all nine lists.
+  // (Each reload is a stable callback from useLoad, so this identity only moves
+  // when the visible tab/lens does — memoised rows keep their handler.)
+  const { reload: reloadOverview } = overview;
+  const { reload: reloadCfg } = cfg;
+  const { reload: reloadAiHub } = aiHub;
+  const { reload: reloadFamily } = family;
+  const { reload: reloadUrgent } = urgent;
+  const { reload: reloadWork } = work;
+  const { reload: reloadBiz } = biz;
+  const { reload: reloadDrafts } = drafts;
+  const { reload: reloadTasks } = tasks;
+  const reloadAll = useCallback(() => {
+    void reloadOverview();
+    void reloadCfg();
+    void reloadAiHub();
+    if (homeTab === 'urgent' && lens === 'personal') { void reloadFamily(); void reloadUrgent(); }
+    if (homeTab === 'urgent' && lens === 'business') { void reloadWork(); void reloadBiz(); }
+    if (homeTab === 'drafts') void reloadDrafts();
+    if (homeTab === 'tasks') void reloadTasks();
+  }, [homeTab, lens, reloadOverview, reloadCfg, reloadAiHub, reloadFamily, reloadUrgent, reloadWork, reloadBiz, reloadDrafts, reloadTasks]);
 
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
     setBusy(true);
@@ -168,7 +185,7 @@ export default function DashboardScreen() {
       title={bn ? 'হোম' : 'Home'}
       hideHeader
       onRefresh={reloadAll}
-      refreshing={!!o && (overview.loading || family.loading || urgent.loading || drafts.loading || tasks.loading)}
+      refreshing={!!o && (overview.loading || (homeTab === 'urgent' && lens === 'personal' && (family.loading || urgent.loading)) || (homeTab === 'drafts' && drafts.loading) || (homeTab === 'tasks' && tasks.loading))}
     >
       <Status loading={overview.loading && !o} error={o ? null : overview.error} onRetry={overview.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
 
@@ -185,7 +202,7 @@ export default function DashboardScreen() {
             {o && (overview.updatedAt || overview.fails > 0) ? (
               <Text accessibilityLiveRegion="polite" style={{ color: overviewStale ? '#FDE68A' : heroSoft, fontSize: 12, fontWeight: '700', marginTop: 4 }}>
                 {overview.fails > 0
-                  ? (bn ? `⚠ সার্ভারে পৌঁছানো যাচ্ছে না — শেষ হালনাগাদ ${overviewAge}; হিসাব পুরোনো হতে পারে` : `⚠ Server unreachable — last updated ${overviewAge}; counts may be old`)
+                  ? (bn ? `⚠ সহকারীর সিস্টেমে পৌঁছানো যাচ্ছে না — শেষ হালনাগাদ ${overviewAge}; হিসাব পুরোনো হতে পারে` : `⚠ Cannot reach the assistant system — last updated ${overviewAge}; counts may be old`)
                   : (bn ? `শেষ হালনাগাদ: ${overviewAge}` : `Last updated: ${overviewAge}`)}
               </Text>
             ) : null}
@@ -239,8 +256,8 @@ export default function DashboardScreen() {
         <AppBottomSheet
           visible={statusOpen}
           onClose={() => setStatusOpen(false)}
-          title={bn ? 'আপনার বর্তমান অবস্থা ও নিয়ন্ত্রণ' : 'Status & Master Controls'}
-          subtitle={bn ? '১ ট্যাপে অবস্থা বদলান — সহকারী সবাইকে এটাই বলবে' : 'Tap to update status & master controls'}
+          title={bn ? 'আপনার বর্তমান অবস্থা ও নিয়ন্ত্রণ' : 'Status & All controls'}
+          subtitle={bn ? '১ ট্যাপে অবস্থা বদলান — সহকারী সবাইকে এটাই বলবে' : 'Tap to update status & all controls'}
         >
           {c ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -301,7 +318,7 @@ export default function DashboardScreen() {
           {o ? (
             <View style={{ paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border, gap: 8 }}>
               <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textPrimary }}>
-                {bn ? 'মাস্টার নিয়ন্ত্রণ' : 'Master controls'}
+                {bn ? 'সব চালু/বন্ধ' : 'All controls'}
               </Text>
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Pressable
@@ -322,7 +339,7 @@ export default function DashboardScreen() {
                   onPress={() => void run(async () => {
                     if (!auto && !o.enabled) await va.saveAssistantConfig({ enabled: true });
                     await va.killSwitch(auto);
-                  }, !auto ? (bn ? '✓ অটো-উত্তর চালু' : '✓ Auto-reply on') : (bn ? 'শুধু খসড়া মোড চালু' : 'Drafts only'))}
+                  }, !auto ? (bn ? '✓ নিজে উত্তর চালু' : '✓ Replies by itself: on') : (bn ? 'শুধু খসড়া মোড চালু' : 'Drafts only'))}
                   style={{
                     flex: 1,
                     paddingHorizontal: 12,
@@ -390,8 +407,8 @@ export default function DashboardScreen() {
         <Card icon="history" title={bn ? 'শেষ জানা হিসাব' : 'Last known counts'}>
           <Text style={{ lineHeight: 21 }}>
             {bn
-              ? `সার্ভার থেকে নতুন হিসাব এখনো আসেনি। ${snapshotAgeLabel(lastKnown.savedAt, nowMs, bn, n)} হিসাব ছিল: জরুরি ${n(lastKnown.counts.urgent + lastKnown.counts.held)}${lastKnown.counts.held > 0 ? ` (আটকে ${n(lastKnown.counts.held)})` : ''} · উত্তর বাকি ${n(lastKnown.counts.waiting)} · খসড়া ${n(lastKnown.counts.drafts)} · বাকি কাজ ${n(lastKnown.counts.tasks_open)}${lastKnown.counts.sent_today != null ? ` · আজ পাঠানো ${n(lastKnown.counts.sent_today)}` : ''}। এটা আগের হিসাব — এখন বদলে যেতে পারে।`
-              : `No fresh counts from the server yet. ${snapshotAgeLabel(lastKnown.savedAt, nowMs, bn, n)}: urgent ${lastKnown.counts.urgent + lastKnown.counts.held}, waiting ${lastKnown.counts.waiting}, drafts ${lastKnown.counts.drafts}, open tasks ${lastKnown.counts.tasks_open}. This may have changed since.`}
+              ? `সহকারীর সিস্টেম থেকে নতুন হিসাব এখনো আসেনি। ${snapshotAgeLabel(lastKnown.savedAt, nowMs, bn, n)} হিসাব ছিল: জরুরি ${n(lastKnown.counts.urgent + lastKnown.counts.held)}${lastKnown.counts.held > 0 ? ` (আটকে ${n(lastKnown.counts.held)})` : ''} · উত্তর বাকি ${n(lastKnown.counts.waiting)} · খসড়া ${n(lastKnown.counts.drafts)} · বাকি কাজ ${n(lastKnown.counts.tasks_open)}${lastKnown.counts.sent_today != null ? ` · আজ পাঠানো ${n(lastKnown.counts.sent_today)}` : ''}। এটা আগের হিসাব — এখন বদলে যেতে পারে।`
+              : `No fresh counts from the assistant system yet. ${snapshotAgeLabel(lastKnown.savedAt, nowMs, bn, n)}: urgent ${lastKnown.counts.urgent + lastKnown.counts.held}, waiting ${lastKnown.counts.waiting}, drafts ${lastKnown.counts.drafts}, open tasks ${lastKnown.counts.tasks_open}. This may have changed since.`}
           </Text>
         </Card>
       ) : null}
@@ -408,7 +425,7 @@ export default function DashboardScreen() {
         {[
           {
             icon: 'power' as const,
-            label: bn ? 'মাস্টার সুইচ (অটো-উত্তর)' : 'Master switch',
+            label: bn ? 'সব চালু/বন্ধ সুইচ (নিজে উত্তর)' : 'All on/off switch',
             value: !o
               ? (bn ? 'দেখা হচ্ছে…' : 'Checking…')
               : !o.enabled
@@ -430,7 +447,7 @@ export default function DashboardScreen() {
             badge: waWatched ? (bn ? 'সচল ✓' : 'Live ✓') : (bn ? 'বাকি' : 'Setup'),
             tone: (waWatched ? 'success' : 'warning') as 'success' | 'warning' | 'primary' | 'neutral',
             ok: waWatched,
-            href: '/m/whatsapp',
+            href: '/m/whatsapp-business',
           },
           {
             icon: 'brain' as const,
@@ -447,7 +464,7 @@ export default function DashboardScreen() {
           },
           {
             icon: 'cellphone-check' as const,
-            label: bn ? 'ফোনে ব্যাকগ্রাউন্ড সেবা' : 'Phone background service',
+            label: bn ? 'ফোনে পেছনে চলা সেবা' : 'Keeps running on phone',
             value: !setupNeeded && bridge.serviceAlive
               ? (bn ? 'চলছে — অ্যাপ না খুললেও সচল থাকবে' : 'Running in background')
               : (bn ? 'অনুমতি বা ব্যাটারি সেটিং ঠিক করুন' : 'Check permissions'),
@@ -489,7 +506,7 @@ export default function DashboardScreen() {
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {[
           { icon: 'microphone' as const, bn: 'কথা বলুন', en: 'Talk', onPress: () => setVoiceOpen(true) },
-          { icon: 'inbox-outline' as const, bn: 'ইনবক্স', en: 'Inbox', onPress: () => go('/inbox') },
+          { icon: 'inbox-outline' as const, bn: 'বার্তা', en: 'Messages', onPress: () => go('/inbox') },
           { icon: 'checkbox-marked-circle-outline' as const, bn: 'কাজ', en: 'Tasks', onPress: () => go('/tasks') },
           { icon: 'weather-sunny' as const, bn: 'সারাংশ', en: 'Digest', onPress: () => go('/digest') },
         ].map((item) => (
@@ -544,10 +561,10 @@ export default function DashboardScreen() {
       </View>
 
       {o?.alerts_held && o.alerts_held.count > 0 ? (
-        <Card icon="bell-sleep-outline" title={bn ? 'আটকে থাকা জরুরি অ্যালার্ট' : 'Held urgent alerts'}>
+        <Card icon="bell-sleep-outline" title={bn ? 'আটকে থাকা জরুরি জানান' : 'Waiting urgent messages'}>
           <Text>{bn
-            ? `${n(o.alerts_held.count)}টি জরুরি অ্যালার্ট আটকে ছিল${heldReason ? ` — কারণ: ${heldReason}` : ''}। ${HELD_P45_BN}`
-            : `${o.alerts_held.count} urgent alert(s) were held back${heldReason ? ` — reason: ${heldReason}` : ''}. ${HELD_P45_EN}`}</Text>
+            ? `${n(o.alerts_held.count)}টি জরুরি জানান আটকে ছিল${heldReason ? ` — কারণ: ${heldReason}` : ''}। ${HELD_P45_BN}`
+            : `${o.alerts_held.count} urgent message(s) were waiting${heldReason ? ` — reason: ${heldReason}` : ''}. ${HELD_P45_EN}`}</Text>
           {o.alerts_held.items.length > 0 ? (
             <Text style={{ opacity: 0.7, fontSize: 12, marginTop: 4 }}>{[...new Set(o.alerts_held.items.map((i) => i.who))].join(', ')}</Text>
           ) : null}
@@ -605,11 +622,13 @@ export default function DashboardScreen() {
           {lens === 'personal' ? (
             <>
               {urgentCombined.length === 0 ? (
-                <EmptyNote icon="check-circle-outline" text={bn ? 'পরিবারের বা জরুরি কোনো বার্তা বাকি নেই ✓' : 'No family or urgent messages waiting ✓'} />
+                (family.loading || urgent.loading) && !family.data && !urgent.data
+                  ? <EmptyNote icon="timer-sand" text={bn ? 'দেখে নিচ্ছি…' : 'Checking…'} />
+                  : <EmptyNote icon="check-circle-outline" text={bn ? 'পরিবারের বা জরুরি কোনো বার্তা বাকি নেই ✓' : 'No family or urgent messages waiting ✓'} />
               ) : (
                 <View style={{ gap: 8 }}>
                   {urgentCombined.slice(0, 5).map((x: Contact) => (
-                    <ContactRow key={x.id} contact={x} onPress={() => go('/contact', { id: x.id })} onChanged={reloadAll} />
+                    <ContactRow key={x.id} contact={x} onPress={openContact} onChanged={reloadAll} />
                   ))}
                 </View>
               )}
@@ -625,11 +644,13 @@ export default function DashboardScreen() {
                 </TileGrid>
               ) : null}
               {(work.data?.items ?? []).length === 0 ? (
-                <EmptyNote icon="briefcase-check-outline" text={bn ? 'নতুন কাজের খোঁজ নেই' : 'No new work enquiries'} />
+                work.loading && !work.data
+                  ? <EmptyNote icon="timer-sand" text={bn ? 'দেখে নিচ্ছি…' : 'Checking…'} />
+                  : <EmptyNote icon="briefcase-check-outline" text={bn ? 'নতুন কাজের খোঁজ নেই' : 'No new work enquiries'} />
               ) : (
                 <View style={{ gap: 8 }}>
                   {(work.data?.items ?? []).slice(0, 5).map((x: Contact) => (
-                    <ContactRow key={x.id} contact={x} onPress={() => go('/contact', { id: x.id })} onChanged={reloadAll} />
+                    <ContactRow key={x.id} contact={x} onPress={openContact} onChanged={reloadAll} />
                   ))}
                 </View>
               )}
@@ -646,14 +667,16 @@ export default function DashboardScreen() {
               {bn ? 'সাম্প্রতিক গুরুত্বপূর্ণ — খসড়া' : 'Recent important — drafts'}
             </Text>
             <Pressable accessibilityRole="button" onPress={() => go('/inbox', { view: 'drafts' })}>
-              <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>{bn ? 'ইনবক্সে খুলুন ›' : 'Open in Inbox ›'}</Text>
+              <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>{bn ? 'বার্তার বাক্সে খুলুন ›' : 'Open in messages ›'}</Text>
             </Pressable>
           </View>
           {draftItems.length === 0 ? (
-            <EmptyNote icon="check-circle-outline" text={bn ? 'কোনো খসড়া অপেক্ষায় নেই ✓' : 'No drafts waiting ✓'} />
+            drafts.loading && !drafts.data
+              ? <EmptyNote icon="timer-sand" text={bn ? 'দেখে নিচ্ছি…' : 'Checking…'} />
+              : <EmptyNote icon="check-circle-outline" text={bn ? 'কোনো খসড়া অপেক্ষায় নেই ✓' : 'No drafts waiting ✓'} />
           ) : (
             draftItems.slice(0, 6).map((x: Contact) => (
-              <ContactRow key={x.id} contact={x} onPress={() => go('/contact', { id: x.id })} onChanged={reloadAll} />
+              <ContactRow key={x.id} contact={x} onPress={openContact} onChanged={reloadAll} />
             ))
           )}
         </View>
@@ -671,7 +694,9 @@ export default function DashboardScreen() {
             </Pressable>
           </View>
           {openTasks.length === 0 ? (
-            <EmptyNote icon="check-all" text={bn ? 'কোনো কাজ বাকি নেই ✓' : 'No open tasks ✓'} />
+            tasks.loading && !tasks.data
+              ? <EmptyNote icon="timer-sand" text={bn ? 'দেখে নিচ্ছি…' : 'Checking…'} />
+              : <EmptyNote icon="check-all" text={bn ? 'কোনো কাজ বাকি নেই ✓' : 'No open tasks ✓'} />
           ) : (
             openTasks.slice(0, 6).map((t: Task) => (
               <View

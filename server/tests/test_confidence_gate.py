@@ -92,7 +92,7 @@ def test_explicit_auto_cannot_override_platform_kill():
     k = _cfg()
     k["platforms"]["whatsapp"]["enabled"] = False
     mode, why = wa_flow.explain_mode(k, _who())
-    assert mode == "draft" and "প্ল্যাটফর্ম" in why
+    assert mode == "draft" and "মাধ্যম" in why
 
 
 def test_explicit_auto_cannot_override_channel_kill():
@@ -111,7 +111,7 @@ def test_explicit_auto_cannot_override_notification_read_only_ceiling():
 
     for phone in ("notif:com.instagram.android:করিম", "notif:com.google.android.gm:করিম"):
         mode, why = wa_flow.explain_mode(_cfg(), _who(channel="notif", phone=phone))
-        assert mode == "draft" and why.startswith("চ্যানেল"), phone
+        assert mode == "draft" and why.startswith("মাধ্যম"), phone
 
 
 def test_explicit_auto_still_beats_soft_defaults():

@@ -146,7 +146,7 @@ async def test_platform_and_channel_kill_rechecked_at_send(Session, monkeypatch)
         _c, m = await queued(s, phone="8801711000205")
         assert await wa_flow.deliver(s, m.id) is False
         await s.refresh(m)
-        assert m.status == "draft" and "প্ল্যাটফর্ম" in (m.meta.get("held_reason") or "")
+        assert m.status == "draft" and "মাধ্যম" in (m.meta.get("held_reason") or "")
 
     killed_chan = cfg(channels={"telegram": {"enabled": False, "auto": True},
                                 "device": {"enabled": True, "auto_sms": True}, "email": {"enabled": False}})

@@ -224,7 +224,7 @@ def test_english_writer_gets_an_all_english_reply():
 
 def test_send_errors_are_explained_in_plain_bangla():
     r = wa_send.send_reason({"status": 403, "code": 131005, "message": "Access denied"})
-    assert "স্থায়ী টোকেন" in r and "#131005" in r and "Access denied" in r
+    assert "স্থায়ী চাবি" in r and "#131005" in r and "Access denied" in r
     assert "প্রাপক-তালিকায়" in wa_send.send_reason({"status": 400, "code": 131030, "message": "x"})
     assert "মেয়াদ" in wa_send.send_reason({"status": 401, "code": 190, "message": "expired"})
 

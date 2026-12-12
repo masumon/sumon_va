@@ -84,7 +84,7 @@ async def abo_exception_handler(request: Request, exc: ABOException):
 async def global_exception_handler(request: Request, exc: Exception):
     logger.error("Unhandled exception: %s", exc, exc_info=exc)
     return JSONResponse(status_code=500, content={
-        "success": False, "message": "Internal server error" if not settings.DEBUG else str(exc),
+        "success": False, "message": "সহকারীর সিস্টেমে সমস্যা হয়েছে, একটু পরে আবার চেষ্টা করুন" if not settings.DEBUG else str(exc),
         "error_code": "INTERNAL_SERVER_ERROR", "details": None})
 
 

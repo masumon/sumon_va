@@ -30,7 +30,7 @@ VIVO_CHECKLIST = [
     {"key": "battery_unrestricted", "label": "App battery usage: Unrestricted"},
     {"key": "autostart", "label": "Autostart: ON"},
     {"key": "recents_lock", "label": "Recents-এ অ্যাপ লক"},
-    {"key": "restricted_settings", "label": "Allow restricted settings (সাইডলোড APK)"},
+    {"key": "restricted_settings", "label": "Allow restricted settings (বাইরে থেকে অ্যাপ বসানো)"},
     {"key": "permission_monitoring_off", "label": "Disable permission monitoring (Developer options, থাকলে)"},
 ]
 

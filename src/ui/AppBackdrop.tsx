@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useAppPreferences } from '../app/AppPreferences';
@@ -7,7 +8,9 @@ import { useAppPreferences } from '../app/AppPreferences';
  * screen, so it slides with the screen during a transition and never shows two backgrounds at once. Without blobs
  * (low-light mode) it is just the plain background colour.
  */
-export function AppBackdrop() {
+// Memoised: the full-screen SVG glow is one of the priciest things to redraw on a
+// cheap phone, and it only changes when the design/colours do.
+export const AppBackdrop = memo(function AppBackdrop() {
   const { design, colors } = useAppPreferences();
   const blobs = design.blobs;
   if (blobs.length === 0) return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />;
@@ -27,4 +30,4 @@ export function AppBackdrop() {
       </Svg>
     </View>
   );
-}
+});

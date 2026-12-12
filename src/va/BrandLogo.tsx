@@ -16,7 +16,7 @@ export type BrandKey = 'whatsapp' | 'whatsapp-business' | 'messenger' | 'instagr
 type Brand = { bg: string; glyph?: IconName; text?: string; svg?: string; name: string };
 
 const BRANDS: Record<BrandKey, Brand> = {
-  whatsapp: { bg: '#25D366', glyph: 'whatsapp', name: 'WhatsApp' },
+  whatsapp: { bg: '#25D366', glyph: 'whatsapp', name: 'WhatsApp Personal' },
   'whatsapp-business': { bg: '#128C7E', glyph: 'whatsapp', name: 'WhatsApp Business' },
   messenger: { bg: '#0A7CFF', glyph: 'facebook-messenger', name: 'Messenger' },
   instagram: { bg: '#E1306C', glyph: 'instagram', name: 'Instagram' },
@@ -49,7 +49,8 @@ export function brandFor(channel: Channel | string, phone?: string): BrandKey {
     const hit = PACKAGES.find(([p]) => pkg.startsWith(p));
     return hit ? hit[1] : 'phone';
   }
-  if (channel === 'whatsapp' || channel === 'telegram' || channel === 'sms' || channel === 'email' || channel === 'webhook') return channel;
+  if (channel === 'whatsapp') return 'whatsapp-business';
+  if (channel === 'telegram' || channel === 'sms' || channel === 'email' || channel === 'webhook') return channel;
   return 'phone';
 }
 

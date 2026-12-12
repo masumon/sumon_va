@@ -71,13 +71,13 @@ DEFAULT_SAY_EN = {
 _BN = {
     "salam_reply": "ওয়া আলাইকুমুস সালাম।",
     "greeting": "আসসালামু আলাইকুম। আমি {assistant}।",
-    "away_notice": "দয়া করে কল বা ভয়েস মেসেজ না দিয়ে আপনার সমস্যা বা প্রয়োজনটি লিখে জানান।",
+    "away_notice": "দয়া করে কল বা ভয়েস বার্তা না দিয়ে আপনার সমস্যা বা প্রয়োজনটি লিখে জানান।",
     "ask_intro": "বিষয়টি ঠিকভাবে জানাতে একটু সাহায্য করুন:",
     "thanks": "ধন্যবাদ {name}। আপনার কথাগুলো লিখে রাখলাম, {reply_by} {owner} উত্তর দেবেন, ইনশাআল্লাহ।",
     "urgent_ack": "আপনার বার্তা পেয়েছি। বিষয়টি জরুরি মনে হচ্ছে, {owner}কে এখনই জানানো হয়েছে।",
     "repeat_ack": "আপনার বার্তা আগেই পেয়েছি এবং {owner}কে জানানো হয়েছে। অপেক্ষার জন্য দুঃখিত, {reply_by} উত্তর পাবেন।",
     "call_notice": "{owner} এখন কল ধরতে পারছেন না। দয়া করে কল না দিয়ে প্রয়োজনটি লিখে জানান, {reply_by} উত্তর দেবেন।",
-    "voice_ack": "ভয়েস মেসেজ পেয়েছি, {owner}কে জানিয়ে দিলাম। সম্ভব হলে সংক্ষেপে লিখেও জানাতে পারেন।",
+    "voice_ack": "ভয়েস বার্তা পেয়েছি, {owner}কে জানিয়ে দিলাম। সম্ভব হলে সংক্ষেপে লিখেও জানাতে পারেন।",
     "unknown_ack": "এ বিষয়ে আমি নিশ্চিত নই। {owner}কে জিজ্ঞেস করে {reply_by} জানানো হবে।",
     "identity_reply": "জি, আমি {assistant}, মানুষ নই। আপনার কথা {owner}কে জানিয়ে দিচ্ছি, {reply_by} উনি নিজে উত্তর দেবেন।",
     "note_reply": "{note}",
@@ -308,7 +308,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "name": "প্রজেক্ট সহকারী",
             "tone": "formal",
             "auto_level": "balanced",
-            "instruction": "কাজের আপডেট, সময়সূচি ও ফাইল সংক্রান্ত প্রশ্নের স্পষ্ট উত্তর দাও এবং বাকি কাজ টাস্কে যোগ করো।",
+            "instruction": "কাজের খবর, সময়সূচি ও ফাইল সংক্রান্ত প্রশ্নের স্পষ্ট উত্তর দাও এবং বাকি কাজ কাজে যোগ করো।",
             "builtin": True,
         },
         {
@@ -316,7 +316,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
             "name": "শুধু জরুরি ফিল্টার",
             "tone": "short",
             "auto_level": "low",
-            "instruction": "শুধু জরুরি বিষয়ে খসড়া বানাও ও অ্যালার্ট দাও; অপ্রয়োজনীয় মেসেজে সংক্ষেপে উত্তর দাও।",
+            "instruction": "শুধু জরুরি বিষয়ে খসড়া বানাও ও জানান দাও; অপ্রয়োজনীয় বার্তায় সংক্ষেপে উত্তর দাও।",
             "builtin": True,
         },
     ],
@@ -343,10 +343,10 @@ def active_role_obj(cfg: dict[str, Any]) -> dict[str, Any]:
     return roles[0] if roles and isinstance(roles[0], dict) else {"id": "personal_secretary", "name": "ব্যক্তিগত সচিব", "tone": "warm", "auto_level": "balanced", "instruction": ""}
 
 READINESS_LABELS = {
-    "backup": "ফোনের WhatsApp Business-এ চ্যাট ব্যাকআপ নিয়েছি",
-    "app_updated": "WhatsApp Business অ্যাপ নতুন সংস্করণে (২.২৪.১৭ বা তার বেশি) আপডেট করেছি",
+    "backup": "ফোনের WhatsApp Business-এ চ্যাটের কপি নিয়েছি",
+    "app_updated": "WhatsApp Business অ্যাপ নতুন সংস্করণে (২.২৪.১৭ বা তার বেশি) হালনাগাদ করেছি",
     "spare_tested": "একটা অতিরিক্ত নম্বরে আগে পুরো সংযোগ পরীক্ষা করে দেখেছি",
-    "limits_read": "সীমাবদ্ধতা পড়েছি (গ্রুপ চ্যাট সিঙ্ক হয় না, ব্রডকাস্ট শুধু পড়া যায়, অন্য ডিভাইস আনলিংক হয়)",
+    "limits_read": "সীমাবদ্ধতা পড়েছি (গ্রুপ চ্যাট মিলিয়ে নেওয়া হয় না, একসঙ্গে পাঠানো বার্তা শুধু পড়া যায়, অন্য ফোন/কম্পিউটার আলাদা হয়ে যায়)",
     "disconnect_known": "জানি কীভাবে ফেরা যায় (Settings → Account → Business platform → Disconnect)",
 }
 
@@ -358,7 +358,7 @@ def readiness_problem(cfg: dict[str, Any]) -> str | None:
         return None
     missing = [label for key, label in READINESS_LABELS.items() if not r.get(key)]
     if missing:
-        return "মূল নম্বরে চালুর আগে “সংযোগ” ট্যাবের নিরাপত্তা-তালিকার সব ঘরে টিক দিন। বাকি: " + "; ".join(missing)
+        return "মূল নম্বরে চালুর আগে “সংযোগ” পাতার নিরাপত্তার তালিকার সব ঘরে টিক দিন। বাকি: " + "; ".join(missing)
     return None
 
 _cache: dict[str, tuple[float, dict[str, Any]]] = {}  # per scope
@@ -440,6 +440,28 @@ def fill(template: str, **vars_: str) -> str:
     return out.strip()
 
 
+def fill_owner_placeholders(text: str, cfg: dict[str, Any], *, en: bool = False) -> str:
+    """A finished sentence must never carry a raw {owner}/{assistant}/{reply_by} mark.
+
+    Status lines are stored as templates ("{owner} এখন ঘুমাচ্ছেন।"); anything that
+    shows or sends one — a missed-call draft, an AI prompt, an old saved draft
+    being approved — goes through here so the owner's real name/assistant
+    identity is in the words. A name the caller already prefixed ("সুমন ভাই
+    {owner} এখন…") is not repeated.
+    """
+    owner = str((cfg.get("owner_name_en") if en else "") or cfg.get("owner_name") or ("Sumon" if en else "সুমন ভাই")).strip()
+    out = fill(
+        text or "",
+        owner=owner,
+        assistant=str((cfg.get("assistant_name_en") if en else "") or cfg.get("assistant_name") or "").strip(),
+        reply_by=str((cfg.get("reply_by_en") if en else "") or cfg.get("reply_by") or "").strip(),
+        name="",
+    )
+    if owner:
+        out = re.sub(rf"({re.escape(owner)})(?:\s+\1)+", r"\1", out)
+    return out
+
+
 # ── config row ────────────────────────────────────────────────────────────────
 
 async def _row(db: AsyncSession, key: str) -> Setting | None:
@@ -474,6 +496,12 @@ async def load_config(db: AsyncSession, force: bool = False, scope: str | None =
     except ValueError:
         stored = {}
     cfg = deep_merge(DEFAULT_CONFIG, stored if isinstance(stored, dict) else {})
+    # WhatsApp split: a stored config from before the split has no personal block, so the defaults
+    # above would switch the personal number back on even if the owner had the shared one off.
+    # Start the personal block from the shared business block instead; the first save persists it.
+    stored_plats = stored.get("platforms") if isinstance(stored, dict) else None
+    if isinstance(stored_plats, dict) and "whatsapp" in stored_plats and "whatsapp_personal" not in stored_plats:
+        cfg["platforms"]["whatsapp_personal"] = copy.deepcopy(cfg["platforms"]["whatsapp"])
     _cache[sc] = (time.monotonic(), cfg)
     return copy.deepcopy(cfg)
 

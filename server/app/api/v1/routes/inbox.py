@@ -215,7 +215,7 @@ def _voice_note_label(text: str, secs: int) -> str:
     """Bangla thread label for a notification-path voice note, e.g. "🎤 ভয়েস মেসেজ (০:২৪)"."""
     m = _VOICE_NOTIF_RE.match((text or "").strip().translate(_BN_TO_ASCII))
     prefix = f"{m.group(1).strip()}: " if m and m.group(1) else ""
-    return f"{prefix}🎤 ভয়েস মেসেজ ({secs // 60}:{secs % 60:02d})".translate(_ASCII_TO_BN)
+    return f"{prefix}🎤 ভয়েস বার্তা ({secs // 60}:{secs % 60:02d})".translate(_ASCII_TO_BN)
 
 
 def _clean(v: str | None) -> str | None:
@@ -310,7 +310,7 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
 GUARD_TEXT = {
     "admin_disable": "ফোনে সুমন সহকারীর \"ডিভাইস অ্যাডমিন\" সুরক্ষা বন্ধ করার চেষ্টা হচ্ছে (অ্যাপ মোছার আগের ধাপ)।",
     "admin_off": "ফোনে সুমন সহকারীর ডিভাইস অ্যাডমিন সুরক্ষা বন্ধ হয়ে গেছে।",
-    "listener_off": "ফোনে সুমন সহকারীর নোটিফিকেশন পড়ার অনুমতি বন্ধ হয়ে গেছে: চ্যাটের বার্তা আর আসবে না।",
+    "listener_off": "ফোনে সুমন সহকারীর জানানোর বার্তা পড়ার অনুমতি বন্ধ হয়ে গেছে: চ্যাটের বার্তা আর আসবে না।",
 }
 
 
@@ -626,7 +626,7 @@ async def device_passkey_verify(body: PasskeyVerifyIn, request: Request, db: Asy
     except HTTPException as exc:
         _record_failure(ip)
         if exc.status_code == 400:  # expired / wrong token: the same plain answer as a failed check
-            raise HTTPException(status_code=401, detail="আঙুলের ছাপ/পাসকি যাচাই হয়নি — আবার চেষ্টা করুন।")
+            raise HTTPException(status_code=401, detail="আঙুলের ছাপ যাচাই হয়নি — আবার চেষ্টা করুন।")
         raise
     try:
         uid = uuid.UUID(pk.owner_ref)
@@ -652,7 +652,7 @@ async def _device_admin(db: AsyncSession, dev: InboxDevice) -> AdminUser:
     return user
 
 
-_PK_FULL = f"সর্বোচ্চ {APP_PASSKEY_MAX}টি আঙুলের ছাপ/ফেস লগইন রাখা যায় — আগে একটি মুছুন।"
+_PK_FULL = f"সর্বোচ্চ {APP_PASSKEY_MAX}টি আঙুলের ছাপ/মুখ চিনে লগইন রাখা যায় — আগে একটি মুছুন।"
 
 
 @router.post("/device/passkey/register/options", response_model=ApiResponse, dependencies=[Depends(rate_limit("dev-pk-ropts", 20, 600))])
@@ -786,7 +786,7 @@ async def device_login_telegram(body: TelegramLoginIn, request: Request):
         raise HTTPException(status_code=429, detail="অনেকগুলো অনুরোধ হয়ে গেছে — কিছুক্ষণ পরে চেষ্টা করুন")
     text = chr(10).join([
         f'📲 "{req.name}" ফোন সুমনের ভার্চুয়াল সহকারীতে ঢুকতে চাইছে।',
-        f"ফোনের স্ক্রিনে এই কোড দেখাচ্ছে: {req.code}",
+        f"ফোনের পর্দায় এই কোড দেখাচ্ছে: {req.code}",
         "কোড মিললে এবং আপনি নিজে চেষ্টা করলে ✅ চাপুন। না হলে ❌ চাপুন।",
         "২ মিনিট পর এটি আপনা-আপনি বাতিল হবে।",
     ])
@@ -990,13 +990,13 @@ async def kill_switch(body: KillIn, db: AsyncSession = Depends(get_db), admin_id
         await wcfg.save_config(db, patch, scope="web")
     _audit(db, admin_id, "inbox_kill_switch", values={"on": body.on})
     await db.commit()
-    return ApiResponse(data={"kill_switch_on": body.on}, message="সব অটো-উত্তর বন্ধ — শুধু খসড়া" if body.on else "অটো-উত্তর চালু")
+    return ApiResponse(data={"kill_switch_on": body.on}, message="সব নিজে উত্তর বন্ধ — শুধু খসড়া" if body.on else "নিজে উত্তর চালু")
 
 
 @router.post("/admin/inbox/telegram/connect", response_model=ApiResponse)
 async def telegram_connect(db: AsyncSession = Depends(get_db), admin_id: str = Depends(require_role(OWNER))):
     if not (telegram.configured() and settings.TELEGRAM_WEBHOOK_SECRET):
-        raise HTTPException(status_code=400, detail="আগে Render-এ TELEGRAM_BOT_TOKEN ও TELEGRAM_WEBHOOK_SECRET বসান")
+        raise HTTPException(status_code=400, detail="আগে বটের গোপন চাবি ও গোপন সংকেত বসান (Render-এ TELEGRAM_BOT_TOKEN ও TELEGRAM_WEBHOOK_SECRET)")
     try:
         said = await telegram.set_webhook(f"{_api_base()}/api/v1/telegram/webhook")
     except SendError as exc:

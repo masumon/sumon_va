@@ -60,9 +60,13 @@ export function sameValue(a: unknown, b: unknown): boolean {
  * Loads once when a screen comes into view, then (optionally) keeps it fresh while it stays in view. One place for every screen.
  * `queryKey` says "this is a different question" (e.g. another filter or person): a new key reloads.
  */
-export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: number, opts?: { always?: boolean }) {
+export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: number, opts?: { always?: boolean; enabled?: boolean }) {
   const db = useSQLiteContext();
   const always = !!opts?.always; // true for things that live outside a screen (the header, the problem banner)
+  // enabled=false: the data is not on screen right now (a hidden home tab, the shut side
+  // menu), so nothing is fetched or polled until it is shown. Cached data still renders
+  // instantly when it appears, and a manual reload() still works either way.
+  const enabled = opts?.enabled !== false;
   const syncEntry = isMemCacheable(queryKey) ? memCache.get(queryKey) : undefined;
   const syncInitial = (syncEntry?.value as T | undefined) ?? null;
   const [data, setData] = useState<T | null>(syncInitial);
@@ -173,10 +177,10 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
   }, [db, queryKey]);
   const tick = useShell((st) => st.tick);
   useEffect(() => {
-    if (tick === 0) return undefined;
+    if (tick === 0 || !enabled) return undefined;
     const t = setTimeout(() => { void run(true); }, 0);
     return () => clearTimeout(t);
-  }, [tick, run]);
+  }, [tick, run, enabled]);
   const live = useCallback(() => {
     const first = setTimeout(() => { void run(hasDataRef.current); }, 0); // instant tab switches: quiet refresh when data is already on screen
     const cleanups: (() => void)[] = [() => clearTimeout(first)];
@@ -194,10 +198,13 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
     cleanups.push(() => { off(); if (pending) clearTimeout(pending); });
     return () => { cleanups.forEach((fn) => fn()); };
   }, [run, everyMs]);
-  useEffect(() => (always ? live() : undefined), [always, live]);
+  useEffect(() => (always && enabled ? live() : undefined), [always, enabled, live]);
   // P1-15/R5: timed polling only runs while this screen is focused — useFocusEffect's
   // cleanup clears the interval (and the inbox-changed listener) the moment it loses focus.
   // `always` loads (header, banner) are the only ones that keep polling in the background.
-  useFocusEffect(useCallback(() => (always ? undefined : live()), [always, live]));
-  return { data, error, loading, fails, updatedAt, countsSnapshot, reload: () => run(false, true), setData };
+  useFocusEffect(useCallback(() => (always || !enabled ? undefined : live()), [always, enabled, live]));
+  // Stable identity, so memoised rows that receive reload as a callback are not
+  // re-rendered by every poll of the screen above them.
+  const reload = useCallback(() => run(false, true), [run]);
+  return { data, error, loading, fails, updatedAt, countsSnapshot, reload, setData };
 }

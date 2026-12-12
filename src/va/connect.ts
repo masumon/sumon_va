@@ -14,10 +14,10 @@ export type ConnectInput = { bridge: BridgeStatus; channels: ChannelsInfo | null
 export type Guide = { stepsBn: string[]; stepsEn: string[] };
 
 const NOTIF_STEPS_BN = [
-  'আগে অ্যাপটি এই ফোনে ইনস্টল করে লগইন করে নিন।',
+  'আগে অ্যাপটি এই ফোনে বসিয়ে লগইন করে নিন।',
   'নিচের “অনুমতি” অংশে গিয়ে “চ্যাট অ্যাপের বার্তা পড়া” চালু করুন। এটা শুধু একবারই করতে হয়।',
   'নিচের তালিকায় এই অ্যাপের পাশের সুইচটা চালু করুন।',
-  'ওই অ্যাপের নিজের সেটিংসে গিয়ে বার্তার নোটিফিকেশন চালু রাখুন। নোটিফিকেশনে বার্তার লেখা দেখানোর অপশনটা বন্ধ করবেন না।',
+  'ওই অ্যাপের নিজের সেটিংসে গিয়ে বার্তার জানানোর বার্তা চালু রাখুন। জানানোর বার্তায় বার্তার লেখা দেখানোর সেটিংটা বন্ধ করবেন না।',
   '“সংযোগ পরীক্ষা করুন” চাপুন। তারপর অন্য কোনো ফোন থেকে ওই অ্যাপে আপনাকে একটা বার্তা পাঠাতে বলুন। বার্তা এসে গেলে বুঝবেন সংযোগ ঠিক আছে।',
 ];
 const NOTIF_STEPS_EN = [
@@ -29,10 +29,22 @@ const NOTIF_STEPS_EN = [
 ];
 
 export function guideFor(m: ModuleDef): Guide {
+  if (m.whatsapp === 'business') {
+    return {
+      stepsBn: ['নিচের “WhatsApp Business — সারাদিন সচল” কার্ডে QR দিয়ে ব্যবসার নম্বরটি যুক্ত করুন।', '“সংযোগ পরীক্ষা করুন” চাপুন।', 'অন্য কোনো ফোন থেকে ব্যবসার নম্বরে একটা বার্তা পাঠান। বার্তা এখানে এলেই বুঝবেন সব ঠিক আছে — ফোন বন্ধ থাকলেও বার্তা আসবে।'],
+      stepsEn: ['In the “WhatsApp Business — always on” card below, link the business number with the QR code.', 'Press “Test connection”.', 'Send a message to the business number from another phone. When it arrives here, all is well — messages arrive even while this phone is off.'],
+    };
+  }
+  if (m.whatsapp === 'personal') {
+    return {
+      stepsBn: ['ব্যক্তিগত WhatsApp এই ফোনে খোলা ও লগইন করা থাকতে হবে।', 'নিচের “অনুমতি” অংশে গিয়ে “চ্যাট অ্যাপের বার্তা পড়া” চালু করুন। এটা শুধু একবারই করতে হয়।', 'নিচের তালিকায় WhatsApp Personal-এর পাশের সুইচটা চালু করুন।', 'ব্যক্তিগত WhatsApp-এর নিজের সেটিংসে বার্তার খবর (নোটিফিকেশন) চালু রাখুন, আর খবরে বার্তার লেখা দেখানো বন্ধ করবেন না।', '“সংযোগ পরীক্ষা করুন” চাপুন। তারপর অন্য কোনো ফোন থেকে আপনার ব্যক্তিগত নম্বরে একটা বার্তা পাঠাতে বলুন।'],
+      stepsEn: ['WhatsApp Personal must be installed and signed in on this phone.', 'In “Permissions” below, switch on “Read chat-app messages” (only once).', 'Switch WhatsApp Personal on in the list below.', 'In WhatsApp Personal’s own settings keep message notifications on, and do not hide the message text in them.', 'Press “Test connection”, then ask someone to send a message to your personal number from another phone.'],
+    };
+  }
   if (m.auto === 'telegram') {
     return {
-      stepsBn: ['Telegram-এ @BotFather খুলুন। /newbot লিখে বটের নাম ও ইউজারনেম দিন (ইউজারনেমের শেষে bot থাকতে হবে)। এরপর একটা টোকেন পাবেন, সেটা কাউকে দেখাবেন না।', 'BotFather-এ /mybots লিখে আপনার বট বেছে নিন। তারপর Bot Settings খুলে Business Mode চালু করুন।', 'বটের গোপন চাবি ও গোপন সংকেত সার্ভারে বসাতে হবে (কীভাবে, তা সেটআপের ডকে লেখা আছে)।', 'অ্যাডমিনে গিয়ে “মাধ্যম ও ফোন”, তারপর Telegram খুলে “সংযোগ করুন” চাপুন।', 'বটকে প্রথমে /start, তারপর /id লিখুন। যে সংখ্যাটা পাবেন, সেটা Render-এ TELEGRAM_OWNER_ID হিসেবে বসান।', 'নিচে “Telegram চালু” সুইচটা অন করুন। তারপর “সংযোগ পরীক্ষা করুন” চেপে অন্য অ্যাকাউন্ট থেকে বটকে একটা বার্তা লিখুন।'],
-      stepsEn: ['In Telegram open @BotFather → /newbot → name and username (ending in bot) → you get a token (keep it secret).', 'BotFather → /mybots → your bot → Bot Settings → Business Mode on.', 'In Render → Environment add TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET.', 'Admin → Channels & phone → Telegram → press “Connect”.', 'Write /start then /id to the bot and put the number in Render as TELEGRAM_OWNER_ID.', 'Switch “Telegram on” below, then press “Test connection” and write to the bot from another account.'],
+      stepsBn: ['Telegram-এ @BotFather খুলুন। /newbot লিখে বটের নাম ও ব্যবহারকারীর নাম দিন (ব্যবহারকারীর নামের শেষে bot থাকতে হবে)। এরপর একটা গোপন চাবি পাবেন, সেটা কাউকে দেখাবেন না।', 'BotFather-এ /mybots লিখে আপনার বট বেছে নিন। তারপর Bot Settings খুলে Business Mode চালু করুন।', 'বটের গোপন চাবি ও গোপন সংকেত বসানোর কাজটি সেটআপের নির্দেশ দেখে করুন।', 'পরিচালনার পাতায় গিয়ে “মাধ্যম ও ফোন”, তারপর Telegram খুলে “সংযোগ করুন” চাপুন।', 'বটকে প্রথমে /start, তারপর /id লিখুন। যে সংখ্যাটা পাবেন, সেটা সেটআপের নির্দেশ অনুযায়ী বসান।', 'নিচে “Telegram চালু” সুইচটা চালু করুন। তারপর “সংযোগ পরীক্ষা করুন” চেপে অন্য অ্যাকাউন্ট থেকে বটকে একটা বার্তা লিখুন।'],
+      stepsEn: ['In Telegram open @BotFather → /newbot → name and username (ending in bot) → you get a secret key (keep it secret).', 'BotFather → /mybots → your bot → Bot Settings → Business Mode on.', 'Put the bot’s secret key and secret sign in place, following the setup guide.', 'Manage → Ways & phone → Telegram → press “Connect”.', 'Write /start then /id to the bot and put the number in place, following the setup guide.', 'Switch “Telegram on” below, then press “Test connection” and write to the bot from another account.'],
     };
   }
   if (m.auto === 'sms') {
@@ -50,17 +62,28 @@ export function computeChecks(m: ModuleDef, { bridge, channels, received, instal
 
   if (m.auto === 'telegram') {
     const tg = channels?.telegram;
-    out.push({ key: 'token', ok: !!tg?.configured, bn: 'বটের গোপন চাবি বসানো', en: 'Bot token set', hintBn: tg?.configured ? `@${tg.bot ?? ''}` : 'বটের গোপন চাবিটা সার্ভারে বসাতে হবে (সেটআপের নির্দেশ ডকে আছে)', hintEn: tg?.configured ? `@${tg.bot ?? ''}` : 'Set TELEGRAM_BOT_TOKEN in Render' });
-    out.push({ key: 'webhook', ok: !!tg?.url, bn: 'Telegram থেকে বার্তা আসার পথ চালু', en: 'Webhook connected', hintBn: tg?.url ? 'Telegram আমাদের সার্ভারে বার্তা পাঠাচ্ছে' : 'নিচের “এখনই Telegram সংযোগ চালু করুন” বোতামে চাপুন', hintEn: tg?.url ? 'Telegram sends messages to our server' : 'Tap “Connect Telegram now” below' });
-    out.push({ key: 'owner', ok: !!tg?.owner_set, bn: 'আপনার Telegram আইডি বসানো', en: 'Your Telegram id set', hintBn: tg?.owner_set ? 'নির্দেশ শুধু আপনার আইডি থেকে মানা হবে' : 'বটকে /id লিখুন; যে সংখ্যাটা আসবে সেটা সার্ভারে বসাতে হবে (সেটআপের নির্দেশ ডকে আছে)', hintEn: tg?.owner_set ? 'Commands work only from your id' : 'Write /id to the bot and set TELEGRAM_OWNER_ID' });
-    out.push({ key: 'on', ok: !!channels?.settings.telegram.enabled, bn: 'Telegram চালু (সুইচ)', en: 'Telegram switched on', hintBn: channels?.settings.telegram.enabled ? 'চালু আছে' : 'নিচের সুইচটা অন করুন', hintEn: channels?.settings.telegram.enabled ? 'On' : 'Turn the switch below on' });
+    out.push({ key: 'token', ok: !!tg?.configured, bn: 'বটের গোপন চাবি বসানো', en: 'Bot secret key set', hintBn: tg?.configured ? `@${tg.bot ?? ''}` : 'বটের গোপন চাবিটা বসাতে হবে (সেটআপের নির্দেশে আছে)', hintEn: tg?.configured ? `@${tg.bot ?? ''}` : 'The bot’s secret key still needs to be put in place (see the setup guide)' });
+    out.push({ key: 'webhook', ok: !!tg?.url, bn: 'Telegram থেকে বার্তা আসার পথ চালু', en: 'Messages are arriving', hintBn: tg?.url ? 'Telegram থেকে বার্তা আসছে' : 'নিচের “এখনই Telegram সংযোগ চালু করুন” বোতামে চাপুন', hintEn: tg?.url ? 'Messages from Telegram are arriving' : 'Tap “Connect Telegram now” below' });
+    out.push({ key: 'owner', ok: !!tg?.owner_set, bn: 'আপনার Telegram আইডি বসানো', en: 'Your Telegram id set', hintBn: tg?.owner_set ? 'নির্দেশ শুধু আপনার আইডি থেকে মানা হবে' : 'বটকে /id লিখুন; যে সংখ্যাটা আসবে সেটা বসাতে হবে (সেটআপের নির্দেশে আছে)', hintEn: tg?.owner_set ? 'Commands work only from your id' : 'Write /id to the bot and put the number in place (see the setup guide)' });
+    out.push({ key: 'on', ok: !!channels?.settings.telegram.enabled, bn: 'Telegram চালু (সুইচ)', en: 'Telegram switched on', hintBn: channels?.settings.telegram.enabled ? 'চালু আছে' : 'নিচের সুইচটা চালু করুন', hintEn: channels?.settings.telegram.enabled ? 'On' : 'Turn the switch below on' });
     out.push(got);
     return out;
   }
   if (m.auto === 'sms') {
     out.push({ key: 'sms', ok: bridge.smsReceive && bridge.smsSend, bn: 'SMS পাওয়া ও পাঠানোর অনুমতি', en: 'SMS receive/send permission', hintBn: 'অনুমতির পাতা থেকে দিন', hintEn: 'Grant it in Permissions', fix: { route: '/setup', bn: 'অনুমতি দিন', en: 'Grant' } });
     out.push({ key: 'calls', ok: bridge.phoneState && bridge.callLog, bn: 'মিসড কল ধরার অনুমতি', en: 'Missed-call permission', hintBn: 'অনুমতির পাতা থেকে দিন', hintEn: 'Grant it in Permissions', fix: { route: '/setup', bn: 'অনুমতি দিন', en: 'Grant' } });
-    out.push({ key: 'service', ok: bridge.serviceAlive, bn: 'ব্যাকগ্রাউন্ড সিঙ্ক চালু', en: 'Background sync running', hintBn: bridge.serviceAlive ? 'চলছে' : 'বন্ধ আছে, অনুমতির পাতায় দেখুন', hintEn: bridge.serviceAlive ? 'Running' : 'Stopped — see Permissions', fix: { route: '/setup', bn: 'ঠিক করুন', en: 'Fix' } });
+    out.push({ key: 'service', ok: bridge.serviceAlive, bn: 'পেছনে মিলিয়ে নেওয়া চালু', en: 'Updating in the background', hintBn: bridge.serviceAlive ? 'চলছে' : 'বন্ধ আছে, অনুমতির পাতায় দেখুন', hintEn: bridge.serviceAlive ? 'Running' : 'Stopped — see Permissions', fix: { route: '/setup', bn: 'ঠিক করুন', en: 'Fix' } });
+    out.push(got);
+    return out;
+  }
+  if (m.whatsapp === 'business') {
+    // The business number reaches the assistant over the internet, phone on or off. It counts as joined
+    // once business messages have arrived, or while we cannot tell yet (never hide it on a guess), or
+    // when the phone's business app is being read. The phone steps are a bonus, not a requirement.
+    const waMessages = channels?.channels.find((c) => c.key === 'whatsapp')?.messages ?? 0;
+    const phoneRead = bridge.notificationAccess && bridge.packages.includes('com.whatsapp.w4b');
+    const joined = channels === null || waMessages > 0 || received > 0 || phoneRead;
+    out.push({ key: 'joined', ok: joined, bn: 'ব্যবসার নম্বর যুক্ত আছে', en: 'The business number is joined', hintBn: joined ? 'ব্যবসার নম্বরের বার্তা সহকারীর কাছে আসছে' : 'নিচের কার্ডে QR দিয়ে ব্যবসার নম্বরটি যুক্ত করুন', hintEn: joined ? 'Business-number messages reach the assistant' : 'Link the business number with the QR code in the card below' });
     out.push(got);
     return out;
   }
@@ -68,10 +91,10 @@ export function computeChecks(m: ModuleDef, { bridge, channels, received, instal
   const apps = m.apps ?? [];
   const here = apps.some((a) => installed(a.pkg));
   const watched = apps.some((a) => bridge.packages.includes(a.pkg));
-  out.push({ key: 'installed', ok: here, bn: 'অ্যাপ এই ফোনে আছে', en: 'App is on this phone', hintBn: here ? 'পাওয়া গেছে' : 'ফোনে ইনস্টল করে লগইন করুন', hintEn: here ? 'Found' : 'Install it and sign in' });
+  out.push({ key: 'installed', ok: here, bn: 'অ্যাপ এই ফোনে আছে', en: 'App is on this phone', hintBn: here ? 'পাওয়া গেছে' : 'ফোনে বসিয়ে লগইন করুন', hintEn: here ? 'Found' : 'Install it and sign in' });
   out.push({ key: 'access', ok: bridge.notificationAccess, bn: 'চ্যাট অ্যাপের বার্তা পড়ার অনুমতি', en: 'Permission to read chat-app messages', hintBn: bridge.notificationAccess ? 'দেওয়া আছে' : 'অনুমতির পাতা থেকে চালু করুন', hintEn: bridge.notificationAccess ? 'Granted' : 'Switch it on in Permissions', fix: { route: '/setup', bn: 'চালু করুন', en: 'Switch on' } });
-  out.push({ key: 'watched', ok: watched, bn: 'এই অ্যাপের সুইচ চালু', en: 'This app’s switch is on', hintBn: watched ? 'চালু আছে' : 'নিচের তালিকায় অ্যাপের সুইচটা অন করুন', hintEn: watched ? 'On' : 'Turn the app’s switch on below' });
-  out.push({ key: 'battery', ok: bridge.batteryExempt && bridge.serviceAlive, bn: 'ব্যাকগ্রাউন্ডে চলতে পারছে', en: 'Can run in the background', hintBn: bridge.batteryExempt && bridge.serviceAlive ? 'চলছে, ব্যাটারি সীমাহীন' : 'ব্যাটারি “সীমাহীন” না করলে ফোন অ্যাপটাকে বন্ধ করে দেয়', hintEn: bridge.batteryExempt && bridge.serviceAlive ? 'Running, battery unrestricted' : 'If battery is not “unrestricted” the phone puts it to sleep', fix: { route: '/setup', bn: 'ঠিক করুন', en: 'Fix' } });
+  out.push({ key: 'watched', ok: watched, bn: 'এই অ্যাপের সুইচ চালু', en: 'This app’s switch is on', hintBn: watched ? 'চালু আছে' : 'নিচের তালিকায় অ্যাপের সুইচটা চালু করুন', hintEn: watched ? 'On' : 'Turn the app’s switch on below' });
+  out.push({ key: 'battery', ok: bridge.batteryExempt && bridge.serviceAlive, bn: 'পেছনে চলতে পারছে', en: 'Can run in the background', hintBn: bridge.batteryExempt && bridge.serviceAlive ? 'চলছে, ব্যাটারি সীমাহীন' : 'ব্যাটারি “সীমাহীন” না করলে ফোন অ্যাপটাকে বন্ধ করে দেয়', hintEn: bridge.batteryExempt && bridge.serviceAlive ? 'Running, battery unrestricted' : 'If battery is not “unrestricted” the phone puts it to sleep', fix: { route: '/setup', bn: 'ঠিক করুন', en: 'Fix' } });
   out.push(got);
   return out;
 }

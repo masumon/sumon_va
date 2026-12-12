@@ -47,8 +47,8 @@ export default function AboutScreen() {
       <Card icon="information-outline" title={bn ? 'এই অ্যাপ' : 'This app'}>
         <Text style={{ lineHeight: 24, fontSize: 15, color: colors.textPrimary }}>
           {bn
-            ? 'WhatsApp, Telegram, SMS, মিসড কল ও অন্য চ্যাট অ্যাপের সব বার্তা এক জায়গায়। সহকারী সাধারণ প্রশ্নের উত্তর দেয়। পরিবার ও জরুরি বার্তা আপনাকে সঙ্গে সঙ্গে জানায়। আপনার ব্যক্তিগত বার্তা শুধু আপনার ফোনে আর আপনার নিজের সার্ভারে থাকে।'
-            : 'Every message from WhatsApp, Telegram, SMS, missed calls and other chat apps in one place. The assistant answers routine questions; family and urgent messages reach you at once. Your private messages stay on your phone and your own server.'}
+            ? 'WhatsApp, Telegram, SMS, মিসড কল ও অন্য চ্যাট অ্যাপের সব বার্তা এক জায়গায়। সহকারী সাধারণ প্রশ্নের উত্তর দেয়। পরিবার ও জরুরি বার্তা আপনাকে সঙ্গে সঙ্গে জানায়। আপনার ব্যক্তিগত বার্তা শুধু আপনার ফোনে আর আপনার নিজের সহকারীর সিস্টেমে থাকে।'
+            : 'Every message from WhatsApp, Telegram, SMS, missed calls and other chat apps in one place. The assistant answers routine questions; family and urgent messages reach you at once. Your private messages stay on your phone and your own assistant system.'}
         </Text>
         <View style={{ marginTop: 8 }}>
           <Row label={bn ? 'সংস্করণ' : 'Version'} value={bn ? bd(APP_VERSION) : APP_VERSION} />

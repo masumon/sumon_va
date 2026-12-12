@@ -97,8 +97,8 @@ export function isPinnedManifest(m: PinnedModelManifest): boolean {
  */
 export const ON_DEVICE_MODEL_MANIFEST: PinnedModelManifest = {
   id: 'qwen3-0.6b-q4_k_m',
-  labelBn: 'ফোনের ছোট মডেল (Qwen3 0.6B)',
-  labelEn: 'On-phone small model (Qwen3 0.6B)',
+  labelBn: 'ফোনের ছোট বুদ্ধি (Qwen3 0.6B)',
+  labelEn: 'On-phone small brain (Qwen3 0.6B)',
   fileName: 'Qwen3-0.6B.Q4_K_M.gguf',
   status: 'blocked',
   url: null,

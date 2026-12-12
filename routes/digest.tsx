@@ -40,7 +40,7 @@ export default function DigestScreen() {
   const error = hasContent ? null : (rep.error ?? sent.error ?? latest.error);
 
   return (
-    <Page title={bn ? 'সকালের হিসাব' : 'Morning digest'} subtitle={bn ? 'গতকাল কী হলো, আজ কী বাকি' : 'Yesterday and today'} back={bn ? 'হোম' : 'Home'} onRefresh={() => { void rep.reload(); void sent.reload(); void latest.reload(); }} refreshing={(rep.loading || sent.loading || latest.loading) && hasContent}>
+    <Page title={bn ? 'সকালের সারাংশ' : 'Morning summary'} subtitle={bn ? 'গতকাল কী হলো, আজ কী বাকি' : 'Yesterday and today'} back={bn ? 'হোম' : 'Home'} onRefresh={() => { void rep.reload(); void sent.reload(); void latest.reload(); }} refreshing={(rep.loading || sent.loading || latest.loading) && hasContent}>
       <Hero icon="weather-sunny" title={bn ? 'সকালের সারাংশ' : 'Morning summary'} subtitle={bn ? 'কী করবেন? আগে আজকের বাকি কাজ দেখুন, তারপর খরচের হিসাব।' : 'See what is left today, then the cost.'}>
         {d ? (
           <View style={{ flexDirection: 'row', gap: 12 }}>
@@ -51,7 +51,7 @@ export default function DigestScreen() {
       </Hero>
       <Status loading={loading} error={error} onRetry={() => { void rep.reload(); void sent.reload(); void latest.reload(); }} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {serverDigest ? (
-        <Card title={bn ? 'সার্ভারের সকালের সারাংশ' : 'Morning summary from the server'}>
+        <Card title={bn ? 'সহকারীর সিস্টেমের সকালের সারাংশ' : 'Morning summary from the assistant system'}>
           {serverLines.map((l, i) => (
             <Text key={i} style={{ fontSize: 14, lineHeight: 22, color: colors.textPrimary, marginBottom: 4 }}>• {l}</Text>
           ))}
@@ -65,7 +65,7 @@ export default function DigestScreen() {
             <Text key={i} style={{ fontSize: 14, lineHeight: 22, color: colors.textPrimary, marginBottom: 4 }}>• {l}</Text>
           ))}
           <Text style={{ fontSize: 12, lineHeight: 18, color: colors.textMuted, marginTop: 6 }}>
-            {bn ? 'সার্ভারের সকালের সারাংশ এখনো আসেনি — অ্যাপ নিজে হিসাব করে দেখাচ্ছে, সংখ্যাগুলো আনুমানিক।' : 'The server digest has not arrived yet — the app computed this itself, so the numbers are estimates.'}
+            {bn ? 'সহকারীর সিস্টেমের সকালের সারাংশ এখনো আসেনি — অ্যাপ নিজে হিসাব করে দেখাচ্ছে, সংখ্যাগুলো আনুমানিক।' : 'The assistant system morning summary has not arrived yet — the app computed this itself, so the numbers are estimates.'}
           </Text>
         </Card>
       ) : null}

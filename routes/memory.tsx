@@ -171,7 +171,7 @@ function MemoryBody({ cid }: { cid: string }) {
             onPress={() => void act(() => memoryTracking.consolidate(cid), 'স্মৃতি গুছিয়ে নেওয়া হলো', 'Memory tidied up')}
           />
           <Pressable onPress={() => router.push(`/profile?id=${cid}`)}>
-            <Text>{bn ? 'পছন্দ ও তথ্য বদলাতে প্রোফাইল দেখুন' : 'Open the profile to change preferences and facts'}</Text>
+            <Text>{bn ? 'পছন্দ ও তথ্য বদলাতে তথ্য দেখুন' : 'Open the person’s details to change preferences and facts'}</Text>
           </Pressable>
         </>
       ) : null}

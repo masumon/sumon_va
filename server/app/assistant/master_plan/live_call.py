@@ -123,7 +123,7 @@ def call_line_status(cfg: dict[str, Any] | None = None, secrets: dict[str, str] 
         "ready": not missing and switches.is_on("live_call", cfg),
         "missing": missing,
         "app_independent": True,
-        "note_bn": "এই লাইনটি সার্ভারে থাকে — Brilliant অ্যাপ বন্ধ থাকলেও, ফোন বন্ধ থাকলেও কল আসবে ও সহকারী ধরবে।",
+        "note_bn": "এই লাইনটি সহকারীর সিস্টেমে থাকে — Brilliant অ্যাপ বন্ধ থাকলেও, ফোন বন্ধ থাকলেও কল আসবে ও সহকারী ধরবে।",
     }
 
 
@@ -231,7 +231,7 @@ async def connect_trunk(cfg: dict[str, Any] | None = None, secrets: dict[str, st
     if not rule["ok"]:
         return rule
     return {"ok": True, "sip_trunk_id": trunk_id, "inbound_trunk_id": in_id,
-            "note": "লাইন সার্ভারে যুক্ত — Brilliant অ্যাপ বন্ধ থাকলেও কল আসবে"}
+            "note": "লাইন সহকারীর সিস্টেমে যুক্ত — Brilliant অ্যাপ বন্ধ থাকলেও কল আসবে"}
 
 
 def identity_prompt(secretary_name: str = "সহকারী", owner_name: str = "সুমন") -> str:
@@ -344,10 +344,10 @@ def amd_fallback_plan(amd_result: str, attempt: int) -> dict[str, Any]:
         return {"action": "talk", "note": "আসল মানুষ ধরেছেন — পরিচয় দিয়ে বার্তা পৌঁছে দাও"}
     if amd_result == "machine":
         return {"action": "leave_message_once" if attempt == 0 else "template",
-                "note": "ভয়েসমেইল/IVR — একবার বার্তা, পরে টেমপ্লেট"}
+                "note": "ভয়েস বার্তা রেখে যাওয়ার ব্যবস্থা — একবার বার্তা, পরে তৈরি বার্তা"}
     if attempt < 2:
         return {"action": "retry", "after_minutes": 15, "note": "ব্যস্ত/ধরেনি — ১৫ মিনিট পর আবার"}
-    return {"action": "template_or_sms", "note": "তবুও ধরেনি — WhatsApp টেমপ্লেট বা SMS"}
+    return {"action": "template_or_sms", "note": "তবুও ধরেনি — WhatsApp তৈরি বার্তা বা SMS"}
 
 
 # ── §22 Mission Control ─────────────────────────────────────────────────────

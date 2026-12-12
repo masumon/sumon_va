@@ -12,7 +12,7 @@ import { va, errTone } from '../src/va/api';
 import { useLoad, useAppActive } from '../src/va/hooks';
 import { Hero } from '../src/va/Hero';
 import { Page } from '../src/va/Page';
-import { MODULES, customToModule, notOnPhone, type CustomApp, type ModuleDef } from '../src/va/modules';
+import { MODULES, customToModule, notOnPhone, settingsKeyOf, type CustomApp, type ModuleDef } from '../src/va/modules';
 import { BrandLogo } from '../src/va/BrandLogo';
 import { useShell } from '../src/va/shell';
 import { getStatus, installedApps, isInstalled, setPackages } from '../modules/va-bridge';
@@ -64,7 +64,7 @@ export default function ModulesScreen() {
 
   const toggleEnabled = async (m: ModuleDef, on: boolean) => {
     try {
-      await va.saveAssistantConfig({ platforms: { [m.key]: { enabled: on } } });
+      await va.saveAssistantConfig({ platforms: { [settingsKeyOf(m)]: { enabled: on } } });
       await cfg.reload();
       showSnackbar(on ? (bn ? `${m.bn} চালু হয়েছে` : `${m.en} turned on`) : (bn ? `${m.bn} বন্ধ হয়েছে` : `${m.en} turned off`), 'success');
     } catch (e) {
@@ -106,7 +106,7 @@ export default function ModulesScreen() {
   const rows = modules.map((m) => {
     const c = by.get(m.key);
     const vd = verdict(computeChecks(m, { bridge: getStatus(), channels: chans.data ?? null, received: c ? c.total : 0, installed: isInstalled }));
-    return { m, c, vd, enabled: platforms?.[m.key]?.enabled !== false };
+    return { m, c, vd, enabled: platforms?.[settingsKeyOf(m)]?.enabled !== false };
   });
   const on = rows.filter((r) => r.vd !== 'off');
   const activeRows = on.filter((r) => r.enabled);
@@ -162,24 +162,24 @@ export default function ModulesScreen() {
   };
 
   return (
-    <Page title={bn ? 'মাধ্যম ও অ্যাপ' : 'Channels and apps'} subtitle={bn ? 'সংযোগ চালু বা বন্ধ করুন' : 'Turn connections on or off'} onRefresh={() => { void counts.reload(); void overview.reload(); void chans.reload(); void cfg.reload(); }} refreshing={counts.loading && !!counts.data}>
-      <Hero icon="apps" title={bn ? `${n(liveCount)}টি মাধ্যম সচল` : `${liveCount} channels active`} subtitle={bn ? 'যেটা বন্ধ, সেটার নতুন বার্তা আর আসবে না।' : 'A channel that is off stops receiving new messages.'} />
+    <Page title={bn ? 'মাধ্যম ও অ্যাপ' : 'Ways and apps'} subtitle={bn ? 'সংযোগ চালু বা বন্ধ করুন' : 'Turn connections on or off'} onRefresh={() => { void counts.reload(); void overview.reload(); void chans.reload(); void cfg.reload(); }} refreshing={counts.loading && !!counts.data}>
+      <Hero icon="apps" title={bn ? `${n(liveCount)}টি মাধ্যম সচল` : `${liveCount} ways active`} subtitle={bn ? 'যেটা বন্ধ, সেটার নতুন বার্তা আর আসবে না।' : 'A way that is off stops receiving new messages.'} />
 
       {counts.error && !counts.data ? (
         <Card>
-          <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.textPrimary }}>{bn ? 'মাধ্যমের হিসাব আনা যায়নি। ইন্টারনেট ঠিক আছে কি না দেখে আবার চেষ্টা করুন।' : 'Could not load the channel counts. Check the internet and try again.'}</Text>
+          <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.textPrimary }}>{bn ? 'মাধ্যমের হিসাব আনা যায়নি। ইন্টারনেট ঠিক আছে কি না দেখে আবার চেষ্টা করুন।' : 'Could not load the counts. Check the internet and try again.'}</Text>
           <AppButton variant="secondary" label={bn ? 'আবার চেষ্টা করুন' : 'Try again'} onPress={() => void counts.reload()} />
         </Card>
       ) : null}
 
-      <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginTop: 6 }}>{bn ? 'সব মাধ্যম' : 'All channels'}</Text>
+      <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginTop: 6 }}>{bn ? 'সব মাধ্যম' : 'All ways'}</Text>
       {activeRows.length ? (
         <View style={{ backgroundColor: colors.surface, borderRadius: 28, overflow: 'hidden' }}>
           {activeRows.map((r, i) => row(r, i === activeRows.length - 1))}
         </View>
       ) : (
         <Card>
-          <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.textSecondary }}>{bn ? 'এখনো কোনো মাধ্যম সচল নয়। নিচ থেকে একটা যুক্ত করুন।' : 'No channel is active yet. Connect one below.'}</Text>
+          <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.textSecondary }}>{bn ? 'এখনো কোনো মাধ্যম সচল নয়। নিচ থেকে একটা যুক্ত করুন।' : 'No way is active yet. Connect one below.'}</Text>
         </Card>
       )}
 
@@ -192,7 +192,7 @@ export default function ModulesScreen() {
         </>
       ) : null}
 
-      <MoreBox title={bn ? `আরও বিস্তারিত দেখুন (নতুন মাধ্যম ও নিজের অ্যাপ${off.length ? ` · ${n(off.length)}টি বাকি` : ''})` : 'Show more details (connect new channels & custom apps)'}>
+      <MoreBox title={bn ? `আরও বিস্তারিত দেখুন (নতুন মাধ্যম ও নিজের অ্যাপ${off.length ? ` · ${n(off.length)}টি বাকি` : ''})` : 'Show more details (connect new ways & your own apps)'}>
         {off.length ? (
           <>
             <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginTop: 2 }}>{bn ? 'যুক্ত করা বাকি' : 'Not connected yet'}</Text>
@@ -218,9 +218,9 @@ export default function ModulesScreen() {
                 </Pressable>
               ))}
             </View>
-            <Card icon="plus-circle-outline" title={bn ? 'নতুন মাধ্যম যুক্ত করুন' : 'Connect a new channel'}>
+            <Card icon="plus-circle-outline" title={bn ? 'নতুন মাধ্যম যুক্ত করুন' : 'Connect a new way'}>
               <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.textSecondary }}>
-                {bn ? 'কী করবেন: মাধ্যমটি বাছুন, তারপর ধাপগুলো একে একে করুন। যুক্ত হয়ে গেলে সেটি ওপরের তালিকায় চলে যাবে।' : 'Pick a channel and follow the steps. Once connected it moves to the list above.'}
+                {bn ? 'কী করবেন: মাধ্যমটি বাছুন, তারপর ধাপগুলো একে একে করুন। যুক্ত হয়ে গেলে সেটি ওপরের তালিকায় চলে যাবে।' : 'Pick a way and follow the steps. Once connected it moves to the list above.'}
               </Text>
               <ChipGroup<string> options={off.map((r) => r.m.key)} value={pick} labelOf={(k) => { const m = modules.find((x) => x.key === k); return (m ? (bn ? m.bn : m.en) : k) + (missing.has(k) ? (bn ? ' (ফোনে নেই)' : ' (not on phone)') : ''); }} onChange={(k) => setPick(k ?? null)} />
               {(() => {
@@ -238,7 +238,7 @@ export default function ModulesScreen() {
 
         <Card icon="cellphone-message" title={bn ? 'নিজের অ্যাপ যোগ করুন' : 'Add your own app'}>
           <Text style={{ fontSize: 14.5, lineHeight: 21, color: colors.textSecondary }}>
-            {bn ? 'তালিকায় নেই এমন অ্যাপের বার্তাও সহকারী দেখতে পারবে। অ্যাপটি বাছলেই সেটি মাধ্যমের তালিকায় যোগ হবে।' : 'The assistant can also watch an app that is not in the list. Pick it and it joins the channels above.'}
+            {bn ? 'তালিকায় নেই এমন অ্যাপের বার্তাও সহকারী দেখতে পারবে। অ্যাপটি বাছলেই সেটি মাধ্যমের তালিকায় যোগ হবে।' : 'The assistant can also watch an app that is not in the list. Pick it and it joins the ways above.'}
           </Text>
           <AppButton variant="secondary" icon={addOpen ? 'chevron-up' : 'plus'} label={addOpen ? (bn ? 'বন্ধ করুন' : 'Close') : (bn ? 'ফোনের অ্যাপ থেকে বাছুন' : 'Pick from phone apps')} onPress={() => setAddOpen((v) => !v)} />
           {addOpen ? (

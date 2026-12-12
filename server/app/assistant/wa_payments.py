@@ -143,7 +143,7 @@ async def initiate_payment_check(
         ] if state == "NEEDS_CLARIFICATION" else [],
         "history": [
             {"state": "CLAIMED_BY_OWNER", "at": now_iso, "note": f"{cur_sym}{amt:,} ({who})"},
-            {"state": state, "at": now_iso, "note": "কন্টাক্ট অস্পষ্ট — নির্বাচন করুন" if state == "NEEDS_CLARIFICATION" else "মালিকের অনুমোদনের অপেক্ষায়"},
+            {"state": state, "at": now_iso, "note": "পরিচিতজন অস্পষ্ট — নির্বাচন করুন" if state == "NEEDS_CLARIFICATION" else "মালিকের অনুমোদনের অপেক্ষায়"},
         ],
         "created_at": now_iso,
         "updated_at": now_iso,

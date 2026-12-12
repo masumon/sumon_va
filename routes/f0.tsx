@@ -33,9 +33,9 @@ const QUICK: readonly { bn: string; en: string; cmd: string; icon: IconName }[] 
   { bn: 'কী পাঠানো হলো', en: 'What was sent', cmd: 'কী কী পাঠানো হয়েছে', icon: 'send-check-outline' },
   { bn: 'সহকারীর অবস্থা', en: 'Status', cmd: 'সহকারীর অবস্থা', icon: 'robot-outline' },
   { bn: 'নিয়ম', en: 'Rules', cmd: 'নিয়ম', icon: 'shield-check-outline' },
-  { bn: 'ইনবক্স সাজাও', en: 'Organize inbox', cmd: 'ইনবক্স সাজাও', icon: 'auto-fix' },
+  { bn: 'সব বার্তা সাজাও', en: 'Organize messages', cmd: 'সব বার্তা সাজাও', icon: 'auto-fix' },
   { bn: 'সব স্প্যাম মুছো', en: 'Clean spam', cmd: 'সব স্প্যাম মুছো', icon: 'delete-sweep-outline' },
-  { bn: 'টাস্ক সাজাও', en: 'Organize tasks', cmd: 'টাস্ক সাজাও', icon: 'checkbox-multiple-marked-outline' },
+  { bn: 'কাজ সাজাও', en: 'Organize work', cmd: 'কাজ সাজাও', icon: 'checkbox-multiple-marked-outline' },
   { bn: 'WhatsApp রিপোর্ট', en: 'WhatsApp Report', cmd: 'রিপোর্ট পাঠাও', icon: 'whatsapp' },
 ];
 
@@ -113,7 +113,7 @@ export default function F0Screen() {
       if (picked.canceled || !picked.assets?.length) return;
       const asset = picked.assets[0]!;
       const m = await readMediaUri(asset.uri, asset.mimeType ?? '');
-      await handleMedia({ ...m, name: asset.name || m.name }, bn ? `ফাইল: ${asset.name || 'ভয়েস/ছবি/ভিডিও'}` : `File: ${asset.name || 'media'}`);
+      await handleMedia({ ...m, name: asset.name || m.name }, bn ? `ফাইল: ${asset.name || 'ভয়েস/ছবি/ভিডিও'}` : `File: ${asset.name || 'file'}`);
     } catch (e) { showSnackbar(e instanceof Error ? e.message : '', 'danger'); }
   }, [bn, handleMedia, showSnackbar]);
 
@@ -144,7 +144,7 @@ export default function F0Screen() {
     try {
       const edited = body.trim() !== d.body.trim() ? body.trim() : undefined;
       const r = await va.approve(d.id, edited);
-      setResult(outcome(r, bn) ?? { text: bn ? 'পাঠানোর জন্য দেওয়া হয়েছে। পৌঁছাল কি না ইনবক্সে ওই মানুষের পাতায় দেখা যাবে।' : 'Handed over for sending.', ok: true });
+      setResult(outcome(r, bn) ?? { text: bn ? 'পাঠানোর জন্য দেওয়া হয়েছে। পৌঁছাল কি না বার্তার বাক্সে ওই মানুষের পাতায় দেখা যাবে।' : 'Handed over for sending.', ok: true });
       setRes({ ...res, draft: null });
     } catch (e) { setResult({ text: e instanceof Error ? e.message : '', ok: false }); }
     finally { setBusy(false); }

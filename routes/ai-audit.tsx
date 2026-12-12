@@ -57,7 +57,7 @@ export default function AiAuditScreen() {
       {missing ? (
         <Card icon="timer-sand" title={bn ? 'এই হিসাব এখনো তৈরি হয়নি' : 'Not ready yet'}>
           <Text style={{ lineHeight: 22, color: colors.textPrimary }}>
-            {bn ? 'এই হিসাবের খাতা এখনো তৈরি হয়নি — তৈরি হলে এখানে দেখা যাবে কোন AI কখন কাজ করেছে। আপনার বার্তার আসল লেখা এখানে কখনো আসবে না।' : 'The server-side AI audit log is not built yet. When it is ready, this screen will show which service saw what, and when — never your actual words.'}
+            {bn ? 'এই হিসাবের খাতা এখনো তৈরি হয়নি — তৈরি হলে এখানে দেখা যাবে কোন AI কখন কাজ করেছে। আপনার বার্তার আসল লেখা এখানে কখনো আসবে না।' : 'The record of AI use is not built yet. When it is ready, this screen will show which service saw what, and when — never your actual words.'}
           </Text>
           <View style={{ marginTop: 10 }}>
             <AppButton variant="secondary" label={bn ? 'আবার দেখুন' : 'Check again'} onPress={() => void audit.reload()} />

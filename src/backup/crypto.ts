@@ -95,7 +95,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 export async function encryptArchive(plaintext: Uint8Array, passphrase: string, iterations = DEFAULT_ITERATIONS): Promise<Uint8Array> {
-  if (!passphrase) throw new Error('A password is needed to lock the backup');
+  if (!passphrase) throw new Error('A password is needed to lock the saved copy');
   const salt = randomBytes(SALT_LEN);
   const iv = randomBytes(IV_LEN);
   const derived = await pbkdf2(passphrase, salt, iterations, DERIVED_LEN);
@@ -124,7 +124,7 @@ export async function encryptArchive(plaintext: Uint8Array, passphrase: string, 
 }
 
 export async function decryptArchive(payload: Uint8Array, passphrase: string): Promise<Uint8Array> {
-  if (!isEncryptedArchive(payload)) throw new Error('Not an encrypted backup');
+  if (!isEncryptedArchive(payload)) throw new Error('Not a locked saved copy');
   const authenticated = MAGIC.every((b, i) => payload[i] === b);
   let o = MAGIC.length;
   const iterations = ((payload[o]! << 24) | (payload[o + 1]! << 16) | (payload[o + 2]! << 8) | payload[o + 3]!) >>> 0;
@@ -132,8 +132,8 @@ export async function decryptArchive(payload: Uint8Array, passphrase: string): P
   const salt = payload.slice(o, o + SALT_LEN); o += SALT_LEN;
   const iv = payload.slice(o, o + IV_LEN); o += IV_LEN;
   const ciphertext = authenticated ? payload.slice(o, payload.length - MAC_LEN) : payload.slice(o);
-  if (!iterations || iterations > 5_000_000) throw new Error('Wrong password, or the backup is damaged');
-  if (authenticated && payload.length < o + MAC_LEN) throw new Error('Wrong password, or the backup is damaged');
+  if (!iterations || iterations > 5_000_000) throw new Error('Wrong password, or the saved copy is damaged');
+  if (authenticated && payload.length < o + MAC_LEN) throw new Error('Wrong password, or the saved copy is damaged');
   const derived = await pbkdf2(passphrase, salt, iterations, DERIVED_LEN);
   const key = derived.slice(0, KEY_LEN);
 
@@ -143,10 +143,10 @@ export async function decryptArchive(payload: Uint8Array, passphrase: string): P
     const macKey = derived.slice(KEY_LEN);
     const signed = payload.slice(0, payload.length - MAC_LEN);
     const tag = payload.slice(payload.length - MAC_LEN);
-    if (!sameBytes(hmacSha256(macKey, signed), tag)) throw new Error('Wrong password, or the backup is damaged');
+    if (!sameBytes(hmacSha256(macKey, signed), tag)) throw new Error('Wrong password, or the saved copy is damaged');
   }
   const cbc = new aesjs.ModeOfOperation.cbc(key, iv);
   let padded: Uint8Array;
-  try { padded = cbc.decrypt(ciphertext); } catch { throw new Error('Wrong password, or the backup is damaged'); }
-  try { return aesjs.padding.pkcs7.strip(padded); } catch { throw new Error('Wrong password, or the backup is damaged'); }
+  try { padded = cbc.decrypt(ciphertext); } catch { throw new Error('Wrong password, or the saved copy is damaged'); }
+  try { return aesjs.padding.pkcs7.strip(padded); } catch { throw new Error('Wrong password, or the saved copy is damaged'); }
 }

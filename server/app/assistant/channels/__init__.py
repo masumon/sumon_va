@@ -18,7 +18,7 @@ CHANNELS: dict[str, tuple[str, bool, str]] = {
     "sms": ("SMS", True, "✉️"),
     "notif": ("ফোনের অ্যাপ", False, "📱"),   # WhatsApp/Messenger/IMO/... seen through phone notifications: never auto-sent
     "email": ("ইমেইল", False, "📧"),
-    "webhook": ("ওয়েবহুক", False, "🔗"),
+    "webhook": ("অন্য সংযোগ", False, "🔗"),
 }
 
 

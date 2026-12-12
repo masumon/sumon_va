@@ -14,12 +14,15 @@ import { Hero, HeroStat } from './Hero';
 import { BrandLogo } from './BrandLogo';
 import { Page, Status } from './Page';
 import { ContactRow } from './ContactRow';
-import type { ModuleDef } from './modules';
+import { settingsKeyOf, type ModuleDef } from './modules';
 import { PlatformSettings } from './PlatformSettings';
 import { useShell } from './shell';
 import { ConnectGuide } from './ConnectGuide';
 import { EmailFilterCard } from './EmailFilterCard';
 import { WhatsAppCoexCard } from './WhatsAppCoexCard';
+
+/** One stable row handler for the whole list (see ContactRow: per-row closures defeat its memo). */
+const openContact = (c: Contact) => router.push({ pathname: '/contact', params: { id: c.id } } as never);
 
 /** Last known answers, kept while the app runs, so a page never flips back to "not connected" while it re-checks. */
 const LAST_RECEIVED = new Map<string, number>();
@@ -83,17 +86,20 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
   const connected = !checking && verdictNow === 'ok';
   // SMS self-reply may only be switched on once both permissions are actually granted on this phone.
   const smsProof = getStatus().smsReceive && getStatus().smsSend;
-  // Notification-read apps never self-send; only WhatsApp Business (Coexistence), the Telegram bot and SMS can.
-  const readOnly = mod.auto === 'none' && mod.key !== 'whatsapp';
-  const connectedNote = mod.key === 'whatsapp'
-    ? (bn ? 'WhatsApp Business-এর উত্তর Coexistence নিয়মে যাবে। ফোনের নোটিফিকেশন থেকে নিজে উত্তর বা দ্বিতীয় উত্তর যাবে না; বাকি ক্ষেত্রে খসড়া দেখে আপনি পাঠাবেন।' : 'WhatsApp Business replies follow the Coexistence rules. No self-reply or second reply comes from phone notifications; otherwise you review a draft and send it.')
+  // Apps read from the phone's notifications never answer by themselves; only WhatsApp Business, the Telegram bot and SMS can.
+  const isBusiness = mod.whatsapp === 'business';
+  const readOnly = mod.auto === 'none' && !isBusiness;
+  const connectedNote = isBusiness
+    ? (bn ? 'WhatsApp Business-এর উত্তর ব্যবসার নম্বর থেকে যাবে, এই পেজের নিয়ম অনুযায়ী। ফোনের জানানোর বার্তা থেকে নিজে উত্তর বা দ্বিতীয় উত্তর যাবে না।' : 'WhatsApp Business replies go out from the business number, by the rules on this page. No self-reply or second reply comes from phone notifications.')
+    : mod.whatsapp === 'personal'
+      ? (bn ? 'ব্যক্তিগত WhatsApp-এর বার্তা শুধু পড়ে জানানো হবে — সহকারী নিজে উত্তর পাঠাবে না। দরকার হলে খসড়া থাকবে, আপনি দেখে পাঠাবেন।' : 'WhatsApp Personal messages are read and reported only — the assistant never replies itself. A draft is kept for you to review and send.')
     : readOnly
       ? (bn ? 'এই মাধ্যমের বার্তা সহকারী পড়ে জানাবে, নিজে উত্তর পাঠাবে না। খসড়া দেখে আপনি নিজে পাঠাবেন।' : 'The assistant reads and reports these messages; it does not send replies itself. You review a draft and send it.')
-      : (bn ? 'এই মাধ্যমের বার্তা সহকারী দেখছে। নিজে উত্তর শুধু চালু করা পথেই যাবে; বাকি ক্ষেত্রে খসড়া থাকবে।' : 'The assistant is watching this channel. Self-replies go only through a path you switched on; otherwise a draft is kept.');
+      : (bn ? 'এই মাধ্যমের বার্তা সহকারী দেখছে। নিজে উত্তর শুধু চালু করা পথেই যাবে; বাকি ক্ষেত্রে খসড়া থাকবে।' : 'The assistant is watching this way. Replies by itself go only through a path you switched on; otherwise a draft is kept.');
 
   return (
-    <Page title={bn ? mod.bn : mod.en} subtitle={bn ? mod.hintBn : mod.hintEn} back={bn ? 'মাধ্যম ও অ্যাপ' : 'Channels and apps'} onRefresh={() => { setPage(1); void list.reload(); void waiting.reload(); void urgent.reload(); }} refreshing={list.loading && items.length > 0}>
-      <Hero right={<BrandLogo brand={mod.brand} size={48} />} title={bn ? `${mod.bn} · ${checking ? 'দেখছি…' : connected ? 'সচল' : verdictNow === 'partial' ? 'প্রায় হয়ে গেছে' : 'যুক্ত নয়'}` : `${mod.en} · ${checking ? 'Checking…' : connected ? 'Active' : verdictNow === 'partial' ? 'Almost there' : 'Not connected'}`} subtitle={checking ? (bn ? 'সংযোগের অবস্থা দেখছি…' : 'Checking the connection…') : connected ? connectedNote : verdictNow === 'partial' ? (bn ? 'প্রায় হয়ে গেছে। নিচে সংযোগ পরীক্ষা করে শেষ করুন।' : 'Almost there. Run the connection test below to finish.') : readOnly ? (bn ? 'এই মাধ্যম এখনো যুক্ত হয়নি। যুক্ত করলে বার্তা পড়ে জানানো হবে, নিজে উত্তর যাবে না।' : 'This channel is not connected yet. Once connected, messages are read and reported — no self-replies.') : (bn ? 'এই মাধ্যম এখনো যুক্ত হয়নি। যুক্ত করলে এখানকার বার্তাও সহকারী দেখবে।' : 'This channel is not connected yet. Connect it and the assistant will watch these messages too.')}>
+    <Page title={bn ? mod.bn : mod.en} subtitle={bn ? mod.hintBn : mod.hintEn} back={bn ? 'মাধ্যম ও অ্যাপ' : 'Ways and apps'} onRefresh={() => { setPage(1); void list.reload(); void waiting.reload(); void urgent.reload(); }} refreshing={list.loading && items.length > 0}>
+      <Hero right={<BrandLogo brand={mod.brand} size={48} />} title={bn ? `${mod.bn} · ${checking ? 'দেখছি…' : connected ? 'সচল' : verdictNow === 'partial' ? 'প্রায় হয়ে গেছে' : 'যুক্ত নয়'}` : `${mod.en} · ${checking ? 'Checking…' : connected ? 'Active' : verdictNow === 'partial' ? 'Almost there' : 'Not connected'}`} subtitle={checking ? (bn ? 'সংযোগের অবস্থা দেখছি…' : 'Checking the connection…') : connected ? connectedNote : verdictNow === 'partial' ? (bn ? 'প্রায় হয়ে গেছে। নিচে সংযোগ পরীক্ষা করে শেষ করুন।' : 'Almost there. Run the connection test below to finish.') : readOnly ? (bn ? 'এই মাধ্যম এখনো যুক্ত হয়নি। যুক্ত করলে বার্তা পড়ে জানানো হবে, নিজে উত্তর যাবে না।' : 'This way is not connected yet. Once connected, messages are read and reported — no replies by itself.') : (bn ? 'এই মাধ্যম এখনো যুক্ত হয়নি। যুক্ত করলে এখানকার বার্তাও সহকারী দেখবে।' : 'This way is not connected yet. Connect it and the assistant will watch these messages too.')}>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <HeroStat value={n(waiting.data?.total ?? 0)} label={bn ? 'অপেক্ষমাণ' : 'Waiting'} />
           <HeroStat value={n(urgent.data?.total ?? 0)} label={bn ? 'জরুরি' : 'Urgent'} />
@@ -106,15 +112,15 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
       {mod.key === 'email' && d ? (
         <Card icon="email-outline" title={bn ? 'ইমেইল চালু বা বন্ধ' : 'E-mail on or off'}>
           <ToggleRow icon="power" label={bn ? 'ইমেইল চালু' : 'E-mail on'} value={!!d.settings.email?.enabled} onChange={(v) => void save({ channels: { email: { enabled: v } } })} />
-          <Text style={{ fontSize: 14, lineHeight: 20, color: colors.textSecondary }}>{d.email?.inbound_configured ? (bn ? 'ইমেইল আসার ব্যবস্থা ঠিক আছে।' : 'E-mail receiving is set up.') : (bn ? 'ইমেইল আসার ব্যবস্থা এখনো শেষ হয়নি। সেটআপ শেষ হলে এখানে জানানো হবে।' : 'E-mail receiving is not finished yet.')}</Text>
+          <Text style={{ fontSize: 14, lineHeight: 20, color: colors.textSecondary }}>{d.email?.inbound_configured ? (bn ? 'ইমেইল আসার ব্যবস্থা ঠিক আছে।' : 'E-mail receiving is set up.') : (bn ? 'ইমেইল আসার ব্যবস্থা এখনো শেষ হয়নি। সাজানো শেষ হলে এখানে জানানো হবে।' : 'E-mail receiving is not finished yet.')}</Text>
         </Card>
       ) : null}
       {mod.key === 'email' ? <EmailFilterCard /> : null}
-      {mod.key === 'whatsapp' ? <WhatsAppCoexCard onSynced={() => { void list.reload(); void info.reload(); }} /> : null}
+      {isBusiness ? <WhatsAppCoexCard onSynced={() => { void list.reload(); void info.reload(); }} /> : null}
 
-      {/* Apps read from notifications are read-only: no phone-auto toggle. WhatsApp/Telegram keep their
-          separate Business/bot self-send rules; SMS keeps its own proof-gated switch below. */}
-      <PlatformSettings platform={mod.key} canAuto={mod.auto !== 'none' || mod.key === 'whatsapp'} readOnlyNotification={!!mod.apps} />
+      {/* Apps read from the phone's news never answer by themselves. WhatsApp Business and the Telegram bot
+          keep their own reply rules here; SMS keeps its own switch below. Each WhatsApp has its own settings. */}
+      <PlatformSettings platform={settingsKeyOf(mod)} label={bn ? mod.bn : mod.en} canAuto={mod.auto !== 'none' || isBusiness} readOnlyNotification={!!mod.apps} />
 
       {mod.auto === 'telegram' && d ? (
         <Card icon="send-outline" title={bn ? 'টেলিগ্রাম বট' : 'Telegram bot'}>
@@ -131,7 +137,7 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
                     .then(async () => {
                       clearApiCache();
                       await info.reload();
-                      showSnackbar(bn ? '✓ Telegram বটের সংযোগ চালু হয়েছে' : '✓ Telegram webhook connected', 'success');
+                      showSnackbar(bn ? '✓ Telegram বটের সংযোগ চালু হয়েছে' : '✓ Telegram connected', 'success');
                     })
                     .catch((e) => showSnackbar(e instanceof Error ? e.message : '', errTone(e)))
                     .finally(() => setTgConnecting(false));
@@ -197,7 +203,7 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
       <Status loading={list.loading && items.length === 0} error={items.length ? null : list.error} onRetry={list.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
       {!list.loading && !list.error && items.length === 0 ? <EmptyNote icon="inbox-outline" text={chatSearchEmpty(q, bn)} /> : null}
       <View style={{ gap: 12 }}>
-        {items.map((c) => <ContactRow key={c.id} contact={c} onPress={() => router.push({ pathname: '/contact', params: { id: c.id } } as never)} />)}
+        {items.map((c) => <ContactRow key={c.id} contact={c} onPress={openContact} />)}
       </View>
       {items.length < total ? <AppButton variant="secondary" label={bn ? 'আরও দেখুন' : 'Show more'} onPress={() => setPage((p) => p + 1)} /> : null}
     </Page>

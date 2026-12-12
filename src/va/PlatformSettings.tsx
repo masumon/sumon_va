@@ -15,7 +15,7 @@ const ALERTS = ['all', 'urgent', 'off'] as const;
 const FROM = ['07:00', '08:00', '09:00', '10:00'] as const;
 const TO = ['18:00', '20:00', '21:00', '23:00'] as const;
 
-/** Only these channels have a real self-send path (WhatsApp Business Coexistence, the Telegram bot, SMS).
+/** Only these channels have a real self-send path (WhatsApp Business, the Telegram bot, SMS).
  *  Every app read from phone notifications — Messenger, Instagram, IMO, Facebook, LinkedIn, TikTok, Viber,
  *  LINE, WeChat, Signal, personal Telegram/WhatsApp, Gmail and any app the owner added — is read-only here:
  *  no phone-auto toggle is shown for it, whatever the caller passes. The owner still gets drafts to review. */
@@ -26,7 +26,7 @@ const AUTO_CHANNELS = new Set(['whatsapp', 'telegram', 'sms']);
  * (only where a real self-send path exists), set the hours, and choose which of its messages may alert you.
  * `readOnlyNotification` marks the phone-notification side of a channel: read and inform only, never self-send.
  */
-export function PlatformSettings({ platform, canAuto, readOnlyNotification = false }: { platform: string; canAuto: boolean; readOnlyNotification?: boolean }) {
+export function PlatformSettings({ platform, label, canAuto, readOnlyNotification = false }: { platform: string; label?: string; canAuto: boolean; readOnlyNotification?: boolean }) {
   const { bn, colors } = useKit();
   const { showSnackbar } = useAppFeedback();
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config');
@@ -40,23 +40,26 @@ export function PlatformSettings({ platform, canAuto, readOnlyNotification = fal
   const showAuto = canAuto && AUTO_CHANNELS.has(platform);
   const readOnlyNote = !readOnlyNotification ? null
     : platform === 'whatsapp'
-      ? (bn ? 'ফোনের WhatsApp নোটিফিকেশন শুধু পড়া হবে—সেখান থেকে নিজে উত্তর যাবে না, দ্বিতীয় উত্তরও নয়। WhatsApp Business-এর উত্তর Coexistence পথে যাবে; বাকি ক্ষেত্রে খসড়া দেখে আপনি পাঠাবেন।'
-        : 'Phone WhatsApp notifications are read only — no self-reply and no second reply from there. WhatsApp Business replies go through Coexistence; otherwise you review a draft and send it.')
+      ? (bn ? 'ফোনের WhatsApp Business জানানোর বার্তা শুধু পড়া হবে—সেখান থেকে নিজে উত্তর যাবে না, দ্বিতীয় উত্তরও নয়। উত্তর যাবে ব্যবসার নম্বর থেকে, নিচের নিয়ম অনুযায়ী।'
+        : 'Phone WhatsApp Business notifications are read only — no reply by itself and no second reply from there. Replies go out from the business number, by the rules below.')
+      : platform === 'whatsapp_personal'
+        ? (bn ? 'ব্যক্তিগত WhatsApp-এর বার্তা শুধু পড়ে জানানো হবে — সহকারী নিজে উত্তর পাঠাবে না। দরকার হলে খসড়া থাকবে, আপনি দেখে পাঠাবেন। ব্যবসার উত্তরের নিয়ম WhatsApp Business পেজে আছে।'
+          : 'WhatsApp Personal messages are read and reported only — the assistant never replies itself. A draft is kept for you to review and send. Business reply rules live on the WhatsApp Business page.')
       : platform === 'telegram'
-        ? (bn ? 'ব্যক্তিগত Telegram নোটিফিকেশন শুধু পড়া হবে—সেখান থেকে নিজে উত্তর যাবে না। নিজে উত্তর শুধু নিচের বট পথে; বাকি ক্ষেত্রে খসড়া দেখে আপনি পাঠাবেন।'
+        ? (bn ? 'ব্যক্তিগত Telegram জানানোর বার্তা শুধু পড়া হবে—সেখান থেকে নিজে উত্তর যাবে না। নিজে উত্তর শুধু নিচের বট পথে; বাকি ক্ষেত্রে খসড়া দেখে আপনি পাঠাবেন।'
           : 'Personal Telegram notifications are read only. Self-replies go only through the bot below; otherwise you review a draft and send it.')
         : (bn ? 'এই অ্যাপের বার্তা শুধু পড়ে জানানো হবে—সহকারী নিজে উত্তর পাঠাবে না। দরকার হলে খসড়া তৈরি থাকবে, আপনি দেখে নিজে পাঠাবেন।'
           : 'Messages from this app are read and reported only — the assistant does not send replies itself. A draft is kept for you to review and send.');
   const autoHint = platform === 'whatsapp'
-    ? (bn ? 'এটি WhatsApp Business (Coexistence) উত্তরের নিয়ম। ফোনের নোটিফিকেশন থেকে উত্তর যাবে না।' : 'This rule is for WhatsApp Business (Coexistence) replies, not phone notifications.')
+    ? (bn ? 'এটি WhatsApp Business উত্তরের নিয়ম। ফোনের জানানোর বার্তা থেকে উত্তর যাবে না। ব্যক্তিগত WhatsApp-এ সহকারী নিজে উত্তর পাঠাবে না।' : 'This rule is for WhatsApp Business replies, not phone notifications. The assistant never replies itself on WhatsApp Personal.')
     : platform === 'telegram'
       ? (bn ? 'এটি বটের উত্তরের নিয়ম। ব্যক্তিগত Telegram শুধু পড়া হবে।' : 'This rule is for bot replies. Personal Telegram is read only.')
       : platform === 'sms'
         ? (bn ? 'SMS নিজে-উত্তর আলাদা সুইচে থাকে, শুরুতে বন্ধ। অনুমতি ঠিক না হলে চালু করা যাবে না।' : 'SMS self-reply has its own switch and starts off. It cannot be turned on until permissions are in place.')
         : undefined;
   return (
-    <Card icon="tune-variant" title={bn ? 'এই মাধ্যমের সেটিংস' : 'Settings for this channel'}>
-      <ToggleRow icon="power" label={bn ? 'এই মাধ্যম চালু' : 'Channel on'} value={p.enabled} onChange={(v) => void save({ enabled: v })} />
+    <Card icon="tune-variant" title={bn ? 'এই মাধ্যমের সেটিংস' : 'Settings for this way'}>
+      <ToggleRow icon="power" label={label ? (bn ? `${label} চালু` : `${label} on`) : (bn ? 'এই মাধ্যম চালু' : 'This way on')} value={p.enabled} onChange={(v) => void save({ enabled: v })} />
       {readOnlyNote ? <Text style={{ fontSize: 14, lineHeight: 20, color: colors.textSecondary }}>{readOnlyNote}</Text> : null}
       {readOnlyNotification && p.phone_auto ? (
         <>

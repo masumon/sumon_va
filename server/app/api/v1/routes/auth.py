@@ -170,7 +170,7 @@ async def login(
         if not ok:
             _record_failure(ip)
             await _register_account_failure(db, user)
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authenticator code")
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Wrong app code")
 
     _clear_failures(ip)
     user.failed_login_count = 0
@@ -262,7 +262,7 @@ async def totp_setup(
 
     user = await _load_user(db, admin_id)
     if user.totp_enabled:
-        raise HTTPException(status_code=400, detail="2FA is already enabled. Disable it first.")
+        raise HTTPException(status_code=400, detail="Two-step sign-in is already on. Turn it off first.")
     secret = pyotp.random_base32()
     user.totp_secret = encrypt_totp_secret(secret)
     await db.commit()
@@ -281,10 +281,10 @@ async def totp_enable(
     """Confirm the authenticator app works, then turn 2FA on and issue recovery codes."""
     user = await _load_user(db, admin_id)
     if not user.totp_secret:
-        raise HTTPException(status_code=400, detail="Run 2FA setup first")
+        raise HTTPException(status_code=400, detail="Set up two-step sign-in first")
     step = verify_totp_once(decrypt_totp_secret(user.totp_secret), payload.code, user.totp_last_step)
     if step is None:
-        raise HTTPException(status_code=400, detail="Invalid authenticator code")
+        raise HTTPException(status_code=400, detail="Wrong app code")
     codes = generate_recovery_codes()
     user.totp_enabled = True
     user.totp_last_step = step
@@ -308,10 +308,10 @@ async def totp_regenerate_recovery_codes(
     """Replace the recovery codes with a fresh set (needs a current app code)."""
     user = await _load_user(db, admin_id)
     if not user.totp_enabled or not user.totp_secret:
-        raise HTTPException(status_code=400, detail="2FA is not enabled")
+        raise HTTPException(status_code=400, detail="Two-step sign-in is not on")
     step = verify_totp_once(decrypt_totp_secret(user.totp_secret), payload.code, user.totp_last_step)
     if step is None:
-        raise HTTPException(status_code=400, detail="Invalid authenticator code")
+        raise HTTPException(status_code=400, detail="Wrong app code")
     codes = generate_recovery_codes()
     user.totp_last_step = step
     user.totp_recovery_codes = hash_recovery_codes(codes)
@@ -328,15 +328,15 @@ async def totp_disable(
     """Disabling requires a valid current code (protects a hijacked session)."""
     user = await _load_user(db, admin_id)
     if not user.totp_enabled or not user.totp_secret:
-        raise HTTPException(status_code=400, detail="2FA is not enabled")
+        raise HTTPException(status_code=400, detail="Two-step sign-in is not on")
     if await two_factor_required(db):
         raise HTTPException(
             status_code=400,
-            detail="Two-factor authentication is required for all admins by the site owner, so it cannot be turned off.",
+            detail="Two-step sign-in is required for everyone by the site owner, so it cannot be turned off.",
         )
     step = verify_totp_once(decrypt_totp_secret(user.totp_secret), payload.code, user.totp_last_step)
     if step is None:
-        raise HTTPException(status_code=400, detail="Invalid authenticator code")
+        raise HTTPException(status_code=400, detail="Wrong app code")
     user.totp_enabled = False
     user.totp_secret = None
     user.totp_recovery_codes = None
@@ -366,7 +366,7 @@ async def get_me(
 async def _require_super_admin(db: AsyncSession, admin_id: str) -> AdminUser:
     user = await _load_user(db, admin_id)
     if user.role != "super_admin":
-        raise HTTPException(status_code=403, detail="Only the master (super) admin can do this")
+        raise HTTPException(status_code=403, detail="Only the main owner can do this")
     return user
 
 
@@ -403,7 +403,7 @@ async def set_security_policy(
     if payload.require_2fa and not me.totp_enabled:
         raise HTTPException(
             status_code=400,
-            detail="Turn on two-factor authentication for your own account first, then require it for everyone.",
+            detail="Turn on two-step sign-in for your own account first, then require it for everyone.",
         )
     row = (await db.execute(select(Setting).where(Setting.key == POLICY_KEY))).scalar_one_or_none()
     value = "true" if payload.require_2fa else "false"

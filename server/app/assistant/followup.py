@@ -34,7 +34,7 @@ def compute(*, tasks_open: int, tasks_done: int, tasks_late: int,
     if waiting:
         lines.append(f"{waiting} জন উত্তরের অপেক্ষায়, তার মধ্যে জরুরি {urgent} জন।")
     if held:
-        lines.append(f"{held}টি জরুরি অ্যালার্ট আটকে আছে।")
+        lines.append(f"{held}টি জরুরি জানান আটকে আছে।")
     if tasks_proposed:
         lines.append(f"{tasks_proposed}টি কাজ সহকারীর প্রস্তাব — আপনার অনুমোদন লাগবে।")
     return {

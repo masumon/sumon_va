@@ -89,7 +89,7 @@ export default function RoutineScreen() {
     setLocBusy(true);
     try {
       const perm = await Location.requestForegroundPermissionsAsync();
-      if (perm.status !== 'granted') { showSnackbar(bn ? 'লোকেশনের অনুমতি দেওয়া হয়নি' : 'Location permission was not given', 'info'); return; }
+      if (perm.status !== 'granted') { showSnackbar(bn ? 'জায়গা জানার অনুমতি দেওয়া হয়নি' : 'Location permission was not given', 'info'); return; }
       const p = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       let name = '';
       try {

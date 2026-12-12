@@ -114,13 +114,13 @@ export function ConnectGuide({ mod, channels, received, pending = false, onTeste
             <AppButton variant="ghost" label={bn ? 'পরীক্ষা থামান' : 'Stop the test'} onPress={() => { setTesting(false); setLeft(0); }} />
           </View>
         ) : null}
-        {result === 'ok' ? <Text style={{ fontSize: 14.5, lineHeight: 20, color: colors.success, fontWeight: '700' }}>{bn ? 'ঠিক আছে। বার্তা ইনবক্সে পৌঁছেছে।' : 'All good. The message reached the inbox.'}</Text> : null}
+        {result === 'ok' ? <Text style={{ fontSize: 14.5, lineHeight: 20, color: colors.success, fontWeight: '700' }}>{bn ? 'ঠিক আছে। বার্তা বার্তার বাক্সে পৌঁছেছে।' : 'All good. The message reached your messages.'}</Text> : null}
         {result === 'fail' ? (
           <View style={{ padding: 14, borderRadius: 20, backgroundColor: colors.surfaceMuted }}>
             <Text style={{ fontSize: 15, color: colors.danger, fontWeight: '700' }}>{bn ? 'কোনো বার্তা আসেনি' : 'No message arrived'}</Text>
             <Text style={{ marginTop: 4, lineHeight: 21 }}>
               {missing.length ? (bn ? `আগে এগুলো ঠিক করুন: ${missing.map((m) => m.bn).join(', ')}` : `Fix these first: ${missing.map((m) => m.en).join(', ')}`)
-                : (bn ? 'সব ধাপ ঠিক আছে, তবু বার্তা আসেনি। হতে পারে ওই অ্যাপে নোটিফিকেশন বন্ধ, ফোন “ডোন্ট ডিস্টার্ব” মোডে আছে, অথবা চ্যাটটা মিউট করা। আরেকবার পরীক্ষা করুন।' : 'All steps look fine, yet nothing came. Likely causes: message notifications are off in that app, the phone is in Do Not Disturb, or the chat is muted. Try again.')}
+                : (bn ? 'সব ধাপ ঠিক আছে, তবু বার্তা আসেনি। হতে পারে ওই অ্যাপে জানানোর বার্তা বন্ধ, ফোন “ডোন্ট ডিস্টার্ব” মোডে আছে, অথবা চ্যাটটা মিউট করা। আরেকবার পরীক্ষা করুন।' : 'All steps look fine, yet nothing came. Likely causes: message notifications are off in that app, the phone is in Do Not Disturb, or the chat is muted. Try again.')}
             </Text>
           </View>
         ) : null}

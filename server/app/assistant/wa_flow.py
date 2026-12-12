@@ -158,16 +158,16 @@ def channel_kill_reason(cfg: dict[str, Any], contact: Any) -> str:
     channel = getattr(contact, "channel", None) or "whatsapp"
     pkey = platforms.platform_key(contact, cfg.get("custom_platforms"))
     if not platforms.settings_for(cfg, pkey).get("enabled", True):
-        return "প্ল্যাটফর্ম: এই প্ল্যাটফর্ম বন্ধ করা আছে"
+        return "মাধ্যম: এই মাধ্যম বন্ধ করা আছে"
     chs = cfg.get("channels") or {}
     # Only an explicitly stored enabled=False is a kill; a config fragment
     # without the channel block at all says nothing either way.
     if channel == "telegram" and (chs.get("telegram") or {}).get("enabled") is False:
-        return "চ্যানেল: Telegram চ্যানেল বন্ধ করা আছে"
+        return "মাধ্যম: Telegram মাধ্যম বন্ধ করা আছে"
     if channel in ("sms", "notif") and (chs.get("device") or {}).get("enabled") is False:
-        return "চ্যানেল: ফোনের চ্যানেল বন্ধ করা আছে"
+        return "মাধ্যম: ফোনের মাধ্যম বন্ধ করা আছে"
     if channel == "email" and (chs.get("email") or {}).get("enabled") is False:
-        return "চ্যানেল: ইমেইল চ্যানেল বন্ধ করা আছে"
+        return "মাধ্যম: ইমেইল মাধ্যম বন্ধ করা আছে"
     return ""
 
 
@@ -185,10 +185,10 @@ def explain_mode(cfg: dict[str, Any], contact: WaContact) -> tuple[str, str]:
     plat = platforms.settings_for(cfg, pkey)  # the platform's own choices: who, and during which hours
     channel = contact.channel or "whatsapp"
     if pkey == "email":
-        return "draft", "চ্যানেল: এই মাধ্যমে সহকারী নিজে উত্তর দেয় না"
+        return "draft", "মাধ্যম: এই মাধ্যমে সহকারী নিজে উত্তর দেয় না"
     # Master Plan §8: Instagram is read-only — the secretary never replies there.
     if pkey == "instagram":
-        return "draft", "চ্যানেল: Instagram-এ সহকারী শুধু পড়ে, নিজে উত্তর দেয় না"
+        return "draft", "মাধ্যম: Instagram-এ সহকারী শুধু পড়ে, নিজে উত্তর দেয় না"
     if channel == "notif":
         # Notification read-only ceiling, checked before any per-person explicit
         # auto: a Gmail/Instagram notification can never become an auto-reply,
@@ -198,7 +198,7 @@ def explain_mode(cfg: dict[str, Any], contact: WaContact) -> tuple[str, str]:
         _phone0 = getattr(contact, "phone", "") or ""
         _pkg0 = _phone0.split(":")[1] if ":" in _phone0 else ""
         if _pm0.channel_for(package=_pkg0 or None, platform_key=pkey) in ("instagram", "email"):
-            return "draft", "চ্যানেল: এই মাধ্যমে সহকারী শুধু পড়ে, নিজে উত্তর দেয় না"
+            return "draft", "মাধ্যম: এই মাধ্যমে সহকারী শুধু পড়ে, নিজে উত্তর দেয় না"
     kill = channel_kill_reason(cfg, contact)
     if kill:
         return "draft", kill
@@ -212,14 +212,14 @@ def explain_mode(cfg: dict[str, Any], contact: WaContact) -> tuple[str, str]:
         _phone = getattr(contact, "phone", "") or ""
         _pkg = _phone.split(":")[1] if ":" in _phone else ""
         if _pm.notification_auto_reply_blocked(_pkg):
-            return "draft", "প্ল্যাটফর্ম: WhatsApp Business-এর উত্তর Cloud থেকে যায় — ফোন থেকে দ্বিতীয় উত্তর নয়"
+            return "draft", "মাধ্যম: WhatsApp Business-এর উত্তর ইন্টারনেট থেকে যায় — ফোন থেকে দ্বিতীয় উত্তর নয়"
         _pm_chan = _pm.channel_for(package=_pkg or None, platform_key=pkey)
         if _pm_chan in ("instagram", "email") and not _pm.may_auto_reply(_pm_chan):
-            return "draft", "চ্যানেল: এই মাধ্যমে সহকারী শুধু পড়ে, নিজে উত্তর দেয় না"
+            return "draft", "মাধ্যম: এই মাধ্যমে সহকারী শুধু পড়ে, নিজে উত্তর দেয় না"
         if not (plat.get("phone_auto") or explicit):  # the phone's own chat apps: only when the owner switched it on
-            return "draft", "প্ল্যাটফর্ম: ফোনের চ্যাট অ্যাপে নিজে উত্তর দেওয়া চালু করা নেই"
+            return "draft", "মাধ্যম: ফোনের চ্যাট অ্যাপে নিজে উত্তর দেওয়া চালু করা নেই"
     elif not (chan.auto_allowed(cfg, channel) or explicit):  # bridge-only channels are never answered by the assistant itself
-        return "draft", "চ্যানেল: এই মাধ্যমে সহকারী নিজে উত্তর দেয় না"
+        return "draft", "মাধ্যম: এই মাধ্যমে সহকারী নিজে উত্তর দেয় না"
     cat = getattr(contact, "category", None)  # personal and social messages only get drafts unless the owner switched that category to auto
     if cat and not (cfg.get("categories") or {}).get(cat, {}).get("auto", True):
         # Everyone-auto (Round 2): family_ai ON makes the family/personal categories eligible for auto like business.
@@ -229,7 +229,7 @@ def explain_mode(cfg: dict[str, Any], contact: WaContact) -> tuple[str, str]:
             return "draft", f"বিভাগ: “{cat}” বিভাগে নিজে উত্তর বন্ধ"
     known = bool(getattr(contact, "is_vip", False) or getattr(contact, "tags", None))
     if not explicit and not platforms.auto_ok(plat, cat, known, brain.now_dhaka().hour * 60 + brain.now_dhaka().minute):
-        return "draft", "প্ল্যাটফর্ম: এই ব্যক্তি বা এই সময়ে নিজে উত্তরের অনুমতি নেই"
+        return "draft", "মাধ্যম: এই ব্যক্তি বা এই সময়ে নিজে উত্তরের অনুমতি নেই"
     if contact.mode == "draft":
         return "draft", "ব্যক্তি: এই ব্যক্তির জন্য আপনি শুধু খসড়া বেছেছেন"
     if cfg.get("presence_draft_when_active", True) and (cfg.get("_presence") or {}).get("holding_phone") and (cfg.get("status") or {}).get("key", "free") == "free" and not explicit:
@@ -334,7 +334,7 @@ async def meta_cost_summary(db: AsyncSession) -> dict[str, Any]:
     """Digest lines for the morning summary (Phase 7): monthly API replies,
     free remaining, estimated cost."""
     st = await meta_cost_status(db)
-    lines = [f"WhatsApp API উত্তর এই মাসে: {brain.bn_digits(st['count'])}টি · ফ্রি বাকি: {brain.bn_digits(st['free_left'])}টি · "
+    lines = [f"WhatsApp স্বয়ংক্রিয় উত্তর এই মাসে: {brain.bn_digits(st['count'])}টি · ফ্রি বাকি: {brain.bn_digits(st['free_left'])}টি · "
              f"আনুমানিক খরচ: ${st['estimated_cost_usd']:.2f}"]
     return {"lines": lines, **st}
 
@@ -483,7 +483,7 @@ async def approve_template_proposal(db: AsyncSession, proposal_id: str, *,
     if not target:
         return {"ok": False, "why": "প্রস্তাবটি পাওয়া যায়নি"}
     rule = await wa_teach.add_rule(db, category="reply_style",
-                                   title=f"টেমপ্লেট: {target.get('topic', '')}",
+                                   title=f"তৈরি বার্তা: {target.get('topic', '')}",
                                    rule_text=f"এই ধরনের উত্তরে সবসময় এই ধাঁচে লিখবে (মালিক অনুমোদিত, {target.get('corrections', 3)} বার সংশোধন থেকে শেখা)।",
                                    source="template_promotion")
     target["status"] = "approved"
@@ -520,7 +520,7 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
         wcfg.use_scope(wcfg.scope_for_channel(contact.channel))
         cfg_send = await wcfg.load_config(db)
         if not wcfg.is_active(cfg_send):
-            msg.status, msg.error = "queued", "মাস্টার সুইচ বা ইমার্জেন্সি স্টপ বন্ধ — পাঠানো হয়নি; চালু করলে যাবে"
+            msg.status, msg.error = "queued", "সব চালু/বন্ধ সুইচ বন্ধ বা জরুরি বন্ধ চালু — পাঠানো হয়নি; চালু করলে যাবে"
             await db.commit()
             return False
         if not owner_approved:
@@ -528,7 +528,7 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
             # Held as a visible draft (never silently sent later, never lost).
             kill = ""
             if cfg_send.get("mode") != "auto":
-                kill = "সাধারণ সেটিং: এখন শুধু খসড়া — অটো-উত্তর বন্ধ থাকায় ধরে রাখা হলো"
+                kill = "সাধারণ সেটিং: এখন শুধু খসড়া — নিজে উত্তর বন্ধ থাকায় ধরে রাখা হলো"
             elif getattr(contact, "mode", None) in ("draft", "telegram", "notify"):
                 kill = "ব্যক্তি: এই ব্যক্তির জন্য নিজে উত্তর বন্ধ — খসড়া ধরে রাখা হলো"
             else:
@@ -555,12 +555,12 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
     elif contact.last_inbound_at is None or utcnow() - contact.last_inbound_at > WINDOW:
         # 24h window closed: the template-free phone path gets first chance (same helper the #131047 branch uses).
         if not await _phone_fallback(db, msg, contact, await wcfg.load_config(db)):
-            msg.status, msg.error = "failed", "২৪ ঘণ্টার উইন্ডো শেষ — ফোন-পথেও পাঠানো যায়নি, তাই মালিকের কাছে ধরে রাখা হয়েছে; টেমপ্লেট কখনো পাঠানো হয় না"
+            msg.status, msg.error = "failed", "২৪ ঘণ্টার সময় শেষ — ফোন-পথেও পাঠানো যায়নি, তাই মালিকের কাছে ধরে রাখা হয়েছে; তৈরি বার্তা কখনো পাঠানো হয় না"
     else:
         # Phase 2 (Meta cost): at 1,000 Cloud-API replies/month, non-urgent
         # replies are held for the owner instead of billed. Urgent still sends.
         if await meta_cost_hold(db, urgent=(contact.priority == 1)):
-            msg.status, msg.error = "queued", "মাসের ১,০০০ ফ্রি API উত্তর শেষ — জরুরি নয়, তাই মালিকের কাছে ধরে রাখা হয়েছে"
+            msg.status, msg.error = "queued", "মাসের ১,০০০ ফ্রি স্বয়ংক্রিয় উত্তর শেষ — জরুরি নয়, তাই মালিকের কাছে ধরে রাখা হয়েছে"
             await db.commit()
             return False
         try:
@@ -637,7 +637,7 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
     return msg.status == "sent"
 
 
-AUTH_CODES = ("#190", "#131005", "টোকেন")  # errors that mean "the token is dead or not allowed to send"
+AUTH_CODES = ("#190", "#131005", "টোকেন", "চাবি")  # errors that mean "the token is dead or not allowed to send"
 
 
 async def _phone_fallback(db: AsyncSession, msg: WaMessage, contact: WaContact, cfg: dict[str, Any]) -> bool:
@@ -655,7 +655,7 @@ async def _phone_fallback(db: AsyncSession, msg: WaMessage, contact: WaContact, 
         await dispatch.queue_for_device(db, kind="reply", target=target,
                                         body=privacy.unseal(msg.body) or "", msg_id=msg.id)
         msg.status, msg.delivery = "sending", "device"
-        msg.error = "২৪ ঘণ্টার উইন্ডো শেষ — টেমপ্লেট ছাড়াই ফোনের নিজের WhatsApp দিয়ে পাঠানো হচ্ছে"
+        msg.error = "২৪ ঘণ্টার সময় শেষ — তৈরি বার্তা ছাড়াই ফোনের নিজের WhatsApp দিয়ে পাঠানো হচ্ছে"
         msg.meta = {**(msg.meta or {}), "phone_fallback": True}
         return True
     except Exception as exc:  # noqa: BLE001 — no device / queue problem: caller keeps the plain failure
@@ -669,8 +669,8 @@ async def _alert_token(db: AsyncSession) -> None:
     if last and utcnow() - last < timedelta(hours=6):
         return
     await _set_val(db, "wa_token_alert_at", utcnow().isoformat(timespec="seconds"))
-    await create_notification(db, type="wa_token", severity="warning", title="WhatsApp উত্তর যাচ্ছে না — টোকেন বদলাতে হবে",
-                              body="Meta টোকেনটি নিচ্ছে না। System user-এর স্থায়ী টোকেন বানিয়ে সংযোগ ট্যাবে বসান; আটকে থাকা উত্তর নিজেই আবার যাবে।",
+    await create_notification(db, type="wa_token", severity="warning", title="WhatsApp উত্তর যাচ্ছে না — চাবি বদলাতে হবে",
+                              body="Meta চাবিটি নিচ্ছে না। System user-এর স্থায়ী চাবি বানিয়ে সংযোগ ট্যাবে বসান; আটকে থাকা উত্তর নিজেই আবার যাবে।",
                               link="/sumon/whatsapp?tab=setup")
 
 
@@ -1082,13 +1082,13 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                     if _checked and _gate_for_proposal["action"] != "hold":
                         d.reply = _checked
                     else:
-                        d.note = (d.note + " · " if d.note else "") + "AI প্রস্তাব ব্রেইন যাচাইয়ে টেকেনি — ব্রেইনের উত্তর রাখা হয়েছে"
+                        d.note = (d.note + " · " if d.note else "") + "AI প্রস্তাব সহকারীর যাচাইয়ে টেকেনি — সহকারীর উত্তর রাখা হয়েছে"
                 else:
                     _ai_leg_failed = True
         except Exception:  # noqa: BLE001 - safe fallback to brain.decide reply
             _ai_leg_failed = True
     if _ai_leg_failed and d.reply:
-        d.note = (d.note + " · " if d.note else "") + "AI এখন ব্যস্ত — ব্রেইন নিজে উত্তর দিচ্ছে"
+        d.note = (d.note + " · " if d.note else "") + "AI এখন ব্যস্ত — সহকারী নিজে উত্তর দিচ্ছে"
     # Phase 4 — decision gate (confidence + style gate + orchestrator risk).
     # A hold forces a draft + owner notice below (mode override); a validated
     # send must also pass style_engine.gate().
@@ -1456,7 +1456,7 @@ async def sweep_unprocessed(db: AsyncSession, now: datetime) -> int:
                 m.meta = {**(m.meta or {}), "swept": stamp, "stale_held": True}
             await db.commit()
             await create_notification(db, type="wa_stale", severity="warning", title="অনেকক্ষণ বন্ধ ছিল — জমে থাকা বার্তা থামানো হয়েছে",
-                                      body=f"{len(lost)}টি পুরোনো বার্তা একসাথে অটো-উত্তর না পাঠিয়ে আপনার দেখার জন্য রাখা হলো।", link="/sumon/whatsapp")
+                                      body=f"{len(lost)}টি পুরোনো বার্তা একসাথে নিজে উত্তর না পাঠিয়ে আপনার দেখার জন্য রাখা হলো।", link="/sumon/whatsapp")
             return 0
     except Exception:  # noqa: BLE001
         pass

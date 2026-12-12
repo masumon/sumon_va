@@ -2,12 +2,12 @@ import type { Channel, Contact, Message } from './api';
 
 /** Plain names and icons for every code the server sends, in one place — so no screen ever shows "notif" or "proposal_sent". */
 export const CHANNEL: Record<Channel, { bn: string; en: string; icon: 'whatsapp' | 'send' | 'message-text-outline' | 'cellphone-message' | 'email-outline' | 'webhook' }> = {
-  whatsapp: { bn: 'WhatsApp', en: 'WhatsApp', icon: 'whatsapp' },
+  whatsapp: { bn: 'WhatsApp Business', en: 'WhatsApp Business', icon: 'whatsapp' },
   telegram: { bn: 'Telegram', en: 'Telegram', icon: 'send' },
   sms: { bn: 'SMS ও কল', en: 'SMS & calls', icon: 'message-text-outline' },
   notif: { bn: 'ফোনের অ্যাপ', en: 'Phone apps', icon: 'cellphone-message' },
   email: { bn: 'ইমেইল', en: 'Email', icon: 'email-outline' },
-  webhook: { bn: 'অন্য সংযোগ', en: 'Webhook', icon: 'webhook' },
+  webhook: { bn: 'অন্য সংযোগ', en: 'Other connection', icon: 'webhook' },
 };
 
 /** জরুরির মাত্রা ১–৫: ছোট ব্যাজের লেবেল (bn/en) + সহজ বাংলা ব্যাখ্যা — এই মাত্রার
@@ -18,8 +18,8 @@ export const PRIORITY: Record<number, PriorityMeta> = {
   1: { bn: 'জরুরি', en: 'Urgent', tone: 'danger', explainBn: 'সবচেয়ে জরুরি, এখনই জানাবে', explainEn: 'Most urgent — you will be told right away' },
   2: { bn: 'গুরুত্বপূর্ণ', en: 'Important', tone: 'warning', explainBn: 'জরুরি, এখনই জানাবে', explainEn: 'Urgent — you will be told right away' },
   3: { bn: 'নতুন কাজ', en: 'New work', tone: 'primary', explainBn: 'সাধারণ জরুরি', explainEn: 'Ordinary urgency' },
-  4: { bn: 'বারবার আসা', en: 'Repeated', tone: 'warning', explainBn: 'কম জরুরি — এখন alarm নয়, সকালে একসঙ্গে জানাবে', explainEn: 'Less urgent — no alarm now, told together in the morning' },
-  5: { bn: 'সাধারণ', en: 'Normal', tone: 'neutral', explainBn: 'সবচেয়ে কম জরুরি — এখন alarm নয়, সকালে একসঙ্গে জানাবে', explainEn: 'Least urgent — no alarm now, told together in the morning' },
+  4: { bn: 'বারবার আসা', en: 'Repeated', tone: 'warning', explainBn: 'কম জরুরি — এখন অ্যালার্ম নয়, সকালে একসঙ্গে জানাবে', explainEn: 'Less urgent — no alarm now, told together in the morning' },
+  5: { bn: 'সাধারণ', en: 'Normal', tone: 'neutral', explainBn: 'সবচেয়ে কম জরুরি — এখন অ্যালার্ম নয়, সকালে একসঙ্গে জানাবে', explainEn: 'Least urgent — no alarm now, told together in the morning' },
 };
 
 /** মাত্রা ১–৫-এর সহজ ব্যাখ্যা — ব্যাজের পাশে/নিচে দেখানোর জন্য। */
@@ -29,7 +29,7 @@ export function priorityExplain(priority: number, bn: boolean): string {
 }
 
 /** Why some alerts wait instead of ringing now — in plain Bangla, for a non-technical owner. */
-export const HELD_P45_BN = 'এগুলো এখনই জরুরি নয়, তাই এখন alarm দেবে না; সকালের সারাংশে একসঙ্গে জানিয়ে দেবে। হারায়নি, তালিকায় আছে।';
+export const HELD_P45_BN = 'এগুলো এখনই জরুরি নয়, তাই এখন অ্যালার্ম দেবে না; সকালের সারাংশে একসঙ্গে জানিয়ে দেবে। হারায়নি, তালিকায় আছে।';
 export const HELD_P45_EN = 'These are not urgent right now, so no alarm now; they will be told together in the morning summary. Not lost — they are in the list.';
 
 export const MODE: Record<Contact['mode'], { bn: string; en: string }> = {
@@ -51,7 +51,17 @@ export const MESSAGE_STATUS: Record<Message['status'], { bn: string; en: string 
   discarded: { bn: 'বাতিল করা হয়েছে', en: 'Discarded' },
 };
 
-export const displayName = (c: Pick<Contact, 'name' | 'phone'>) => c.name || c.phone.split(':').slice(-1)[0] || '—';
+/** A stored name that is only dots/dashes is no name at all (some apps hand the
+ *  assistant "..." as the sender) — show the real number instead of "...". */
+const PLACEHOLDER_NAME = /^[.\u2026\u00b7\-\u2013\u2014_\s]+$/u;
+export const realName = (name?: string | null): string => {
+  const n = (name ?? '').trim();
+  return n && !PLACEHOLDER_NAME.test(n) ? n : '';
+};
+export const displayName = (c: Pick<Contact, 'name' | 'phone'>): string => {
+  const tail = (c.phone.split(':').slice(-1)[0] ?? '').trim();
+  return realName(c.name) || (PLACEHOLDER_NAME.test(tail) ? '' : tail) || '—';
+};
 
 /** The four looks of the app. Settings and the side menu both read this one list. */
 export const THEME_OPTIONS = [
@@ -67,7 +77,7 @@ export const LANGUAGE_OPTIONS = [{ value: 'bn', label: 'বাংলা' }, { va
 export const CATEGORY = {
   business: { bn: 'ব্যবসায়িক', en: 'Business', icon: 'briefcase-outline', tone: 'primary', hintBn: 'কাজ, দাম, অর্ডার, বুকিং। সহকারী উত্তর দিতে পারে', hintEn: 'Work, prices, orders — the assistant may reply' },
   partner: { bn: 'পার্টনার ও সাপ্লায়ার', en: 'Partner', icon: 'handshake-outline', tone: 'primary', hintBn: 'পাইকারি, ডিলার, কুরিয়ার বা ব্যবসায়িক সহযোগী', hintEn: 'Suppliers, dealers and business partners' },
-  office: { bn: 'অফিস', en: 'Office', icon: 'office-building-outline', tone: 'primary', hintBn: 'অফিস, সহকর্মী, মিটিং ও কাজের আপডেট', hintEn: 'Office, colleagues and work updates' },
+  office: { bn: 'অফিস', en: 'Office', icon: 'office-building-outline', tone: 'primary', hintBn: 'অফিস, সহকর্মী, মিটিং ও কাজের খবর', hintEn: 'Office, colleagues and work updates' },
   service: { bn: 'সার্ভিস ও মিস্ত্রি', en: 'Service', icon: 'wrench-outline', tone: 'neutral', hintBn: 'ড্রাইভার, ইন্টারনেট, ইলেকট্রিশিয়ান, বাড়িওয়ালা', hintEn: 'Utility, repair and service contacts' },
   family: { bn: 'পরিবার', en: 'Family', icon: 'home-heart', tone: 'success', hintBn: 'পরিবারের মানুষ। পরিবারের জন্যও নিজে উত্তর চালু থাকলে সহকারী উত্তর দিতে পারে', hintEn: 'Family — answered by itself only when “AI in family chats too” is on' },
   relative: { bn: 'আত্মীয়', en: 'Relative', icon: 'account-group-outline', tone: 'success', hintBn: 'মামা, চাচা, খালা ও আত্মীয়স্বজন', hintEn: 'Extended family and relatives' },

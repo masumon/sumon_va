@@ -162,7 +162,7 @@ def test_resolve_mode_engine_drafts_when_master_off():
     cfg = {"enabled": False, "master_plan": {}}
     mode, _engine, reason = brain.resolve_mode_engine(cfg, SimpleNamespace(mode=None), "auto", "rules")
     assert mode == "draft"
-    assert "মাস্টার সুইচ" in reason
+    assert "সব চালু/বন্ধ সুইচ" in reason
 
 
 @pytest.mark.asyncio

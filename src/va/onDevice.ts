@@ -69,17 +69,17 @@ export function isVerifiedReady(state: OnDeviceState): boolean {
 
 export function describeOnDeviceState(state: OnDeviceState, bn: boolean): string {
   const map: Record<OnDeviceState, [string, string]> = {
-    unavailable: ['এই ফোনের অ্যাপে ছোট মডেলের অংশ নেই', 'Small model is not in this build'],
-    off: ['ফোনের ছোট মডেল বন্ধ আছে', 'On-phone model is off'],
-    blocked: ['ছোট মডেল এখনো চালু করা যায়নি — যাচাই করা তথ্য বসানো বাকি', 'Small model is blocked until its verified details are set'],
-    'not-downloaded': ['মডেল এখনো নামানো হয়নি', 'Model not downloaded yet'],
-    downloading: ['মডেল নামছে…', 'Downloading model…'],
-    verifying: ['মডেল যাচাই হচ্ছে…', 'Verifying model…'],
-    corrupt: ['মডেল ফাইল ঠিক নেই — আবার নামাতে হবে', 'Model file is corrupt — download it again'],
-    shadow: ['ছোট মডেল পরীক্ষামূলকভাবে চলছে — এখনো উত্তর পাঠায় না', 'Small model is in shadow testing — it does not send replies yet'],
-    ready: ['ফোনের ছোট মডেল তৈরি ✓', 'On-phone model ready ✓'],
+    unavailable: ['এই ফোনের অ্যাপে ছোট বুদ্ধির অংশ নেই', 'Small brain is not in this version'],
+    off: ['ফোনের ছোট বুদ্ধি বন্ধ আছে', 'On-phone small brain is off'],
+    blocked: ['ছোট বুদ্ধি এখনো চালু করা যায়নি — যাচাই করা তথ্য বসানো বাকি', 'Small brain is blocked until its checked details are set'],
+    'not-downloaded': ['ছোট বুদ্ধি এখনো নামানো হয়নি', 'Small brain not downloaded yet'],
+    downloading: ['ছোট বুদ্ধি নামছে…', 'Downloading small brain…'],
+    verifying: ['ছোট বুদ্ধি যাচাই হচ্ছে…', 'Checking small brain…'],
+    corrupt: ['ছোট বুদ্ধির ফাইল ঠিক নেই — আবার নামাতে হবে', 'Small brain file is damaged — download it again'],
+    shadow: ['ছোট বুদ্ধি পরীক্ষামূলকভাবে চলছে — এখনো উত্তর পাঠায় না', 'Small brain is in quiet testing — it does not send replies yet'],
+    ready: ['ফোনের ছোট বুদ্ধি তৈরি ✓', 'On-phone small brain ready ✓'],
     hot: ['ফোন গরম হয়ে গেছে — ঠান্ডা হলে আবার চলবে', 'Phone is hot — resumes when cool'],
-    error: ['ছোট মডেল চালু হয়নি — আবার চেষ্টা করুন', 'Small model failed to start — try again'],
+    error: ['ছোট বুদ্ধি চালু হয়নি — আবার চেষ্টা করুন', 'Small brain failed to start — try again'],
   };
   return bn ? map[state][0] : map[state][1];
 }
@@ -158,10 +158,10 @@ export function narrowTaskGate(args: {
   nowMs: number;
 }): { ok: true } | { ok: false; reasonBn: string; reasonEn: string } {
   if (!isNarrowTask(args.task)) {
-    return { ok: false, reasonBn: 'এই কাজ ফোনের মডেলকে দেওয়া যায় না — শুধু বাছাই, তথ্য বের করা আর ছোট সারাংশ', reasonEn: 'Only classification, extraction and short summaries run on-device' };
+    return { ok: false, reasonBn: 'এই কাজ ফোনের ছোট বুদ্ধিকে দেওয়া যায় না — শুধু বাছাই, তথ্য বের করা আর ছোট সারাংশ', reasonEn: 'Only classification, extraction and short summaries run on-device' };
   }
   if (!args.runtime) {
-    return { ok: false, reasonBn: 'এই ফোনের অ্যাপে ছোট মডেলের অংশ নেই', reasonEn: 'Small model is not in this build' };
+    return { ok: false, reasonBn: 'এই ফোনের অ্যাপে ছোট বুদ্ধির অংশ নেই', reasonEn: 'Small brain is not in this version' };
   }
   // shadow/verifying/corrupt/blocked — কোনোটাই production কাজের জন্য নয়।
   if (args.state !== 'ready') {
@@ -191,8 +191,8 @@ export function mediaRoute(args: {
 export function mediaRouteBn(route: MediaRoute, kind: 'voice' | 'photo'): string {
   const what = kind === 'voice' ? 'ভয়েস' : 'ছবি';
   if (route === 'on-phone') return `${what} যাবে: শুধু এই ফোনেই বোঝা হবে, ইন্টারনেটে যাবে না ✓`;
-  if (route === 'cloud-private-blocked') return `${what} যাবে: ব্যক্তিগত চ্যাট — ক্লাউডে পাঠানো হবে না, ফোনেই থাকবে`;
-  return `${what} যাবে: ইন্টারনেটে (ক্লাউড AI-এর কাছে) — ফোনের ছোট মডেল এখনো তৈরি নয়`;
+  if (route === 'cloud-private-blocked') return `${what} যাবে: ব্যক্তিগত চ্যাট — ইন্টারনেটে পাঠানো হবে না, ফোনেই থাকবে`;
+  return `${what} যাবে: ইন্টারনেটে (ইন্টারনেটের AI-এর কাছে) — ফোনের ছোট বুদ্ধি এখনো তৈরি নয়`;
 }
 
 export function mediaRouteText(route: MediaRoute, kind: 'voice' | 'photo', bn: boolean): string {
@@ -200,7 +200,7 @@ export function mediaRouteText(route: MediaRoute, kind: 'voice' | 'photo', bn: b
   const what = kind === 'voice' ? 'Voice' : 'Photo';
   if (route === 'on-phone') return `${what}: understood on this phone only ✓`;
   if (route === 'cloud-private-blocked') return `${what}: private chat — stays on this phone`;
-  return `${what}: sent to cloud AI (on-phone model not ready yet)`;
+  return `${what}: sent to internet AI (on-phone small brain not ready yet)`;
 }
 
 /** ডাউনলোডের অগ্রগতি — বাংলা MB হিসাব, কখনো ভুল সংখ্যা নয়। */

@@ -1,5 +1,5 @@
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import type { ComponentProps } from 'react';
+import { memo, type ComponentProps } from 'react';
 import { useAppPreferences } from '../app/AppPreferences';
 
 export type IconName = ComponentProps<typeof MaterialCommunityIcons>['name'];
@@ -11,7 +11,9 @@ type AppIconProps = {
   accessibilityLabel?: string;
 };
 
-export function AppIcon({ name, size = 22, color, accessibilityLabel }: AppIconProps) {
+// Memoised: screens render dozens of icons; a parent re-render (a poll landing)
+// must not redraw every glyph whose props did not change.
+export const AppIcon = memo(function AppIcon({ name, size = 22, color, accessibilityLabel }: AppIconProps) {
   const { colors } = useAppPreferences();
   const labelled = Boolean(accessibilityLabel);
   return (
@@ -25,4 +27,4 @@ export function AppIcon({ name, size = 22, color, accessibilityLabel }: AppIconP
       importantForAccessibility={labelled ? 'yes' : 'no'}
     />
   );
-}
+});

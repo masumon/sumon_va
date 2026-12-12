@@ -249,7 +249,7 @@ def reason(exc: httpx.HTTPStatusError) -> str:
 async def find_model(provider: str, key: str, base_url: str = "", model: str = "") -> tuple[str, str]:
     """(working model, "") or ("", Bangla error). Tries the given model first."""
     if not base_of(provider, base_url):
-        return "", "এই প্রদানকারীর জন্য API ঠিকানা (Base URL) দিন।"
+        return "", "এই সেবার জন্য ঠিকানা দিন।"
     last: httpx.HTTPStatusError | None = None
     async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=8.0)) as client:
         listed = [] if model else await list_models(client, provider, key, base_url)
@@ -272,5 +272,5 @@ async def find_model(provider: str, key: str, base_url: str = "", model: str = "
             return "", f"কী সঠিক নয় বা অনুমতি নেই ({why or code})।"
         if code == 402:
             return "", f"এই অ্যাকাউন্টে ব্যালান্স/ক্রেডিট নেই ({why or code})।"
-        return "", f"কোনো মডেল কাজ করেনি — মডেলের নাম লিখে আবার চেষ্টা করুন ({why or code})।"
-    return "", "কোনো মডেল পাওয়া যায়নি — মডেলের নাম লিখে আবার চেষ্টা করুন।"
+        return "", f"কোনো বুদ্ধি কাজ করেনি — বুদ্ধির নাম লিখে আবার চেষ্টা করুন ({why or code})।"
+    return "", "কোনো বুদ্ধি পাওয়া যায়নি — বুদ্ধির নাম লিখে আবার চেষ্টা করুন।"

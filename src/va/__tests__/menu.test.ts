@@ -7,8 +7,8 @@ import { describe, expect, it } from '@jest/globals';
 import { existsSync, readdirSync } from 'fs';
 import { join } from 'path';
 
-import { ALL_ITEMS, MENU } from '../menu';
-import { MODULES } from '../modules';
+import { ALL_ITEMS, MENU, titleFor } from '../menu';
+import { MODULES, moduleByKey, settingsKeyOf } from '../modules';
 
 const ROUTES = join(__dirname, '..', '..', '..', 'routes');
 
@@ -52,5 +52,40 @@ describe('menu integrity', () => {
       expect(m.en).toBeTruthy();
       expect(ALL_ITEMS.some((i) => i.href === `/m/${m.key}`)).toBe(true);
     }
+  });
+});
+
+describe('the two WhatsApps are separate entries with separate settings', () => {
+  const business = MODULES.find((m) => m.key === 'whatsapp-business')!;
+  const personal = MODULES.find((m) => m.key === 'whatsapp-personal')!;
+
+  it('both appear in the menu, business first, each to its own page', () => {
+    const hrefs = ALL_ITEMS.map((i) => i.href);
+    expect(hrefs).toContain('/m/whatsapp-business');
+    expect(hrefs).toContain('/m/whatsapp-personal');
+    expect(hrefs.indexOf('/m/whatsapp-business')).toBeLessThan(hrefs.indexOf('/m/whatsapp-personal'));
+    expect(ALL_ITEMS.find((i) => i.href === '/m/whatsapp-business')?.bn).toBe('WhatsApp Business');
+    expect(ALL_ITEMS.find((i) => i.href === '/m/whatsapp-personal')?.bn).toBe('WhatsApp Personal');
+  });
+
+  it('their conversations never mix, and together they cover the old single WhatsApp', () => {
+    expect(business.sources).toEqual(['whatsapp', 'notif:com.whatsapp.w4b']);
+    expect(personal.sources).toEqual(['notif:com.whatsapp']);
+    const all = [...business.sources, ...personal.sources];
+    expect(new Set(all).size).toBe(all.length);
+    expect([...all].sort()).toEqual(['notif:com.whatsapp', 'notif:com.whatsapp.w4b', 'whatsapp']);
+  });
+
+  it('each has its own settings key; business keeps the long-standing one', () => {
+    expect(settingsKeyOf(business)).toBe('whatsapp');
+    expect(settingsKeyOf(personal)).toBe('whatsapp_personal');
+    expect(business.whatsapp).toBe('business');
+    expect(personal.whatsapp).toBe('personal');
+  });
+
+  it('the old single WhatsApp route and title land on the business page', () => {
+    expect(moduleByKey('whatsapp')?.key).toBe('whatsapp-business');
+    expect(titleFor('/m/whatsapp', true)).toBe('WhatsApp Business');
+    expect(titleFor('/m/whatsapp-personal', true)).toBe('WhatsApp Personal');
   });
 });

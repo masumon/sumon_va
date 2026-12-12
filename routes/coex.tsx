@@ -19,7 +19,7 @@ type PayMethod = 'বিকাশ' | 'নগদ' | 'রকেট' | 'ব্য�
 const PAY_METHODS: readonly PayMethod[] = ['বিকাশ', 'নগদ', 'রকেট', 'ব্যাংক'];
 
 function paymentBadge(state: string, bn: boolean): { label: string; tone: 'primary' | 'success' | 'warning' | 'danger' | 'neutral' } {
-  if (state === 'VERIFIED') return { label: bn ? 'নিশ্চিত ✓' : 'Verified ✓', tone: 'success' };
+  if (state === 'VERIFIED') return { label: bn ? 'নিশ্চিত ✓' : 'Checked ✓', tone: 'success' };
   if (state === 'CUSTOMER_CONFIRMED') return { label: bn ? 'গ্রাহক হ্যাঁ বলেছেন' : 'Customer confirmed', tone: 'primary' };
   if (state === 'CUSTOMER_DENIED') return { label: bn ? 'গ্রাহক না বলেছেন' : 'Customer denied', tone: 'danger' };
   if (state === 'CANCELLED') return { label: bn ? 'বাতিল' : 'Cancelled', tone: 'neutral' };
@@ -153,7 +153,7 @@ export default function ShopAndPaymentsScreen() {
                   <ToggleRow
                     icon="tag-outline"
                     label={bn ? 'গ্রাহক দাম চাইলে সংরক্ষিত দাম বলা' : 'Quote saved prices when asked'}
-                    hint={bn ? 'শুধু সংরক্ষিত সঠিক দাম বলবে, আন্দাজে কিছু বলবে না।' : 'Only quotes verified stored prices.'}
+                    hint={bn ? 'শুধু সংরক্ষিত সঠিক দাম বলবে, আন্দাজে কিছু বলবে না।' : 'Only quotes checked stored prices.'}
                     value={Boolean(st.abo?.prices)}
                     onChange={(v) => void act(() => va.saveAssistantConfig({ abo: { ...(st.abo || {}), prices: v } }), bn ? '✓ সংরক্ষণ হয়েছে' : '✓ Saved')}
                   />
@@ -282,7 +282,7 @@ export default function ShopAndPaymentsScreen() {
                             ) : null}
                             {p.state !== 'VERIFIED' && p.state !== 'CANCELLED' ? (
                               <>
-                                <AppButton variant="secondary" icon="check" label={bn ? 'টাকা পেয়েছি ✓' : 'Mark Paid ✓'} loading={busy} onPress={() => void act(() => va.paymentResolve(p.id, 'verify'), bn ? '✓ নিশ্চিত করা হয়েছে' : '✓ Verified')} />
+                                <AppButton variant="secondary" icon="check" label={bn ? 'টাকা পেয়েছি ✓' : 'Mark Paid ✓'} loading={busy} onPress={() => void act(() => va.paymentResolve(p.id, 'verify'), bn ? '✓ নিশ্চিত করা হয়েছে' : '✓ Checked')} />
                                 <AppButton variant="ghost" icon="close" label={bn ? 'বাতিল' : 'Cancel'} loading={busy} onPress={() => void act(() => va.paymentResolve(p.id, 'cancel'), bn ? 'বাতিল করা হয়েছে' : 'Cancelled')} />
                               </>
                             ) : null}

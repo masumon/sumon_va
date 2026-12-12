@@ -17,14 +17,14 @@ function networkKind(reason?: string): 'timeout' | 'offline' | 'other' {
 
 /** Says what really went wrong instead of a vague "no connection": timeout, no internet, or a secure-connection failure. */
 function networkReason(reason?: string): string {
-  if (!reason) return 'সার্ভারের সাথে সংযোগ হয়নি';
-  if (reason.includes('Timeout')) return 'উত্তর আসতে সময় লাগছে। এটা ত্রুটি নয়, ফ্রি সার্ভার বা AI মাঝে মাঝে সময় নেয়। একটু পরে আবার দেখুন';
+  if (!reason) return 'সহকারীর সিস্টেমের সাথে সংযোগ হয়নি';
+  if (reason.includes('Timeout')) return 'উত্তর আসতে সময় লাগছে। এটা ত্রুটি নয়, ফ্রি সহকারীর সিস্টেম বা AI মাঝে মাঝে সময় নেয়। একটু পরে আবার দেখুন';
   if (reason.includes('UnknownHost') || reason.includes('ConnectException') || reason.includes('NoRoute') || reason.includes('Network')) return 'ফোনে ইন্টারনেট নেই বা দুর্বল। ইন্টারনেট চালু করে আবার চেষ্টা করুন';
   if (reason.includes('SSL') || reason.includes('Certificate')) return 'নিরাপদ সংযোগ হয়নি। ফোনের তারিখ ও সময় ঠিক আছে কি না দেখুন';
   if (reason === 'not paired') return 'এই ফোন এখনও জোড়া লাগানো নেই। আবার ঢুকুন';
   if (reason === 'path not allowed') return 'এই কাজটা অ্যাপ থেকে করা যায় না';
   // Never show the raw reason (a Java exception class name, e.g. SocketTimeoutException) to the owner.
-  return 'সার্ভারের সাথে সংযোগ হয়নি';
+  return 'সহকারীর সিস্টেমের সাথে সংযোগ হয়নি';
 }
 
 // Short cache + shared in-flight request for a few read-only GETs. Errors are never cached; any change (non-GET) clears everything.
@@ -102,6 +102,8 @@ export type Message = {
   status: 'received' | 'draft' | 'queued' | 'sending' | 'sent' | 'failed' | 'skipped' | 'discarded'; reason: string | null;
   error: string | null; created_at: string | null; note: string | null; tag: string | null; delivery: string | null;
   media_id?: string | null; reaction?: string | null; voice_duration_sec?: number | null;
+  /** মিডিয়ার মেয়াদ শেষের সময়/ধরন/আকার — পুরনো সংস্করণে নাও থাকতে পারে। */
+  media_expires_at?: string | null; media_mime?: string | null; media_size?: number | null;
 };
 
 /** AI summary on the overview — every field optional; older servers send none of it. */
@@ -147,7 +149,8 @@ export type ChannelsInfo = {
 
 export type Task = { id: string; title: string; due_at: string | null; is_done: boolean; source: string; contact_name?: string | null; contact_phone?: string | null; proposed?: boolean };
 export type FollowUp = { total: number; done: number; pending: number; blocked: number; proposed: number; percent: number; waiting: number; urgent: number; held: number; next: { id: string; title: string; due_at: string | null; late: boolean }[]; summary: string; reminders_on: boolean; reminders_lead_min: number };
-export type OwnerMemoryEntry = { id: string; kind: 'decision' | 'preference' | 'prohibition' | 'fact'; text: string; created_at: string; superseded_by: string | null };
+export type OwnerMemoryKind = 'decision' | 'preference' | 'prohibition' | 'fact';
+export type OwnerMemoryEntry = { id: string; kind: OwnerMemoryKind; kinds?: OwnerMemoryKind[]; text: string; pinned?: boolean; created_at: string; superseded_by: string | null };
 
 export type StatusDef = { key: string; label: string; say: string; say_en?: string };
 export type ScheduleBlock = { days: number[]; from: string; to: string; status: string };
@@ -350,7 +353,9 @@ export const va = {
   followUp: () => call<FollowUp>('GET', '/admin/wa/follow-up'),
   followUpAutoDo: () => call<{ ran: Record<string, unknown> }>('POST', '/admin/wa/follow-up/auto-do', {}),
   ownerMemory: () => call<{ entries: OwnerMemoryEntry[]; summary: string }>('GET', '/admin/wa/owner-memory'),
-  ownerMemoryAdd: (kind: string, text: string, entry_id?: string) => call<unknown>('POST', '/admin/wa/owner-memory', { kind, text, entry_id }),
+  ownerMemoryAdd: (kinds: OwnerMemoryKind[], text: string, entry_id?: string, pinned?: boolean) => call<unknown>('POST', '/admin/wa/owner-memory', { kinds, kind: kinds[0], text, entry_id, pinned }),
+  ownerMemoryRemove: (entry_id: string) => call<unknown>('DELETE', `/admin/wa/owner-memory/${entry_id}`),
+  ownerMemoryPin: (entry_id: string, pinned: boolean) => call<unknown>('POST', `/admin/wa/owner-memory/${entry_id}/pin`, { pinned }),
   addTask: (title: string, due_at?: string, contact_id?: string) => call<unknown>('POST', '/admin/wa/tasks', { title, due_at, contact_id }),
   sentByHand: (id: string, text: string) => call<unknown>('POST', `/admin/wa/contacts/${id}/sent-by-hand`, { text }),
   clearChat: (id: string) => call<{ removed: number }>('POST', `/admin/inbox/contacts/${id}/clear`, {}),

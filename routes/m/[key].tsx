@@ -6,7 +6,8 @@ import { useKit } from '../../src/ui/AppKit';
 import { ModuleScreen } from '../../src/va/ModuleScreen';
 import { moduleByKey } from '../../src/va/modules';
 
-/** /m/whatsapp, /m/messenger, /m/telegram, /m/sms … — one screen component, one module definition per route. */
+/** /m/whatsapp-business, /m/whatsapp-personal, /m/messenger, /m/sms … — one screen, one module per route.
+ *  The old /m/whatsapp opens the business page (see moduleByKey). */
 export default function ModuleRoute() {
   const { key } = useLocalSearchParams<{ key: string }>();
   const { bn, colors } = useKit();
@@ -17,9 +18,9 @@ export default function ModuleRoute() {
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right, justifyContent: 'center' }}>
       <AppState
         icon="help-circle-outline"
-        title={bn ? 'এই মাধ্যমটি পাওয়া যায়নি' : 'This channel was not found'}
-        description={bn ? 'মাধ্যমের তালিকা থেকে আবার বেছে নিন।' : 'Please choose again from the channel list.'}
-        actionLabel={bn ? 'মাধ্যমের তালিকায় যান' : 'Go to channels'}
+        title={bn ? 'এই মাধ্যমটি পাওয়া যায়নি' : 'This way was not found'}
+        description={bn ? 'মাধ্যমের তালিকা থেকে আবার বেছে নিন।' : 'Please choose again from the list.'}
+        actionLabel={bn ? 'মাধ্যমের তালিকায় যান' : 'Go to ways and apps'}
         onAction={() => router.replace('/channels' as never)}
       />
     </View>

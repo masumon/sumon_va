@@ -137,7 +137,7 @@ export default function LoginScreen() {
       const r = await passkeyLogin(SERVER, name);
       if (r.ok) { router.replace('/lock-setup' as never); return; }
       if (r.cancelled) return;
-      if (/no passkey|no credential|not registered|not found|পাসকি নেই|কোনো পাসকি|NoCredential/i.test(r.error ?? '')) setPkNone(true);
+      if (/no passkey|no credential|not registered|not found|পাসকি নেই|কোনো পাসকি|আঙুলের ছাপ নেই|NoCredential/i.test(r.error ?? '')) setPkNone(true);
       fail(r.error);
     } catch { fail(); } finally { setBusy(false); }
   };
@@ -181,7 +181,7 @@ export default function LoginScreen() {
         fail(json.detail || json.message);
       }
     } catch {
-      fail(bn ? 'সার্ভারে সংযোগ হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন' : 'Could not reach server');
+      fail(bn ? 'সহকারীর সিস্টেমে সংযোগ হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন' : 'Could not reach the assistant system');
     } finally {
       setBusy(false);
     }
@@ -205,7 +205,7 @@ export default function LoginScreen() {
         fail(json.detail || json.message);
       }
     } catch {
-      fail(bn ? 'সার্ভারে সংযোগ হয়নি। আবার চেষ্টা করুন' : 'Could not reach server');
+      fail(bn ? 'সহকারীর সিস্টেমে সংযোগ হয়নি। আবার চেষ্টা করুন' : 'Could not reach the assistant system');
     } finally {
       setBusy(false);
     }
@@ -239,7 +239,7 @@ export default function LoginScreen() {
           <AppButton variant="secondary" label={bn ? 'ইমেইল কোড দিয়ে ঢুকুন' : 'Sign in with an e-mail code'} icon="email-fast-outline" onPress={() => setStep('mail')} />
           <AppButton variant="secondary" label={bn ? 'কোড দিয়ে যুক্ত করুন' : 'Pair with a code'} icon="link-variant" onPress={() => router.push('/pair' as never)} />
           <AppButton variant="secondary" label={bn ? 'ইমেইল ও পাসওয়ার্ড' : 'E-mail and password'} icon="lock-outline" onPress={() => setStep('password')} />
-          <InfoHint text={bn ? 'একবার ঢুকলে এই ফোন মনে রাখবে। পরের বার শুধু PIN বা আঙুলের ছাপ লাগবে। ফোন হারালে ওয়েবসাইট থেকে এক চাপে এই ফোনের ঢোকা বন্ধ করা যায়।' : 'Once signed in, this phone is remembered; next time only your PIN or fingerprint is needed. If the phone is lost, you can cut it off from the admin site with one tap.'} />
+          <InfoHint text={bn ? 'একবার ঢুকলে এই ফোন মনে রাখবে। পরের বার শুধু PIN বা আঙুলের ছাপ লাগবে। ফোন হারালে ওয়েবসাইট থেকে এক চাপে এই ফোনের ঢোকা বন্ধ করা যায়।' : 'Once signed in, this phone is remembered; next time only your PIN or fingerprint is needed. If the phone is lost, you can cut it off from the managing site with one tap.'} />
         </View>
       ) : null}
 
@@ -267,7 +267,7 @@ export default function LoginScreen() {
         <View style={{ gap: 10 }}>
           <Card>
             {emailField}
-            <View style={{ marginTop: 6 }}><InfoHint text={bn ? 'আপনার ইমেইলে একটা ৬ সংখ্যার কোড যাবে। পাসওয়ার্ড লাগবে না।' : 'A 6-digit code is sent to the admin e-mail. No password needed.'} /></View>
+            <View style={{ marginTop: 6 }}><InfoHint text={bn ? 'আপনার ইমেইলে একটা ৬ সংখ্যার কোড যাবে। পাসওয়ার্ড লাগবে না।' : 'A 6-digit code is sent to your e-mail. No password needed.'} /></View>
           </Card>
           <AppButton label={bn ? 'কোড পাঠান' : 'Send the code'} icon="email-fast-outline" loading={busy} disabled={!isEmail} onPress={() => void sendMail()} />
           {back}
@@ -288,9 +288,9 @@ export default function LoginScreen() {
       {step === 'phone' ? (
         <View style={{ gap: 10 }}>
           <Card>
-            <Field label={bn ? 'আপনার সেভ করা মোবাইল নম্বর' : 'Your saved mobile number'} value={phone} onChangeText={setPhone} placeholder="01XXXXXXXXX" keyboardType="numeric" autoFocus />
+            <Field label={bn ? 'আপনার রাখা মোবাইল নম্বর' : 'Your saved mobile number'} value={phone} onChangeText={setPhone} placeholder="01XXXXXXXXX" keyboardType="numeric" autoFocus />
             {phone.length > 0 && !phoneOk ? <Text style={{ color: colors.danger, marginTop: 6 }}>{bn ? 'নম্বরটি ১১ সংখ্যার হতে হবে, যেমন ০১৭XXXXXXXX' : 'It must be an 11-digit number like 017XXXXXXXX'}</Text> : null}
-            <View style={{ marginTop: 6 }}><InfoHint text={bn ? 'আপনার ইমেইল ও Telegram-এ একটা ৬ সংখ্যার কোড যাবে। পাসওয়ার্ড লাগবে না।' : 'A 6-digit code is sent to the owner’s e-mail and Telegram. No password needed.'} /></View>
+            <View style={{ marginTop: 6 }}><InfoHint text={bn ? 'আপনার ইমেইল ও Telegram-এ একটা ৬ সংখ্যার কোড যাবে। পাসওয়ার্ড লাগবে না।' : 'A 6-digit code is sent to your e-mail and Telegram. No password needed.'} /></View>
           </Card>
           <AppButton label={bn ? 'কোড পাঠান' : 'Send the code'} icon="message-text-outline" accessibilityLabel={bn ? 'ফোন নম্বরে কোড পাঠান' : 'Send the code for this phone number'} loading={busy} disabled={!phoneOk} onPress={() => void sendPhone()} />
           {back}
@@ -300,7 +300,7 @@ export default function LoginScreen() {
       {step === 'phonecode' || step === 'phonetotp' ? (
         <View style={{ gap: 10 }}>
           <Card>
-            <Text style={{ marginBottom: 6 }}>{bn ? `${bd(phoneClean)} নম্বরের কোড আপনার ইমেইল ও Telegram-এ পাঠানো হয়েছে।` : `The code for ${phoneClean} was sent to the owner’s e-mail and Telegram.`}</Text>
+            <Text style={{ marginBottom: 6 }}>{bn ? `${bd(phoneClean)} নম্বরের কোড আপনার ইমেইল ও Telegram-এ পাঠানো হয়েছে।` : `The code for ${phoneClean} was sent to your e-mail and Telegram.`}</Text>
             <Field label={bn ? '৬ সংখ্যার কোড' : '6-digit code'} value={mailCode} onChangeText={(v) => setMailCode(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus={step === 'phonecode'} />
             {step === 'phonetotp' ? (
               <>

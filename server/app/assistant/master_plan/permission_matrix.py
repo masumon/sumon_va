@@ -24,21 +24,21 @@ from typing import Any
 # channel -> ceiling. auto_reply here is the *maximum* the plan allows.
 MATRIX: dict[str, dict[str, Any]] = {
     "whatsapp_business": {"read": True, "draft": True, "auto_reply": True, "voice_reply": True,
-                          "media_analysis": True, "alerts": True, "note": "২৪/৭ Cloud Coexistence — ফুল অটোমেশন"},
+                          "media_analysis": True, "alerts": True, "note": "২৪/৭ WhatsApp Business — পুরোপুরি নিজে নিজে"},
     "whatsapp_personal": {"read": True, "draft": True, "auto_reply": False, "voice_reply": False,
-                          "media_analysis": True, "alerts": True, "note": "শুধু পড়বে ও জানাবে; অনুমতি ছাড়া অটো-উত্তর নয়"},
+                          "media_analysis": True, "alerts": True, "note": "শুধু পড়বে ও জানাবে; অনুমতি ছাড়া নিজে উত্তর নয়"},
     "messenger": {"read": True, "draft": True, "auto_reply": True, "voice_reply": False,
-                  "media_analysis": True, "alerts": True, "note": "নিয়ম অনুযায়ী ভদ্র উত্তর (platforms.py টিউনিং প্রযোজ্য)"},
+                  "media_analysis": True, "alerts": True, "note": "নিয়ম অনুযায়ী ভদ্র উত্তর"},
     "instagram": {"read": True, "draft": False, "auto_reply": False, "voice_reply": False,
-                  "media_analysis": True, "alerts": True, "note": "Read-Only — রিপ্লাই দেবে না"},
+                  "media_analysis": True, "alerts": True, "note": "শুধু পড়বে — উত্তর দেবে না"},
     "social_other": {"read": True, "draft": False, "auto_reply": False, "voice_reply": False,
-                     "media_analysis": False, "alerts": True, "note": "সারাংশ দেবে; প্রমোশন চুপচাপ সরাবে"},
+                     "media_analysis": False, "alerts": True, "note": "সারাংশ দেবে; বিজ্ঞাপন চুপচাপ সরাবে"},
     "email": {"read": True, "draft": True, "auto_reply": False, "voice_reply": False,
               "media_analysis": True, "alerts": True, "note": "সারাংশ ও উত্তর-খসড়া; নিজে পাঠাবে না"},
     "sms_bank": {"read": True, "draft": False, "auto_reply": False, "voice_reply": False,
-                 "media_analysis": False, "alerts": True, "note": "জমা/খরচ/ব্যালেন্স আলাদা করে; OTP কখনো বাইরে নয়"},
+                 "media_analysis": False, "alerts": True, "note": "জমা/খরচ/জমা টাকা আলাদা করে; OTP কখনো বাইরে নয়"},
     "calls": {"read": True, "draft": True, "auto_reply": False, "voice_reply": False,
-              "media_analysis": False, "alerts": True, "note": "কে, কখন, কতক্ষণ — লেজারে; কলব্যাক নিয়ম অনুযায়ী"},
+              "media_analysis": False, "alerts": True, "note": "কে, কখন, কতক্ষণ — হিসাবের খাতায়; ফিরতি কল নিয়ম অনুযায়ী"},
 }
 
 _PACKAGE_CHANNEL = {

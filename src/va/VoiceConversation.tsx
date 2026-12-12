@@ -6,7 +6,7 @@ import { AppText as Text, AppTextInput as TextInput } from '../ui/AppText';
 import { AppIcon } from '../ui/AppIcon';
 import { useAppPreferences } from '../app/AppPreferences';
 import { va, type F0Result } from './api';
-import { consumeVoiceAutoListen, createVoiceAutoListenGuard, voiceListenHint, voiceListenPill } from './voiceSession';
+import { consumeVoiceAutoListen, createVoiceAutoListenGuard, voiceListenHint, voiceListenPill, voicePanelState } from './voiceSession';
 import { speakBriefing, startVoiceInput, stopAudio } from '../../modules/va-bridge';
 
 /**
@@ -95,7 +95,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
       if (!alive.current) return;
       const lines = [r.answer, ...r.items.map((it) => (it.subtitle ? `${it.title} — ${it.subtitle}` : it.title))].filter(Boolean);
       if (r.sent && (r.sent.status === 'failed' || r.sent.status === 'skipped')) {
-        lines.push(bn ? 'বার্তাটা পাঠানো যায়নি। ইনবক্সে দেখে নিন।' : 'The message could not be sent. Please check the inbox.');
+        lines.push(bn ? 'বার্তাটা পাঠানো যায়নি। বার্তার বাক্সে দেখে নিন।' : 'The message could not be sent. Please check your messages.');
       }
       const answer = lines.join('\n');
       if (answer) setTurns((t) => [...t, { who: 'ai', text: answer }]);
@@ -112,11 +112,11 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
       const msg = err instanceof Error ? err.message : '';
       const low = msg.toLowerCase();
       if (low.includes('401') || low.includes('unauth') || low.includes('token')) {
-        setNote(bn ? 'লগইন সেশন শেষ হয়েছে — আবার লগইন করে চেষ্টা করুন।' : 'Session expired. Please log in again.');
+        setNote(bn ? 'লগইনের সময় শেষ হয়েছে — আবার লগইন করে চেষ্টা করুন।' : 'Sign-in time ended. Please sign in again.');
       } else if (low.includes('timeout') || low.includes('abort')) {
-        setNote(bn ? 'সার্ভার থেকে উত্তর আসতে দেরি হচ্ছে। একটু পরে আবার বলুন।' : 'Server timed out. Please try again.');
+        setNote(bn ? 'সহকারীর সিস্টেম থেকে উত্তর আসতে দেরি হচ্ছে। একটু পরে আবার বলুন।' : 'The assistant system took too long. Please try again.');
       } else if (low.includes('network') || low.includes('fetch') || low.includes('failed')) {
-        setNote(bn ? 'সার্ভারে সংযোগ পাওয়া যাচ্ছে না। ইন্টারনেট দেখুন।' : 'Cannot reach server. Check internet connection.');
+        setNote(bn ? 'সহকারীর সিস্টেমে সংযোগ পাওয়া যাচ্ছে না। ইন্টারনেট দেখুন।' : 'Cannot reach the assistant system. Check internet connection.');
       } else {
         setNote(bn ? `উত্তর পাওয়া যায়নি${msg ? `: ${msg.slice(0, 80)}` : '। আবার চেষ্টা করুন।'}` : `No answer${msg ? `: ${msg.slice(0, 80)}` : '. Please try again.'}`);
       }
@@ -190,13 +190,8 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     onClose();
   }, [onClose]);
 
-  const status = state === 'listening'
-    ? (bn ? 'শুনছি… বলুন' : 'Listening… speak')
-    : state === 'thinking'
-      ? (bn ? 'ভাবছি…' : 'Thinking…')
-      : state === 'speaking'
-        ? (bn ? 'বলছি… থামাতে মাইকে চাপ দিন' : 'Speaking… tap the mic to stop')
-        : (bn ? 'বলতে মাইকে চাপ দিন' : 'Tap the mic to speak');
+  const panel = voicePanelState(state, bn);
+  const panelIcon = state === 'listening' ? 'ear-hearing' : state === 'thinking' ? 'brain' : state === 'speaking' ? 'volume-high' : 'microphone-outline';
 
   return (
     <Modal visible={visible} animationType={reduceMotion ? 'none' : 'slide'} statusBarTranslucent onRequestClose={end}>
@@ -214,9 +209,14 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
             </Pressable>
           </View>
 
-          <Orb active={state === 'listening' || state === 'speaking'} reduceMotion={reduceMotion} lime={design.lime} limeInk={design.limeInk} />
+          <Orb active={state === 'listening' || state === 'speaking'} reduceMotion={reduceMotion} lime={design.lime} limeInk={design.limeInk} icon={panelIcon} />
           <Text style={styles.name}>{bn ? 'সুমন সহকারী' : 'Sumon Assistant'}</Text>
-          <Text accessibilityLiveRegion="polite" style={styles.status}>{status}</Text>
+          {/* অবস্থা এক নজরে: বড় করে শুনছি/ভাবছি/বলছি, নিচে এখন কী করতে হবে। */}
+          <View style={[styles.stateBanner, state !== 'idle' && styles.stateBannerActive]} accessibilityLiveRegion="polite">
+            <View style={[styles.stateDot, { backgroundColor: state === 'idle' ? 'rgba(255,255,255,0.45)' : design.lime }]} />
+            <Text style={styles.stateTitle}>{panel.title}</Text>
+            <Text style={styles.stateHint}>{panel.hint}</Text>
+          </View>
           <Waveform active={state !== 'idle'} reduceMotion={reduceMotion} lime={design.lime} />
 
           <ScrollView
@@ -275,7 +275,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
             {note ? <Text accessibilityLiveRegion="polite" style={styles.note}>{note}</Text> : null}
           </ScrollView>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chips} contentContainerStyle={{ gap: 8, paddingVertical: 4 }} keyboardShouldPersistTaps="handled">
+          <View style={styles.chips}>
             {(bn ? SUGGESTIONS_BN : SUGGESTIONS_EN).map((c) => {
               const chipsDisabled = state === 'thinking' || state === 'listening';
               return (
@@ -292,7 +292,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
               </Pressable>
               );
             })}
-          </ScrollView>
+          </View>
 
           {typing ? (
             <View style={styles.typingRow}>
@@ -323,7 +323,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
           <View style={styles.controls}>
             <ControlButton
               icon={state === 'speaking' ? 'stop' : 'microphone'}
-              label={state === 'speaking' ? (bn ? 'থামান' : 'Stop') : state === 'listening' ? (bn ? 'শুনছি' : 'Listening') : (bn ? 'মাইক' : 'Mic')}
+              label={state === 'speaking' ? (bn ? 'থামান' : 'Stop') : state === 'listening' ? (bn ? 'শুনছি…' : 'Listening') : state === 'thinking' ? (bn ? 'ভাবছি…' : 'Thinking') : (bn ? 'বলুন' : 'Speak')}
               on={state === 'idle' || state === 'listening'}
               // While thinking or listening the mic does nothing (listen() returns
               // early) — show it as unavailable instead of a live-looking dead button.
@@ -376,12 +376,12 @@ function ControlButton({ icon, label, on, disabled = false, lime, limeInk, onPre
       style={({ pressed }) => [styles.control, on && { backgroundColor: lime, borderColor: lime }, disabled && { opacity: 0.55 }, pressed && styles.pressed]}
     >
       <AppIcon name={icon} size={25} color={on ? limeInk : '#FFFFFF'} />
-      <Text numberOfLines={1} style={[styles.controlText, on && { color: limeInk }]}>{label}</Text>
+      <Text numberOfLines={2} style={[styles.controlText, on && { color: limeInk }]}>{label}</Text>
     </Pressable>
   );
 }
 
-function Orb({ active, reduceMotion, lime, limeInk }: { active: boolean; reduceMotion: boolean; lime: string; limeInk: string }) {
+function Orb({ active, reduceMotion, lime, limeInk, icon }: { active: boolean; reduceMotion: boolean; lime: string; limeInk: string; icon: 'ear-hearing' | 'brain' | 'volume-high' | 'microphone-outline' }) {
   const [pulse] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!active || reduceMotion) { pulse.setValue(0); return undefined; }
@@ -400,7 +400,7 @@ function Orb({ active, reduceMotion, lime, limeInk }: { active: boolean; reduceM
       <Animated.View style={[styles.ring, ring(0)]} />
       <Animated.View style={[styles.ring, styles.ringInner, ring(-0.08)]} />
       <View style={[styles.orb, { backgroundColor: lime }]}>
-        <AppIcon name="shimmer" size={52} color={limeInk} />
+        <AppIcon name={icon} size={52} color={limeInk} />
       </View>
     </View>
   );
@@ -437,7 +437,7 @@ function Waveform({ active, reduceMotion, lime }: { active: boolean; reduceMotio
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  pill: { backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', borderRadius: 999, paddingVertical: 8, paddingHorizontal: 12 },
+  pill: { flex: 1, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', borderRadius: 999, paddingVertical: 8, paddingHorizontal: 12 },
   pillText: { color: '#DFF2E4', fontSize: 12.5, fontWeight: '700' },
   closeTile: { width: 48, height: 48, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.13)', alignItems: 'center', justifyContent: 'center' },
   pressed: { opacity: 0.72 },
@@ -449,7 +449,15 @@ const styles = StyleSheet.create({
     shadowColor: '#000000', shadowOpacity: 0.32, shadowRadius: 22, shadowOffset: { width: 0, height: 12 }, elevation: 10,
   },
   name: { color: '#FFFFFF', textAlign: 'center', fontSize: 24, fontWeight: '800' },
-  status: { color: '#D7ECDD', textAlign: 'center', fontSize: 15.5, marginTop: 3, minHeight: 24 },
+  stateBanner: {
+    alignSelf: 'center', flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center',
+    gap: 8, marginTop: 10, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', maxWidth: '100%',
+  },
+  stateBannerActive: { backgroundColor: 'rgba(200,241,105,0.16)', borderColor: 'rgba(200,241,105,0.45)' },
+  stateDot: { width: 10, height: 10, borderRadius: 5 },
+  stateTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
+  stateHint: { color: '#D7ECDD', fontSize: 13.5, fontWeight: '600' },
   wave: { height: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginVertical: 6 },
   waveBar: { width: 5, height: 36, borderRadius: 3 },
   transcript: { flex: 1, minHeight: 92 },
@@ -468,9 +476,9 @@ const styles = StyleSheet.create({
   draftSkip: { flex: 1, minHeight: 52, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
   draftSkipText: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '800' },
   note: { color: '#F2D98C', fontSize: 14, lineHeight: 21, marginVertical: 6 },
-  chips: { flexGrow: 0, marginBottom: 8 },
-  chip: { minHeight: 48, justifyContent: 'center', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.13)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', paddingHorizontal: 15 },
-  chipText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '700' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
+  chip: { minHeight: 48, justifyContent: 'center', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.13)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', paddingHorizontal: 15, maxWidth: '100%', flexShrink: 1 },
+  chipText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '700', textAlign: 'center' },
   typingRow: { flexDirection: 'row', gap: 8, marginBottom: 12, alignItems: 'center' },
   typingInput: { flex: 1, minWidth: 0, minHeight: 54, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', backgroundColor: 'rgba(255,255,255,0.13)', color: '#FFFFFF', paddingHorizontal: 17, fontSize: 16 },
   typingSend: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
@@ -480,6 +488,6 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, paddingHorizontal: 4,
   },
   controlEnd: { backgroundColor: '#E5484D', borderColor: '#E5484D' },
-  controlText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '800', textAlign: 'center' },
+  controlText: { color: '#FFFFFF', fontSize: 12.5, lineHeight: 16, fontWeight: '800', textAlign: 'center' },
   footNote: { color: '#CFE5D8', textAlign: 'center', fontSize: 12.5, lineHeight: 19, marginTop: 10 },
 });

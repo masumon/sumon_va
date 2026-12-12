@@ -69,11 +69,11 @@ def key_hint(key: str) -> str:
 def _error_text(status: int, body: str) -> tuple[str, str]:
     b = body.lower()
     if status in (400, 401) and ("api key" in b or "api_key" in b or "invalid" in b):
-        return "API কী সঠিক নয় — কী-টা আবার কপি করে বসান।", "The API key is not valid — copy it again."
+        return "চাবি সঠিক নয় — চাবিটা আবার কপি করে বসান।", "The key is not valid — copy it again."
     if status == 403:
-        return "এই কী দিয়ে Gemini API ব্যবহারের অনুমতি নেই — Google AI Studio থেকে নতুন কী বানান।", "This key is not allowed to use the Gemini API — create a new key in Google AI Studio."
+        return "এই চাবি দিয়ে Gemini ব্যবহারের অনুমতি নেই — Google AI Studio থেকে নতুন চাবি বানান।", "This key is not allowed to use the Gemini — create a new key in Google AI Studio."
     if status == 429:
-        return "Google-এর ফ্রি সীমা এই মুহূর্তে শেষ — কিছুক্ষণ পরে আবার যাচাই করুন।", "Google's free quota is used up right now — verify again later."
+        return "Google-এর ফ্রি সীমা এই মুহূর্তে শেষ — কিছুক্ষণ পরে আবার যাচাই করুন।", "Google's free limit is used up right now — verify again later."
     return f"Google থেকে ত্রুটি এসেছে ({status}) — একটু পরে আবার চেষ্টা করুন।", f"Google returned an error ({status}) — please try again later."
 
 
@@ -161,12 +161,12 @@ async def verify_key(key: str, provider: str = "auto", base_url: str = "", model
             res.model = model if "@" not in res.model else f"{model}@{res.model.split('@')[1]}"
         return res
     if not re.fullmatch(r"\S{8,400}", key):
-        return VerifyResult(False, message_bn="কী-এর গঠন ঠিক নেই — পুরো কী কপি করে বসান।", message_en="That doesn't look like an API key.")
+        return VerifyResult(False, message_bn="চাবির গঠন ঠিক নেই — পুরো চাবি কপি করে বসান।", message_en="That doesn't look like a key.")
     try:
         found, err = await ap.find_model(prov, key, base_url, model.strip())
     except Exception as exc:  # noqa: BLE001 — network problems
         logger.warning("AI verify failed (%s): %s", prov, exc)
-        return VerifyResult(False, message_bn="AI সার্ভারে সংযোগ হয়নি — ঠিকানা/ইন্টারনেট দেখে আবার চেষ্টা করুন।", message_en="Could not reach the AI server.")
+        return VerifyResult(False, message_bn="AI সেবায় সংযোগ হয়নি — ঠিকানা/ইন্টারনেট দেখে আবার চেষ্টা করুন।", message_en="Could not reach the AI service.")
     if not found:
         return VerifyResult(False, message_bn=err, message_en=err)
     label = ap.PROVIDERS.get(prov, ap.PROVIDERS["custom"])["label"]
@@ -182,7 +182,7 @@ async def _verify_gemini(key: str) -> VerifyResult:
     # AI Studio now issues "AQ.…" authentication keys; older keys start with "AIza…". Accept both —
     # the real check is the call to Google below.
     if not re.fullmatch(r"[A-Za-z0-9_.\-]{20,200}", key):
-        return VerifyResult(False, message_bn="কী-এর গঠন ঠিক নেই — Google AI Studio থেকে পুরো কী কপি করুন।", message_en="That doesn't look like an API key — copy the whole key from Google AI Studio.")
+        return VerifyResult(False, message_bn="চাবির গঠন ঠিক নেই — Google AI Studio থেকে পুরো চাবি কপি করুন।", message_en="That doesn't look like a key — copy the whole key from Google AI Studio.")
     auths = ["header", "bearer"] if key.startswith("AQ.") else ["header"]
     last_err: httpx.HTTPStatusError | None = None
     try:
@@ -207,8 +207,8 @@ async def _verify_gemini(key: str) -> VerifyResult:
         if last_err is not None and last_err.response.status_code != 404:
             raise last_err
         reason = _reason(last_err) if last_err is not None else ""
-        bn = "এই কী দিয়ে কোনো Gemini মডেল পাওয়া যায়নি — Google AI Studio থেকে নতুন কী বানিয়ে আবার চেষ্টা করুন।"
-        en = "No Gemini model is available for this key — create a new key in Google AI Studio and try again."
+        bn = "এই চাবি দিয়ে কোনো Gemini বুদ্ধি পাওয়া যায়নি — Google AI Studio থেকে নতুন চাবি বানিয়ে আবার চেষ্টা করুন।"
+        en = "No Gemini brain is available for this key — create a new key in Google AI Studio and try again."
         if reason:
             bn, en = f"{bn} (Google: {reason})", f"{en} (Google: {reason})"
         return VerifyResult(False, message_bn=bn, message_en=en)
@@ -221,7 +221,7 @@ async def _verify_gemini(key: str) -> VerifyResult:
         return VerifyResult(False, message_bn=bn, message_en=en)
     except Exception as exc:  # noqa: BLE001 — network problems, timeouts
         logger.warning("Gemini verify failed: %s", exc)
-        return VerifyResult(False, message_bn="Google-এ সংযোগ হয়নি — ইন্টারনেট/সার্ভার ঠিক আছে কিনা দেখে আবার চেষ্টা করুন।", message_en="Could not reach Google — try again.")
+        return VerifyResult(False, message_bn="Google-এ সংযোগ হয়নি — ইন্টারনেট/সহকারীর সিস্টেম ঠিক আছে কিনা দেখে আবার চেষ্টা করুন।", message_en="Could not reach Google — try again.")
 
 
 async def _settings(db: AsyncSession) -> dict[str, str]:

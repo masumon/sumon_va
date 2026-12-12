@@ -43,7 +43,7 @@ async def test_phone_offline_over_3_days_alerts_owner_once_per_day():
     assert res["offline_days"] == 4
     rows = (await db.execute(select(Notification).where(Notification.type == "phone_offline"))).scalars().all()
     assert len(rows) == 1
-    assert "অফলাইন" in rows[0].title
+    assert "ইন্টারনেট ছাড়া" in rows[0].title
     # second call the same day: no duplicate alert
     res2 = await dispatch_mod.check_phone_offline_alert(db, {})
     assert res2["alerted"] is False

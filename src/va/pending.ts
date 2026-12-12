@@ -59,7 +59,7 @@ export const PENDING_SECTIONS: PendingSectionKey[] = ['tasks', 'waiting', 'held'
 const SECTION_LABEL: Record<PendingSectionKey, { bn: string; en: string }> = {
   tasks: { bn: 'খোলা কাজ', en: 'Open tasks' },
   waiting: { bn: 'উত্তর বাকি', en: 'Waiting for a reply' },
-  held: { bn: 'আটকে থাকা জরুরি অ্যালার্ট', en: 'Held urgent alerts' },
+  held: { bn: 'আটকে থাকা জরুরি জানান', en: 'Waiting urgent messages' },
   drafts: { bn: 'খসড়া রেডি', en: 'Drafts ready' },
   failed: { bn: 'পাঠানো যায়নি', en: 'Failed to send' },
   suggestions: { bn: 'হয়তো শেষ হয়েছে?', en: 'Maybe done?' },

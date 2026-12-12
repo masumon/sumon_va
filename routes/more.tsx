@@ -70,7 +70,7 @@ export default function MoreScreen() {
       <View style={{ gap: 10 }}>
         <Text style={{ fontWeight: '800', fontSize: 17, color: colors.textPrimary, marginTop: 6 }}>{bn ? 'অ্যাকাউন্ট' : 'Account'}</Text>
         {[
-          { href: '/profile', icon: 'account-circle-outline' as const, bn: 'আমার তথ্য', en: 'My profile', hintBn: 'আপনার নাম ও পরিচিতি', hintEn: 'Your name and details' },
+          { href: '/profile', icon: 'account-circle-outline' as const, bn: 'আমার তথ্য', en: 'My details', hintBn: 'আপনার নাম ও পরিচিতি', hintEn: 'Your name and details' },
         ].map((item) => (
           <Pressable key={item.href} accessibilityRole="button" onPress={() => router.push(item.href as never)} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 26, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.92 }]}>
             <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}><AppIcon name={item.icon} size={24} color={colors.primary} /></View>

@@ -68,7 +68,7 @@ async def test_yesterday_counts_and_truth_lines(monkeypatch):
     monkeypatch.setattr(ai_hub, "summary", _no_ai)
     lines, _ = await alerts_mod.digest_truth_lines(db)
     assert "গতকাল: উত্তর গেছে ২টি (AI দিয়ে ১টি), ব্যর্থ ১টি" in lines[0]
-    assert "চুপ থাকার সিদ্ধান্ত ১টি" in lines[0] and "আটকে থাকা অ্যালার্ট ১টি" in lines[0]
+    assert "চুপ থাকার সিদ্ধান্ত ১টি" in lines[0] and "আটকে থাকা জানান ১টি" in lines[0]
     assert "কোনো সংযোগ বসানো নেই" in lines[1]  # AI absence is stated, not implied live
 
     async def _some_ai(_db):

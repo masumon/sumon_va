@@ -40,7 +40,7 @@ export function AppSkeletonList({rows=4}:{rows?:number}){
     return()=>{sub.remove();cancelAnimation(pulse);};
   },[reduceMotion,pulse]);
   const shimmer=useAnimatedStyle(()=>({opacity:pulse.value}));
-  return <View style={styles.skeletonWrap} accessibilityRole="progressbar" accessibilityLabel={language==='bn'?'লোড হচ্ছে':'Loading'}>
+  return <View style={styles.skeletonWrap} accessibilityRole="progressbar" accessibilityLabel={language==='bn'?'আসছে':'Loading'}>
     {Array.from({length:rows}).map((_,i)=>(
       <Animated.View key={i} style={[styles.skeletonRow,{backgroundColor:colors.surfaceMuted,borderColor:colors.border},shimmer]}>
         <View style={[styles.skeletonDot,{backgroundColor:colors.border}]}/>

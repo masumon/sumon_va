@@ -53,7 +53,7 @@ export function failedBeforeExecution(error: unknown): boolean {
 /** Thrown in place of the native error when a connection dies inside a transaction. */
 export class DatabaseConnectionLostError extends Error {
   constructor(cause: unknown) {
-    super('The database connection was lost in the middle of a save, so none of it was saved. Please try again.');
+    super('The connection to your saved information was lost in the middle of a save, so none of it was saved. Please try again.');
     this.name = 'DatabaseConnectionLostError';
     (this as { cause?: unknown }).cause = cause;
   }
@@ -137,7 +137,7 @@ function revive(now: number): void {
   if (recentRevivals.length > STORM_COUNT) {
     // Still re-opening — giving up would leave the app dead until a restart, which is the
     // exact thing this exists to prevent. Loud, so Diagnostics shows something is wrong.
-    logAppError('database:dead-handle:storm', new Error(`${recentRevivals.length} connection re-opens in 10 minutes`), 'database connection keeps dropping');
+    logAppError('database:dead-handle:storm', new Error(`${recentRevivals.length} connection re-opens in 10 minutes`), 'connection to saved information keeps dropping');
   }
   listener();
 }
@@ -153,7 +153,7 @@ export function reportDeadHandle(where: string, error: unknown, now = Date.now()
     if (dead.has(db)) return false; // this death is already recorded and being handled
     dead.add(db);
   }
-  logAppError(`database:dead-handle:${where}`, error, 'database connection lost');
+  logAppError(`database:dead-handle:${where}`, error, 'connection to saved information lost');
   if (db && live && db !== live) return false; // an old connection; calls on it are forwarded
   if (!listener) return false;
   if (revivalPendingSince !== null && now - revivalPendingSince < REVIVAL_STUCK_MS) return false;

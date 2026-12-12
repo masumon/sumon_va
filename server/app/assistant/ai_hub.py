@@ -725,7 +725,7 @@ def _limit_note(kind: str, provider: str, retry_after: float | None = None, *, k
     if kind == "quota":
         reset = quota_reset_at(provider)
         if reset is not None:
-            return f"ফ্রি সীমা শেষ — রিসেটের সময় ({reset.strftime('%H:%M UTC')}) আবার চেষ্টা করা হবে{tail}"
+            return f"ফ্রি সীমা শেষ — আবার শুরু হওয়ার সময় ({reset.strftime('%H:%M UTC')}) আবার চেষ্টা করা হবে{tail}"
         return f"ফ্রি সীমা শেষ — ১৫ মিনিট পর আবার চেষ্টা করুন{tail}"
     return f"একটু বেশি চাপ — ১ মিনিট পরে আবার{tail}"
 
@@ -759,7 +759,7 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
     if gate["decision"] == "local_only":
         _audit("blocked", gate["tier"], False, message_id, event="blocked_tier0")
         await _flush_stats()
-        raise HubError("এই বার্তায় সংবেদনশীল তথ্য আছে (কোড/পরিচয়পত্র/স্বাস্থ্য/পরিবারের কথা) — AI-এ পাঠানো যাবে না, ব্রেইন নিজে সামলাবে।",
+        raise HubError("এই বার্তায় সংবেদনশীল তথ্য আছে (কোড/পরিচয়পত্র/স্বাস্থ্য/পরিবারের কথা) — AI-এ পাঠানো যাবে না, সহকারী নিজে সামলাবে।",
                        "Tier 0 content — never sent to AI; handled locally by the brain.", 503)
     # Free AI tiers may train on what they receive: other people's phone numbers / e-mails / long numbers leave only as placeholders.
     user, _mapping = gate["safe_text"], gate["mapping"]
@@ -785,7 +785,7 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
     if not pairs:
         if need_vision and any(c.get("enabled") for c in _state["conns"] or []):
             raise HubError("ছবি বুঝতে পারে এমন কোনো AI চালু নেই — Gemini বা অন্য ছবি-বোঝা AI যোগ করুন।",
-                           "No connected AI can read images — add Gemini or another vision model.", 400)
+                           "No connected AI can read images — add Gemini or another image-reading AI.", 400)
         raise HubError("এই মুহূর্তে কোনো AI সংযোগ পাওয়া যাচ্ছে না — Admin → AI সংযোগ দেখুন।",
                        "No AI connection is available right now — see Admin → AI connections.", 503)
     budget = budget or (14.0 if task == "chat" else 150.0)
@@ -824,7 +824,7 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
             code = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else 0
             if code in (401, 403):
                 _set_quota(conn, "bad_key")
-                conn["status"], conn["note"] = "bad", "কী কাজ করছে না — নতুন কী দিন"
+                conn["status"], conn["note"] = "bad", "চাবি কাজ করছে না — নতুন চাবি দিন"
                 conn["last_error"] = last
             elif code == 402:
                 _set_quota(conn, "credits", retry_after=parse_retry_after(exc) if isinstance(exc, httpx.HTTPStatusError) else None)
@@ -975,13 +975,13 @@ async def check(conn: dict[str, Any], probe_limit: int = 4) -> dict[str, Any]:
             conn["note"] = _limit_note(limit_kind, str(conn.get("provider") or ""), retry_after, key_ok=True)
             await _flush_stats(force=True)
         else:
-            conn["note"] = (f"{bn_digits(len(good))}টি মডেল কাজ করছে · সেরা: {best['id']}"
+            conn["note"] = (f"{bn_digits(len(good))}টি বুদ্ধি কাজ করছে · সেরা: {best['id']}"
                             + (" · বাংলায় ভালো" if best["score"] >= 3 else ""))
             conn["last_error"] = ""
             _clear_quota(conn["id"])  # healthy again: no rest (a "limit" result keeps its rest)
     elif credits:  # 402: never "bad key" — the key works, the credit ran out
         conn["status"] = "limit"
-        conn["note"] = "পেমেন্ট/বিলিং প্রয়োজন — ক্রেডিট/ফ্রি সীমা শেষ; অন্য ফ্রি AI চলছে"
+        conn["note"] = "টাকা জমা দরকার — জমা/ফ্রি সীমা শেষ; অন্য ফ্রি AI চলছে"
         _set_quota(conn, "credits", retry_after=retry_after)
         await _flush_stats(force=True)
     elif limited:  # discovery 429 with no model list to keep
@@ -991,7 +991,7 @@ async def check(conn: dict[str, Any], probe_limit: int = 4) -> dict[str, Any]:
         await _flush_stats(force=True)
     else:
         conn["status"] = "bad"
-        conn["note"] = "কী সঠিক নয় বা অনুমতি নেই" if bad_key else f"কোনো মডেল কাজ করেনি ({last[:80]})" if last else "কোনো মডেল পাওয়া যায়নি"
+        conn["note"] = "চাবি সঠিক নয় বা অনুমতি নেই" if bad_key else f"কোনো বুদ্ধি কাজ করেনি ({last[:80]})" if last else "কোনো বুদ্ধি পাওয়া যায়নি"
         if bad_key:
             _set_quota(conn, "bad_key")
             await _flush_stats(force=True)
@@ -1003,17 +1003,17 @@ async def check(conn: dict[str, Any], probe_limit: int = 4) -> dict[str, Any]:
 QUOTA_PROFILES: dict[str, dict[str, str]] = {
     "gemini": {"window": "daily", "reset": "প্রতিদিন সকাল (UTC 00:00)", "bn": "দৈনিক ফ্রি সীমা"},
     "groq": {"window": "minute", "reset": "প্রতি মিনিট / দৈনিক", "bn": "দ্রুত মিনিট ও দৈনিক সীমা"},
-    "cerebras": {"window": "daily", "reset": "দৈনিক রিসেট", "bn": "দৈনিক টোকেন সীমা"},
+    "cerebras": {"window": "daily", "reset": "প্রতিদিন নতুন করে শুরু", "bn": "প্রতিদিনের ব্যবহারের সীমা"},
     "openrouter": {"window": "daily", "reset": "প্রতিদিন UTC 00:00", "bn": "দৈনিক ৫০ ফ্রি অনুরোধ"},
     "cloudflare": {"window": "daily", "reset": "প্রতিদিন UTC 00:00", "bn": "দৈনিক ১০,০০০ নিউরন"},
     "mistral": {"window": "monthly", "reset": "মাসিক / পরীক্ষামূলক সীমা", "bn": "পরীক্ষামূলক ফ্রি সীমা"},
-    "sambanova": {"window": "credit", "reset": "ফ্রি ক্রেডিট শেষ হলে পেইড", "bn": "সীমিত ফ্রি ক্রেডিট"},
+    "sambanova": {"window": "credit", "reset": "ফ্রি জমা শেষ হলে টাকা লাগে", "bn": "সীমিত ফ্রি জমা"},
     "chutes": {"window": "daily", "reset": "দৈনিক ফ্রি সীমা", "bn": "দৈনিক ওপেন-ওয়েট সীমা"},
-    "zai": {"window": "daily", "reset": "দৈনিক ফ্রি GLM সীমা / রেট রিসেট", "bn": "ফ্রি GLM সীমা"},
-    "siliconflow": {"window": "credit", "reset": "ফ্রি ক্রেডিট শেষ হলে টপ-আপ", "bn": "সীমিত ফ্রি ক্রেডিট"},
-    "opencode": {"window": "credit", "reset": "ব্যালান্স/ফ্রি মডেলের সীমা শেষ হলে টপ-আপ", "bn": "ব্যালান্স-ভিত্তিক সীমা"},
-    "llm7": {"window": "minute", "reset": "প্রতি মিনিটের রেট রিসেট", "bn": "মিনিটভিত্তিক ফ্রি রেট সীমা"},
-    "ovh": {"window": "minute", "reset": "প্রতি মিনিটের রেট রিসেট", "bn": "মিনিটভিত্তিক ফ্রি রেট সীমা"},
+    "zai": {"window": "daily", "reset": "প্রতিদিনের ফ্রি GLM সীমা / সীমা আবার শুরু", "bn": "ফ্রি GLM সীমা"},
+    "siliconflow": {"window": "credit", "reset": "ফ্রি জমা শেষ হলে টাকা জমা", "bn": "সীমিত ফ্রি জমা"},
+    "opencode": {"window": "credit", "reset": "জমা টাকা/ফ্রি বুদ্ধির সীমা শেষ হলে টাকা জমা", "bn": "জমা টাকার ওপর সীমা"},
+    "llm7": {"window": "minute", "reset": "প্রতি মিনিটে সীমা আবার শুরু", "bn": "মিনিটভিত্তিক ফ্রি রেট সীমা"},
+    "ovh": {"window": "minute", "reset": "প্রতি মিনিটে সীমা আবার শুরু", "bn": "মিনিটভিত্তিক ফ্রি রেট সীমা"},
 }
 
 
@@ -1036,7 +1036,7 @@ def _public(c: dict[str, Any]) -> dict[str, Any]:
     now_ts = time.time()
     resting = rest > now_ts
     mins_left = max(1, int((rest - now_ts) // 60)) if resting else 0
-    prof = QUOTA_PROFILES.get(c["provider"], {"window": "daily", "reset": "স্বয়ংক্রিয় রিসেট", "bn": "ফ্রি সীমা"})
+    prof = QUOTA_PROFILES.get(c["provider"], {"window": "daily", "reset": "নিজে আবার শুরু", "bn": "ফ্রি সীমা"})
     fkind = "" if c.get("status") in ("ok", "new") else classify_failure(0, str(c.get("status") or ""))
     return {
         "id": c["id"], "provider": c["provider"], "label": c.get("label") or c["provider"], "hint": ag.key_hint(c.get("key", "")),
@@ -1075,7 +1075,7 @@ async def summary(db: AsyncSession) -> dict[str, Any]:
             health["backup"] += 1
         else:
             health["ok"] += 1
-    one_line = (f"AI: {health['ok']}টি ঠিক আছে · {health['backup']}টি ব্যাকআপ/বিশ্রামে · "
+    one_line = (f"AI: {health['ok']}টি ঠিক আছে · {health['backup']}টি বিকল্প/বিশ্রামে · "
                 f"{health['down']}টি বন্ধ/খারাপ") if conns else "AI: কোনো সংযোগ নেই"
     return {
         "enabled": enabled, "connections": [_public(c) for c in conns], "prefs": _state["prefs"],
@@ -1105,18 +1105,18 @@ async def add(db: AsyncSession, key: str, provider: str = "auto", base_url: str 
         base_url = f"https://api.cloudflare.com/client/v4/accounts/{account_id.strip()}/ai/v1"
     if prov not in ("local", "custom"):
         if base_url.strip():
-            raise HubError("এই প্রোভাইডারের ঠিকানা বদলানো যায় না।", "Custom Base URL is not allowed for this provider.", 400)
+            raise HubError("এই সেবার ঠিকানা বদলানো যায় না।", "A custom address is not allowed for this service.", 400)
         if len(key) < 12:
-            raise HubError("কী-টা পুরোটা কপি করে বসান।", "Paste the whole key.", 400)
+            raise HubError("চাবিটা পুরোটা কপি করে বসান।", "Paste the whole key.", 400)
     else:
         from app.core.url_safety import validate_external_url
 
         if not base_url:
-            raise HubError("সার্ভারের ঠিকানা (Base URL) দিন।", "Enter the server address (Base URL).", 400)
+            raise HubError("ঠিকানা দিন।", "Enter the address.", 400)
         try:
             base_url = validate_external_url(base_url)
         except ValueError as exc:
-            msg_bn = "লোকাল বা প্রাইভেট ঠিকানা অনুমোদিত নয়; পাবলিক https:// ঠিকানা দিন।" if "private" in str(exc) or "ip" in str(exc) else "সার্ভারের ঠিকানা https:// দিয়ে শুরু হতে হবে।"
+            msg_bn = "লোকাল বা প্রাইভেট ঠিকানা অনুমোদিত নয়; পাবলিক https:// ঠিকানা দিন।" if "private" in str(exc) or "ip" in str(exc) else "ঠিকানা https:// দিয়ে শুরু হতে হবে।"
             raise HubError(msg_bn, f"Invalid Base URL: {exc}", 400) from exc
     conns = list(_state["conns"] or [])
     if key and any(c.get("key") == key and c.get("base_url", "") == (base_url or "") for c in conns):
@@ -1233,7 +1233,7 @@ async def daily_check(db: AsyncSession) -> dict[str, Any]:
             from app.models.wa import InboxCommand
 
             names = ", ".join(str(c.get("label") or c.get("provider") or "AI") for c in broken)[:200]
-            text = f"⚠ AI সংযোগ কাজ করছে না: {names}। মেনু → AI সংযোগ পাতায় নতুন কী দিন; অন্য সংযোগ দিয়ে কাজ চলছে।"
+            text = f"⚠ AI সংযোগ কাজ করছে না: {names}। মেনু → AI সংযোগ পাতায় নতুন চাবি দিন; অন্য সংযোগ দিয়ে কাজ চলছে।"
             if telegram.configured() and settings.TELEGRAM_OWNER_ID:
                 await telegram.send_text(settings.TELEGRAM_OWNER_ID, text)
             db.add(InboxCommand(device_id=None, kind="alert", target="p3", body=text[:400]))

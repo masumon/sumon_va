@@ -412,7 +412,7 @@ def test_every_automatic_decision_names_the_rule_that_decided_it():
     c["channels"]["device"]["auto_sms"] = True
     assert wa_flow.explain_mode(c, who(category="personal"))[1].startswith("বিভাগ")
     assert wa_flow.explain_mode(c, who(mode="telegram"))[1].startswith("ব্যক্তি")
-    assert wa_flow.explain_mode(cfg(mode="auto"), who(channel="email"))[1].startswith("চ্যানেল")
+    assert wa_flow.explain_mode(cfg(mode="auto"), who(channel="email"))[1].startswith("মাধ্যম")
     auto, why = wa_flow.explain_mode(c, who())
     assert auto == "auto" and "সব নিয়ম" in why and wa_flow.effective_mode(c, who()) == "auto"
 

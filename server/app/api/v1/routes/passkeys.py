@@ -89,7 +89,7 @@ async def _owner_passkeys(db: AsyncSession, owner_type: str, owner_ref: str) -> 
 
 
 def _public(p: Passkey) -> dict:
-    return {"id": str(p.id), "name": p.name or "পাসকি", "created_at": p.created_at.isoformat() if p.created_at else None,
+    return {"id": str(p.id), "name": p.name or "আঙুলের ছাপ", "created_at": p.created_at.isoformat() if p.created_at else None,
             "last_used_at": p.last_used_at.isoformat() if p.last_used_at else None}
 
 
@@ -141,7 +141,7 @@ async def _register_verify(request: Request | None, db: AsyncSession, owner_type
         raise HTTPException(status_code=400, detail=f"এই ডিভাইস যোগ করা যায়নি ({type(exc).__name__})।")
     cred_id = _b64u(v.credential_id)
     if (await db.execute(select(Passkey).where(Passkey.credential_id == cred_id))).scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="এই পাসকি আগেই যোগ করা আছে।")
+        raise HTTPException(status_code=409, detail="এই আঙুলের ছাপ আগেই যোগ করা আছে।")
     transports = (payload.credential.get("response") or {}).get("transports") or []
     pk = Passkey(owner_type=owner_type, owner_ref=owner_ref, credential_id=cred_id, public_key=_b64u(v.credential_public_key),
                  sign_count=v.sign_count, transports=[str(t) for t in transports][:8], name=(payload.name or "").strip()[:120] or None)
@@ -215,13 +215,13 @@ async def _login_verify(db: AsyncSession, token: str, credential: dict, purpose:
     pk = (await db.execute(select(Passkey).where(Passkey.credential_id == cred_id, Passkey.owner_type == owner_type,
                                                  Passkey.is_deleted == False))).scalar_one_or_none()  # noqa: E712
     if not pk:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="এই পাসকি চেনা যায়নি — পাসওয়ার্ড/কোড দিয়ে ঢুকে আবার যোগ করুন।")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="এই আঙুলের ছাপ চেনা যায়নি — পাসওয়ার্ড/কোড দিয়ে ঢুকে আবার যোগ করুন।")
     try:
         v = verify_authentication_response(credential=credential, expected_challenge=challenge, expected_rp_id=rp_id,
                                            expected_origin=origins, credential_public_key=_unb64u(pk.public_key),
                                            credential_current_sign_count=int(pk.sign_count or 0), require_user_verification=True)
     except Exception:  # noqa: BLE001
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="আঙুলের ছাপ/পাসকি যাচাই হয়নি — আবার চেষ্টা করুন।")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="আঙুলের ছাপ যাচাই হয়নি — আবার চেষ্টা করুন।")
     pk.sign_count = v.new_sign_count
     pk.last_used_at = datetime.now(timezone.utc)
     return pk

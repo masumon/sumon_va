@@ -86,14 +86,14 @@ async def test_alert_stored_with_bangla_text_and_owner_notified(Session, monkeyp
     assert len(got) == 1
     n = got[0]
     assert n.severity == "warning"
-    assert n.title == "⚠️ ABO অটোমেশন সমস্যা — ডাটাবেস ব্যাকআপ (Drive)"
+    assert n.title == "⚠️ ABO-র নিজে চলা কাজে সমস্যা — তথ্যের কপি (Drive)"
     assert "কেন: টেস্ট: ব্যাকআপ ব্যর্থ হয়েছে" in n.body
     assert "করণীয়: টেস্ট বার্তা — কিছু করতে হবে না" in n.body
     assert "সময়: 2026-12-06T06:00:00+00:00" in n.body
     assert n.meta["payload"] == ALERT and n.meta["automation"] == "backup" and n.is_read is False
     # background notify fired once, at normal priority for a warning, with the full Bangla text
     assert len(calls) == 1 and calls[0]["priority"] == abo.PRIO_WARNING
-    assert calls[0]["who"] == "ABO Enterprise" and "⚠️ ABO অটোমেশন সমস্যা" in calls[0]["summary"]
+    assert calls[0]["who"] == "ABO Enterprise" and "⚠️ ABO-র নিজে চলা কাজে সমস্যা" in calls[0]["summary"]
 
 
 @pytest.mark.asyncio
@@ -105,7 +105,7 @@ async def test_critical_alert_notifies_at_urgent_priority(Session, monkeypatch):
     assert r.status_code == 200
     got = await rows(Session, abo.ALERT_TYPE)
     assert len(got) == 1 and got[0].severity == "critical"
-    assert "ডাটাবেজ সংযোগ" in got[0].title
+    assert "তথ্যভাণ্ডারের সংযোগ" in got[0].title
     assert len(calls) == 1 and calls[0]["priority"] == abo.PRIO_CRITICAL
 
 

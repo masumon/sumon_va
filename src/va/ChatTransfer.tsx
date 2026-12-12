@@ -37,7 +37,7 @@ export function ChatTransfer({ contactId, isPrivate, onLearned }: { contactId: s
   const running = useRef(false);
   const fail = (e: unknown) => {
     // A timeout on the free server does not mean it failed: it may still be reading. Say so, so the owner does not press again at once.
-    if (errTone(e) === 'info') { showSnackbar(bn ? 'সার্ভার এখনও কাজ করতে পারে। একটু অপেক্ষা করুন, তারপর কিছুক্ষণ বাদে দেখুন। সঙ্গে সঙ্গে আবার চাপবেন না' : 'The server may still be working. Wait a bit and check again later; do not press again right away', 'info'); return; }
+    if (errTone(e) === 'info') { showSnackbar(bn ? 'সহকারীর সিস্টেম এখনও কাজ করতে পারে। একটু অপেক্ষা করুন, তারপর কিছুক্ষণ বাদে দেখুন। সঙ্গে সঙ্গে আবার চাপবেন না' : 'The assistant system may still be working. Wait a bit and check again later; do not press again right away', 'info'); return; }
     showSnackbar(e instanceof Error ? e.message : (bn ? 'কাজটি হয়নি' : 'That did not work'), errTone(e));
   };
 
@@ -120,7 +120,7 @@ export function ChatTransfer({ contactId, isPrivate, onLearned }: { contactId: s
 
   return (
     <Card icon="file-swap-outline" title={bn ? 'পুরোনো চ্যাট আনা ও পাঠানো' : 'Bring in or send out old chats'}>
-      <Text style={{ fontSize: 14, lineHeight: 21, color: colors.textSecondary, marginBottom: 8 }}>{bn ? 'কী করবেন: হোয়াটসঅ্যাপ থেকে আগের চ্যাটের ফাইলটি এনে দিন। সহকারী পড়ে বুঝবে এই ব্যক্তি কে এবং কীভাবে কথা বলতে হবে। শুধু ছোট একটি পরিচিতি রাখা হয়, চ্যাটের লেখা রাখা হয় না।' : 'Bring in an earlier chat file from WhatsApp. The assistant learns who this person is and how to talk to them. Only a short profile is kept, never the chat text.'}</Text>
+      <Text style={{ fontSize: 14, lineHeight: 21, color: colors.textSecondary, marginBottom: 8 }}>{bn ? 'কী করবেন: হোয়াটসঅ্যাপ থেকে আগের চ্যাটের ফাইলটি এনে দিন। সহকারী পড়ে বুঝবে এই ব্যক্তি কে এবং কীভাবে কথা বলতে হবে। শুধু ছোট একটি পরিচিতি রাখা হয়, চ্যাটের লেখা রাখা হয় না।' : 'Bring in an earlier chat file from WhatsApp. The assistant learns who this person is and how to talk to them. Only short details are kept, never the chat text.'}</Text>
       {speakers.length > 0 && text ? (
         <View style={{ marginBottom: 8 }}>
           <Text style={{ fontWeight: '700', marginBottom: 6 }}>{bn ? 'এই চ্যাটে কোনটি আপনার নাম?' : 'Which name in this chat is you?'}</Text>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
@@ -15,6 +15,10 @@ import { useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
 import { ContactRow } from '../src/va/ContactRow';
 import { num } from '../src/va/bd';
+
+// Module-level list helpers: stable identities, so the FlatList and its memoised
+// rows are not re-rendered by every poll/render of the screen around them.
+const openContact = (c: Contact) => router.push({ pathname: '/contact', params: { id: c.id } } as never);
 
 const VIEWS: { key: InboxView; bn: string; en: string }[] = [
   { key: 'waiting', bn: 'উত্তর বাকি', en: 'Waiting' },
@@ -35,11 +39,18 @@ const VIEWS: { key: InboxView; bn: string; en: string }[] = [
 const VIEW_HINT: Partial<Record<InboxView, { bn: string; en: string }>> = {
   waiting: { bn: 'যাদের এখনো উত্তর দেওয়া হয়নি। খসড়া থাকলে সরাসরি “✓ খসড়া পাঠান” চাপুন।', en: 'People waiting for a reply. Tap Send draft if a draft is ready.' },
   urgent: { bn: 'জরুরি ও গুরুত্বপূর্ণ বার্তা—আগে এগুলো দেখুন।', en: 'Urgent messages: look at these first.' },
-  held: { bn: 'আটকে থাকা জরুরি অ্যালার্ট—এগুলোর এখনো উত্তর হয়নি। কম জরুরিগুলো এখন alarm দেয়নি, সকালের সারাংশে একসঙ্গে জানাবে। উত্তর দিলে বা শেষ করলে এখান থেকে যাবে।', en: 'Held urgent alerts — still waiting for a reply. Less urgent ones get no alarm now and are told together in the morning summary. Answering or marking done removes them.' },
+  held: { bn: 'আটকে থাকা জরুরি জানান—এগুলোর এখনো উত্তর হয়নি। কম জরুরিগুলো এখন অ্যালার্ম দেয়নি, সকালের সারাংশে একসঙ্গে জানাবে। উত্তর দিলে বা শেষ করলে এখান থেকে যাবে।', en: 'Waiting urgent messages — still waiting for a reply. Less urgent ones get no alarm now and are told together in the morning summary. Answering or marking done removes them.' },
   drafts: { bn: 'সহকারী উত্তর লিখে রেখেছে। তালিকা থেকেই ১ ট্যাপে “✓ খসড়া পাঠান” চাপুন বা ভেতরে ঢুকে বদলান।', en: 'Assistant prepared a reply. Tap Send draft right from the list or open to edit.' },
   failed: { bn: 'এই উত্তরগুলো যায়নি। নাম চাপুন, বিকল্প উপায়ে (অ্যাপে/SMS) আবার পাঠান।', en: 'These did not go out. Open to retry via app or SMS.' },
-  all: { bn: 'সব মাধ্যমের সবাই, নতুন ও জরুরি বার্তা আগে।', en: 'Everyone across all channels, newest first.' },
+  all: { bn: 'সব মাধ্যমের সবাই, নতুন ও জরুরি বার্তা আগে।', en: 'Everyone across all ways, newest first.' },
 };
+
+/** The list's first two rows are the small intro and the sticky search+filter
+ *  bar; every row after them is one chat. Scrolling leaves only search+filter
+ *  pinned at the top — the rest of the screen belongs to the chat list. */
+type Row = { kind: 'intro' } | { kind: 'sticky' } | { kind: 'contact'; contact: Contact };
+const rowKey = (r: Row) => (r.kind === 'contact' ? r.contact.id : r.kind);
+const RowSeparator = ({ leadingItem }: { leadingItem: Row }) => (leadingItem.kind === 'contact' ? <View style={{ height: 8 }} /> : null);
 
 export default function InboxScreen() {
   const { bn, colors, design } = useKit();
@@ -78,11 +89,15 @@ export default function InboxScreen() {
     return r;
   }, `contacts:${view}|${term}|${page}`, 30000);
   const total = list.data?.total ?? 0;
-  const shown = items.length > 0 ? items : (list.data?.items ?? []);
+  const shown = useMemo(() => (items.length > 0 ? items : (list.data?.items ?? [])), [items, list.data]);
+  const rows = useMemo<Row[]>(
+    () => [{ kind: 'intro' }, { kind: 'sticky' }, ...shown.map((contact) => ({ kind: 'contact' as const, contact }))],
+    [shown],
+  );
 
-  const toggleSelect = (id: string) => {
+  const toggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
-  };
+  }, []);
 
   const runBulk = async (action: 'auto_organize' | 'approve_all_drafts' | 'mark_done' | 'delete_contacts') => {
     setBulkBusy(true);
@@ -107,40 +122,130 @@ export default function InboxScreen() {
     }
   };
 
-  return (
-    <Page
-      title={bn ? 'স্মার্ট ইনবক্স' : 'Smart Inbox'}
-      hideHeader
-      scroll={false}
-    >
-      <View style={{ gap: 4, paddingHorizontal: 4 }}>
-        <Text style={{ fontSize: 26, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'ইনবক্স' : 'Inbox'}</Text>
-        <Text style={{ fontSize: 14, lineHeight: 21, color: colors.textSecondary }}>{bn ? 'সব মাধ্যমের বার্তা এক জায়গায়। আগে জরুরি ও উত্তর বাকিগুলো দেখুন।' : 'Every message in one place. Urgent and waiting first.'}</Text>
+  const pickView = useCallback((key: InboxView) => { setView(key); setPage(1); setItems([]); }, []);
+  // Stable row callbacks: a memoised ContactRow only re-renders when its own
+  // contact/selection changes, not on every keystroke in the search box.
+  const pageRef = useRef(page);
+  const reloadRef = useRef(list.reload);
+  useEffect(() => { pageRef.current = page; reloadRef.current = list.reload; });
+  const rowChanged = useCallback(() => { if (pageRef.current === 1) void reloadRef.current(); else setPage(1); }, []);
+
+  const chip = (active: boolean) => ({
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 5,
+    minHeight: 48,
+    paddingHorizontal: 13,
+    paddingVertical: 6,
+    borderRadius: 999,
+    justifyContent: 'center' as const,
+    backgroundColor: active ? colors.primary : colors.surface,
+    borderWidth: 1,
+    borderColor: active ? colors.primary : colors.border,
+  });
+
+  const intro = (
+    <View style={{ gap: 6, paddingBottom: 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+        <Text style={{ fontSize: 21, lineHeight: 28, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সব বার্তা' : 'All messages'}</Text>
+        <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>
+          {bn ? 'সব মাধ্যমের বার্তা এক জায়গায়। আগে জরুরি ও উত্তর বাকিগুলো দেখুন।' : 'Every message in one place. Urgent and waiting first.'}
+        </Text>
       </View>
-      {/* Modern Pill Search Bar with Total Count Badge */}
+      {VIEW_HINT[view] ? (
+        <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>
+          {bn ? `কী করবেন? ${VIEW_HINT[view]!.bn}` : VIEW_HINT[view]!.en}
+        </Text>
+      ) : null}
+      {/* একসঙ্গে অনেক কাজ — ছোট এক সারিতে, পাশে টেনে দেখা যায়। */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
+        <Pressable
+          accessibilityRole="button"
+          disabled={bulkBusy}
+          onPress={() => void runBulk('auto_organize')}
+          style={({ pressed }) => [{ ...chip(false), backgroundColor: colors.primaryTint, borderColor: colors.primary, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
+        >
+          <AppIcon name="auto-fix" size={14} color={colors.primary} />
+          <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>{bn ? 'AI দিয়ে সাজান' : 'AI Organize'}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          disabled={bulkBusy}
+          onPress={() => void runBulk('approve_all_drafts')}
+          style={({ pressed }) => [{ ...chip(false), opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
+        >
+          <AppIcon name="send-check-outline" size={14} color={colors.success} />
+          <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সব খসড়া পাঠান' : 'Send all drafts'}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: selectMode }}
+          onPress={() => { setSelectMode((v) => !v); setSelectedIds([]); }}
+          style={({ pressed }) => [chip(selectMode), pressed && { opacity: 0.7 }]}
+        >
+          <AppIcon name="checkbox-multiple-marked-outline" size={14} color={selectMode ? colors.onPrimary : colors.textPrimary} />
+          <Text style={{ fontSize: 12.5, fontWeight: '800', color: selectMode ? colors.onPrimary : colors.textPrimary }}>{selectMode ? (bn ? 'বাছাই শেষ' : 'Cancel select') : (bn ? 'একাধিক বাছুন' : 'Select')}</Text>
+        </Pressable>
+      </ScrollView>
+      {selectMode && selectedIds.length > 0 ? (
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <AppButton label={bn ? `✓ কাজ শেষ (${num(selectedIds.length, true)})` : `Done (${selectedIds.length})`} loading={bulkBusy} onPress={() => void runBulk('mark_done')} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <AppButton variant="danger" label={bn ? `মুছুন (${num(selectedIds.length, true)})` : `Delete (${selectedIds.length})`} disabled={bulkBusy} onPress={() => setAskBulkDelete(true)} />
+          </View>
+        </View>
+      ) : null}
+      {view === 'spam' ? (
+        <View style={{ gap: 6 }}>
+          <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>
+            {bn
+              ? 'অপারেটর ও দোকানের অফার এখানে ৩ দিন থাকে, তারপর নিজে মুছে যায়। ভুল করে কেউ এলে তার পাতায় “ইনি কেমন মানুষ?” বদলে দিন।'
+              : 'Operator and shop offers stay here 3 days, then delete themselves.'}
+          </Text>
+          <AppButton variant="secondary" icon="delete-sweep-outline" label={bn ? 'সব স্প্যাম এখনই মুছুন' : 'Delete all spam now'} disabled={items.length === 0} onPress={() => setAskClear(true)} />
+        </View>
+      ) : null}
+      <Status
+        loading={list.loading && shown.length === 0}
+        error={shown.length ? null : list.error}
+        onRetry={list.reload}
+        retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'}
+        empty={!list.loading && !list.error && shown.length === 0}
+        emptyTitle={bn ? 'এখানে কেউ নেই ✓' : 'Nobody here ✓'}
+        emptyHint={view === 'held'
+          ? (bn ? 'কোনো জরুরি জানান আটকে নেই — হয় উত্তর দেওয়া হয়েছে, নয়তো শেষ করা হয়েছে।' : 'No urgent message is waiting — they were answered or marked done.')
+          : (bn ? 'নতুন বার্তা এলে এখানে দেখা যাবে।' : 'New messages will appear here.')}
+      />
+    </View>
+  );
+
+  const stickyBar = (
+    <View style={{ gap: 6, paddingTop: 6, paddingBottom: 6, backgroundColor: colors.background }}>
       <View
         style={{
           flexDirection: 'row',
           alignItems: 'center',
           gap: 8,
           paddingHorizontal: 14,
-          minHeight: 56,
+          minHeight: 48,
           borderRadius: 999,
           borderWidth: 1,
           borderColor: design.cardBorder,
           backgroundColor: colors.surface,
         }}
       >
-        <AppIcon name="magnify" size={20} color={colors.textMuted} />
+        <AppIcon name="magnify" size={19} color={colors.textMuted} />
         <TextInput
           value={q}
           onChangeText={setQ}
           placeholder={bn ? 'নাম, নম্বর বা কথার বিষয় খুঁজুন…' : 'Search name, number or topic…'}
           placeholderTextColor={colors.textMuted}
-          style={{ flex: 1, fontSize: 15, color: colors.textPrimary, paddingVertical: 8 }}
+          style={{ flex: 1, minWidth: 0, fontSize: 14.5, color: colors.textPrimary, paddingVertical: 6 }}
         />
         {q ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'মুছুন' : 'Clear'} onPress={() => setQ('')} hitSlop={12}>
+          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'মুছুন' : 'Clear'} onPress={() => setQ('')} hitSlop={12} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -10 }}>
             <AppIcon name="close-circle" size={18} color={colors.textMuted} />
           </Pressable>
         ) : null}
@@ -150,31 +255,17 @@ export default function InboxScreen() {
           </Text>
         </View>
       </View>
-
-      {/* Single-Row Horizontal Filter Chips + 50% Bottom Sheet Trigger.
-          P1-3: the row scrolls sideways, so the right edge fades out — a chip is never
-          silently cut off with no hint that more is there. */}
+      {/* ফিল্টারের সারি পাশে টানা যায়; ডান ধার হালকা হয়ে বোঝায় আরও আছে। */}
       <View style={{ position: 'relative' }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingVertical: 2, paddingRight: 28, alignItems: 'center' }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingRight: 28, alignItems: 'center' }}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={bn ? 'ইনবক্স ফিল্টার খুলুন' : 'Open inbox filters'}
+            accessibilityLabel={bn ? 'বার্তা ছাঁকনি খুলুন' : 'Open message filters'}
             onPress={() => setFilterSheet(true)}
-            style={({ pressed }) => [{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 4,
-              paddingHorizontal: 12,
-              paddingVertical: 8,
-              minHeight: 48,
-              borderRadius: 999,
-              backgroundColor: colors.primaryTint,
-              borderWidth: 1,
-              borderColor: colors.primary,
-            }, pressed && { opacity: 0.7 }]}
+            style={({ pressed }) => [{ ...chip(false), backgroundColor: colors.primaryTint, borderColor: colors.primary }, pressed && { opacity: 0.7 }]}
           >
             <AppIcon name="tune-variant" size={14} color={colors.primary} />
-            <Text style={{ fontSize: 12, fontWeight: '800', color: colors.primary }}>
+            <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>
               {bn ? 'ফিল্টার' : 'Filters'}
             </Text>
           </Pressable>
@@ -185,19 +276,10 @@ export default function InboxScreen() {
                 key={v.key}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
-                onPress={() => { setView(v.key); setPage(1); setItems([]); }}
-                style={({ pressed }) => [{
-                  paddingHorizontal: 13,
-                  paddingVertical: 8,
-                  minHeight: 42,
-                  borderRadius: 999,
-                  justifyContent: 'center',
-                  backgroundColor: active ? colors.primary : colors.surface,
-                  borderWidth: 1,
-                  borderColor: active ? colors.primary : colors.border,
-                }, pressed && { opacity: 0.7 }]}
+                onPress={() => pickView(v.key)}
+                style={({ pressed }) => [chip(active), pressed && { opacity: 0.7 }]}
               >
-                <Text style={{ fontSize: 12, fontWeight: active ? '800' : '600', color: active ? colors.onPrimary : colors.textPrimary }}>
+                <Text style={{ fontSize: 12.5, fontWeight: active ? '800' : '600', color: active ? colors.onPrimary : colors.textPrimary }}>
                   {bn ? v.bn : v.en}
                 </Text>
               </Pressable>
@@ -206,54 +288,31 @@ export default function InboxScreen() {
         </ScrollView>
         <LinearGradient colors={['transparent', colors.background]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 28 }} pointerEvents="none" />
       </View>
+    </View>
+  );
 
-      {VIEW_HINT[view] ? (
-        <View style={{ paddingHorizontal: 16, paddingVertical: 12, borderRadius: 20, backgroundColor: colors.primaryTint }}>
-          <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textPrimary }}>{bn ? `কী করবেন? ${VIEW_HINT[view]!.bn}` : VIEW_HINT[view]!.en}</Text>
-        </View>
-      ) : null}
+  const renderItem = ({ item }: { item: Row }) => {
+    if (item.kind === 'intro') return intro;
+    if (item.kind === 'sticky') return stickyBar;
+    const c = item.contact;
+    return (
+      <ContactRow
+        contact={c}
+        selectable={selectMode}
+        selected={selectedIds.includes(c.id)}
+        onToggleSelect={toggleSelect}
+        onPress={openContact}
+        onChanged={rowChanged}
+      />
+    );
+  };
 
-      {/* Smart Bulk AI & Multi-Select Bar */}
-      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-        <Pressable
-          accessibilityRole="button"
-          disabled={bulkBusy}
-          onPress={() => void runBulk('auto_organize')}
-          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
-        >
-          <AppIcon name="auto-fix" size={15} color={colors.primary} />
-          <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.primary }}>{bn ? 'AI দিয়ে সাজান' : 'AI Organize'}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          disabled={bulkBusy}
-          onPress={() => void runBulk('approve_all_drafts')}
-          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
-        >
-          <AppIcon name="send-check-outline" size={15} color={colors.success} />
-          <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সব খসড়া পাঠান' : 'Send all drafts'}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => { setSelectMode((v) => !v); setSelectedIds([]); }}
-          style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: selectMode ? colors.primary : colors.surface, borderWidth: 1, borderColor: selectMode ? colors.primary : colors.border }, pressed && { opacity: 0.7 }]}
-        >
-          <AppIcon name="checkbox-multiple-marked-outline" size={15} color={selectMode ? colors.onPrimary : colors.textPrimary} />
-          <Text style={{ fontSize: 11.5, fontWeight: '800', color: selectMode ? colors.onPrimary : colors.textPrimary }}>{selectMode ? (bn ? 'বাছাই শেষ' : 'Cancel select') : (bn ? 'একাধিক বাছুন' : 'Select')}</Text>
-        </Pressable>
-      </View>
-
-      {selectMode && selectedIds.length > 0 ? (
-        <View style={{ flexDirection: 'row', gap: 8, padding: 14, borderRadius: 24, backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.primary }}>
-          <View style={{ flex: 1 }}>
-            <AppButton label={bn ? `✓ কাজ শেষ (${num(selectedIds.length, true)})` : `Done (${selectedIds.length})`} loading={bulkBusy} onPress={() => void runBulk('mark_done')} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <AppButton variant="danger" label={bn ? `মুছুন (${num(selectedIds.length, true)})` : `Delete (${selectedIds.length})`} disabled={bulkBusy} onPress={() => setAskBulkDelete(true)} />
-          </View>
-        </View>
-      ) : null}
-
+  return (
+    <Page
+      title={bn ? 'সব বার্তা' : 'All messages'}
+      hideHeader
+      scroll={false}
+    >
       <AppConfirmDialog
         visible={askBulkDelete}
         danger
@@ -265,7 +324,23 @@ export default function InboxScreen() {
         onCancel={() => setAskBulkDelete(false)}
         onConfirm={() => { setAskBulkDelete(false); void runBulk('delete_contacts'); }}
       />
-
+      <AppConfirmDialog
+        visible={askClear}
+        title={bn ? 'সব স্প্যাম মুছবেন?' : 'Delete all spam?'}
+        description={bn ? 'স্প্যাম ফোল্ডারের সব বার্তা মুছে যাবে। পরিবার ও গুরুত্বপূর্ণ মানুষ কখনো মোছা হয় না।' : 'Every message in the spam folder is deleted.'}
+        confirmLabel={bn ? 'মুছুন' : 'Delete'}
+        cancelLabel={bn ? 'না' : 'No'}
+        danger
+        icon="delete-sweep-outline"
+        onCancel={() => setAskClear(false)}
+        onConfirm={() => {
+          setAskClear(false);
+          void va.clearSpam().then((r) => {
+            showSnackbar(bn ? `${num(r.messages, true)}টি বার্তা মুছে ফেলা হলো` : `${r.messages} messages deleted`, 'success');
+            void list.reload();
+          }).catch((e: unknown) => showSnackbar(e instanceof Error ? e.message : '', 'danger'));
+        }}
+      />
       <AppBottomSheet
         visible={filterSheet}
         onClose={() => setFilterSheet(false)}
@@ -279,11 +354,12 @@ export default function InboxScreen() {
               <Pressable
                 key={v.key}
                 accessibilityRole="button"
-                onPress={() => { setView(v.key); setPage(1); setItems([]); setFilterSheet(false); }}
+                accessibilityState={{ selected: active }}
+                onPress={() => { pickView(v.key); setFilterSheet(false); }}
                 style={{
                   width: '48%',
                   paddingHorizontal: 12,
-                  paddingVertical: 14,
+                  paddingVertical: 10,
                   minHeight: 52,
                   borderRadius: 18,
                   borderWidth: 1,
@@ -304,63 +380,15 @@ export default function InboxScreen() {
         </View>
       </AppBottomSheet>
 
-      {view === 'spam' ? (
-        <View style={{ gap: 8 }}>
-          <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-            {bn
-              ? 'অপারেটর ও দোকানের অফার এখানে ৩ দিন থাকে, তারপর নিজে মুছে যায়। ভুল করে কেউ এলে তার পাতায় “ইনি কেমন মানুষ?” বদলে দিন।'
-              : 'Operator and shop offers stay here 3 days, then delete themselves.'}
-          </Text>
-          <AppButton variant="secondary" icon="delete-sweep-outline" label={bn ? 'সব স্প্যাম এখনই মুছুন' : 'Delete all spam now'} disabled={items.length === 0} onPress={() => setAskClear(true)} />
-          <AppConfirmDialog
-            visible={askClear}
-            title={bn ? 'সব স্প্যাম মুছবেন?' : 'Delete all spam?'}
-            description={bn ? 'স্প্যাম ফোল্ডারের সব বার্তা মুছে যাবে। পরিবার ও গুরুত্বপূর্ণ মানুষ কখনো মোছা হয় না।' : 'Every message in the spam folder is deleted.'}
-            confirmLabel={bn ? 'মুছুন' : 'Delete'}
-            cancelLabel={bn ? 'না' : 'No'}
-            danger
-            icon="delete-sweep-outline"
-            onCancel={() => setAskClear(false)}
-            onConfirm={() => {
-              setAskClear(false);
-              void va.clearSpam().then((r) => {
-                showSnackbar(bn ? `${num(r.messages, true)}টি বার্তা মুছে ফেলা হলো` : `${r.messages} messages deleted`, 'success');
-                void list.reload();
-              }).catch((e: unknown) => showSnackbar(e instanceof Error ? e.message : '', 'danger'));
-            }}
-          />
-        </View>
-      ) : null}
-
-      <Status
-        loading={list.loading && shown.length === 0}
-        error={shown.length ? null : list.error}
-        onRetry={list.reload}
-        retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'}
-        empty={!list.loading && !list.error && shown.length === 0}
-        emptyTitle={bn ? 'এখানে কেউ নেই ✓' : 'Nobody here ✓'}
-        emptyHint={view === 'held'
-          ? (bn ? 'কোনো জরুরি অ্যালার্ট আটকে নেই — হয় উত্তর দেওয়া হয়েছে, নয়তো শেষ করা হয়েছে।' : 'No urgent alert is held — they were answered or marked done.')
-          : (bn ? 'নতুন বার্তা এলে এখানে দেখা যাবে।' : 'New messages will appear here.')}
-      />
-      {/* FlatList (audit F2): only the rows on/near the screen are rendered, so a long inbox stays
-          smooth on a cheap phone. Same ContactRow, same paging (30/page from the server); reaching
-          the end loads the next page, and the button stays as a manual fallback. */}
+      {/* Virtualised list: only rows on/near the screen render. Row 1 (search+
+          filter) stays pinned while scrolling; the intro scrolls away. */}
       <FlatList
         style={{ flex: 1 }}
-        data={shown}
-        keyExtractor={(c) => c.id}
-        renderItem={({ item: c }) => (
-          <ContactRow
-            contact={c}
-            selectable={selectMode}
-            selected={selectedIds.includes(c.id)}
-            onToggleSelect={() => toggleSelect(c.id)}
-            onPress={() => router.push({ pathname: '/contact', params: { id: c.id } } as never)}
-            onChanged={() => { if (page === 1) void list.reload(); else setPage(1); }}
-          />
-        )}
-        ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+        data={rows}
+        keyExtractor={rowKey}
+        renderItem={renderItem}
+        stickyHeaderIndices={[1]}
+        ItemSeparatorComponent={RowSeparator}
         contentContainerStyle={{ paddingBottom: layout.compactNavHeight + insets.bottom + 20 }}
         showsVerticalScrollIndicator={false}
         keyboardDismissMode="on-drag"
@@ -369,10 +397,9 @@ export default function InboxScreen() {
         onRefresh={() => { if (page === 1) void list.reload(); else setPage(1); }}
         onEndReached={() => { if (!list.loading && shown.length < total) setPage((p) => p + 1); }}
         onEndReachedThreshold={0.4}
-        initialNumToRender={12}
+        initialNumToRender={14}
         maxToRenderPerBatch={10}
-        windowSize={5}
-        removeClippedSubviews={true}
+        windowSize={7}
         ListFooterComponent={shown.length < total ? (
           <View style={{ paddingTop: 8 }}>
             <AppButton variant="secondary" label={bn ? 'আরও দেখান' : 'Load more'} onPress={() => setPage((p) => p + 1)} />

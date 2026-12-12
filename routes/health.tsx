@@ -47,7 +47,7 @@ export default function HealthScreen() {
         </View>
       </Hero>
 
-      {issues.length === 0 ? <EmptyNote icon={loading ? 'timer-sand' : 'check-circle-outline'} text={loading ? (bn ? 'ফোন ও সার্ভারের অবস্থা দেখে নিচ্ছি…' : 'Checking phone and server status…') : (bn ? 'কোনো সমস্যা নেই। বার্তা আসছে, সংযোগ ঠিক আছে, সব অনুমতি দেওয়া আছে, AI চলছে।' : 'No problems. Messages arrive, the connection is fine, permissions are complete, the AI works.')} /> : null}
+      {issues.length === 0 ? <EmptyNote icon={loading ? 'timer-sand' : 'check-circle-outline'} text={loading ? (bn ? 'ফোন ও সহকারীর সিস্টেমের অবস্থা দেখে নিচ্ছি…' : 'Checking phone and assistant system status…') : (bn ? 'কোনো সমস্যা নেই। বার্তা আসছে, সংযোগ ঠিক আছে, সব অনুমতি দেওয়া আছে, AI চলছে।' : 'No problems. Messages arrive, the connection is fine, permissions are complete, the AI works.')} /> : null}
       {issues.map((i) => {
         const s = SEV[i.severity];
         return (
@@ -68,10 +68,10 @@ export default function HealthScreen() {
       })}
 
       <Card icon="connection" title={bn ? 'সংযোগের বিবরণ' : 'Connection details'}>
-        <Text>{bn ? 'পেছনে চলা সংযোগ: ' : 'Background sync: '}{bridge.serviceAlive ? (bn ? 'চালু ✓' : 'running ✓') : (bn ? 'বন্ধ' : 'stopped')}</Text>
-        <Text>{bn ? 'শেষবার সংযোগ হয়েছে: ' : 'Last successful sync: '}{bridge.lastOk ? formatBangladeshDateTime(new Date(bridge.lastOk), language) : (bn ? 'এখনও হয়নি' : 'not yet')}</Text>
+        <Text>{bn ? 'পেছনে চলা সংযোগ: ' : 'Updating in background: '}{bridge.serviceAlive ? (bn ? 'চালু ✓' : 'running ✓') : (bn ? 'বন্ধ' : 'stopped')}</Text>
+        <Text>{bn ? 'শেষবার সংযোগ হয়েছে: ' : 'Last updated: '}{bridge.lastOk ? formatBangladeshDateTime(new Date(bridge.lastOk), language) : (bn ? 'এখনও হয়নি' : 'not yet')}</Text>
         <Text>{bn ? 'পাঠাতে বাকি: ' : 'Waiting to upload: '}{formatBangladeshNumber(bridge.queued, language)}</Text>
-        <Text>{bn ? 'অ্যাকাউন্ট: ' : 'Account: '}{bridge.accountEmail || (bridge.accountName ? `${bridge.accountName} · ${bn ? 'Telegram/ফোন লগইন' : 'Telegram/phone login'}` : (bn ? 'এই ফোন জোড়া আছে' : 'This phone is paired'))}</Text>
+        <Text>{bn ? 'অ্যাকাউন্ট: ' : 'Account: '}{bridge.accountEmail || (bridge.accountName ? `${bridge.accountName} · ${bn ? 'Telegram/ফোন লগইন' : 'Telegram/phone login'}` : (bn ? 'এই ফোন জোড়া আছে' : 'This phone is connected'))}</Text>
         {bridge.lastError ? <Text style={{ color: colors.danger }}>{bridge.lastError}</Text> : null}
         <View style={{ marginTop: 10 }}><AppButton variant="secondary" icon="refresh" label={bn ? 'আবার পরীক্ষা করুন' : 'Check again'} onPress={reload} /></View>
       </Card>

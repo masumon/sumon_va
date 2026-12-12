@@ -55,14 +55,14 @@ async def check_phone_offline_alert(db: AsyncSession, cfg: dict | None = None) -
             return {"alerted": False, "reason": "already_alerted_today", "offline_days": round(offline_days, 1)}
         days_n = int(offline_days)
         text = (
-            f"📴 ফোন {days_n} দিন ধরে অফলাইন — SMS, ফোনের নটিফিকেশন আর ফোন-ফলব্যাক বন্ধ আছে। "
-            "WhatsApp-এর উত্তর Cloud API দিয়ে এখনও যাচ্ছে (২৪ ঘণ্টার উইন্ডোর ভেতরে)। "
+            f"📴 ফোন {days_n} দিন ধরে ইন্টারনেট ছাড়া — SMS, ফোনের জানানোর বার্তা আর ফোন দিয়ে পাঠানোর পথ বন্ধ আছে। "
+            "WhatsApp-এর উত্তর WhatsApp Business পথে এখনও যাচ্ছে (২৪ ঘণ্টার সময়ের ভেতরে)। "
             "ফোনটি চার্জে দিয়ে ইন্টারনেট চালু করে অ্যাপটি একবার খুলুন।"
         )
         await flow._set_val(db, PHONE_OFFLINE_ALERT_KEY, today)
         await create_notification(
             db, type="phone_offline", severity="warning",
-            title=f"ফোন {days_n} দিন ধরে অফলাইন", body=text,
+            title=f"ফোন {days_n} দিন ধরে ইন্টারনেট ছাড়া", body=text,
             meta={"offline_days": days_n, "channel": "phone"},
         )
         if telegram.configured():
@@ -208,7 +208,7 @@ async def deliver_other(db: AsyncSession, msg: WaMessage, contact: WaContact) ->
             body_html = f"<div style='font-family:sans-serif;line-height:1.6;white-space:pre-wrap'>{_html.escape(plain)}</div>"
             ok = await send_email(to_addr, subject, body_html, retries=1, headers=_thread_headers(inbound))
             if not ok:
-                raise SendError("ইমেইল সার্ভার এখনো যুক্ত নয় বা পাঠানো যায়নি — খসড়াটি কপি করে ইমেইল অ্যাপে পাঠান")
+                raise SendError("ইমেইল সেবা এখনো যুক্ত নয় বা পাঠানো যায়নি — খসড়াটি কপি করে ইমেইল অ্যাপে পাঠান")
             msg.wa_id = f"email:out:{msg.id}"[:120]
         else:
             raise SendError("এই মাধ্যমে এখান থেকে সরাসরি পাঠানো যায় না — খসড়াটি কপি করে সেই অ্যাপে পাঠান")

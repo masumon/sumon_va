@@ -71,7 +71,7 @@ def test_emergency_stop_pauses_non_routine_actions():
         cfg={"enabled": False, "master_plan": {"emergency_stop": True}},
     )
     assert plan.blocked is True
-    assert "ইমার্জেন্সি স্টপ" in plan.block_reason
+    assert "জরুরি বন্ধ" in plan.block_reason
 
 
 def test_routine_read_allowed_automatically():

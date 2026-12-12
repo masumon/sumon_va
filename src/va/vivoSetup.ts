@@ -88,7 +88,7 @@ export function fcmEffective(args: { switchOn: boolean; firebaseConfigured: bool
 }
 
 export function fcmNoteBn(args: { switchOn: boolean; firebaseConfigured: boolean }): string {
-  if (!args.firebaseConfigured) return 'Firebase এখনো বসানো হয়নি — এই সুইচ এখন কিছু করবে না। সার্ভার থেকে জাগানোর ব্যবস্থা বসলে তখন চালু করবেন।';
-  if (!args.switchOn) return 'বন্ধ আছে — ফোনকে সার্ভার জাগাবে না, ফোন নিজে সার্ভারের সাথে যোগাযোগ রাখবে।';
-  return 'চালু আছে — সার্ভার জরুরি বার্তায় ফোনকে জাগাতে পারবে।';
+  if (!args.firebaseConfigured) return 'জাগানোর ব্যবস্থা এখনো বসানো হয়নি — এই সুইচ এখন কিছু করবে না। সহকারীর সিস্টেম থেকে জাগানোর ব্যবস্থা বসলে তখন চালু করবেন।';
+  if (!args.switchOn) return 'বন্ধ আছে — ফোনকে সহকারীর সিস্টেম জাগাবে না, ফোন নিজে সহকারীর সিস্টেমের সাথে যোগাযোগ রাখবে।';
+  return 'চালু আছে — সহকারীর সিস্টেম জরুরি বার্তায় ফোনকে জাগাতে পারবে।';
 }

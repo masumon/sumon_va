@@ -40,7 +40,7 @@ export const AI_AUDIT_KIND_BN: Record<AiAuditKind, string> = {
 };
 
 export function tierBn(tier: AiAuditTier): string {
-  if (tier === 'tier0-local') return 'ফোনেই ছিল, ক্লাউডে যায়নি';
+  if (tier === 'tier0-local') return 'ফোনেই ছিল, ইন্টারনেটে যায়নি';
   if (tier === 'tier1-masked') return 'নাম-নম্বর লুকিয়ে পাঠানো হয়েছে ✓';
   return 'সরাসরি পাঠানো হয়েছে';
 }

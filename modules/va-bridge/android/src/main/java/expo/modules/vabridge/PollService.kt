@@ -35,9 +35,12 @@ class PollService : Service() {
       channels(this)
       val bootNote = Notification.Builder(this, CH_SERVICE)
         .setContentTitle("সহকারী চলছে")
+        .setContentText("বার্তার দিকে নজর রাখছি")
         .setSmallIcon(smallIcon(this))
+        .setColor(NotifUi.BRAND)
         .setOngoing(true)
         .setOnlyAlertOnce(true)
+        .apply { NotifUi.logoBitmap(this@PollService)?.let { setLargeIcon(it) } }
         .build()
       // Phase 10 (verified 2026-12-08): API 34+ uses FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING,
       // which is EXEMPT from the Android 15 dataSync/mediaProcessing 6h/24h cap — the poll loop
@@ -167,6 +170,11 @@ class PollService : Service() {
       }
       if (done.length() + failed.length() > 0) Http.call(ctx, "POST", "/device/ack", JSONObject().put("done", done).put("failed", failed).toString())
     }
+    // The answer carries the owner's on/off choice: remember it so an answer
+    // typed in a note obeys "সব বন্ধ" even with no internet at that moment.
+    json.optJSONObject("state")?.let { st ->
+      NotifUi.rememberSwitches(ctx, st.optBoolean("enabled", true), st.optBoolean("emergency_stop", false))
+    }
     if (json.optBoolean("changed")) Bus.fire()
     return true
   }
@@ -282,7 +290,6 @@ class PollService : Service() {
     const val CH_URGENT = "va_urgent_v2"
     const val CH_NORMAL = "va_normal_v2"
     const val CH_PROBLEM = "va_problem_v1"
-    private const val ACCENT = 0xFF6D3FD1.toInt()
     @Volatile var alive = false
     @Volatile private var nudge = false
     @Volatile private var generation = 0
@@ -322,7 +329,7 @@ class PollService : Service() {
     }
 
     /** The app's own monochrome status icon (configured in app.json); a system icon if it is missing. */
-    private fun smallIcon(ctx: Context): Int {
+    fun smallIcon(ctx: Context): Int {
       val id = try { ctx.resources.getIdentifier("notification_icon", "drawable", ctx.packageName) } catch (_: Exception) { 0 }
       return if (id != 0) id else android.R.drawable.stat_notify_chat
     }
@@ -339,17 +346,29 @@ class PollService : Service() {
 
     private fun healthy(ctx: Context) = try { Store.prefs(ctx).getString("last_error", null) == null } catch (_: Exception) { true }
 
-    /** The quiet "running" notification the foreground service must show. */
+    /** The quiet "running" note the service must show: the new logo, brand colour, whole words when opened. */
     fun serviceNote(ctx: Context): Notification {
+      val ok = healthy(ctx)
+      val line = if (ok) "বার্তার দিকে নজর রাখছি — জরুরি কিছু এলে সঙ্গে সঙ্গে জানাব"
+        else "কিছু একটা ঠিকমতো চলছে না — অ্যাপ খুলে দেখুন"
       val b = Notification.Builder(ctx, CH_SERVICE).setContentTitle("সহকারী চলছে")
-        .setContentText("বার্তার দিকে নজর রাখছি").setSmallIcon(smallIcon(ctx)).setColor(if (healthy(ctx)) 0xFF2E7D32.toInt() else 0xFFB26A00.toInt()).setOngoing(true).setOnlyAlertOnce(true)
+        .setContentText(line)
+        .setSubText(if (ok) "সব ঠিক আছে" else "মনোযোগ দিন")
+        .setStyle(Notification.BigTextStyle().bigText(line))
+        .setSmallIcon(smallIcon(ctx))
+        .setColor(if (ok) NotifUi.BRAND else NotifUi.PROBLEM_AMBER)
+        .setOngoing(true).setOnlyAlertOnce(true)
+        .setCategory(Notification.CATEGORY_SERVICE)
+        .setVisibility(Notification.VISIBILITY_PUBLIC)
+      NotifUi.logoBitmap(ctx)?.let { b.setLargeIcon(it) }
+      if (Build.VERSION.SDK_INT >= 26) b.setColorized(true)
       openIntent(ctx, 0)?.let { b.setContentIntent(it) }
       openAction(ctx)?.let { b.addAction(it) }
       return b.build()
     }
 
     /** What an alert looks like on the phone, taken apart from the server's text. `plain` is the words-free version. */
-    class Parsed(val title: String, val text: String, val sub: String, val plain: String, val ok: Boolean)
+    class Parsed(val title: String, val text: String, val sub: String, val plain: String, val ok: Boolean, val full: String = text)
 
     /**
      * Server text: first line "<icon> <platform> · <who> · <priority label>", optional second part after a new line.
@@ -361,8 +380,8 @@ class PollService : Service() {
       val fb = Parsed(fallbackTitle, first.take(120), "", first.take(120), false)
       try {
         if (text.startsWith("⚠ ")) {
-          val t = text.removePrefix("⚠ ").trim().take(200)
-          return Parsed("অ্যাপের সমস্যা", t, "", t, true)
+          val whole = text.removePrefix("⚠ ").trim()
+          return Parsed("অ্যাপের সমস্যা", whole.take(200), "", whole.take(200), true, whole)
         }
         if (first.startsWith("👪")) {
           val m = Regex("^👪\\s*([^·]+?)\\s*·\\s*(.+?)\\s*—\\s*(.+?)(?:\\s*\\(ভেতরের কথা.*)?$").find(first) ?: return fb
@@ -380,8 +399,8 @@ class PollService : Service() {
         val label = parts.last()
         if (who.isEmpty() || label.isEmpty()) return fb
         val summary = text.substringAfter('\n', "").trim()
-        val shown = (if (summary.isNotEmpty()) summary else label).take(200)
-        return Parsed(who, shown, platform, label, true)
+        val whole = if (summary.isNotEmpty()) summary else label
+        return Parsed(who, whole.take(200), platform, label, true, whole)
       } catch (_: Exception) { return fb }
     }
 
@@ -403,79 +422,92 @@ class PollService : Service() {
       val p = parse(urgent, text)
       val family = text.startsWith("👪")
       val zone = zoneOf(target, id)
-      val color = zoneColor(zone)
       val plainFamily = if (p.ok) p.plain else "পরিবারের বার্তা"
       val shownText = if (family) plainFamily else if (p.ok) p.text else text.lineSequence().first().take(120)
-      val bigText = if (family) plainFamily else if (p.ok) p.text else text
+      // The opened panel shows the whole message, never cut short.
+      val bigText = if (family) plainFamily else if (p.ok) p.full else text
       val title = if (p.ok) p.title else if (urgent) "জরুরি বার্তা" else "নতুন বার্তা"
-      val chip = zoneWord(zone) + (if (p.ok && p.sub.isNotEmpty()) " · " + p.sub else "")
       val letter = if (family) "প" else if (problem) "!" else (title.firstOrNull { it.isLetterOrDigit() }?.toString() ?: "ব")
+
+      // Answering straight from the note is offered only when it can really
+      // work right now: that chat's own reply box is on the phone (never a
+      // group chat), or it is an SMS chat with a plain number. Finding the
+      // box also tells us exactly which app it is, for its name and colour.
+      val replyKey = if (p.ok && !problem) NotifUi.replyKeyFor(title, p.sub) else null
+      val replyPkg = replyKey?.let { ReplyBoxes.pkgOf(it) }
+      val smsNumber = if (p.ok && !problem && replyKey == null) NotifUi.smsNumberFor(title, p.sub) else null
+      val appLabel = NotifUi.appName(replyPkg) ?: p.sub
+      // Colour says which app; the most urgent keeps its red, app problems their amber.
+      val color = when {
+        urgent -> NotifUi.URGENT_RED
+        problem -> NotifUi.PROBLEM_AMBER
+        else -> NotifUi.accent(p.sub, replyPkg)
+      }
+      val chip = zoneWord(zone) + (if (appLabel.isNotEmpty()) " · " + appLabel else "")
+
       val b = Notification.Builder(ctx, channel)
         .setSmallIcon(smallIcon(ctx)).setColor(color).setShowWhen(true).setWhen(System.currentTimeMillis())
         .setContentTitle(title)
         .setContentText(shownText)
         .setSubText(chip)
-        .setStyle(Notification.BigTextStyle().bigText(bigText))
         .setAutoCancel(true).setCategory(if (urgent) Notification.CATEGORY_ALARM else Notification.CATEGORY_MESSAGE)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
         .setPublicVersion(Notification.Builder(ctx, channel).setSmallIcon(smallIcon(ctx)).setColor(color).setContentTitle(if (urgent) "জরুরি বার্তা" else if (problem) "অ্যাপের সমস্যা" else "নতুন বার্তা").build())
-      letterIcon(letter, color)?.let { b.setLargeIcon(it) }
-      val groupKey = if (p.ok && p.sub.isNotEmpty()) "va_" + p.sub else null
+      // WhatsApp-style opened panel for a person's message; plain whole words for app problems.
+      if (p.ok && !problem) b.setStyle(NotifUi.messagingStyle(title, letter, color, bigText, System.currentTimeMillis()))
+      else b.setStyle(Notification.BigTextStyle().bigText(bigText))
+      NotifUi.letterBitmap(letter, color)?.let { b.setLargeIcon(it) }
+      val groupKey = if (p.ok && appLabel.isNotEmpty()) "va_" + appLabel else null
       if (groupKey != null) b.setGroup(groupKey)
       if (open != null) b.setContentIntent(open)
+      if (replyKey != null || smsNumber != null) {
+        NotifUi.replyAction(
+          ctx, smallIcon(ctx),
+          NotifUi.ReplyTarget(
+            alertId = id, who = title, platformLabel = p.sub, pkg = replyPkg ?: "",
+            mode = if (smsNumber != null) "sms" else "box",
+            incoming = bigText, subText = chip, color = color, letter = letter, openPath = openPath,
+          )
+        )?.let { b.addAction(it) }
+      }
       openAction(ctx)?.let { b.addAction(it) }
       if (zone != "info") inboxAction(ctx)?.let { b.addAction(it) }
       if (urgent && open != null) b.setFullScreenIntent(open, true)
       if (urgent) b.setDeleteIntent(UrgentRepeat.ackIntent(ctx, id))  // Round 2: dismissing the alert acknowledges it — repeats stop
       val nm = ctx.getSystemService(NotificationManager::class.java)
       nm.notify(id.hashCode(), b.build())
-      if (groupKey != null) postSummary(ctx, nm, groupKey, p.sub, open)
       if (!repeat) try { addHistory(ctx, id, p, if (family) plainFamily else p.text, target, zone, openPath) } catch (_: Exception) {}
+      if (groupKey != null) postSummary(ctx, nm, groupKey, appLabel, p.sub, color, open)
       Alert.fire(ctx, target)
       if (urgent && !repeat) UrgentRepeat.arm(ctx, id, target, text, openPath)  // Round 2: keep coming back until acknowledged
     }
 
-    // ---- colour zones: the colour always says how serious it is ----
-    private const val RED = 0xFFC62828.toInt()
-    private const val AMBER = 0xFFB26A00.toInt()
-    private const val BLUE = 0xFF1565C0.toInt()
-    private const val GREEN = 0xFF2E7D32.toInt()
-
+    // ---- how serious it is, in plain words (the colour says which app) ----
     private fun zoneOf(target: String, id: String): String =
       if (target == "p1" || id == "problem-401") "danger" else if (target == "p2" || id.startsWith("problem-")) "warning" else "info"
-    private fun zoneColor(zone: String) = when (zone) { "danger" -> RED; "warning" -> AMBER; else -> BLUE }
     private fun zoneWord(zone: String) = when (zone) { "danger" -> "জরুরি"; "warning" -> "গুরুত্বপূর্ণ"; else -> "নতুন বার্তা" }
-
-    /** A round picture in the zone colour with one white letter (never message words). */
-    private fun letterIcon(letter: String, color: Int): android.graphics.Bitmap? = try {
-      val size = 128
-      val bmp = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)
-      val cv = android.graphics.Canvas(bmp)
-      val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
-      paint.color = color
-      cv.drawCircle(size / 2f, size / 2f, size / 2f, paint)
-      paint.color = android.graphics.Color.WHITE
-      paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
-      paint.textSize = 66f
-      paint.textAlign = android.graphics.Paint.Align.CENTER
-      val fm = paint.fontMetrics
-      cv.drawText(letter, size / 2f, size / 2f - (fm.ascent + fm.descent) / 2f, paint)
-      bmp
-    } catch (_: Throwable) { null }
 
     private fun inboxAction(ctx: Context): Notification.Action? = try {
       val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("sumonva://inbox")).setPackage(ctx.packageName)
       val pi = PendingIntent.getActivity(ctx, 2, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-      Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(ctx, smallIcon(ctx)), "ইনবক্স", pi).build()
+      Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(ctx, smallIcon(ctx)), "সব বার্তা", pi).build()
     } catch (_: Exception) { null }
 
-    /** One quiet summary per group so Android really stacks the alerts of one app. It never alerts and holds no message words. */
-    private fun postSummary(ctx: Context, nm: NotificationManager, groupKey: String, platform: String, open: PendingIntent?) {
+    /** One quiet summary per app so its alerts stack together; opened, it lists the recent ones. It never rings by itself. */
+    private fun postSummary(ctx: Context, nm: NotificationManager, groupKey: String, platform: String, historySub: String, color: Int, open: PendingIntent?) {
       try {
+        val lines = history(ctx).filter { it.optString("sub") == historySub }
+          .takeLast(5).map { h -> (h.optString("title") + ": " + h.optString("text")).take(90) }
         val sb = Notification.Builder(ctx, CH_NORMAL)
-          .setSmallIcon(smallIcon(ctx)).setColor(BLUE).setContentTitle(platform).setContentText("নতুন বার্তা")
+          .setSmallIcon(smallIcon(ctx)).setColor(color).setContentTitle(platform).setContentText("নতুন বার্তা")
           .setGroup(groupKey).setGroupSummary(true).setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
           .setOnlyAlertOnce(true).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE)
+        if (lines.isNotEmpty()) {
+          val inbox = Notification.InboxStyle().setBigContentTitle(platform)
+          lines.forEach { inbox.addLine(it) }
+          sb.setStyle(inbox)
+        }
+        NotifUi.logoBitmap(ctx)?.let { sb.setLargeIcon(it) }
         if (open != null) sb.setContentIntent(open)
         nm.notify(("summary:" + groupKey).hashCode(), sb.build())
       } catch (_: Exception) {}

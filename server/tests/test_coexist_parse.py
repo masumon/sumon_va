@@ -157,9 +157,9 @@ def test_text_of_and_parsers_survive_poison_shapes():
     assert coex_routes._text_of({"type": "text", "text": "junk"}) == ("text", "", "")
     assert coex_routes._text_of({"type": {"x": 1}, "text": {"body": {"x": 1}}})[1] == ""
     assert coex_routes._text_of({"type": "image", "image": ["junk"]}) == ("image", "[image]", "")
-    assert coex_routes._text_of({"type": "location", "location": {"name": {"x": 1}, "latitude": "junk"}})[1] == "[লোকেশন: লোকেশন]"
+    assert coex_routes._text_of({"type": "location", "location": {"name": {"x": 1}, "latitude": "junk"}})[1] == "[জায়গা: জায়গা]"
     body, meta = coexist.parse_contact_card({"contacts": [{"name": "junk", "phones": "junk", "org": []}, "junk"]})
-    assert body.startswith("[কন্ট্যাক্ট") and meta["contact_card"]["phones"] == []
+    assert body.startswith("[পরিচিতজন") and meta["contact_card"]["phones"] == []
     body, meta = coexist.parse_poll({"type": "poll", "poll": {"question": {"text": {"x": 1}},
                                      "options": [{"text": "ক", "votes": True}, {"text": "খ", "votes": -3}, 7]}})
     assert [o["votes"] for o in meta["poll"]["options"]] == [None, None]

@@ -8,6 +8,7 @@ import { AppConfirmDialog, useAppFeedback } from '../ui/AppFeedback';
 import { spacing, typography } from '../theme';
 import { va, errTone, type Fact, type IdentityRef, type IdentitySuggestion } from './api';
 import { useLoad } from './hooks';
+import { CHANNEL } from './labels';
 
 /** Plain Bangla words for how sure the assistant is and where a fact came from. */
 const CONF: Record<Fact['confidence'], { bn: string; en: string }> = {
@@ -72,7 +73,7 @@ function SamePerson({ contactId }: { contactId: string }) {
     catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); }
     finally { setBusy(false); }
   };
-  const chan = (r: IdentityRef) => `${r.name || r.key} · ${r.channel}`;
+  const chan = (r: IdentityRef) => `${r.name || r.key} · ${(CHANNEL as Record<string, { bn: string; en: string }>)[r.channel]?.[bn ? 'bn' : 'en'] ?? r.channel}`;
   const err = sugg.error || linked.error;
 
   return (

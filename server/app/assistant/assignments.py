@@ -80,7 +80,7 @@ def task_status(tasks: list[dict[str, Any]], now: datetime) -> list[tuple[str, s
         elif t.get("status") == "blocked" and not t.get("is_done"):
             out.append(("blocked", "বাধায় আটকে আছে" + (f": {t['blocker']}" if t.get("blocker") else "") + " — আপনার নিজের লেখা তথ্য"))
         elif t.get("status") == "in_progress" and t.get("progress") and not t.get("is_done"):
-            out.append(("open", f"চলছে। আপনার শেষ আপডেট: {t['progress'][:120]}"))
+            out.append(("open", f"চলছে। আপনার শেষ খবর: {t['progress'][:120]}"))
         elif t.get("is_done"):
             out.append(("completed", "শেষ হয়েছে বলে চিহ্নিত" + (f" ({t['done_at']:%d/%m})" if t.get("done_at") else "") + " — আপনি নিশ্চিত করেছেন"))
         elif t.get("source") == PROPOSED:
@@ -95,7 +95,7 @@ def task_status(tasks: list[dict[str, Any]], now: datetime) -> list[tuple[str, s
 def status_note(tasks: list[dict[str, Any]], now: datetime, private: bool) -> str:
     """One line for the owner when the person asks about the work. Never a promise to the person."""
     if not tasks:
-        return "কাজের খবর চাইছেন, কিন্তু এই ব্যক্তির জন্য কোনো টাস্ক নেই — অবস্থা অজানা, আপনি জানান"
+        return "কাজের খবর চাইছেন, কিন্তু এই ব্যক্তির জন্য কোনো কাজ নেই — অবস্থা অজানা, আপনি জানান"
     lines = []
     for t, (_, text) in zip(tasks, task_status(tasks, now)):
         lines.append(text if private else f"“{(t.get('title') or '')[:50]}”: {text}")

@@ -48,31 +48,31 @@ LEAD_TYPE = "abo_lead"
 
 # Spec §3.1 — automation key → Bangla name. Unknown keys are shown as-is (never a crash).
 AUTOMATION_NAMES: dict[str, str] = {
-    "backup": "ডাটাবেস ব্যাকআপ (Drive)",
-    "social": "সোশ্যাল অটো-পোস্ট",
+    "backup": "তথ্যের কপি (Drive)",
+    "social": "সামাজিক মাধ্যমে নিজে পোস্ট",
     "ai": "AI সংযোগসমূহ",
-    "cron": "ক্রন শিডিউলার (cron-job.org)",
-    "database": "ডাটাবেজ সংযোগ",
-    "cache": "পাবলিক ক্যাশ ও সেটিংস",
-    "courier_sync": "কুরিয়ার স্ট্যাটাস অটো-সিঙ্ক",
-    "auto_confirm": "COD অটো-কনফার্ম (ছায়া মোড)",
-    "invoice": "ডেলিভারিতে অটো-ইনভয়েস ইমেইল",
-    "low_stock": "কম-স্টক সতর্ক",
-    "lead": "লিড জবাব ও দৈনিক তালিকা",
+    "cron": "সময়মতো চালানো (cron-job.org)",
+    "database": "তথ্যভাণ্ডারের সংযোগ",
+    "cache": "সবার জন্য জমানো তথ্য ও সেটিংস",
+    "courier_sync": "কুরিয়ার অবস্থা নিজে মিলিয়ে নেওয়া",
+    "auto_confirm": "পণ্য পেয়ে টাকা — নিজে নিশ্চিত করা (পরীক্ষামূলক)",
+    "invoice": "ডেলিভারিতে নিজে রসিদের ইমেইল",
+    "low_stock": "মজুত কমলে সতর্ক",
+    "lead": "আগ্রহী ক্রেতার জবাব ও প্রতিদিনের তালিকা",
     "weekly_report": "সাপ্তাহিক ব্যবসা-রিপোর্ট",
-    "content_digest": "কনটেন্ট হেলথ সারসংক্ষেপ",
-    "social_draft": "প্রকাশে অটো সোশ্যাল খসড়া",
-    "indexnow": "প্রকাশে তাৎক্ষণিক IndexNow",
-    "blog_translate": "ব্লগ অটো-অনুবাদ খসড়া",
-    "newsletter": "নিউজলেটার (ওয়েলকাম + শিডিউল)",
-    "reconciliation": "পেমেন্ট অটো-মিলকরণ",
-    "reviews": "রিভিউ অনুরোধ ও অটো-অনুমোদন",
-    "order_sms": "অর্ডার SMS (কনফার্ম/শিপড)",
-    "booking_auto": "বুকিং অটো-কনফার্ম ও রিমাইন্ডার",
+    "content_digest": "লেখার অবস্থার সারসংক্ষেপ",
+    "social_draft": "প্রকাশের জন্য সামাজিক মাধ্যমের খসড়া",
+    "indexnow": "প্রকাশের সঙ্গে সঙ্গে খোঁজে জানানো",
+    "blog_translate": "ব্লগের নিজে অনুবাদের খসড়া",
+    "newsletter": "নিয়মিত চিঠি (স্বাগত + সময়সূচি)",
+    "reconciliation": "পেমেন্ট নিজে মেলানো",
+    "reviews": "মতামত চাওয়া ও নিজে অনুমোদন",
+    "order_sms": "অর্ডারের SMS (নিশ্চিত/পাঠানো হয়েছে)",
+    "booking_auto": "বুকিং নিজে নিশ্চিত করা ও মনে করিয়ে দেওয়া",
     "daily_summary": "দৈনিক ব্যবসা-সারসংক্ষেপ",
     "monthly_report": "মাসিক আর্থিক রিপোর্ট",
     "security": "নিরাপত্তা পর্যবেক্ষণ (লগইন)",
-    "cart_followup": "অসম্পূর্ণ পেমেন্ট ফলো-আপ",
+    "cart_followup": "অসম্পূর্ণ পেমেন্ট খোঁজ রাখা",
 }
 
 # Owner-alert priorities (alerts.push_owner scale: 1 = most urgent): a critical ABO failure is
@@ -88,7 +88,7 @@ def alert_text(payload: dict) -> tuple[str, str]:
     """Spec §4 message shape for an automation alert: (title, body)."""
     key = _s(payload.get("automation"), 80)
     name = AUTOMATION_NAMES.get(key, key)
-    title = f"⚠️ ABO অটোমেশন সমস্যা — {name}"
+    title = f"⚠️ ABO-র নিজে চলা কাজে সমস্যা — {name}"
     lines = []
     if _s(payload.get("reason_bn")):
         lines.append(f"কেন: {_s(payload.get('reason_bn'))}")

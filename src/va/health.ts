@@ -32,18 +32,18 @@ export function computeIssues({ bridge, overview, overviewError, channels, hub, 
     out.push({ key: 'revoked', severity: 'critical', bn: 'এই ফোনের লগইন শেষ হয়ে গেছে', en: 'This phone is signed out', whyBn: 'এই ফোনের অনুমতি বাতিল হয়েছে বা মেয়াদ শেষ। তাই নতুন বার্তা আসছে না। “আবার ঢুকুন” চেপে লগইন করুন।', whyEn: 'The phone’s access was revoked or expired. Messages are not arriving.', fix: { route: '/login', bn: 'আবার ঢুকুন', en: 'Sign in again' } });
   } else if (overviewError && overviewError.includes('সময় লাগছে')) {
     // Only slow, not down: a calm note, never a red alarm.
-    out.push({ key: 'slow', severity: 'info', bn: 'সার্ভার একটু ধীরে সাড়া দিচ্ছে', en: 'The server is answering slowly', whyBn: 'ফ্রি সার্ভার মাঝে মাঝে ঘুম থেকে উঠতে সময় নেয়। অপেক্ষা করলেই ঠিক হয়ে যায়।', whyEn: 'The free server sometimes needs a moment to wake. It sorts itself out.', fix: { action: 'retry', bn: 'আবার দেখুন', en: 'Check again' } });
+    out.push({ key: 'slow', severity: 'info', bn: 'সহকারীর সিস্টেম একটু ধীরে সাড়া দিচ্ছে', en: 'The assistant system is answering slowly', whyBn: 'ফ্রি সহকারীর সিস্টেম মাঝে মাঝে ঘুম থেকে উঠতে সময় নেয়। অপেক্ষা করলেই ঠিক হয়ে যায়।', whyEn: 'The free assistant system sometimes needs a moment to wake. It sorts itself out.', fix: { action: 'retry', bn: 'আবার দেখুন', en: 'Check again' } });
   } else if (overviewError) {
-    out.push({ key: 'offline', severity: 'critical', bn: 'সার্ভারের সাথে যোগ হচ্ছে না', en: 'Cannot reach the server', whyBn: `${bd(overviewError)}। হয় ইন্টারনেট বন্ধ, নয়তো সার্ভার ঘুমিয়ে আছে (ফ্রি সার্ভার মাঝে মাঝে ঘুমায়, আধ মিনিটের মধ্যে জেগে ওঠে)। ইন্টারনেট দেখে নিন, তারপর “আবার চেষ্টা” চাপুন।`, whyEn: `${overviewError} — the internet is off, or the (free) server is waking up; it takes about half a minute.`, fix: { action: 'retry', bn: 'আবার চেষ্টা', en: 'Try again' } });
+    out.push({ key: 'offline', severity: 'critical', bn: 'সহকারীর সিস্টেমের সাথে যোগ হচ্ছে না', en: 'Cannot reach the assistant system', whyBn: `${bd(overviewError)}। হয় ইন্টারনেট বন্ধ, নয়তো সহকারীর সিস্টেম ঘুমিয়ে আছে (ফ্রি সহকারীর সিস্টেম মাঝে মাঝে ঘুমায়, আধ মিনিটের মধ্যে জেগে ওঠে)। ইন্টারনেট দেখে নিন, তারপর “আবার চেষ্টা” চাপুন।`, whyEn: `${overviewError} — the internet is off, or the (free) assistant system is waking up; it takes about half a minute.`, fix: { action: 'retry', bn: 'আবার চেষ্টা', en: 'Try again' } });
   }
 
   if (!bridge.serviceAlive) {
-    out.push({ key: 'sync-stopped', severity: 'critical', bn: 'ব্যাকগ্রাউন্ড সিঙ্ক বন্ধ আছে', en: 'Background sync is stopped', whyBn: 'ফোন অ্যাপটাকে বন্ধ করে দিয়েছে। তাই নতুন বার্তা আসছে না, জরুরি অ্যালার্মও বাজবে না। “সিঙ্ক চালু করুন” চাপুন।', whyEn: 'The phone stopped the app. New messages and urgent alarms will not arrive.', fix: { action: 'restart-sync', bn: 'সিঙ্ক চালু করুন', en: 'Restart sync' } });
+    out.push({ key: 'sync-stopped', severity: 'critical', bn: 'পেছনে মিলিয়ে নেওয়া বন্ধ আছে', en: 'Updating in the background is stopped', whyBn: 'ফোন অ্যাপটাকে বন্ধ করে দিয়েছে। তাই নতুন বার্তা আসছে না, জরুরি অ্যালার্মও বাজবে না। “মিলিয়ে নেওয়া চালু করুন” চাপুন।', whyEn: 'The phone stopped the app. New messages and urgent alarms will not arrive.', fix: { action: 'restart-sync', bn: 'মিলিয়ে নেওয়া চালু করুন', en: 'Start updating again' } });
   } else if (bridge.lastError && !revoked && (!bridge.lastOk || now - bridge.lastOk > 90_000)) {  // one failed try is not a problem yet
-    out.push({ key: 'sync-error', severity: 'warn', bn: 'সিঙ্কে সমস্যা', en: 'Sync problem', whyBn: bridge.lastError, whyEn: bridge.lastError, fix: { action: 'restart-sync', bn: 'সিঙ্ক আবার চালু', en: 'Restart sync' } });
+    out.push({ key: 'sync-error', severity: 'warn', bn: 'মিলিয়ে নেওয়ায় সমস্যা', en: 'Updating problem', whyBn: bridge.lastError, whyEn: bridge.lastError, fix: { action: 'restart-sync', bn: 'মিলিয়ে নেওয়া আবার চালু', en: 'Start updating again' } });
   } else if (bridge.lastOk && now - bridge.lastOk > 2 * 60_000) {
     const mins = Math.round((now - bridge.lastOk) / 60_000);
-    out.push({ key: 'sync-stale', severity: 'warn', bn: 'অনেকক্ষণ ধরে সংযোগ নেই', en: 'No connection for a while', whyBn: `${bd(mins)} মিনিট আগে শেষবার সংযোগ হয়েছিল। ইন্টারনেট বন্ধ থাকতে পারে, নয়তো ব্যাটারির সীমার কারণে ফোন অ্যাপ থামিয়ে দিয়েছে। অনুমতির পাতায় ব্যাটারি “সীমাহীন” করুন।`, whyEn: `Last successful sync ${mins} min ago. Battery limits or no internet may be the reason.`, fix: { route: '/setup', bn: 'অনুমতি দেখুন', en: 'Check permissions' } });
+    out.push({ key: 'sync-stale', severity: 'warn', bn: 'অনেকক্ষণ ধরে সংযোগ নেই', en: 'No connection for a while', whyBn: `${bd(mins)} মিনিট আগে শেষবার সংযোগ হয়েছিল। ইন্টারনেট বন্ধ থাকতে পারে, নয়তো ব্যাটারির সীমার কারণে ফোন অ্যাপ থামিয়ে দিয়েছে। অনুমতির পাতায় ব্যাটারি “সীমাহীন” করুন।`, whyEn: `Last updated ${mins} min ago. Battery limits or no internet may be the reason.`, fix: { route: '/setup', bn: 'অনুমতি দেখুন', en: 'Check permissions' } });
   }
 
   if (bridge.queued > 0) {
@@ -78,7 +78,7 @@ export function computeIssues({ bridge, overview, overviewError, channels, hub, 
   if (channels && !overviewError) {
     const tg = channels.telegram;
     if (channels.settings.telegram.enabled && !tg.configured) {
-      out.push({ key: 'tg-missing', severity: 'warn', bn: 'Telegram চালু আছে, কিন্তু বট নেই', en: 'Telegram is on but no bot', whyBn: 'বটের গোপন চাবি এখনো সার্ভারে বসানো হয়নি। “দেখুন” চেপে ধাপগুলো অনুসরণ করুন।', whyEn: 'TELEGRAM_BOT_TOKEN is not set.', fix: { route: '/m/telegram', bn: 'দেখুন', en: 'Review' } });
+      out.push({ key: 'tg-missing', severity: 'warn', bn: 'Telegram চালু আছে, কিন্তু বট নেই', en: 'Telegram is on but no bot', whyBn: 'বটের গোপন চাবি এখনো সহকারীর সিস্টেমে বসানো হয়নি। “দেখুন” চেপে ধাপগুলো অনুসরণ করুন।', whyEn: 'TELEGRAM_BOT_TOKEN is not set.', fix: { route: '/m/telegram', bn: 'দেখুন', en: 'Review' } });
     } else if (tg.configured && (tg.error || tg.last_error)) {
       out.push({ key: 'tg-error', severity: 'warn', bn: 'Telegram সংযোগে সমস্যা আছে', en: 'Telegram problem', whyBn: tg.error || tg.last_error || '', whyEn: tg.error || tg.last_error || '', fix: { route: '/m/telegram', bn: 'দেখুন', en: 'Review' } });
     }

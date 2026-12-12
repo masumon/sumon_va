@@ -40,9 +40,9 @@ describe('onDevice (Phase 5 — ফোনের ছোট মডেল)', () => 
     expect(isVerifiedReady('ready')).toBe(true);
     expect(isVerifiedReady('shadow')).toBe(false);
     expect(isVerifiedReady('verifying')).toBe(false);
-    expect(describeOnDeviceState('shadow', false)).toContain('shadow');
+    expect(describeOnDeviceState('shadow', false)).toContain('quiet testing');
     expect(describeOnDeviceState('corrupt', true)).toContain('ঠিক নেই');
-    expect(describeOnDeviceState('verifying', false)).toContain('Verifying');
+    expect(describeOnDeviceState('verifying', false)).toContain('Checking');
   });
 
   test('গরম হলে থামে — তাপমাত্রা ৩+ হলেই বন্ধ', () => {

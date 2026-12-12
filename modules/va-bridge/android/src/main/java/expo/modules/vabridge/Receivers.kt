@@ -95,8 +95,8 @@ class VaNotificationListener : NotificationListenerService() {
       for (sbn in activeNotifications ?: return) {
         if (sbn.packageName !in Store.packages(ctx)) continue
         val n = sbn.notification ?: continue
-        val chat = chatOf(n.extras ?: continue).first
-        if (chat.isNotEmpty()) rememberReplyBox(sbn.packageName, chat, n)
+        val (chat, group) = chatOf(n.extras ?: continue)
+        if (chat.isNotEmpty()) rememberReplyBox(sbn.packageName, chat, n, group)
       }
     } catch (_: Exception) {}
   }
@@ -142,7 +142,7 @@ class VaNotificationListener : NotificationListenerService() {
 
       val (chat, group) = chatOf(extras)
       if (chat.isEmpty() || chat.lowercase() in SELF_NAMES || rawTitle.lowercase() in SELF_NAMES) return
-      rememberReplyBox(sbn.packageName, chat, n)
+      rememberReplyBox(sbn.packageName, chat, n, group)
 
       // Check if the owner himself just replied in this chat app (so server clears urgent alerts & marks handled)
       val selfMsg = lastSelfMessageOf(extras)
@@ -222,9 +222,9 @@ class VaNotificationListener : NotificationListenerService() {
     }
   }
 
-  private fun rememberReplyBox(pkg: String, sender: String, n: Notification) {
+  private fun rememberReplyBox(pkg: String, sender: String, n: Notification, group: Boolean = false) {
     val action = n.actions?.firstOrNull { a -> a.remoteInputs?.isNotEmpty() == true } ?: return
-    ReplyBoxes.put("notif:${pkg.take(30)}:$sender", action.actionIntent, action.remoteInputs)
+    ReplyBoxes.put("notif:${pkg.take(30)}:$sender", action.actionIntent, action.remoteInputs, group)
   }
 
   /** Returns (text, time) of the newest message sent by the owner ("You" / selfPerson) inside this chat notification, if any. */
@@ -284,7 +284,7 @@ class VaNotificationListener : NotificationListenerService() {
 }
 
 object ReplyBoxes {
-  private class Box(val intent: PendingIntent, val inputs: Array<RemoteInput>)
+  private class Box(val intent: PendingIntent, val inputs: Array<RemoteInput>, val group: Boolean = false)
 
   private val boxes = LinkedHashMap<String, Box>()  // oldest first, so the 200-box limit drops the oldest chat
   private val recentSent = ArrayDeque<Pair<String, Long>>()
@@ -301,7 +301,28 @@ object ReplyBoxes {
   // or a long chat name never finds its reply box again.
   private fun norm(key: String) = key.trim().take(80).trim()
 
-  @Synchronized fun put(key: String, intent: PendingIntent, inputs: Array<RemoteInput>) { val k = norm(key); boxes.remove(k); boxes[k] = Box(intent, inputs); if (boxes.size > 200) boxes.remove(boxes.keys.first()) }
+  @Synchronized fun put(key: String, intent: PendingIntent, inputs: Array<RemoteInput>, group: Boolean = false) { val k = norm(key); boxes.remove(k); boxes[k] = Box(intent, inputs, group); if (boxes.size > 200) boxes.remove(boxes.keys.first()) }
+
+  /** The app part of a reply-box key ("notif:<app>:<name>"). */
+  fun pkgOf(key: String): String = key.removePrefix("notif:").substringBefore(':')
+
+  /**
+   * Live reply boxes for one person's chat (never a group chat), for answering
+   * straight from our own note. The name must match the chat name; a phone
+   * number also matches the same number written another way (+880… / 01…).
+   */
+  @Synchronized fun keysFor(who: String): List<String> {
+    val want = who.trim()
+    if (want.isEmpty()) return emptyList()
+    val wantDigits = want.filter { it.isDigit() }
+    return boxes.entries.filter { (key, box) ->
+      if (box.group) return@filter false
+      val name = key.removePrefix("notif:").substringAfter(':', "")
+      if (name.equals(want, ignoreCase = true)) return@filter true
+      val digits = name.filter { it.isDigit() }
+      wantDigits.length >= 10 && digits.length >= 10 && digits.takeLast(10) == wantDigits.takeLast(10)
+    }.map { it.key }
+  }
 
   /** True if this chat currently has a live notification reply box (rescans active notifications once if needed). */
   fun hasOrRescan(key: String): Boolean {

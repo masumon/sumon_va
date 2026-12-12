@@ -38,7 +38,7 @@ type Envelope<T> = { data: T; message?: string };
 
 async function mtCall<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const r = await request<Envelope<T> & { detail?: unknown }>(method, path, body);
-  if (r.status === 0) throw new VaError(0, 'সার্ভারের সাথে সংযোগ হয়নি। ইন্টারনেট চালু করে আবার চেষ্টা করুন', 'offline');
+  if (r.status === 0) throw new VaError(0, 'সহকারীর সিস্টেমের সাথে সংযোগ হয়নি। ইন্টারনেট চালু করে আবার চেষ্টা করুন', 'offline');
   if (r.status === 401) throw new VaError(401, 'এই ফোনের অনুমতি বাতিল হয়েছে বা মেয়াদ শেষ। আবার জোড়া লাগান');
   if (r.status < 200 || r.status >= 300) {
     const detail = (r.data as { detail?: unknown } | null)?.detail;

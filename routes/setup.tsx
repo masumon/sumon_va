@@ -134,7 +134,7 @@ export default function SetupScreen() {
                       loading={busy === def.key}
                       onPress={() => void grant(def)}
                     />
-                    {def.key === 'notifications' && reason ? <AppButton variant="secondary" label={bn ? 'নোটিফিকেশন সেটিংস খুলুন' : 'Open notification settings'} onPress={() => { if (!openAppNotificationSettings()) showSnackbar(bn ? 'নোটিফিকেশন সেটিংস খোলা যায়নি' : 'Could not open notification settings', 'danger'); }} /> : null}
+                    {def.key === 'notifications' && reason ? <AppButton variant="secondary" label={bn ? 'জানানোর সেটিংস খুলুন' : 'Open notification settings'} onPress={() => { if (!openAppNotificationSettings()) showSnackbar(bn ? 'জানানোর সেটিংস খোলা যায়নি' : 'Could not open notification settings', 'danger'); }} /> : null}
                     {(!def.runtime && def.key !== 'service') || reason ? <AppButton variant="secondary" label={bn ? 'অ্যাপের তথ্য খুলুন' : 'Open app info'} onPress={() => { if (!openAppSettings()) showSnackbar(bn ? 'অ্যাপের তথ্যের পাতা খোলা যায়নি' : 'Could not open app info', 'danger'); }} /> : null}
                   </View>
                 ) : null}
@@ -145,12 +145,12 @@ export default function SetupScreen() {
       ))}
 
       <Card icon="connection" title={bn ? 'সংযোগের অবস্থা' : 'Connection health'}>
-        <Text>{bn ? 'পেছনে চলা সংযোগ: ' : 'Background sync: '}{s.serviceAlive ? (bn ? 'চালু ✓' : 'running ✓') : (bn ? 'বন্ধ' : 'stopped')}</Text>
-        <Text>{bn ? 'শেষবার সংযোগ হয়েছে: ' : 'Last successful sync: '}{s.lastOk ? formatBangladeshDateTime(new Date(s.lastOk), language) : (bn ? 'এখনও হয়নি' : 'not yet')}</Text>
-        <Text>{bn ? 'পাঠাতে বাকি (অফলাইন): ' : 'Waiting to upload (offline): '}{formatBangladeshNumber(s.queued, language)}</Text>
+        <Text>{bn ? 'পেছনে চলা সংযোগ: ' : 'Updating in background: '}{s.serviceAlive ? (bn ? 'চালু ✓' : 'running ✓') : (bn ? 'বন্ধ' : 'stopped')}</Text>
+        <Text>{bn ? 'শেষবার সংযোগ হয়েছে: ' : 'Last updated: '}{s.lastOk ? formatBangladeshDateTime(new Date(s.lastOk), language) : (bn ? 'এখনও হয়নি' : 'not yet')}</Text>
+        <Text>{bn ? 'পাঠাতে বাকি (ইন্টারনেট ছাড়া): ' : 'Waiting to send (no internet): '}{formatBangladeshNumber(s.queued, language)}</Text>
         {s.lastError ? <Text style={{ color: colors.danger }}>{s.lastError}</Text> : null}
         <View style={{ gap: 8, marginTop: 10 }}>
-          <AppButton variant="secondary" icon="sync" label={bn ? 'সংযোগ আবার চালু করুন' : 'Restart sync'} onPress={() => { startService(); void status.reload(); }} />
+          <AppButton variant="secondary" icon="sync" label={bn ? 'সংযোগ আবার চালু করুন' : 'Start updating again'} onPress={() => { startService(); void status.reload(); }} />
           <AppButton variant="secondary" icon="bell-ring-outline" label={bn ? 'জরুরি অ্যালার্ম পরীক্ষা (ফোন সাইলেন্টে রেখে চাপুন)' : 'Test urgent alarm (press while on silent)'} onPress={() => { testAlert(); showSnackbar(bn ? 'অ্যালার্ম বাজানো হয়েছে' : 'Alarm sent', 'info'); }} />
         </View>
       </Card>

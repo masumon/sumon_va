@@ -154,7 +154,7 @@ def ensure_worker(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | N
     mp = (cfg or {}).get("master_plan") or {}
     if bool(mp.get("emergency_stop")) or not bool((cfg or {}).get("enabled", True)):
         _stop_running_worker()
-        return {"ok": False, "reason": "switch_off", "note": "সহকারী বা ইমার্জেন্সি স্টপ বন্ধ — ওয়ার্কার থামানো হয়েছে"}
+        return {"ok": False, "reason": "switch_off", "note": "সহকারী বন্ধ বা জরুরি বন্ধ চালু — কাজের অংশ থামানো হয়েছে"}
     if not switches.is_on("live_call", cfg):
         _stop_running_worker()
         return {"ok": False, "reason": "switch_off", "note": "live_call সুইচ বন্ধ — মালিক চালু না করলে ওয়ার্কার চলবে না"}
@@ -170,7 +170,7 @@ def ensure_worker(cfg: dict[str, Any] | None = None, secrets: dict[str, str] | N
         import livekit.agents  # noqa: F401 — the worker cannot run without its runtime
     except ImportError:
         return {"ok": False, "reason": "livekit_not_installed",
-                "note": "livekit-agents ইনস্টল নেই — ওয়ার্কার চালানো যাবে না"}
+                "note": "দরকারি অংশ বসানো নেই — সরাসরি কলের কাজ চালানো যাবে না"}
     server_dir = str(Path(__file__).resolve().parents[3])
     try:
         _WORKER_PROC = subprocess.Popen(

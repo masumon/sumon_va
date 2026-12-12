@@ -32,14 +32,14 @@ export default function ProfileScreen() {
   // own saved names instead of an error page.
   if (!cid) {
     return (
-      <Page title={bn ? 'আমার তথ্য' : 'My profile'} subtitle={bn ? 'আপনার নাম ও পরিচিতি' : 'Your name and details'} back={bn ? 'আরও' : 'More'}>
+      <Page title={bn ? 'আমার তথ্য' : 'My details'} subtitle={bn ? 'আপনার নাম ও পরিচিতি' : 'Your name and details'} back={bn ? 'আরও' : 'More'}>
         <OwnerProfile />
       </Page>
     );
   }
 
   return (
-    <Page title={bn ? 'ব্যক্তির প্রোফাইল' : 'Person profile'} subtitle={bn ? 'সম্পর্ক ও নিয়ম' : 'Relationship and rules'} back={bn ? 'চ্যাট' : 'Chat'} onRefresh={detail.reload} refreshing={detail.loading && !!detail.data}>
+    <Page title={bn ? 'ব্যক্তির তথ্য' : 'Person details'} subtitle={bn ? 'সম্পর্ক ও নিয়ম' : 'Relationship and rules'} back={bn ? 'চ্যাট' : 'Chat'} onRefresh={detail.reload} refreshing={detail.loading && !!detail.data}>
       <Status loading={detail.loading && !detail.data} error={detail.data ? null : detail.error} onRetry={detail.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
       {c ? <ProfileBody key={c.id} contact={c} onSaved={detail.reload} /> : null}
     </Page>

@@ -86,3 +86,26 @@ def test_effective_mode_follows_platform_settings_but_never_beats_global_rules()
 def test_sanitise_keeps_only_known_platform_keys():
     out = wc.sanitize({"platforms": {"telegram": {"alerts": "off", "evil": 1}, "nope": {"enabled": False}}}, {"platforms": wc.DEFAULT_CONFIG["platforms"]})
     assert out["platforms"].keys() == {"telegram"} and out["platforms"]["telegram"] == {"alerts": "off"}
+
+
+def test_the_two_whatsapps_are_separate_platforms():
+    # Business: its own channel and the business app. Personal: only the personal app.
+    assert pf.platform_key(who("whatsapp")) == "whatsapp"
+    assert pf.platform_key(who("notif", "notif:com.whatsapp.w4b:Rahim")) == "whatsapp"
+    assert pf.platform_key(who("notif", "notif:com.whatsapp:Rahim")) == "whatsapp_personal"
+    assert "whatsapp_personal" in pf.KEYS
+    out = wc.sanitize({"platforms": {"whatsapp_personal": {"enabled": False}}}, {"platforms": wc.DEFAULT_CONFIG["platforms"]})
+    assert out["platforms"]["whatsapp_personal"] == {"enabled": False}
+
+
+def test_personal_settings_start_from_the_old_shared_block():
+    # Before the split one block governed both: a switched-off / quietened WhatsApp stays that way
+    # for the personal number until the owner changes a personal setting himself.
+    shared = {"platforms": {"whatsapp": {"enabled": False, "alerts": "off"}}}
+    personal = pf.settings_for(shared, "whatsapp_personal")
+    assert personal["enabled"] is False and personal["alerts"] == "off"
+    # Changing the personal switch alone leaves the business settings untouched, and vice versa.
+    split = {"platforms": {"whatsapp": {"enabled": False, "alerts": "off"}, "whatsapp_personal": {"enabled": True}}}
+    assert pf.settings_for(split, "whatsapp_personal")["enabled"] is True
+    assert pf.settings_for(split, "whatsapp_personal")["alerts"] == "off"  # not yet changed: still the shared choice
+    assert pf.settings_for(split, "whatsapp")["enabled"] is False

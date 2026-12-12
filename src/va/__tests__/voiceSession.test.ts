@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@jest/globals';
-import { consumeVoiceAutoListen, createVoiceAutoListenGuard, voiceListenHint, voiceListenPill } from '../voiceSession';
+import { consumeVoiceAutoListen, createVoiceAutoListenGuard, voiceListenHint, voiceListenPill, voicePanelState } from '../voiceSession';
 
 describe('voiceSession (one-tap auto-listen)', () => {
   test('খুললেই একবার নিজে শোনে — দ্বিতীয় মাইক-ট্যাপ লাগে না', () => {
@@ -38,5 +38,16 @@ describe('voiceSession (one-tap auto-listen)', () => {
     expect(voiceListenHint(true)).toContain('মাইকে চাপ দিলে শুনবে');
     expect(voiceListenHint(false)).toContain('once');
     expect(voiceListenPill(true)).toContain('খুললেই শুনবে');
+  });
+});
+
+describe('voicePanelState (শুনছি/ভাবছি/বলছি পরিষ্কার অবস্থা)', () => {
+  test('প্রতিটি অবস্থার সহজ বাংলা শিরোনাম ও নির্দেশ', () => {
+    expect(voicePanelState('listening', true)).toEqual({ title: 'শুনছি…', hint: 'এবার বলুন' });
+    expect(voicePanelState('thinking', true).title).toBe('ভাবছি…');
+    expect(voicePanelState('speaking', true).title).toBe('বলছি…');
+    expect(voicePanelState('speaking', true).hint).toContain('থামান');
+    expect(voicePanelState('idle', true).title).toBe('তৈরি আছি');
+    expect(voicePanelState('listening', false).title).toContain('Listening');
   });
 });

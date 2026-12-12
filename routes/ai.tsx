@@ -42,12 +42,12 @@ const PROVIDER_NAME: Record<ProviderKey, { bn: string; en: string }> = {
   cloudflare: { bn: 'Cloudflare (ফ্রি)', en: 'Cloudflare (Free)' },
   cohere: { bn: 'Cohere (ফ্রি)', en: 'Cohere (Free)' },
   vercel: { bn: 'Vercel (ফ্রি)', en: 'Vercel (Free)' },
-  openai: { bn: 'ChatGPT (পেইড)', en: 'ChatGPT (Paid)' },
-  deepseek: { bn: 'DeepSeek (পেইড)', en: 'DeepSeek (Paid)' },
-  anthropic: { bn: 'Claude (পেইড)', en: 'Claude (Paid)' },
-  xai: { bn: 'Grok (পেইড)', en: 'Grok (Paid)' },
+  openai: { bn: 'ChatGPT (টাকা লাগে)', en: 'ChatGPT (Paid)' },
+  deepseek: { bn: 'DeepSeek (টাকা লাগে)', en: 'DeepSeek (Paid)' },
+  anthropic: { bn: 'Claude (টাকা লাগে)', en: 'Claude (Paid)' },
+  xai: { bn: 'Grok (টাকা লাগে)', en: 'Grok (Paid)' },
   local: { bn: 'নিজের কম্পিউটার', en: 'Own computer' },
-  custom: { bn: 'অন্য (ঠিকানাসহ)', en: 'Other (with URL)' },
+  custom: { bn: 'অন্য (ঠিকানাসহ)', en: 'Other (with address)' },
 };
 const CAPS = ['0', '20', '50', '100', '300'] as const;
 const STATUS: Record<HubConn['status'], { bn: string; en: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
@@ -57,11 +57,11 @@ const STATUS: Record<HubConn['status'], { bn: string; en: string; tone: 'success
 
 function humanizeAiError(raw: string, bn: boolean): string {
   if (!bn || !raw) return raw;
-  if (/402|insufficient\s*balance|credit|billing/i.test(raw)) return 'এই AI-এর ব্যালেন্স বা ক্রেডিট শেষ হয়েছে (নতুন চাবি বা রিলোড লাগবে)।';
+  if (/402|insufficient\s*balance|credit|billing/i.test(raw)) return 'এই AI-এর জমা টাকা শেষ হয়েছে (নতুন চাবি বা টাকা জমা লাগবে)।';
   if (/429|rate\s*limit|quota|resource_exhausted|too many/i.test(raw)) return 'এই মুহূর্তে ফ্রি সীমা শেষ — কিছুক্ষণ বিশ্রাম শেষে নিজেই আবার চালু হবে।';
   if (/401|403|invalid.*key|unauthorized|forbidden/i.test(raw)) return 'AI চাবিটি সঠিক নয় বা মেয়াদ শেষ — নতুন চাবি বসান।';
-  if (/timeout|timed out|network|connect/i.test(raw)) return 'বাইরের AI সার্ভারে পৌঁছাতে দেরি হয়েছে — একটু পর আবার চেষ্টা হবে।';
-  if (/provider returned error/i.test(raw)) return 'বাইরের AI সার্ভারে সাময়িক ব্যস্ততা চলছে — অন্য AI দিয়ে কাজ চলছে।';
+  if (/timeout|timed out|network|connect/i.test(raw)) return 'বাইরের AI সেবায় পৌঁছাতে দেরি হয়েছে — একটু পর আবার চেষ্টা হবে।';
+  if (/provider returned error/i.test(raw)) return 'বাইরের AI সেবায় সাময়িক ব্যস্ততা চলছে — অন্য AI দিয়ে কাজ চলছে।';
   return raw;
 }
 
@@ -123,7 +123,7 @@ export default function AiScreen() {
           <Hero icon="brain" eyebrow={bn ? 'AI সংযোগ' : 'AI connection'} title={workingCount ? (bn ? `${num(workingCount, true)}টি AI সচল আছে` : `${workingCount} AI working`) : workingCount === 0 ? (bn ? 'কোনো AI চলছে না' : 'No AI working') : (bn ? 'AI অবস্থা জানা যায়নি' : 'AI status unknown')} subtitle={bn ? 'একটা ব্যস্ত হলে সহকারী নিজে অন্যটায় চলে যাবে। চাবি এখানে দেখানো হয় না।' : 'If one is busy, the assistant moves to the next by itself. Keys are never shown here.'}>
             <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
               <HeroStat value={formatBangladeshNumber(h.today?.count ?? 0, language)} label={bn ? 'আজকের ব্যবহার' : 'Used today'} />
-              <HeroStat value={formatBangladeshNumber(h.today?.paid ?? 0, language)} label={bn ? 'পেইড ব্যবহার' : 'Paid use'} />
+              <HeroStat value={formatBangladeshNumber(h.today?.paid ?? 0, language)} label={bn ? 'টাকা দিয়ে ব্যবহার' : 'Paid use'} />
               <HeroStat value={formatBangladeshNumber(hubConns?.length ?? 0, language)} label={bn ? 'সংযোগ' : 'Connections'} />
             </View>
           </Hero>
@@ -143,7 +143,7 @@ export default function AiScreen() {
           {hubConns && hubConns.length > 0 && h.best ? (
             <Card icon="auto-fix" title={bn ? 'কোন কাজে কোন AI এখন সেরা' : 'Best AI for each job'}>
               <Text style={{ fontSize: 12.5, color: colors.textSecondary, marginBottom: 6 }}>
-                {bn ? 'একটি AI-এর সীমা শেষ হলে বা বন্ধ থাকলে সঙ্গে সঙ্গে পরের AI কাজ করবে। প্রতি ২০ মিনিটে নিজে থেকেই পরীক্ষা হয়।' : 'If one AI hits a limit or fails, the next takes over automatically. Health is checked every 20 minutes.'}
+                {bn ? 'একটি AI-এর সীমা শেষ হলে বা বন্ধ থাকলে সঙ্গে সঙ্গে পরের AI কাজ করবে। প্রতি ২০ মিনিটে নিজে থেকেই পরীক্ষা হয়।' : 'If one AI hits a limit or fails, the next takes over automatically. It is checked every 20 minutes.'}
               </Text>
               {([
                 ['chat', bn ? 'দ্রুত উত্তর ও চ্যাট' : '💬 Fast chat'],
@@ -168,18 +168,18 @@ export default function AiScreen() {
               <Card key={c.id} title={`${bn ? num(i + 1, true) : i + 1}. ${c.label || c.provider}`}>
                 <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
                   <AppBadge tone={st.tone} label={bn ? st.bn : st.en} />
-                  <AppBadge tone={c.tier === 'free' ? 'success' : 'warning'} label={c.tier === 'free' ? (bn ? 'ফ্রি' : 'Free') : (bn ? 'পেইড' : 'Paid')} />
+                  <AppBadge tone={c.tier === 'free' ? 'success' : 'warning'} label={c.tier === 'free' ? (bn ? 'ফ্রি' : 'Free') : (bn ? 'টাকা লাগে' : 'Paid')} />
                   <AppBadge tone="neutral" label={bn ? `আজ ${num(c.used_today, true)}টি` : `${c.used_today} today`} />
                 </View>
                 <Text style={{ opacity: 0.7, fontSize: 12 }}>{c.hint}{c.checked_at ? ` · ${bn ? 'পরীক্ষা' : 'tested'} ${formatBangladeshDateTime(c.checked_at, language)}` : ''}</Text>
-                {c.note ? <Text style={{ color: st.tone === 'danger' ? colors.danger : st.tone === 'success' ? colors.success : st.tone === 'warning' ? colors.warning : colors.textMuted, fontSize: 12, marginTop: 4 }}>{c.note.replace(/^\d+(?=টি মডেল)/, (d) => num(Number(d), bn))}</Text> : null}
+                {c.note ? <Text style={{ color: st.tone === 'danger' ? colors.danger : st.tone === 'success' ? colors.success : st.tone === 'warning' ? colors.warning : colors.textMuted, fontSize: 12, marginTop: 4 }}>{c.note.replace(/^\d+(?=টি (?:বুদ্ধি|মডেল))/, (d) => num(Number(d), bn))}</Text> : null}
                 {c.last_error ? <Text style={{ opacity: 0.65, fontSize: 12, marginTop: 2 }}>{bn ? 'শেষ অবস্থা: ' : 'Last error: '}{humanizeAiError(c.last_error, bn)}</Text> : null}
                 <ToggleRow label={bn ? 'এই সংযোগ চালু রাখুন' : 'Keep this connection on'} value={c.enabled} onChange={(v) => void act(c.id, () => va.aiPatch(c.id, { enabled: v }))} />
                 <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
                   <AppButton variant="secondary" label={bn ? 'পরীক্ষা করুন' : 'Test'} icon="flash-outline" loading={busy === c.id} onPress={() => void act(c.id, () => va.aiTest(c.id), bn ? 'পরীক্ষা হয়েছে' : 'Tested')} />
                   <AppButton variant="secondary" label="↑" accessibilityLabel={bn ? 'ওপরে তুলুন (আগে ব্যবহার হবে)' : 'Move up (used earlier)'} disabled={i === 0} onPress={() => void act(c.id, () => va.aiPatch(c.id, { move: -1 }))} />
                   <AppButton variant="secondary" label="↓" accessibilityLabel={bn ? 'নিচে নামান (পরে ব্যবহার হবে)' : 'Move down (used later)'} disabled={i === (hubConns?.length ?? 0) - 1} onPress={() => void act(c.id, () => va.aiPatch(c.id, { move: 1 }))} />
-                  <AppButton variant="secondary" label={c.tier === 'free' ? (bn ? 'পেইড হিসেবে রাখুন' : 'Mark paid') : (bn ? 'ফ্রি হিসেবে রাখুন' : 'Mark free')} onPress={() => void act(c.id, () => va.aiPatch(c.id, { tier: c.tier === 'free' ? 'paid' : 'free' }))} />
+                  <AppButton variant="secondary" label={c.tier === 'free' ? (bn ? 'টাকার হিসেবে রাখুন' : 'Mark paid') : (bn ? 'ফ্রি হিসেবে রাখুন' : 'Mark free')} onPress={() => void act(c.id, () => va.aiPatch(c.id, { tier: c.tier === 'free' ? 'paid' : 'free' }))} />
                   <AppButton variant="danger" label={bn ? 'মুছুন' : 'Remove'} onPress={() => setDrop(c)} />
                 </View>
               </Card>
@@ -192,8 +192,8 @@ export default function AiScreen() {
               {bn ? 'সহজ ৩ ধাপ: ১. নিচে ফ্রি সেবা বেছে নিন → ২. লিংকে গিয়ে চাবি কপি করুন → ৩. “পেস্ট করে চালু করুন” চাপুন।' : '3 easy steps: Pick a free service → copy a key → tap “Paste & Connect”.'}
             </Text>
             <ChipGroup<ProviderKey> label={bn ? 'প্রধান ফ্রি সেবা (না জানলে প্রথমটাই রাখুন)' : 'Main free services (keep the first if unsure)'} options={PRIMARY_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={(p) => { if (p) setProvider(p); }} />
-            <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (অন্যান্য ফ্রি ও পেইড AI)' : 'Show more services (other free & paid AI)'}>
-              <ChipGroup<ProviderKey> label={bn ? 'অন্যান্য ও পেইড সেবা' : 'Other & paid services'} options={EXTRA_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={(p) => { if (p) setProvider(p); }} />
+            <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (অন্যান্য ফ্রি ও টাকার AI)' : 'Show more services (other free & paid AI)'}>
+              <ChipGroup<ProviderKey> label={bn ? 'অন্যান্য ও টাকার সেবা' : 'Other & paid services'} options={EXTRA_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={(p) => { if (p) setProvider(p); }} />
             </MoreBox>
             {guide ? (
               <View style={{ marginTop: 10, gap: 6 }}>
@@ -203,7 +203,7 @@ export default function AiScreen() {
                 {guide.keyHint ? <Text style={{ fontSize: 13, opacity: 0.85 }}>{bn ? 'চাবি চেনার উপায়: ' : 'How to recognise the key: '}{guide.keyHint}</Text> : null}
                 <AppButton variant="secondary" icon="open-in-new" label={guide.linkLabel} onPress={() => void Linking.openURL(guide.link).catch(() => showSnackbar(bn ? 'লিংক খোলা গেল না' : 'Could not open the link', 'danger'))} />
               </View>
-            ) : provider === 'auto' ? <Text style={{ marginTop: 8, fontSize: 13, opacity: 0.85 }}>{bn ? 'কী করবেন: ওপরে সেবার নাম বাছুন, তাহলে চাবি পাওয়ার ধাপ ও লিংক দেখাবে। ফ্রি-র জন্য Gemini বা Groq সবচেয়ে সহজ।' : 'Pick a provider above to see the steps and the link. Gemini or Groq are the easiest free ones.'}</Text> : null}
+            ) : provider === 'auto' ? <Text style={{ marginTop: 8, fontSize: 13, opacity: 0.85 }}>{bn ? 'কী করবেন: ওপরে সেবার নাম বাছুন, তাহলে চাবি পাওয়ার ধাপ ও লিংক দেখাবে। ফ্রি-র জন্য Gemini বা Groq সবচেয়ে সহজ।' : 'Pick a service above to see the steps and the link. Gemini or Groq are the easiest free ones.'}</Text> : null}
             <Text style={{ marginTop: 8, marginBottom: 4, fontSize: 12, color: colors.textSecondary }}>{bn ? 'গোপন AI চাবি (লেখার সময় দেখা যাবে না)' : 'Secret AI key (hidden while you type)'}</Text>
             <AppTextInput value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="AIza… / gsk_… / csk-… / hf_…" accessibilityLabel={bn ? 'গোপন AI চাবি' : 'Secret AI key'} style={{ minHeight: 56, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted, color: colors.textPrimary, borderRadius: 18, paddingHorizontal: 14, marginBottom: 8, fontSize: 15 }} />
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
@@ -241,7 +241,7 @@ export default function AiScreen() {
             <View style={{ marginTop: 10 }}><AppButton label={bn ? 'যোগ করুন ও পরীক্ষা করুন' : 'Add and test'} icon="plus" loading={busy === 'add'} disabled={!canAdd} onPress={() => void act('add', async () => { await va.aiAdd({ key: key.trim(), provider, label: label.trim(), base_url: needsUrl ? baseUrl : undefined, account_id: provider === 'cloudflare' ? accountId : undefined }); setKey(''); setLabel(''); setBaseUrl(''); setAccountId(''); }, bn ? 'যোগ হয়েছে' : 'Added')} /></View>
           </Card>
 
-          <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (পেইড নিয়ম, ফোনের মডেল ও পরীক্ষা)' : 'Show more details (paid rule, on-phone model & test)'}>
+          <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (টাকার নিয়ম, ফোনের ছোট বুদ্ধি ও পরীক্ষা)' : 'Show more details (paid rule, on-phone small brain & test)'}>
             <Card icon="wallet-outline" title={bn ? 'টাকা লাগে এমন AI-এর নিয়ম' : 'Paid AI rule'}>
               <ToggleRow label={bn ? 'ফ্রি শেষ হলে টাকার AI ব্যবহার করবে' : 'Use paid AI when free runs out'} hint={bn ? 'বন্ধ থাকলে শুধু ফ্রি AI চলবে, টাকা লাগবে না।' : 'Off means free AI only.'} value={h.prefs?.allow_paid ?? false} onChange={(v) => void act('prefs', () => va.aiPrefs({ allow_paid: v }))} />
               {h.prefs?.allow_paid ? <ChipGroup<(typeof CAPS)[number]> label={bn ? 'দিনে সর্বোচ্চ কতবার টাকার AI চলবে' : 'Paid use per day, at most'} options={CAPS} value={String(h.prefs?.paid_daily_cap ?? 0) as (typeof CAPS)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void act('prefs', () => va.aiPrefs({ paid_daily_cap: Number(c) })); }} /> : null}
@@ -335,8 +335,8 @@ function OnDeviceCard() {
       });
 
   const blockedWhy = !llama
-    ? (bn ? 'এই অ্যাপে ফোনের ছোট মডেলের অংশ এখনো বসানো হয়নি' : 'The on-phone model runtime is not in this app yet')
-    : (bn ? 'যাচাই করা মডেলের তথ্য এখনো বসানো হয়নি, তাই ছোট মডেল চালু করা যাবে না' : 'Verified model details are not set yet, so the small model cannot be turned on');
+    ? (bn ? 'এই অ্যাপে ফোনের ছোট বুদ্ধির অংশ এখনো বসানো হয়নি' : 'The on-phone small brain part is not in this app yet')
+    : (bn ? 'যাচাই করা বুদ্ধির তথ্য এখনো বসানো হয়নি, তাই ছোট বুদ্ধি চালু করা যাবে না' : 'Checked small-brain details are not set yet, so the small brain cannot be turned on');
 
   const toggle = async (on: boolean) => {
     if (!canUse) {
@@ -364,12 +364,12 @@ function OnDeviceCard() {
         onProgress: ({ bytesWritten, totalBytes }) => setProgress(downloadProgressBn(bytesWritten, totalBytes > 0 ? totalBytes : exactBytes)),
       });
       setFileInfo(modelFileInfo());
-      showSnackbar(bn ? 'মডেল নামানো হয়েছে — যাচাই শেষ না হওয়া পর্যন্ত ব্যবহার হবে না' : 'Model downloaded — it will not be used until verification finishes', 'info');
+      showSnackbar(bn ? 'ছোট বুদ্ধি নামানো হয়েছে — যাচাই শেষ না হওয়া পর্যন্ত ব্যবহার হবে না' : 'Small brain downloaded — it will not be used until checking finishes', 'info');
     } catch (e) {
       try { if (part.exists) part.delete(); } catch { /* ignore */ }
       setFileInfo(modelFileInfo());
       setFailed(true);
-      showSnackbar(e instanceof Error ? e.message : (bn ? 'মডেল নামানো যায়নি — ইন্টারনেট দেখে আবার চেষ্টা করুন' : 'Download failed — check internet and retry'), 'danger');
+      showSnackbar(e instanceof Error ? e.message : (bn ? 'ছোট বুদ্ধি নামানো যায়নি — ইন্টারনেট দেখে আবার চেষ্টা করুন' : 'Download failed — check internet and retry'), 'danger');
     } finally {
       setDownloading(false);
     }
@@ -378,20 +378,20 @@ function OnDeviceCard() {
   const sizeLabel = ON_DEVICE_MODEL.exactBytes !== null ? `${num(Math.round(ON_DEVICE_MODEL.exactBytes / (1024 * 1024)), bn)} MB` : null;
   const canDownload = canUse && enabled && !downloading && !recordMatches;
   const stateNote = state === 'blocked'
-    ? (bn ? 'যাচাই করা মডেলের তথ্য (নির্দিষ্ট সংস্করণ, exact আকার ও হ্যাশ) বসানো হয়নি — তাই ডাউনলোড ও সুইচ দুটোই বন্ধ। ফোনে কোনো ফাইল থাকলেও তা ব্যবহার হবে না।' : 'Verified model details (pinned revision, exact size and hash) are not set — download and the switch stay off. Any file already on the phone will not be used.')
+    ? (bn ? 'যাচাই করা বুদ্ধির তথ্য (নির্দিষ্ট সংস্করণ, ঠিক আকার ও যাচাইয়ের সংকেত) বসানো হয়নি — তাই নামানো ও সুইচ দুটোই বন্ধ। ফোনে কোনো ফাইল থাকলেও তা ব্যবহার হবে না।' : 'Checked small-brain details (fixed version, exact size and safety check) are not set — download and the switch stay off. Any file already on the phone will not be used.')
     : state === 'unavailable'
-      ? (bn ? 'এই অ্যাপে ছোট মডেল চালানোর অংশ নেই — ডাউনলোড ও সুইচ বন্ধ।' : 'This build has no small-model runtime — download and the switch stay off.')
+      ? (bn ? 'এই অ্যাপে ছোট বুদ্ধি চালানোর অংশ নেই — নামানো ও সুইচ বন্ধ।' : 'This version has no small-brain part — download and the switch stay off.')
       : state === 'verifying'
-        ? (bn ? 'ফাইল আছে, কিন্তু যাচাই শেষ হয়নি — মডেলটি এখনো তৈরি নয়, ব্যবহারও হচ্ছে না।' : 'A file is present but verification has not finished — the model is not ready and is not being used.')
+        ? (bn ? 'ফাইল আছে, কিন্তু যাচাই শেষ হয়নি — বুদ্ধিটি এখনো তৈরি নয়, ব্যবহারও হচ্ছে না।' : 'A file is present but checking has not finished — the small brain is not ready and is not being used.')
         : state === 'shadow'
-          ? (bn ? 'যাচাইয়ের রেকর্ড মিলেছে, তবু এটি শুধু পরীক্ষামূলক (shadow) — উত্তর পাঠায় না, তৈরি বলে ধরা হয় না।' : 'The verification record matches, but this is shadow testing only — it sends no replies and is not counted as ready.')
+          ? (bn ? 'যাচাইয়ের রেকর্ড মিলেছে, তবু এটি শুধু পরীক্ষামূলক (নীরব পরীক্ষা) — উত্তর পাঠায় না, তৈরি বলে ধরা হয় না।' : 'The checking record matches, but this is quiet testing only — it sends no replies and is not counted as ready.')
           : null;
 
   return (
-    <Card icon="cellphone" title={bn ? 'ফোনের ছোট মডেল (পরীক্ষামূলক)' : 'On-phone small model (experimental)'}>
+    <Card icon="cellphone" title={bn ? 'ফোনের ছোট বুদ্ধি (পরীক্ষামূলক)' : 'On-phone small brain (testing)'}>
       <Text style={{ fontSize: 13, lineHeight: 20, color: colors.textPrimary }}>
         {bn
-          ? 'চালু হলে শুধু সংকীর্ণ লেখার কাজে সাহায্য করবে — বিষয় বাছাই, তারিখ/টাকার অঙ্ক বের করা আর ছোট সারাংশ। চূড়ান্ত উত্তর কখনো লেখে না, আর ভয়েস বা ছবি ফোনে বোঝার কাজ এই মডেল করে না। বাংলা/সিলেটি কতটা ভালো বুঝবে, তা এখনো পরীক্ষা হয়নি।'
+          ? 'চালু হলে শুধু সংকীর্ণ লেখার কাজে সাহায্য করবে — বিষয় বাছাই, তারিখ/টাকার অঙ্ক বের করা আর ছোট সারাংশ। চূড়ান্ত উত্তর কখনো লেখে না, আর ভয়েস বা ছবি ফোনে বোঝার কাজ এই বুদ্ধি করে না। বাংলা/সিলেটি কতটা ভালো বুঝবে, তা এখনো পরীক্ষা হয়নি।'
           : 'If enabled, it only helps with narrow text jobs — topic sorting, date/money extraction and short summaries. It never writes the final reply, and it does not understand voice or photos on the phone. Bangla/Sylheti quality is unverified.'}
       </Text>
       <Text style={{ fontSize: 13, fontWeight: '700', marginTop: 8, color: state === 'hot' ? colors.warning : colors.textPrimary }}>
@@ -403,8 +403,8 @@ function OnDeviceCard() {
       ))}
       <View style={{ marginTop: 10 }}>
         <ToggleRow
-          label={bn ? 'ফোনের ছোট মডেল চালু' : 'On-phone model on'}
-          hint={canUse ? (bn ? 'বন্ধ থাকলে সব কাজ ক্লাউড AI-ই করবে।' : 'Off = cloud AI does everything.') : blockedWhy}
+          label={bn ? 'ফোনের ছোট বুদ্ধি চালু' : 'On-phone small brain on'}
+          hint={canUse ? (bn ? 'বন্ধ থাকলে সব কাজ ইন্টারনেটের AI-ই করবে।' : 'Off = internet AI does everything.') : blockedWhy}
           value={canUse && enabled}
           onChange={(v) => void toggle(v)}
         />
@@ -415,23 +415,23 @@ function OnDeviceCard() {
           label={downloading
             ? (bn ? `নামছে… ${progress}` : `Downloading… ${progress}`)
             : sizeLabel
-              ? (bn ? `মডেল নামান (${sizeLabel})` : `Download model (${sizeLabel})`)
-              : (bn ? 'মডেল নামান (এখন বন্ধ)' : 'Download model (unavailable yet)')}
+              ? (bn ? `ছোট বুদ্ধি নামান (${sizeLabel})` : `Download small brain (${sizeLabel})`)
+              : (bn ? 'ছোট বুদ্ধি নামান (এখন বন্ধ)' : 'Download small brain (unavailable yet)')}
           loading={downloading}
           disabled={!canDownload}
           onPress={() => void download()}
         />
         <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 6 }}>
           {canDownload
-            ? (bn ? 'ওয়াই-ফাইয়ে নামানো ভালো। নামানোর পর যাচাই শেষ না হলে মডেল ব্যবহার হবে না।' : 'Wi-Fi is best. After downloading, the model is not used until verification finishes.')
+            ? (bn ? 'ওয়াই-ফাইয়ে নামানো ভালো। নামানোর পর যাচাই শেষ না হলে ছোট বুদ্ধি ব্যবহার হবে না।' : 'Wi-Fi is best. After downloading, the small brain is not used until checking finishes.')
             : recordMatches
-              ? (bn ? 'যাচাইয়ের রেকর্ড মিলেছে — আবার নামানোর দরকার নেই।' : 'Verification record matches — no need to download again.')
-              : (bn ? 'যাচাই করা মডেলের তথ্য ও ফোনের অংশ দুটোই তৈরি হলে ডাউনলোড চালু হবে।' : 'Download turns on only when verified model details and the phone runtime are both ready.')}
+              ? (bn ? 'যাচাইয়ের রেকর্ড মিলেছে — আবার নামানোর দরকার নেই।' : 'Checking record matches — no need to download again.')
+              : (bn ? 'যাচাই করা বুদ্ধির তথ্য ও ফোনের অংশ দুটোই তৈরি হলে নামানো চালু হবে।' : 'Download turns on only when checked small-brain details and the phone part are both ready.')}
         </Text>
       </View>
       {thermal >= HEAT_THERMAL_STOP ? (
         <Text style={{ fontSize: 12.5, color: colors.warning, marginTop: 6 }}>
-          {bn ? 'ফোন গরম — ছোট মডেল আপাতত থেমে আছে, ঠান্ডা হলে আবার চলবে।' : 'Phone is hot — the small model is paused until it cools down.'}
+          {bn ? 'ফোন গরম — ছোট বুদ্ধি আপাতত থেমে আছে, ঠান্ডা হলে আবার চলবে।' : 'Phone is hot — the small brain is paused until it cools down.'}
         </Text>
       ) : null}
     </Card>

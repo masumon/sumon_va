@@ -52,7 +52,7 @@ function CallSettingsForm({ bn, line, cl, onSaved }: { bn: boolean; line: CallLi
     try {
       const r = await va.connectCallLine();
       onSaved();
-      showSnackbar(r.ok ? (bn ? 'লাইন সার্ভারে যুক্ত হয়েছে' : 'Line connected on the server') : (r.note || (bn ? 'লাইন যুক্ত হয়নি' : 'Not connected')), r.ok ? 'success' : 'info');
+      showSnackbar(r.ok ? (bn ? 'লাইন সহকারীর সিস্টেমে যুক্ত হয়েছে' : 'Line connected') : (r.note || (bn ? 'লাইন যুক্ত হয়নি' : 'Not connected')), r.ok ? 'success' : 'info');
     } catch (e) {
       showSnackbar(e instanceof Error ? e.message : '', errTone(e));
     }
@@ -62,8 +62,8 @@ function CallSettingsForm({ bn, line, cl, onSaved }: { bn: boolean; line: CallLi
     <>
       <View style={{ gap: 10, marginTop: 8 }}>
         <Field label={bn ? 'নম্বর' : 'Number'} value={number} onChangeText={setNumber} keyboardType="phone-pad" />
-        <Field label={bn ? 'Brilliant লাইনের ঠিকানা (SIP সার্ভার)' : 'Brilliant line address (SIP server)'} value={sipServer} onChangeText={setSipServer} placeholder="sip.brilliant.com.bd" />
-        <Field label={bn ? 'Brilliant লাইনের নাম (SIP ইউজারনেম)' : 'Brilliant line name (SIP username)'} value={sipUser} onChangeText={setSipUser} />
+        <Field label={bn ? 'Brilliant লাইনের ঠিকানা (SIP)' : 'Brilliant line address (SIP)'} value={sipServer} onChangeText={setSipServer} placeholder="sip.brilliant.com.bd" />
+        <Field label={bn ? 'Brilliant লাইনের নাম (SIP ব্যবহারকারীর নাম)' : 'Brilliant line name (SIP username)'} value={sipUser} onChangeText={setSipUser} />
         <Field label={bn ? 'Brilliant লাইনের পাসওয়ার্ড (SIP)' : 'Brilliant line password (SIP)'} value={sipPass} onChangeText={setSipPass} secure autofill="password" hint={cl?.sip_set ? (bn ? 'আগে দেওয়া আছে — বদলাতে চাইলে নতুনটা লিখুন' : 'Already saved — type a new one only to change it') : undefined} />
         <Field label={bn ? 'কল চালানোর ঠিকানা (LiveKit)' : 'Call service address (LiveKit)'} value={lkUrl} onChangeText={setLkUrl} placeholder="wss://…" />
         <Field label={bn ? 'কল চালানোর চাবি (LiveKit)' : 'Call service key (LiveKit)'} value={lkKey} onChangeText={setLkKey} secure hint={bn ? 'চাবি লেখার সময় দেখা যাবে না।' : 'The key stays hidden while you type.'} />
@@ -74,7 +74,7 @@ function CallSettingsForm({ bn, line, cl, onSaved }: { bn: boolean; line: CallLi
         <View style={{ gap: 4, marginTop: 6 }}>
           <Text style={{ lineHeight: 22 }}>{cl.sip_set ? '✓' : '○'} {bn ? 'Brilliant লাইনের তথ্য দেওয়া হয়েছে' : 'Brilliant line details saved'}</Text>
           <Text style={{ lineHeight: 22 }}>{cl.livekit_set ? '✓' : '○'} {bn ? 'কল চালানোর তথ্য দেওয়া হয়েছে' : 'Call service details saved'}</Text>
-          <Text style={{ lineHeight: 22 }}>{cl.trunk_connected ? '✓' : '○'} {bn ? 'লাইন সার্ভারে যুক্ত' : 'Line connected on the server'}</Text>
+          <Text style={{ lineHeight: 22 }}>{cl.trunk_connected ? '✓' : '○'} {bn ? 'লাইন সহকারীর সিস্টেমে যুক্ত' : 'Line connected'}</Text>
           {cl.missing.length ? <Text style={{ lineHeight: 22, opacity: 0.8 }}>{bn ? 'কিছু তথ্য এখনো বাকি আছে — ওপরের ঘরগুলো পূরণ করুন।' : 'Some details are still missing — fill in the boxes above.'}</Text> : null}
         </View>
       ) : null}
@@ -182,11 +182,11 @@ export default function MasterPlanScreen() {
   const liveCallOn = c?.master_plan?.live_call ?? cl?.switch_on ?? false;
 
   return (
-    <Page title={bn ? 'সব ব্যবস্থা (মাস্টার প্ল্যান)' : 'Everything (master plan)'} subtitle={bn ? 'বার্তা, কল, কাজ — সব এক নজরে' : 'Messages, calls and work at a glance'} back={bn ? 'সেটিং ও হিসাব' : 'Settings & records'} onRefresh={() => { void st.reload(); void acfg.reload(); }} refreshing={st.loading && !!d} bottomPadding={48}>
+    <Page title={bn ? 'সব ব্যবস্থা' : 'Everything'} subtitle={bn ? 'বার্তা, কল, কাজ — সব এক নজরে' : 'Messages, calls and work at a glance'} back={bn ? 'সেটিং ও হিসাব' : 'Settings & records'} onRefresh={() => { void st.reload(); void acfg.reload(); }} refreshing={st.loading && !!d} bottomPadding={48}>
       <Status loading={st.loading && !d} error={d ? null : st.error} onRetry={st.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {d ? (
         <>
-          <Hero icon="clipboard-check-outline" eyebrow={bn ? 'মাস্টার প্ল্যান' : 'Master plan'} title={bn ? 'পুরো ব্যবস্থা এক নজরে' : 'Everything at a glance'} subtitle={bn ? 'কী করবেন: জরুরি হলে সবার আগে “জরুরি সব থামান” সুইচটি দেখুন। বাকি সব এখানেই সাজানো।' : 'In an emergency, the stop switch below comes first. Everything else is arranged here.'} />
+          <Hero icon="clipboard-check-outline" eyebrow={bn ? 'সব ব্যবস্থা' : 'Everything'} title={bn ? 'পুরো ব্যবস্থা এক নজরে' : 'Everything at a glance'} subtitle={bn ? 'কী করবেন: জরুরি হলে সবার আগে “জরুরি সব থামান” সুইচটি দেখুন। বাকি সব এখানেই সাজানো।' : 'In an emergency, the stop switch below comes first. Everything else is arranged here.'} />
           <Card icon="account-outline" title={bn ? 'সহকারীর পরিচয়' : 'Assistant identity'}>
             <Text style={{ lineHeight: 24 }}>{d.identity}</Text>
           </Card>
@@ -239,23 +239,23 @@ export default function MasterPlanScreen() {
             </Card>
           ) : null}
 
-          <Card icon="forum-outline" title={bn ? 'মাধ্যমে নিজে উত্তর' : 'Automatic replies by channel'}>
-            <ToggleRow icon="send-outline" label={bn ? 'Telegram-এ নিজে উত্তর' : 'Telegram auto-reply'} hint={bn ? 'চালু: Telegram বার্তার উত্তর সহকারী নিজে পাঠাবে। বন্ধ: শুধু আপনাকে জানাবে।' : 'When on, the assistant answers Telegram messages itself.'} value={tgAuto} onChange={(v) => void savePatch({ channels: { telegram: { enabled: true, auto: v } } })} />
-            <ToggleRow icon="message-text-outline" label={bn ? 'SMS-এ নিজে উত্তর' : 'SMS auto-reply'} hint={bn ? 'চালু: সাধারণ SMS-এর উত্তর নিজে পাঠাবে (ব্যাংক/OTP SMS-এ কখনো নয়)। বন্ধ: শুধু জমা রাখবে।' : 'When on, the assistant answers ordinary SMS itself (never bank/OTP SMS).'} value={smsAuto} onChange={(v) => void savePatch({ channels: { device: { enabled: true, auto_sms: v } } })} />
+          <Card icon="forum-outline" title={bn ? 'মাধ্যমে নিজে উত্তর' : 'Automatic replies by way'}>
+            <ToggleRow icon="send-outline" label={bn ? 'Telegram-এ নিজে উত্তর' : 'Telegram: replies by itself'} hint={bn ? 'চালু: Telegram বার্তার উত্তর সহকারী নিজে পাঠাবে। বন্ধ: শুধু আপনাকে জানাবে।' : 'When on, the assistant answers Telegram messages itself.'} value={tgAuto} onChange={(v) => void savePatch({ channels: { telegram: { enabled: true, auto: v } } })} />
+            <ToggleRow icon="message-text-outline" label={bn ? 'SMS-এ নিজে উত্তর' : 'SMS: replies by itself'} hint={bn ? 'চালু: সাধারণ SMS-এর উত্তর নিজে পাঠাবে (ব্যাংক/OTP SMS-এ কখনো নয়)। বন্ধ: শুধু জমা রাখবে।' : 'When on, the assistant answers ordinary SMS itself (never bank/OTP SMS).'} value={smsAuto} onChange={(v) => void savePatch({ channels: { device: { enabled: true, auto_sms: v } } })} />
             <Text style={{ fontSize: 12.5, lineHeight: 19, color: colors.textSecondary, marginTop: 4 }}>
               {bn
-                ? 'IMO নোট: IMO থেকে আসা বার্তা শুধু ইনবক্সে দেখা ও জানানোর জন্য; নিরাপদ রাখতে সরাসরি নিজে উত্তর পাঠানো হয় না।'
+                ? 'IMO নোট: IMO থেকে আসা বার্তা শুধু বার্তার বাক্সে দেখা ও জানানোর জন্য; নিরাপদ রাখতে সরাসরি নিজে উত্তর পাঠানো হয় না।'
                 : 'Note: IMO messages are collected and alerted safely without auto-sending.'}
             </Text>
           </Card>
 
           <Card icon="phone-outline" title={bn ? 'কলের ব্যবস্থা (Brilliant লাইন)' : 'Call setup (Brilliant line)'}>
-            <ToggleRow icon="phone-outline" label={bn ? 'লাইভ কল চালু' : 'Live calls on'} hint={bn ? 'এই সুইচ চালু না থাকলে কোনো কল হবে না — সব তথ্য দেওয়া থাকলেও।' : 'No call happens while this switch is off, even with every detail saved.'} value={liveCallOn} onChange={(v) => void savePatch({ master_plan: { live_call: v } })} />
-            <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (কলের লাইন ও সার্ভার সেটিং)' : 'Show more details (call line & server setup)'}>
+            <ToggleRow icon="phone-outline" label={bn ? 'সরাসরি কল চালু' : 'Live calls on'} hint={bn ? 'এই সুইচ চালু না থাকলে কোনো কল হবে না — সব তথ্য দেওয়া থাকলেও।' : 'No call happens while this switch is off, even with every detail saved.'} value={liveCallOn} onChange={(v) => void savePatch({ master_plan: { live_call: v } })} />
+            <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (কলের লাইন ও সহকারীর সিস্টেম সেটিং)' : 'Show more details (call line & assistant setup)'}>
               <Text style={{ lineHeight: 22, opacity: 0.85 }}>
                 {bn
-                  ? 'কী করবেন: Brilliant থেকে পাওয়া তথ্য নিচে বসান। এই লাইন সার্ভারে থাকে — Brilliant অ্যাপ বন্ধ থাকলেও, ফোন বন্ধ থাকলেও এই নম্বরে কল এলে সহকারী ধরবে ও কথা বলবে।'
-                  : 'This line lives on the server — even with the Brilliant app closed and the phone off, calls to this number are answered by the secretary. Paste the SIP details from Brilliant below.'}
+                  ? 'কী করবেন: Brilliant থেকে পাওয়া তথ্য নিচে বসান। এই লাইন সহকারীর সিস্টেমে থাকে — Brilliant অ্যাপ বন্ধ থাকলেও, ফোন বন্ধ থাকলেও এই নম্বরে কল এলে সহকারী ধরবে ও কথা বলবে।'
+                  : 'This line lives in the assistant system — even with the Brilliant app closed and the phone off, calls to this number are answered by the secretary. Paste the SIP details from Brilliant below.'}
               </Text>
               {c ? <CallSettingsForm key={`${c.call_line?.number ?? ''}|${c.call_line?.sip_server ?? ''}|${cl?.trunk_id ?? ''}`} bn={bn} line={c.call_line ?? {}} cl={cl} onSaved={reloadAll} /> : null}
               <Text style={{ lineHeight: 22, opacity: 0.8, marginTop: 8 }}>
@@ -293,8 +293,8 @@ export default function MasterPlanScreen() {
                   ))}
                   <Text style={{ opacity: 0.7, lineHeight: 22 }}>
                     {bn
-                      ? `লাইভ কল: সুইচ ${d.live_call.switch_on ? 'চালু' : 'বন্ধ'} · সার্ভারের তথ্য ${d.live_call.env_ready ? 'ঠিক আছে' : 'এখনো বাকি আছে'}`
-                      : `Live calls: switch ${d.live_call.switch_on ? 'on' : 'off'} · server details ${d.live_call.env_ready ? 'ready' : `missing: ${d.live_call.missing_env.join(', ')}`}`}
+                      ? `সরাসরি কল: সুইচ ${d.live_call.switch_on ? 'চালু' : 'বন্ধ'} · সহকারীর সিস্টেমের তথ্য ${d.live_call.env_ready ? 'ঠিক আছে' : 'এখনো বাকি আছে'}`
+                      : `Live calls: switch ${d.live_call.switch_on ? 'on' : 'off'} · assistant details ${d.live_call.env_ready ? 'ready' : `missing: ${d.live_call.missing_env.join(', ')}`}`}
                   </Text>
                 </View>
               </Card>

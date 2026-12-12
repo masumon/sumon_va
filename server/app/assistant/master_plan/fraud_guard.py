@@ -110,5 +110,5 @@ def stale_flood(queued: list[dict[str, Any]], down_since: datetime | None, now: 
     """§14.3 — after >20 min down, don't storm out auto-replies on restart."""
     if down_since and (now - down_since) > timedelta(minutes=threshold_minutes) and queued:
         return {"hold_for_owner": True, "count": len(queued),
-                "note": "অনেকক্ষণ বন্ধ ছিল — জমে থাকা বার্তা মালিককে সাজিয়ে দেখাতে হবে, একসাথে অটো-উত্তর নয়"}
+                "note": "অনেকক্ষণ বন্ধ ছিল — জমে থাকা বার্তা মালিককে সাজিয়ে দেখাতে হবে, একসাথে নিজে উত্তর নয়"}
     return {"hold_for_owner": False, "count": len(queued), "note": ""}

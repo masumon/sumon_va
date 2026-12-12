@@ -128,3 +128,27 @@ async def test_storage_on_without_bucket_records_not_configured(monkeypatch):
 
 async def _fake_fetch_ok():
     return "image/jpeg", b"fake-image-bytes"
+
+
+def test_message_payload_carries_media_expiry_mime_size():
+    """অ্যাপ যাতে মেয়াদ-শেষ অবস্থা আগেই সৎভাবে দেখাতে পারে — meta-র তথ্যই পাঠানো হয়।"""
+    from types import SimpleNamespace
+
+    from app.api.v1.routes.wa_assistant import _message
+
+    m = SimpleNamespace(
+        id="m-1", wa_id="wamid.1", direction="in", kind="video", body=None,
+        transcript="ভিডিওর কথা", status="received", reason=None, delivery=None,
+        error=None, feedback=None, created_at=None, send_after=None,
+        meta={"media_id": "mid-9", "media_expires_at": "2026-12-19T00:00:00+00:00",
+              "media_mime": "video/mp4", "media_size": 12345},
+    )
+    out = _message(m)
+    assert out["media_id"] == "mid-9"
+    assert out["media_expires_at"] == "2026-12-19T00:00:00+00:00"
+    assert out["media_mime"] == "video/mp4"
+    assert out["media_size"] == 12345
+    # পুরনো বার্তায় তথ্য না থাকলে None — বানানো মান নয়।
+    m.meta = {}
+    out = _message(m)
+    assert out["media_expires_at"] is None and out["media_size"] is None

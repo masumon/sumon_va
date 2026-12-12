@@ -186,7 +186,7 @@ async def test_profile_patch_saves_app_fields_and_syncs_teach_store(Session):
     async with make_client(Session) as client:
         r = await client.patch(f"/api/v1/admin/wa/contacts/{cid}/profile", json=FULL)
     assert r.status_code == 200, r.text
-    assert r.json()["message"] == "প্রোফাইল সংরক্ষণ হয়েছে"
+    assert r.json()["message"] == "তথ্য সংরক্ষণ হয়েছে"
     Sess, _ = Session
     async with Sess() as s:
         c = await s.get(WaContact, cid)

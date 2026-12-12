@@ -173,6 +173,10 @@ def _message(m: WaMessage) -> dict[str, Any]:
             "send_after": _iso(m.send_after), "note": meta.get("note"), "ai": meta.get("ai"), "tag": _tag(m),
             "held_reason": meta.get("held_reason"), "decision": meta.get("decision"),
             "media_id": meta.get("media_id"), "reaction": meta.get("reaction"),
+            # মিডিয়ার মেয়াদ/ধরন/আকার — meta-তেই আগে থেকে আছে (schema বদল নয়);
+            # অ্যাপ এগুলো দিয়ে মেয়াদ-শেষ অবস্থা আগেই সৎভাবে দেখাতে পারে।
+            "media_expires_at": meta.get("media_expires_at"),
+            "media_mime": meta.get("media_mime"), "media_size": meta.get("media_size"),
             "voice_duration_sec": meta.get("voice_duration_sec")}
 
 
@@ -635,7 +639,7 @@ async def patch_contact_profile(cid: uuid.UUID, body: ProfilePatch, db: AsyncSes
              ("sensitive_topics", "sensitive_topics")) if source in data})
     except Exception:  # noqa: BLE001 — the contact's own profile is already saved above
         pass
-    return ApiResponse(data={"contact_id": str(c.id), "profile": _profile_view(c)}, message="প্রোফাইল সংরক্ষণ হয়েছে")
+    return ApiResponse(data={"contact_id": str(c.id), "profile": _profile_view(c)}, message="তথ্য সংরক্ষণ হয়েছে")
 
 
 @router.delete("/admin/wa/contacts/{cid}", response_model=ApiResponse)
@@ -748,6 +752,13 @@ async def approve(mid: uuid.UUID, body: TextIn | None = None, db: AsyncSession =
                     )
         except Exception:  # noqa: BLE001 — learning must never block approval
             pass
+    if "{" in final_plain:
+        # An older saved draft may still carry a raw {owner} mark — the person
+        # must receive the owner's real name, never the mark itself.
+        cleaned = wcfg.fill_owner_placeholders(final_plain, await wcfg.load_config(db))
+        if cleaned != final_plain:
+            m.body = privacy.seal(cleaned) if is_priv else cleaned
+            final_plain = cleaned
     # Owner-approved marker: deliver's mode/platform/channel kill recheck must
     # not second-guess this approval (master/emergency switch still applies).
     m.meta = {**(m.meta or {}), "owner_approved": True, "owner_approved_at": _now().isoformat(timespec="seconds")}
@@ -881,33 +892,77 @@ async def _save_owner_memory(db: AsyncSession, entries: list[dict[str, Any]]) ->
 
 
 class OwnerMemoryIn(BaseModel):
-    kind: str = Field(min_length=3, max_length=12)
+    # ``kind`` (single, old app) and/or ``kinds`` (one or more, new app).
+    kind: str | None = Field(default=None, max_length=12)
+    kinds: list[str] | None = Field(default=None, max_length=4)
     text: str = Field(min_length=3, max_length=300)
     entry_id: str | None = Field(default=None, max_length=20)
+    pinned: bool | None = None
+
+
+class OwnerMemoryPinIn(BaseModel):
+    pinned: bool
 
 
 @router.get("/admin/wa/owner-memory", response_model=ApiResponse)
-async def owner_memory(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
-    """Owner-level memory: decisions, preferences, prohibitions, facts."""
+async def owner_memory(q: str = "", kind: str = "", pinned: bool = False,
+                       db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """Owner memory; optional খোঁজা (q), ধরন ছাঁকনি (kind, comma list), শুধু গুরুত্বপূর্ণ."""
     entries = await _owner_memory(db)
-    return ApiResponse(data={"entries": owner_memory_mod.active(entries),
+    try:
+        found = owner_memory_mod.search(
+            entries, q, [k for k in kind.split(",") if k] or None, pinned)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return ApiResponse(data={"entries": found,
                              "summary": owner_memory_mod.summary_bn(entries)})
 
 
 @router.post("/admin/wa/owner-memory", response_model=ApiResponse)
 async def owner_memory_add(body: OwnerMemoryIn, db: AsyncSession = Depends(get_db),
                            _a: str = Depends(owner_or_device(OWNER))):
-    """Add a memory, or correct one (entry_id set → old entry is superseded, kept)."""
+    """Add (one or more kinds), or correct one (entry_id → old kept as history)."""
     entries = await _owner_memory(db)
+    kinds = body.kinds or ([body.kind] if body.kind else None)
     try:
         if body.entry_id:
-            entries = owner_memory_mod.correct(entries, body.entry_id, body.text)
+            entries = owner_memory_mod.correct(entries, body.entry_id, body.text,
+                                               kinds=kinds, pinned=body.pinned)
         else:
-            entries = owner_memory_mod.add(entries, body.kind, body.text)
+            entries = owner_memory_mod.add(entries, kinds or [], body.text,
+                                           pinned=bool(body.pinned))
     except (ValueError, KeyError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     await _save_owner_memory(db, entries)
     return ApiResponse(data={"entries": owner_memory_mod.active(entries)}, message="মনে রাখা হয়েছে")
+
+
+@router.delete("/admin/wa/owner-memory/{entry_id}", response_model=ApiResponse)
+async def owner_memory_remove(entry_id: str, db: AsyncSession = Depends(get_db),
+                              _a: str = Depends(owner_or_device(OWNER))):
+    """মুছে ফেলা (soft-delete; no longer in force, history row kept)."""
+    entries = await _owner_memory(db)
+    try:
+        entries = owner_memory_mod.remove(entries, entry_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    await _save_owner_memory(db, entries)
+    return ApiResponse(data={"entries": owner_memory_mod.active(entries)}, message="মুছে ফেলা হয়েছে")
+
+
+@router.post("/admin/wa/owner-memory/{entry_id}/pin", response_model=ApiResponse)
+async def owner_memory_pin(entry_id: str, body: OwnerMemoryPinIn,
+                           db: AsyncSession = Depends(get_db),
+                           _a: str = Depends(owner_or_device(OWNER))):
+    """গুরুত্বপূর্ণ চিহ্ন দেওয়া/তোলা।"""
+    entries = await _owner_memory(db)
+    try:
+        entries = owner_memory_mod.set_pinned(entries, entry_id, body.pinned)
+    except KeyError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    await _save_owner_memory(db, entries)
+    return ApiResponse(data={"entries": owner_memory_mod.active(entries)},
+                       message="গুরুত্বপূর্ণ করা হয়েছে" if body.pinned else "গুরুত্বপূর্ণ চিহ্ন তোলা হয়েছে")
 
 
 @router.get("/admin/wa/follow-up", response_model=ApiResponse)
@@ -1043,7 +1098,7 @@ def _who(c: WaContact) -> dict[str, Any]:
 
 async def _identity_ready(db: AsyncSession) -> None:
     if not await identity.column_ready(db):
-        raise HTTPException(status_code=409, detail="পরিচয় যুক্ত করার জন্য ডাটাবেসে manual_sql/0002 এখনো চালানো হয়নি")
+        raise HTTPException(status_code=409, detail="পরিচয় যুক্ত করার জন্য তথ্যভাণ্ডারে manual_sql/0002 এখনো চালানো হয়নি")
 
 
 @router.get("/admin/wa/identity/suggestions", response_model=ApiResponse)
@@ -1104,7 +1159,7 @@ async def task_progress(tid: uuid.UUID, body: ProgressIn, db: AsyncSession = Dep
     if body.status and body.status not in task_details.STATUSES:
         raise HTTPException(status_code=422, detail="অবস্থার নাম ঠিক নয়")
     if not await task_details.ready(db):
-        raise HTTPException(status_code=409, detail="অগ্রগতি রাখার জন্য ডাটাবেসে manual_sql/0003 এখনো চালানো হয়নি")
+        raise HTTPException(status_code=409, detail="অগ্রগতি রাখার জন্য তথ্যভাণ্ডারে manual_sql/0003 এখনো চালানো হয়নি")
     await task_details.set_details(db, t.id, status=body.status, progress=body.progress, blocker=body.blocker)
     if body.status == "completed":
         t.is_done, t.done_at = True, _now()
@@ -1205,7 +1260,7 @@ async def import_history(cid: uuid.UUID, body: ImportIn, db: AsyncSession = Depe
         return ApiResponse(data={"need_consent": True}, message="এটি ব্যক্তিগত/পরিবারের চ্যাট — ইতিহাস রাখতে আপনার স্পষ্ট অনুমতি লাগবে")
     rows, stats = history_import.parse_dated(body.chat_text)
     if len(rows) < 2:
-        raise HTTPException(status_code=400, detail="চ্যাট ফাইলটি চেনা যায়নি — WhatsApp → চ্যাট → Export chat (মিডিয়া ছাড়া) থেকে নেওয়া .txt ফাইলের লেখা দিন")
+        raise HTTPException(status_code=400, detail="চ্যাট ফাইলটি চেনা যায়নি — WhatsApp → চ্যাট → Export chat (ছবি-ভিডিও ছাড়া) থেকে নেওয়া .txt ফাইলের লেখা দিন")
     speakers = history_import.speakers_of(rows)
     if not body.owner_speaker or body.owner_speaker not in speakers:
         return ApiResponse(data={"need_owner": True, "speakers": speakers[:6], "messages": len(rows)}, message="কোনটি আপনার নাম বেছে দিন")
@@ -1273,7 +1328,7 @@ async def learn(cid: uuid.UUID, body: LearnIn, db: AsyncSession = Depends(get_db
         return ApiResponse(data={"need_consent": True}, message="এটি ব্যক্তিগত/পরিবারের চ্যাট — AI-কে পড়তে দিতে আপনার স্পষ্ট অনুমতি লাগবে")
     rows, speakers = brain.parse_export(body.chat_text)
     if len(rows) < 3:
-        raise HTTPException(status_code=400, detail="চ্যাট ফাইলটি চেনা যায়নি — WhatsApp → চ্যাট → Export chat (মিডিয়া ছাড়া) থেকে নেওয়া .txt ফাইলের লেখা দিন")
+        raise HTTPException(status_code=400, detail="চ্যাট ফাইলটি চেনা যায়নি — WhatsApp → চ্যাট → Export chat (ছবি-ভিডিও ছাড়া) থেকে নেওয়া .txt ফাইলের লেখা দিন")
     if not body.owner_speaker or body.owner_speaker not in speakers:
         return ApiResponse(data={"need_owner": True, "speakers": speakers[:6], "messages": len(rows)}, message="কোনটি আপনার নাম বেছে দিন")
     try:
@@ -1465,7 +1520,7 @@ async def analyze_media(body: AnalyzeMediaIn, db: AsyncSession = Depends(get_db)
             return ApiResponse(data={
                 "ok": False,
                 "kind": kind,
-                "summary": "ভিডিওটি এখন পুরোপুরি বিশ্লেষণ করা যায়নি — সরাসরি ভিডিও বুঝতে Gemini ভিশন চাবি বা সার্ভারে ffmpeg+STT চালু থাকতে হবে। বানিয়ে কিছু বলা হয়নি।",
+                "summary": "ভিডিওটি এখন পুরোপুরি বিশ্লেষণ করা যায়নি — সরাসরি ভিডিও বুঝতে Gemini-র ছবি-ভিডিও বোঝার চাবি বা সহকারীর সিস্টেমে ভিডিও বোঝার ব্যবস্থা চালু থাকতে হবে। বানিয়ে কিছু বলা হয়নি।",
                 "pattern": "ভিডিও",
                 "suggested_reply": "",
                 "stt_engine": "",
@@ -1522,6 +1577,11 @@ async def bulk_inbox_action(body: BulkInboxIn, db: AsyncSession = Depends(get_db
                 continue
             if c and (c.channel or "whatsapp") == "whatsapp" and not (c.phone or "").isdigit():
                 continue  # BSUID-only: stays a held draft, bulk approval cannot send it
+            plain = privacy.unseal(m.body) or ""
+            if "{" in plain:  # old drafts: real name in, never a raw {owner} mark
+                cleaned = wcfg.fill_owner_placeholders(plain, sc_cfg)
+                if cleaned != plain:
+                    m.body = privacy.seal(cleaned) if (c and privacy.is_private(c)) else cleaned
             m.meta = {**(m.meta or {}), "owner_approved": True, "owner_approved_at": _now().isoformat(timespec="seconds")}
             m.status, m.send_after = "queued", _now()
             if c:
@@ -1732,9 +1792,9 @@ async def digest_latest(db: AsyncSession = Depends(get_db), _a: str = Depends(ow
                         "created_at": _iso(t.created_at), "late": bool(due and due < now),
                         "long_overdue": bool(due and due < now - timedelta(days=3)),
                         "proposed": False, "unread": None})
-    cfg = await wcfg.load_config(db, scope="app")  # app-scoped content: the app's own digest time, never the website's
+    cfg = await wcfg.load_config(db, scope="app")  # app-scoped content: the app's own morning summary time, never the website's
     digest_time = str((cfg.get("notify") or {}).get("digest_time") or "08:00")
     cost = await flow.meta_cost_status(db)
-    cost_note = (f"এই মাসে {n(int(cost['count']))}টি API উত্তর · ফ্রি বাকি আনুমানিক {n(int(cost['free_left']))}টি"
+    cost_note = (f"এই মাসে {n(int(cost['count']))}টি স্বয়ংক্রিয় উত্তর · ফ্রি বাকি আনুমানিক {n(int(cost['free_left']))}টি"
                  f" · আনুমানিক খরচ ${float(cost['estimated_cost_usd']):.2f}")
     return ApiResponse(data={"at": None, "time": digest_time, "lines": lines, "cost_note": cost_note, "pending": pending})

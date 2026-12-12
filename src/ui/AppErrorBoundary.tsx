@@ -42,7 +42,7 @@ const COPY = {
   },
   en: {
     title: 'Something went wrong',
-    body: 'The screen hit an error. Your messages are safe on the server, nothing was lost, and background sync keeps running.',
+    body: 'The screen hit an error. Your messages are safe in the assistant system, nothing was lost, and updating in the background keeps running.',
     retry: 'Try again',
     copy: 'Copy error details',
     save: 'Save report to a file',

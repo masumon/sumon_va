@@ -50,7 +50,7 @@ def _ok(text="OK"):
 async def test_malformed_key_is_rejected_without_calling_google(monkeypatch):
     seen = _google(monkeypatch, lambda r: _ok())
     res = await ai.verify_key("not a key")
-    assert not res.ok and "কী" in res.message_bn and not seen
+    assert not res.ok and "চাবি" in res.message_bn and not seen
 
 
 async def test_classic_key_uses_newest_listed_flash_model(monkeypatch):

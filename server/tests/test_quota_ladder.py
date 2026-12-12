@@ -157,7 +157,7 @@ async def test_all_ai_down_brain_answers_with_honest_note(Session, monkeypatch):
         outs = (await s.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.direction == "out"))).scalars().all()
         assert len(outs) == 1
         assert outs[0].status == "draft"
-        assert "AI এখন ব্যস্ত — ব্রেইন নিজে উত্তর দিচ্ছে" in (outs[0].meta or {}).get("note", "")
+        assert "AI এখন ব্যস্ত — সহকারী নিজে উত্তর দিচ্ছে" in (outs[0].meta or {}).get("note", "")
 
 
 def test_quota_profiles_cover_new_free_providers():

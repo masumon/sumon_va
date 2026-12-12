@@ -28,7 +28,7 @@ PRIORITY_META: dict[str, dict[str, Any]] = {
     "P0": {"code": "P0", "rank": 0, "bn": "জরুরি ও নিরাপত্তা", "en": "Emergency & Security", "bypass_quiet": True},
     "P1": {"code": "P1", "rank": 1, "bn": "পরিবার (সর্বোচ্চ অগ্রাধিকার)", "en": "Family Priority", "bypass_quiet": True},
     "P2": {"code": "P2", "rank": 2, "bn": "ব্যক্তিগত ও ব্যবসা", "en": "Personal & Business", "bypass_quiet": False},
-    "P3": {"code": "P3", "rank": 3, "bn": "সাধারণ রুটিন", "en": "Routine", "bypass_quiet": False},
+    "P3": {"code": "P3", "rank": 3, "bn": "সাধারণ নিয়মিত কাজ", "en": "Routine", "bypass_quiet": False},
 }
 
 # ── 16 Specialist Agents Registry ─────────────────────────────────────────────
@@ -36,36 +36,36 @@ PRIORITY_META: dict[str, dict[str, Any]] = {
 SPECIALIST_AGENTS: tuple[dict[str, Any], ...] = (
     {"id": "personal_assistant", "bn": "ব্যক্তিগত সহকারী", "en": "Personal Assistant", "task": "chat",
      "scope": "দৈনন্দিন সমন্বয়, সারসংক্ষেপ ও সাধারণ নির্দেশ", "tools": ["f0.ask", "briefing.bluf"], "autonomy": "automatic"},
-    {"id": "family_priority", "bn": "পরিবার অগ্রাধিকার এজেন্ট", "en": "Family Priority", "task": "writing",
+    {"id": "family_priority", "bn": "পরিবারকে আগে দেখা সহকারী", "en": "Family Priority", "task": "writing",
      "scope": "অনুমোদিত পরিবারের জরুরি কল/বার্তা শনাক্ত ও সতর্কতা", "tools": ["alerts.p1", "tasks.callback"], "autonomy": "approval_required"},
-    {"id": "whatsapp", "bn": "WhatsApp এজেন্ট", "en": "WhatsApp", "task": "writing",
-     "scope": "WhatsApp চ্যাট, ভয়েস, মিডিয়া ও Coexistence উত্তর", "tools": ["wa.inbox", "wa.draft", "wa.coex"], "autonomy": "approval_required"},
-    {"id": "email", "bn": "ইমেইল এজেন্ট", "en": "Email", "task": "json",
-     "scope": "ইমেইল শ্রেণিবিন্যাস, সারসংক্ষেপ, ডেডলাইন ও খসড়া (কখনো অটো-সেন্ড নয়)", "tools": ["email.read", "email.draft"], "autonomy": "approval_required"},
-    {"id": "facebook", "bn": "Facebook এজেন্ট", "en": "Facebook", "task": "chat",
+    {"id": "whatsapp", "bn": "WhatsApp সহকারী", "en": "WhatsApp", "task": "writing",
+     "scope": "WhatsApp চ্যাট, ভয়েস, ছবি-ভিডিও ও WhatsApp Business-এর উত্তর", "tools": ["wa.inbox", "wa.draft", "wa.coex"], "autonomy": "approval_required"},
+    {"id": "email", "bn": "ইমেইল সহকারী", "en": "Email", "task": "json",
+     "scope": "ইমেইল ভাগ করা, সারসংক্ষেপ, শেষ সময় ও খসড়া (কখনো নিজে পাঠানো নয়)", "tools": ["email.read", "email.draft"], "autonomy": "approval_required"},
+    {"id": "facebook", "bn": "Facebook সহকারী", "en": "Facebook", "task": "chat",
      "scope": "Facebook পেজ বার্তা, কমেন্ট ও লিড শনাক্তকরণ", "tools": ["fb.inbox", "fb.lead"], "autonomy": "approval_required"},
-    {"id": "messenger", "bn": "Messenger এজেন্ট", "en": "Messenger", "task": "writing",
-     "scope": "Messenger কনভার্সেশন, শ্রেণিবিন্যাস ও ভদ্র খসড়া/উত্তর", "tools": ["messenger.inbox", "messenger.draft"], "autonomy": "approval_required"},
-    {"id": "call", "bn": "কল এজেন্ট", "en": "Call", "task": "chat",
-     "scope": "ইনকামিং/আউটবাউন্ড/মিসড কল, কল-কন্টেক্সট ও অনুমোদিত কলব্যাক", "tools": ["call.log", "call.context", "live_call"], "autonomy": "approval_required"},
-    {"id": "sms", "bn": "SMS ও OTP এজেন্ট", "en": "SMS", "task": "json",
-     "scope": "SMS শ্রেণিবিন্যাস, OTP সুরক্ষা (কখনো বাইরে নয়), ব্যাংক অ্যালার্ট ও স্প্যাম ছাঁকনি", "tools": ["sms.filter", "fraud.check"], "autonomy": "automatic"},
-    {"id": "voice", "bn": "ভয়েস এজেন্ট", "en": "Voice", "task": "vision",
-     "scope": "বাংলা/সিলেটি ভয়েস-টু-টেক্সট (Whisper/Gemini) ও টেক্সট-টু-স্পিচ", "tools": ["stt.transcribe", "tts.speak"], "autonomy": "automatic"},
-    {"id": "research", "bn": "গবেষণা এজেন্ট", "en": "Research", "task": "chat",
+    {"id": "messenger", "bn": "Messenger সহকারী", "en": "Messenger", "task": "writing",
+     "scope": "Messenger-এর কথা, ভাগ করা ও ভদ্র খসড়া/উত্তর", "tools": ["messenger.inbox", "messenger.draft"], "autonomy": "approval_required"},
+    {"id": "call", "bn": "কল সহকারী", "en": "Call", "task": "chat",
+     "scope": "আসা/যাওয়া/মিসড কল, কলের আগের কথা ও অনুমোদিত ফিরতি কল", "tools": ["call.log", "call.context", "live_call"], "autonomy": "approval_required"},
+    {"id": "sms", "bn": "SMS ও OTP সহকারী", "en": "SMS", "task": "json",
+     "scope": "SMS ভাগ করা, OTP সুরক্ষা (কখনো বাইরে নয়), ব্যাংক জানান ও স্প্যাম ছাঁকনি", "tools": ["sms.filter", "fraud.check"], "autonomy": "automatic"},
+    {"id": "voice", "bn": "ভয়েস সহকারী", "en": "Voice", "task": "vision",
+     "scope": "বাংলা/সিলেটি ভয়েস থেকে লেখা ও লেখা থেকে ভয়েস", "tools": ["stt.transcribe", "tts.speak"], "autonomy": "automatic"},
+    {"id": "research", "bn": "খোঁজখবর সহকারী", "en": "Research", "task": "chat",
      "scope": "পণ্য তালিকা, নোট ও অনুমোদিত উৎস থেকে তথ্য সংকলন", "tools": ["catalog.search", "memory.search"], "autonomy": "automatic"},
-    {"id": "memory_rag", "bn": "স্মৃতি ও প্রোফাইল এজেন্ট", "en": "Memory / RAG", "task": "json",
-     "scope": "Bi-temporal স্মৃতি, কন্ট্যাক্ট সম্পর্ক ও মেয়াদসহ তথ্য সংরক্ষণ", "tools": ["memory.recall", "memory.store"], "autonomy": "automatic"},
-    {"id": "task_management", "bn": "কাজ ও ফলো-আপ এজেন্ট", "en": "Task Management", "task": "json",
-     "scope": "কাজ তৈরি, প্রস্তাব নিশ্চিত, ডেডলাইন ও ফলো-আপ ব্যবস্থাপনা", "tools": ["tasks.list", "tasks.add", "tasks.organize"], "autonomy": "automatic"},
-    {"id": "automation", "bn": "অটোমেশন এজেন্ট", "en": "Automation", "task": "json",
-     "scope": "শিডিউল, ক্রন, নীরব সময় ও রুটিন ওয়ার্কফ্লো পরিচালনা", "tools": ["scheduler.run", "outbound.schedule"], "autonomy": "approval_required"},
-    {"id": "notification", "bn": "বিজ্ঞপ্তি ও অ্যালার্ট এজেন্ট", "en": "Notification", "task": "chat",
-     "scope": "P0–P3 অ্যালার্ট রাউটিং, DND নীতি ও দৈনিক ডাইজেস্ট", "tools": ["alerts.send", "alerts.digest"], "autonomy": "automatic"},
-    {"id": "security", "bn": "নিরাপত্তা ও অনুমতি এজেন্ট", "en": "Security", "task": "json",
-     "scope": "RBAC যাচাই, প্রম্পট-ইনজেকশন প্রতিরোধ, OTP/PII মাস্কিং ও HMAC অডিট", "tools": ["security.guard", "audit.chain"], "autonomy": "restricted"},
-    {"id": "system_health", "bn": "সিস্টেম স্বাস্থ্য এজেন্ট", "en": "System Health", "task": "chat",
-     "scope": "AI প্রোভাইডার স্বাস্থ্য, সিঙ্ক স্ট্যাটাস ও সেলফ-হিলিং পর্যবেক্ষণ", "tools": ["ai_hub.health", "sync.status"], "autonomy": "automatic"},
+    {"id": "memory_rag", "bn": "স্মৃতি ও তথ্যের সহকারী", "en": "Memory", "task": "json",
+     "scope": "সময়সহ স্মৃতি, পরিচিতজন সম্পর্ক ও মেয়াদসহ তথ্য সংরক্ষণ", "tools": ["memory.recall", "memory.store"], "autonomy": "automatic"},
+    {"id": "task_management", "bn": "কাজ ও খোঁজ রাখার সহকারী", "en": "Task Management", "task": "json",
+     "scope": "কাজ তৈরি, প্রস্তাব নিশ্চিত, শেষ সময় ও খোঁজ রাখা ব্যবস্থাপনা", "tools": ["tasks.list", "tasks.add", "tasks.organize"], "autonomy": "automatic"},
+    {"id": "automation", "bn": "নিজে নিজে কাজের সহকারী", "en": "Automation", "task": "json",
+     "scope": "সময়সূচি, সময়মতো কাজ, নীরব সময় ও নিয়মিত কাজ পরিচালনা", "tools": ["scheduler.run", "outbound.schedule"], "autonomy": "approval_required"},
+    {"id": "notification", "bn": "বিজ্ঞপ্তি ও জানানোর সহকারী", "en": "Notification", "task": "chat",
+     "scope": "জরুরির মাত্রা অনুযায়ী জানান পাঠানো, নীরব সময়ের নিয়ম ও প্রতিদিনের সকালের সারাংশ", "tools": ["alerts.send", "alerts.digest"], "autonomy": "automatic"},
+    {"id": "security", "bn": "নিরাপত্তা ও অনুমতির সহকারী", "en": "Security", "task": "json",
+     "scope": "অনুমতি যাচাই, লুকানো নির্দেশ প্রতিরোধ, OTP ও ব্যক্তিগত তথ্য লুকানো, বদল ধরা পড়ে এমন হিসাব", "tools": ["security.guard", "audit.chain"], "autonomy": "restricted"},
+    {"id": "system_health", "bn": "সিস্টেমের অবস্থা দেখার সহকারী", "en": "System Health", "task": "chat",
+     "scope": "AI সেবার অবস্থা, মিলিয়ে নেওয়ার অবস্থা ও নিজে ঠিক হওয়ার দিকে নজর", "tools": ["ai_hub.health", "sync.status"], "autonomy": "automatic"},
 )
 
 AGENT_BY_ID: dict[str, dict[str, Any]] = {a["id"]: a for a in SPECIALIST_AGENTS}
@@ -207,7 +207,7 @@ def plan_execution(
         risk_level = "medium"
         policy = "approval_required"
         blocked = True
-        block_reason = "ইমার্জেন্সি স্টপ / অটোমেশন বিরতি চালু আছে — শুধু নিরাপদ পড়া ও সারসংক্ষেপ চলবে।"
+        block_reason = "জরুরি বন্ধ / নিজে নিজে কাজে বিরতি চালু আছে — শুধু নিরাপদ পড়া ও সারসংক্ষেপ চলবে।"
     elif is_approval or agent["autonomy"] == "approval_required":
         risk_level = "medium"
         policy = "approval_required"
@@ -222,7 +222,7 @@ def plan_execution(
         f"4. Permission: {'OK' if permission_ok else 'DENIED'}",
         f"5. Risk & Priority: {risk_level} / {prio}",
         f"6. Policy: {policy}",
-        f"7. Agent & Model: {agent['id']} -> {models[:3]}",
+        f"7. সহকারী ও বুদ্ধি: {agent['id']} -> {models[:3]}",
         "8. Verification: Schema + Privacy + Family-First check",
         "9. Audit Log: Recorded",
     ]
@@ -264,9 +264,9 @@ async def brain_status(db: AsyncSession) -> dict[str, Any]:
         "agents": list(SPECIALIST_AGENTS),
         "priority_levels": list(PRIORITY_META.values()),
         "execution_policies": {
-            "automatic": "অনুমোদিত রুটিন কাজ (পড়া, সারসংক্ষেপ, সার্চ, নিরাপদ খসড়া)",
+            "automatic": "অনুমোদিত নিয়মিত কাজ (পড়া, সারসংক্ষেপ, খোঁজা, নিরাপদ খসড়া)",
             "approval_required": "সংবেদনশীল যোগাযোগ, ব্যবসায়িক প্রতিশ্রুতি, গুরুত্বপূর্ণ উত্তর ও বাল্ক কাজ",
-            "restricted": "আর্থিক লেনদেন, OTP/পাসওয়ার্ড, নিরাপত্তা পরিবর্তন ও ডেটা মোছা",
+            "restricted": "আর্থিক লেনদেন, OTP/পাসওয়ার্ড, নিরাপত্তা পরিবর্তন ও তথ্য মোছা",
         },
         "communication_categories": ["whatsapp", "email", "facebook", "messenger", "calls", "sms"],
         "permission_matrix": permission_matrix.MATRIX,
@@ -287,7 +287,7 @@ async def set_emergency_stop(db: AsyncSession, stop: bool) -> dict[str, Any]:
     return {
         "emergency_stop": bool(stop),
         "enabled": not stop,
-        "note": "ইমার্জেন্সি স্টপ চালু — সব অটো-উত্তর ও অটোমেশন থামানো হয়েছে।" if stop else "সহকারী পুনরায় চালু হয়েছে (নিরাপদ খসড়া মোডে)।",
+        "note": "জরুরি বন্ধ চালু — সব নিজে উত্তর ও নিজে নিজে কাজ থামানো হয়েছে।" if stop else "সহকারী পুনরায় চালু হয়েছে (নিরাপদ খসড়া মোডে)।",
     }
 
 

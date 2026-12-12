@@ -767,8 +767,8 @@ def test_voice_note_duration_parsed_from_notification():
     assert ib._voice_note_seconds("Voice message") is None
     assert ib._voice_note_seconds("hello, call me") is None
     assert ib._voice_note_seconds("Voice message (0:24) and more text") is None  # not a bare notification
-    assert ib._voice_note_label("Voice message (0:24)", 24) == "🎤 ভয়েস মেসেজ (০:২৪)"
-    assert ib._voice_note_label("Rahim: Voice message (2:03)", 123) == "Rahim: 🎤 ভয়েস মেসেজ (২:০৩)"
+    assert ib._voice_note_label("Voice message (0:24)", 24) == "🎤 ভয়েস বার্তা (০:২৪)"
+    assert ib._voice_note_label("Rahim: Voice message (2:03)", 123) == "Rahim: 🎤 ভয়েস বার্তা (২:০৩)"
 
 
 # ── Phase 3 (2026-12-08): media fetch never shows Meta's raw error; sealed

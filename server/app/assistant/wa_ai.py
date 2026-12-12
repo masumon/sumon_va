@@ -109,6 +109,12 @@ def _clean_draft(text: str) -> str:
     return t[:1000]
 
 
+def _status_say(cfg: dict[str, Any], st: dict[str, Any]) -> str:
+    """The status line with the owner's real name in it — the stored template's
+    {owner} mark must never reach an AI prompt (the AI copies it into drafts)."""
+    return wcfg.fill_owner_placeholders(str(st.get("say") or ""), cfg)
+
+
 def _norm(t: str) -> str:
     return re.sub(r"\W+", "", (t or "").casefold())
 
@@ -186,7 +192,7 @@ async def suggest_reply(db: AsyncSession, contact_id: uuid.UUID, instruction: st
     user = (f"PROFILE: সম্বোধন={address or c.name or ''}; সুর={p.get('tone', '')}; সম্পর্ক={c.relation or ''}; বৈশিষ্ট্য={p.get('reply_length') or p.get('style', '')}\n"
             f"শেষ বার্তার ধরন: {pat.label} — {pat.hint}\n"
             f"লেখার ধরন: {dw.TONE_HINT[tone] or 'স্বাভাবিক'}\n"
-            f"আমার অবস্থা: {st['label']} ({st['say']}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"
+            f"আমার অবস্থা: {st['label']} ({_status_say(cfg, st)}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"
             f"বাকি কাজ: {'; '.join(open_tasks) or '—'}\n"
             f"NOTES: {'; '.join(notes) or '—'}\nসুমনের নির্দেশ: {instruction[:300] or '—'}\n"
             + (("আগের খসড়াগুলো সুমনের পছন্দ হয়নি — এগুলোর মতো লিখবে না, অন্য ভাষায় ও অন্যভাবে লেখো:\n" + "\n".join(f"- {a}" for a in avoid) + "\n") if avoid else "")
@@ -200,12 +206,13 @@ async def suggest_reply(db: AsyncSession, contact_id: uuid.UUID, instruction: st
                                              cache_person=str(getattr(c, "id", "") or "") or None))
     except ai_hub.HubError:
         text = ""
+    text = wcfg.fill_owner_placeholders(text, cfg, en=lang == "en")
     if not text or (avoid and _norm(text) in {_norm(a) for a in avoid}):
         if text:  # the AI repeated a rejected draft: offer a different, rule-based one instead
             fallback = dw.rule_draft(pat, lang, address, family, variant + 1)
         return {**base, "text": fallback, "source": "rules",
                 "warning": "" if text else "AI এখন পাওয়া যাচ্ছে না — নিয়ম মেনে একটি সাধারণ খসড়া লেখা হলো; দেখে বদলে পাঠান।"}
-    allowed = " ".join([*notes, instruction, thread, st["say"], cfg.get("reply_by", "")])
+    allowed = " ".join([*notes, instruction, thread, _status_say(cfg, st), cfg.get("reply_by", "")])
     ok = brain.guard_text(text, allowed, limit=600) is not None
     return {**base, "text": text, "source": "ai",
             "warning": "" if ok else "এতে টাকা বা সংখ্যার কথা আছে যা আপনার নোট/নির্দেশে নেই — পাঠানোর আগে ভালো করে দেখে নিন।"}
@@ -292,7 +299,7 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
         + role_line + dna_line + brain.ai_context(cfg)
     )
     user = (
-        f"অবস্থা: {st['label']} ({st['say']}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"
+        f"অবস্থা: {st['label']} ({_status_say(cfg, st)}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"
         f"NOTES: {'; '.join(notes) or '—'}\n"
         f"বাকি কাজ: {'; '.join(open_tasks or []) or '—'}\n"
         f"কথোপকথন:\n{thread}"
@@ -320,6 +327,7 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
                                              cache_person=str(getattr(contact, "id", "") or "") or None))
     except ai_hub.HubError:
         return None
+    text = wcfg.fill_owner_placeholders(text, cfg, en=lang == "en")
     if not text:
         return None
     try:
@@ -331,7 +339,7 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
             text = security_guard.pii_restore(text, pii_map)
     except Exception:  # noqa: BLE001
         pass
-    allowed = " ".join([*notes, thread, st["say"], cfg.get("reply_by", "")])
+    allowed = " ".join([*notes, thread, _status_say(cfg, st), cfg.get("reply_by", "")])
     checked = brain.guard_text(text, allowed, limit=450)
     if checked:
         # Master Plan §12 (Round 2): the Style Engine's anti-AI-tell filter runs over every outgoing

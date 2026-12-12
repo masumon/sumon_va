@@ -126,7 +126,7 @@ def test_check_success_regression(state, monkeypatch):
     conn = asyncio.run(hub.check(_conn("ok1")))
     assert conn["status"] == "ok"
     assert conn["models"][0]["id"] == "m1" and conn["models"][0]["score"] == 3
-    assert "১টি মডেল কাজ করছে" in conn["note"]  # bn_digits note — the line that used to crash
+    assert "১টি বুদ্ধি কাজ করছে" in conn["note"]  # bn_digits note — the line that used to crash
 
 
 def test_check_limited_branch_no_crash(state, monkeypatch):
@@ -197,7 +197,7 @@ def test_check_402_is_limit_not_bad_key(state, monkeypatch):
     monkeypatch.setattr(hub, "_call", fake_call)
     conn = asyncio.run(hub.check(_conn("mistral1", provider="mistral")))
     assert conn["status"] == "limit"
-    assert "পেমেন্ট" in conn["note"] or "বিলিং" in conn["note"]
+    assert "টাকা জমা" in conn["note"] or "বিলিং" in conn["note"]
     assert conn["last_error"]
 
 
@@ -220,7 +220,7 @@ def test_check_429_rate_vs_quota(state, monkeypatch):
     conn = asyncio.run(hub.check(_conn("q1", provider="gemini")))
     # Reset-aware, persisted: rest until the daily reset (not a fixed 15 min),
     # recorded in the quota state a restart restores from.
-    assert conn["status"] == "limit" and "রিসেটের সময়" in conn["note"]
+    assert conn["status"] == "limit" and "আবার শুরু হওয়ার সময়" in conn["note"]
     assert hub._quota["q1"]["kind"] == "quota" and hub._quota["q1"]["reset_at"]
     assert hub._rest["q1"] - __import__("time").time() > 60
 
@@ -397,5 +397,5 @@ def test_summary_one_line_ok_backup_down(state, monkeypatch):
     out = asyncio.run(hub.summary(None))
     assert out["health"] == {"ok": 1, "backup": 1, "down": 1}
     assert out["working"] == 1
-    assert out["one_line"] == "AI: 1টি ঠিক আছে · 1টি ব্যাকআপ/বিশ্রামে · 1টি বন্ধ/খারাপ"
+    assert out["one_line"] == "AI: 1টি ঠিক আছে · 1টি বিকল্প/বিশ্রামে · 1টি বন্ধ/খারাপ"
     assert "\n" not in out["one_line"]

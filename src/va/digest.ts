@@ -99,7 +99,7 @@ export function buildDigest(input: DigestInput): {
 
 export function costLineBn(d: { sent30: number; freeRemaining: number; costTaka30: number; overFree: boolean }): string {
   const base = `গত ৩০ দিনে ${bd(d.sent30)}টি উত্তর গেছে · ফ্রি বাকি আনুমানিক ${bd(d.freeRemaining)}টি (মাসে ${bd(WHATSAPP_FREE_REPLIES_PER_MONTH)}টি ফ্রি)`;
-  if (d.costTaka30 > 0) return `${base} · সার্ভারের হিসাবে খরচ ৳${bd(d.costTaka30.toFixed(2))}`;
+  if (d.costTaka30 > 0) return `${base} · সহকারীর সিস্টেমের হিসাবে খরচ ৳${bd(d.costTaka30.toFixed(2))}`;
   if (d.overFree) return `${base} · ফ্রি সীমা পেরিয়ে গেছে — বাড়তি উত্তরে সামান্য খরচ হতে পারে`;
   return `${base} · খরচ ৳০`;
 }

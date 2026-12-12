@@ -67,7 +67,7 @@ async def block_reason(db: AsyncSession, cfg: dict[str, Any], priority: int, now
     used, cap = await _count_today(db, now.strftime("%Y-%m-%d")), int(limits.get("urgent_per_day", 5))
     if used < cap or (priority == 1 and used < cap + HARD_CEILING_EXTRA):
         return ""
-    return "আজকের অ্যালার্ট-সীমা শেষ"
+    return "আজকের জানান-সীমা শেষ"
 
 
 async def allowed(db: AsyncSession, cfg: dict[str, Any], priority: int, now: datetime | None = None) -> bool:
@@ -111,7 +111,7 @@ async def muted_chat_risk_line(db: AsyncSession) -> str | None:
             return None
     await flow._set_val(db, MUTE_RISK_KEY, now.isoformat(timespec="seconds"))
     return ("💡 মিউট করা চ্যাটের SMS/অন্য অ্যাপের বার্তা ফোনের নটিফিকেশনে আসে না — তাই সেগুলো নীরবে হারিয়ে যেতে পারে; "
-            "WhatsApp-এর বার্তা সার্ভারে (webhook) আসে বলে সেগুলো নিরাপদ।")
+            "WhatsApp-এর বার্তা সহকারীর সিস্টেমে আসে বলে সেগুলো নিরাপদ।")
 
 
 async def fcm_enabled(db: AsyncSession) -> bool:
@@ -543,7 +543,7 @@ async def digest_truth_lines(db: AsyncSession, now: datetime | None = None) -> t
     lines = [f"🗓 গতকাল: উত্তর গেছে {n(counts['sent'])}টি (AI দিয়ে {n(counts['sent_ai'])}টি)"
              + (f", ব্যর্থ {n(counts['failed'])}টি" if counts["failed"] else "")
              + f" · চুপ থাকার সিদ্ধান্ত {n(counts['silence_decisions'])}টি"
-             + f" · আটকে থাকা অ্যালার্ট {n(counts['held_alerts'])}টি।"]
+             + f" · আটকে থাকা জানান {n(counts['held_alerts'])}টি।"]
     try:
         from app.assistant import ai_hub
 
@@ -673,8 +673,8 @@ async def send_app_digest(db: AsyncSession) -> bool:
     lines += truth_lines
     if digest_held:
         names = ", ".join(dict.fromkeys(str(i.get("who") or "") for _, i in digest_held if i.get("who")))[:200]
-        lines.append(f"⏸ কম জরুরি বার্তা (এখন alarm দেয়নি, সকালের সারাংশে একসঙ্গে জানানো হলো): {names}।" if names
-                     else f"⏸ কম জরুরি বার্তা: {n(len(digest_held))}টি (এখন alarm দেয়নি, সকালের সারাংশে একসঙ্গে জানানো হলো)।")
+        lines.append(f"⏸ কম জরুরি বার্তা (এখন অ্যালার্ম দেয়নি, সকালের সারাংশে একসঙ্গে জানানো হলো): {names}।" if names
+                     else f"⏸ কম জরুরি বার্তা: {n(len(digest_held))}টি (এখন অ্যালার্ম দেয়নি, সকালের সারাংশে একসঙ্গে জানানো হলো)।")
     for c in urgent[:5]:
         who = c.name or c.phone.split(":", 1)[-1]
         lines.append(f"• {who}" + ("" if (c.is_family or privacy.is_private(c)) else f": {(c.need or c.summary or '')[:70]}"))

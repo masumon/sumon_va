@@ -4,8 +4,7 @@ import type { PropsWithChildren } from 'react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { getGlassTokens, getThemeAccents, type GlassTokens, type ThemeAccents, type ThemeColors } from '../theme';
-import { usePathname } from 'expo-router';
-import { DEFAULT_DESIGN, DESIGN_IDS, applySection, getDesignColors, getDesignTokens, sectionKeyFor, type DesignId, type DesignTokens } from '../theme/designs';
+import { DEFAULT_DESIGN, DESIGN_IDS, getDesignColors, getDesignTokens, type DesignId, type DesignTokens } from '../theme/designs';
 import { setTimeFormatPreference, setTimeZonePreference, BANGLADESH_TIME_ZONE } from '../i18n/date-time';
 import * as Crypto from 'expo-crypto';
 import { pbkdf2 } from '../backup/crypto';
@@ -409,11 +408,12 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
     return true;
   }, [appLockHash, persist, lockUnreadable, db]);
 
-  // One identity on every screen (owner-approved demo): applySection is a pass-through —
-  // sections no longer recolour the app. The design + resolved mode alone pick the colours.
-  const pathname = usePathname();
-  const sectionKey = sectionKeyFor(pathname);
-  const themed = useMemo(() => applySection(sectionKey, themeMode, getDesignColors(designId, themeMode), getDesignTokens(designId, themeMode)), [designId, themeMode, sectionKey]);
+  // One identity on every screen (owner-approved demo): sections no longer recolour the
+  // app, so the design + resolved mode alone pick the colours. This must NOT depend on
+  // the pathname: getDesignTokens builds a fresh object per call, so keying it on the
+  // section handed every consumer a new colours/design identity on each navigation —
+  // the whole app re-rendered and every screen rebuilt its styles on every tap.
+  const themed = useMemo(() => ({ colors: getDesignColors(designId, themeMode), design: getDesignTokens(designId, themeMode) }), [designId, themeMode]);
   const colors = themed.colors;
   const design = themed.design;
   const accents = useMemo(() => getThemeAccents(themeMode), [themeMode]);

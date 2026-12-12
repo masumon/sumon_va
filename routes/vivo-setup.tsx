@@ -67,7 +67,7 @@ export default function VivoSetupScreen() {
     }
     setFcmOn(on);
     await writeBoolPref(db, PREF_FCM_WAKE, on);
-    showSnackbar(on ? (bn ? 'সার্ভার থেকে জাগানো চালু হয়েছে' : 'Wake from server enabled') : (bn ? 'সার্ভার থেকে জাগানো বন্ধ হয়েছে' : 'Wake from server disabled'), 'success');
+    showSnackbar(on ? (bn ? 'সহকারীর সিস্টেম থেকে জাগানো চালু হয়েছে' : 'Wake from the assistant system enabled') : (bn ? 'সহকারীর সিস্টেম থেকে জাগানো বন্ধ হয়েছে' : 'Wake from the assistant system disabled'), 'success');
   };
 
   const doneCount = VIVO_STEPS.filter((s) => {
@@ -82,8 +82,8 @@ export default function VivoSetupScreen() {
   const allVerified = allDone && manualDoneCount === 0;
 
   return (
-    <Page title={bn ? 'ফোনের সেটআপ (Vivo)' : 'Phone setup (Vivo)'} subtitle={bn ? 'অ্যাপ যাতে বন্ধ না হয়' : 'So the app keeps running'} back={bn ? 'আরও' : 'More'}>
-      <Hero icon="cellphone-cog" eyebrow={bn ? 'ফোনের সেটআপ' : 'Phone setup'} title={bn ? 'একবার করে নিলেই হবে' : 'Do it once'} subtitle={bn ? 'কী করবেন: নিচের ধাপগুলো একটা একটা করে শেষ করুন, তাহলে অ্যাপ না খুললেও সহকারী চলতে থাকবে।' : 'Finish the steps below one by one, and the assistant keeps working even if you do not open the app.'} />
+    <Page title={bn ? 'ফোনের সাজানো (Vivo)' : 'Phone setup (Vivo)'} subtitle={bn ? 'অ্যাপ যাতে বন্ধ না হয়' : 'So the app keeps running'} back={bn ? 'আরও' : 'More'}>
+      <Hero icon="cellphone-cog" eyebrow={bn ? 'ফোনের সাজানো' : 'Phone setup'} title={bn ? 'একবার করে নিলেই হবে' : 'Do it once'} subtitle={bn ? 'কী করবেন: নিচের ধাপগুলো একটা একটা করে শেষ করুন, তাহলে অ্যাপ না খুললেও সহকারী চলতে থাকবে।' : 'Finish the steps below one by one, and the assistant keeps working even if you do not open the app.'} />
       <Card title={bn ? `হয়েছে ${num(doneCount, bn)}টি / মোট ${num(VIVO_STEPS.length, bn)}টি` : `${doneCount} of ${VIVO_STEPS.length} done`}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
           <View style={{ flex: 1, height: 8, borderRadius: 999, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}>
@@ -93,14 +93,14 @@ export default function VivoSetupScreen() {
         </View>
         {allDone && !allVerified ? (
           <Text style={{ marginBottom: 8, fontSize: 12.5, lineHeight: 18, color: colors.warning }}>
-            {bn ? 'হাতে টিক দেওয়া ধাপগুলো ফোন নিজে যাচাই করতে পারে না — সেটিংসে গিয়ে একবার দেখে নিন, সত্যিই চালু আছে কি না।' : 'Steps you ticked by hand cannot be verified by the phone — check once in Settings that they are really on.'}
+            {bn ? 'হাতে টিক দেওয়া ধাপগুলো ফোন নিজে যাচাই করতে পারে না — সেটিংসে গিয়ে একবার দেখে নিন, সত্যিই চালু আছে কি না।' : 'Steps you ticked by hand cannot be checked by the phone — check once in Settings that they are really on.'}
           </Text>
         ) : null}
         <Text style={{ lineHeight: 22, color: colors.textPrimary }}>
-          {bn ? 'Vivo ফোন ব্যাটারি বাঁচাতে পেছনে চলা অ্যাপ বন্ধ করে দেয়। নিচের ধাপগুলো করে নিলে ২–৩ দিন অ্যাপ না খুললেও WhatsApp আর SMS চলবে।' : 'Vivo phones kill background apps to save battery. Do these steps once and WhatsApp (server path) and SMS keep working for 2–3 days without opening the app.'}
+          {bn ? 'Vivo ফোন ব্যাটারি বাঁচাতে পেছনে চলা অ্যাপ বন্ধ করে দেয়। নিচের ধাপগুলো করে নিলে ২–৩ দিন অ্যাপ না খুললেও WhatsApp আর SMS চলবে।' : 'Vivo phones kill background apps to save battery. Do these steps once and WhatsApp (assistant path) and SMS keep working for 2–3 days without opening the app.'}
         </Text>
         <Text style={{ marginTop: 6, fontSize: 12.5, color: colors.textMuted }}>
-          {bn ? `পেছনে চলা সংযোগ: ${bridge.serviceAlive ? 'চলছে ✓' : 'এখন বন্ধ আছে'}` : `Sync service: ${bridge.serviceAlive ? 'running ✓' : 'stopped — open the app to restart sync'}`}
+          {bn ? `পেছনে চলা সংযোগ: ${bridge.serviceAlive ? 'চলছে ✓' : 'এখন বন্ধ আছে'}` : `Updating service: ${bridge.serviceAlive ? 'running ✓' : 'stopped — open the app to start updating again'}`}
         </Text>
       </Card>
       {VIVO_STEPS.map((s) => {
@@ -141,17 +141,17 @@ export default function VivoSetupScreen() {
           </Card>
         );
       })}
-      <Card icon="bell-ring-outline" title={bn ? 'সার্ভার থেকে ফোন জাগানো' : 'Wake the phone from the server'}>
+      <Card icon="bell-ring-outline" title={bn ? 'সহকারীর সিস্টেম থেকে ফোন জাগানো' : 'Wake the phone from the assistant system'}>
         {firebaseHere ? (
           <ToggleRow
-            label={bn ? 'সার্ভার থেকে জাগানো চালু' : 'Wake from the server'}
+            label={bn ? 'সহকারীর সিস্টেম থেকে জাগানো চালু' : 'Wake from the assistant system'}
             hint={fcmNoteBn({ switchOn: fcmOn, firebaseConfigured: firebaseHere })}
             value={fcmOn}
             onChange={(v) => void toggleFcm(v)}
           />
         ) : (
           <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary }}>
-            {bn ? 'শীঘ্রই আসছে — সার্ভারের পুশ চাবি যুক্ত হলে এখান থেকে চালু করা যাবে। ততদিন ওপরের ব্যাটারি ছাড়গুলো চালু রাখলেই অ্যাপ ঠিকমতো চলবে।' : 'Coming soon — once server push keys are added, you can turn this on here.'}
+            {bn ? 'শীঘ্রই আসছে — জাগানোর চাবি যুক্ত হলে এখান থেকে চালু করা যাবে। ততদিন ওপরের ব্যাটারি ছাড়গুলো চালু রাখলেই অ্যাপ ঠিকমতো চলবে।' : 'Coming soon — once wake-up keys are added, you can turn this on here.'}
           </Text>
         )}
       </Card>

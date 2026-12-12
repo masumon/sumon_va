@@ -75,7 +75,7 @@ _MOODS = {
     "mosque": {"mode": "silent_secretary", "note": "মসজিদে — ফোন সাইলেন্ট, কল সেক্রেটারির কাছে"},
     "office": {"mode": "vip_filter", "note": "অফিসে — VIP ফিল্টার"},
     "home": {"mode": "normal", "note": "বাসায় — স্বাভাবিক"},
-    "sleep": {"mode": "digest_only", "note": "ঘুমে — শুধু ডাইজেস্ট, জরুরি ছাড়া জাগানো নয়"},
+    "sleep": {"mode": "digest_only", "note": "ঘুমে — শুধু সকালের সারাংশ, জরুরি ছাড়া জাগানো নয়"},
 }
 
 

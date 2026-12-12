@@ -11,11 +11,11 @@ import { Page } from '../src/va/Page';
 import { num } from '../src/va/bd';
 
 const STEPS: { icon: IconName; bn: string; en: string; bodyBn: string; bodyEn: string }[] = [
-  { icon: 'inbox-multiple-outline', bn: 'সহকারী সব বার্তা দেখে', en: 'The assistant sees every message', bodyBn: 'WhatsApp, Messenger, SMSসহ সব মাধ্যমের বার্তা এক জায়গায় আসে।', bodyEn: 'Messages from WhatsApp, Messenger, SMS and every channel arrive in one place.' },
+  { icon: 'inbox-multiple-outline', bn: 'সহকারী সব বার্তা দেখে', en: 'The assistant sees every message', bodyBn: 'WhatsApp, Messenger, SMSসহ সব মাধ্যমের বার্তা এক জায়গায় আসে।', bodyEn: 'Messages from WhatsApp, Messenger, SMS and every way arrive in one place.' },
   { icon: 'microphone-message', bn: 'বললেই কাজ হবে', en: 'Just say it', bodyBn: 'বাংলা বা সিলেটিতে বলুন — উত্তর তৈরি করে পাঠানোর আগে দেখাবে।', bodyEn: 'Speak in Bangla or Sylheti — it prepares the reply and shows you before sending.' },
   { icon: 'bell-ring-outline', bn: 'শুধু জরুরিতে জানাবে', en: 'It tells you only when it matters', bodyBn: 'বাকি সব নীরবে সামলাবে, যাতে আপনি নিশ্চিন্ত থাকেন।', bodyEn: 'Everything else is handled quietly, so you can relax.' },
   { icon: 'checkbox-marked-circle-outline', bn: 'কাজ মনে করিয়ে দেবে', en: 'It reminds you of work', bodyBn: 'আজকের কাজ আর দেরি হওয়া কাজ এক নজরে দেখতে পাবেন।', bodyEn: 'Today’s work and overdue work, at a glance.' },
-  { icon: 'shield-check-outline', bn: 'নিয়ম আপনার হাতে', en: 'You hold the rules', bodyBn: 'মাস্টার সুইচ দিয়ে যেকোনো সময় সব বন্ধ করা যাবে।', bodyEn: 'One master switch stops everything, any time.' },
+  { icon: 'shield-check-outline', bn: 'নিয়ম আপনার হাতে', en: 'You hold the rules', bodyBn: 'সব চালু/বন্ধ সুইচ দিয়ে যেকোনো সময় সব বন্ধ করা যাবে।', bodyEn: 'One all on/off switch stops everything, any time.' },
 ];
 
 /** Five short cards shown once after sign-in, in plain words, so nobody needs a manual. */

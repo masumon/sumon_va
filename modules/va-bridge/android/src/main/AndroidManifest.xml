@@ -90,6 +90,12 @@
         <action android:name="expo.modules.vabridge.URGENT_ACK" />
       </intent-filter>
     </receiver>
+    <!-- The owner answering straight from our note ("উত্তর দিন" box). Only our own notes can reach it. -->
+    <receiver android:name="expo.modules.vabridge.NotifReplyReceiver" android:exported="false">
+      <intent-filter>
+        <action android:name="expo.modules.vabridge.NOTIF_REPLY" />
+      </intent-filter>
+    </receiver>
     <receiver android:name="expo.modules.vabridge.WatchdogReceiver" android:exported="false">
       <intent-filter>
         <action android:name="expo.modules.vabridge.WATCHDOG" />

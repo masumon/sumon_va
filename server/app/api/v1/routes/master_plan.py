@@ -215,7 +215,7 @@ async def mint_mission_session(_a: str = Depends(owner_or_device("wa.manage"))):
 
     tok = live_call.mission_control_session(settings.SECRET_KEY)
     return ApiResponse(data={**tok, "control_modes": {m: live_call.control_participant(m) for m in ("listen", "whisper", "takeover")}},
-                       message="১৫ মিনিটের নিরাপদ ওয়েব টোকেন তৈরি হয়েছে")
+                       message="১৫ মিনিটের নিরাপদ ওয়েব চাবি তৈরি হয়েছে")
 
 
 @router.get("/admin/wa/master-plan/mission/overview", response_model=ApiResponse)
@@ -226,7 +226,7 @@ async def mission_overview(token: str = Query(default=""), db: AsyncSession = De
     from app.core.config import settings
 
     if not token or not live_call.mission_control_valid(settings.SECRET_KEY, token):
-        raise HTTPException(status_code=401, detail="টোকেন সঠিক নয় বা মেয়াদ শেষ — ফোন থেকে নতুন টোকেন নিন")
+        raise HTTPException(status_code=401, detail="চাবি সঠিক নয় বা মেয়াদ শেষ — ফোন থেকে নতুন চাবি নিন")
     cfg = await wcfg.load_config(db, scope="app")
     call_secrets = await wcfg.get_call_secrets(db)
     return ApiResponse(data={

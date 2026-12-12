@@ -21,6 +21,8 @@ export function fillOwner(text: string, ownerName?: string | null, extra?: { ass
   let out = text.replace(/\{owner\}/gu, owner);
   if (extra?.assistant) out = out.replace(/\{assistant\}/gu, extra.assistant);
   if (extra?.replyBy) out = out.replace(/\{reply_by\}/gu, extra.replyBy);
+  // An older draft may read "সুমন ভাই {owner} এখন…" — the name goes in once.
+  out = out.split(`${owner} ${owner}`).join(owner);
   return out;
 }
 

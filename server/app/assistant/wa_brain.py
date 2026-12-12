@@ -490,7 +490,7 @@ def _compose(parts: list[str]) -> str:
 
 
 ENGINES = ("combined", "ai", "rules", "brain", "telegram")
-ENGINE_LABELS = {"combined": "🔀 মিলিয়ে", "ai": "🤖 শুধু AI", "rules": "📏 শুধু নিয়ম", "brain": "🧠 শুধু ব্রেন", "telegram": "✈️ টেলিগ্রাম বট"}
+ENGINE_LABELS = {"combined": "🔀 মিলিয়ে", "ai": "🤖 শুধু AI", "rules": "📏 শুধু নিয়ম", "brain": "🧠 শুধু বুদ্ধি", "telegram": "✈️ টেলিগ্রাম বট"}
 ENGINE_HINTS = {"combined": "AI + নিয়ম + ব্রেন — এখন যেমন চলছে",
                 "ai": "শুধু AI উত্তর দেবে; AI না পারলে সৎভাবে জানিয়ে আপনাকে দেবে",
                 "rules": "শুধু আপনার লেখা নিয়মে উত্তর দেবে — AI কিছু পড়বে না",
@@ -669,9 +669,9 @@ def resolve_mode_engine(cfg: dict[str, Any], contact: Any, mode: str, engine: st
     if not is_active(cfg):
         _mp = (cfg or {}).get("master_plan") or {}
         stopped = bool(_mp.get("emergency_stop")) if isinstance(_mp, dict) else False
-        return "draft", engine, "জরুরি বন্ধ চালু আছে — অটো-উত্তর থেমে আছে" if stopped else "মাস্টার সুইচ বন্ধ"
+        return "draft", engine, "জরুরি বন্ধ চালু আছে — নিজে উত্তর থেমে আছে" if stopped else "সব চালু/বন্ধ সুইচ বন্ধ"
     if engine == "telegram":
-        return "draft", engine, "ইঞ্জিন Telegram — মালিক Telegram-এ সিদ্ধান্ত নেবেন"
+        return "draft", engine, "Telegram-এ উত্তর যাবে — মালিক Telegram-এ সিদ্ধান্ত নেবেন"
     if getattr(contact, "mode", None) == "notify" or mode == "notify":
         return "draft", engine, "notify মোড — শুধু জানানো হবে"
     return mode, engine, ""
@@ -836,7 +836,7 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
 
     if kind_media == "audio" and not transcript:
         d.priority, d.notify, d.kind = min(p, 3), True, "voice"
-        d.summary = d.need = "ভয়েস মেসেজ (লেখায় রূপান্তর হয়নি) — শুনে দেখুন"
+        d.summary = d.need = "ভয়েস বার্তা (লেখায় রূপান্তর হয়নি) — শুনে দেখুন"
         d.reply, d.reason = _compose([say("voice_ack"), status_line]), "voice"
         return d
     if kind_media in ("image", "video") and not transcript and (not body or body in ("[ছবি]", "[ভিডিও]", "📷 Photo", "🎥 Video")):
@@ -978,7 +978,7 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
     quiet = cfg.get("quiet_after_reply_min", 20)
     if is_one_way_sms(contact, body):
         d.reply, d.reason = None, "one_way_sms"
-        d.note = "ব্যাংক/সার্ভিস মেসেজ বা ওটিপি — এখানে ফিরতি উত্তর পাঠানোর প্রয়োজন নেই"
+        d.note = "ব্যাংক/সেবার বার্তা বা OTP — এখানে ফিরতি উত্তর পাঠানোর প্রয়োজন নেই"
         return d
     if official:
         d.handoff, d.notify = True, True
@@ -1003,11 +1003,11 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
         d.note = f"VIP কৌশলী উত্তর ({pat.label}) — আপনাকে জানানো হয়েছে"
         if owner_replied or _recent_out(recent, ("vip_tactful", "sensitive", "urgent", "note", "answer", "ask1", "ask2", "thanks"), quiet, now):
             d.reply, d.reason = None, "quiet"
-            d.note = "VIP বার্তা — একটু আগেই উত্তর গেছে, তাই আবার উত্তর দেওয়া হয়নি"
+            d.note = "খুব গুরুত্বপূর্ণ ব্যক্তির বার্তা — একটু আগেই উত্তর গেছে, তাই আবার উত্তর দেওয়া হয়নি"
         elif engine in ("ai", "brain"):
             # this engine never sends a rule-pattern tactful reply: stay silent, the owner was already told
             d.reply, d.reason = None, "vip_tactful"
-            d.note = "VIP বার্তা — এই ইঞ্জিনে নিয়মের কৌশলী উত্তর নেই, আপনাকে জানানো হয়েছে"
+            d.note = "খুব গুরুত্বপূর্ণ ব্যক্তির বার্তা — এই ধরনে নিয়মের কৌশলী উত্তর নেই, আপনাকে জানানো হয়েছে"
         else:
             pat_reply = dw.rule_draft(pat, lang, "আপনি", False, 0)
             d.reply = _compose([pat_reply, status_line])

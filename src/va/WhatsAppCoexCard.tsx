@@ -23,7 +23,7 @@ const secretPreview = (v: unknown, fallback: string): string => {
 };
 
 /**
- * 24/7 WhatsApp Cloud (Coexistence) connection card inside the WhatsApp module (`/m/whatsapp`).
+ * The business number's connection card, inside the WhatsApp Business page (`/m/whatsapp-business`).
  * Keeps QR pairing, history sync, and connection keys in one place without duplicating screens.
  */
 export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
@@ -57,7 +57,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
       const r = await va.simulate(q, '', true);
       setSimRes({ reply: r.reply, action: r.action, priority: r.priority, reason: r.reason, ai_used: r.ai_used });
     } catch (e) {
-      showSnackbar(e instanceof Error ? e.message : (bn ? 'পরীক্ষা করা যায়নি' : 'Simulation failed'), errTone(e));
+      showSnackbar(e instanceof Error ? e.message : (bn ? 'পরীক্ষা করা যায়নি' : 'Test failed'), errTone(e));
     } finally {
       setSimBusy(false);
     }
@@ -86,11 +86,11 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
     void run(async () => {
       const { pair_url } = await va.createCoexPairLink();
       await Linking.openURL(pair_url);
-    }, bn ? 'নিরাপদ QR সংযোগ পাতা খোলা হচ্ছে…' : 'Opening WhatsApp QR pairing…');
+    }, bn ? 'নিরাপদ QR সংযোগ পাতা খোলা হচ্ছে…' : 'Opening WhatsApp QR connecting…');
   };
 
   return (
-    <Card icon="cloud-sync-outline" title={bn ? 'সারাদিন হোয়াটসঅ্যাপ' : 'WhatsApp all day'}>
+    <Card icon="cloud-sync-outline" title={bn ? 'WhatsApp Business — সারাদিন সচল' : 'WhatsApp Business — always on'}>
       {st ? (
         <View style={styles.body}>
           <View style={styles.badgeRow}>
@@ -281,12 +281,12 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
                   <View style={styles.badgeRow}>
                     <AppBadge
                       tone={simRes.action === 'send' ? 'success' : simRes.action === 'draft' ? 'primary' : 'warning'}
-                      label={simRes.action === 'send' ? (bn ? 'নিজে পাঠাবে' : 'Auto send') : simRes.action === 'draft' ? (bn ? 'খসড়া রাখবে' : 'Draft') : (bn ? 'নীরব থাকবে' : 'Silent')}
+                      label={simRes.action === 'send' ? (bn ? 'নিজে পাঠাবে' : 'Sends by itself') : simRes.action === 'draft' ? (bn ? 'খসড়া রাখবে' : 'Draft') : (bn ? 'নীরব থাকবে' : 'Silent')}
                     />
                     <AppBadge tone="neutral" label={simRes.ai_used ? 'AI' : (bn ? 'নিয়ম' : 'Rule')} />
                   </View>
                   <Text style={[typography.bodySmall, { color: colors.textPrimary }]}>
-                    {simRes.reply || (bn ? '(কোনো উত্তর পাঠাবে না — সরাসরি আপনাকে জানাবে)' : '(No auto-reply — alerts owner)')}
+                    {simRes.reply || (bn ? '(কোনো উত্তর পাঠাবে না — সরাসরি আপনাকে জানাবে)' : '(No reply by itself — tells you)')}
                   </Text>
                 </View>
               ) : null}
@@ -337,8 +337,8 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
               ) : null}
               <Field label={bn ? 'অ্যাপের পরিচিতি নম্বর' : 'App ID'} value={appId} onChangeText={setAppId} placeholder={secretPreview(st.secrets?.app_id, 'Meta App ID')} />
               <Field label={bn ? 'সংযোগের নম্বর' : 'Connection number'} value={esConfigId} onChangeText={setEsConfigId} placeholder={secretPreview(st.secrets?.es_config_id, 'Config ID')} />
-              <Field label={bn ? 'গোপন যাচাই চাবি' : 'App Secret'} value={appSecret} onChangeText={setAppSecret} secure placeholder={secretPreview(st.secrets?.app_secret, '••••••••')} />
-              <Field label={bn ? 'ফোন নম্বরের কোড (না দিলেও চলবে)' : 'Phone number code (optional)'} value={phoneId} onChangeText={setPhoneId} placeholder={secretPreview(st.secrets?.phone_number_id, 'Phone Number ID')} />
+              <Field label={bn ? 'গোপন যাচাই চাবি' : 'Secret checking key'} value={appSecret} onChangeText={setAppSecret} secure placeholder={secretPreview(st.secrets?.app_secret, '••••••••')} />
+              <Field label={bn ? 'ফোন নম্বরের কোড (না দিলেও চলবে)' : 'Phone number code (optional)'} value={phoneId} onChangeText={setPhoneId} placeholder={secretPreview(st.secrets?.phone_number_id, 'নম্বরের আইডি')} />
               <Field label={bn ? 'ব্যবসার অ্যাকাউন্ট কোড (না দিলেও চলবে)' : 'Business account code (optional)'} value={wabaId} onChangeText={setWabaId} placeholder={secretPreview(st.secrets?.waba_id, 'WABA ID')} />
               <Field label={bn ? 'প্রবেশের চাবি (না দিলেও চলবে)' : 'Access key (optional)'} value={accessToken} onChangeText={setAccessToken} secure placeholder={secretPreview(st.secrets?.token, '••••••••')} />
               <AppButton

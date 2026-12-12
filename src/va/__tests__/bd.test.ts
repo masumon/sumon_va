@@ -23,6 +23,10 @@ describe('fillOwner', () => {
     expect(fillOwner('{owner} is busy', null, { bn: false })).toBe('Sumon is busy');
   });
 
+  it('never repeats the owner name an older draft already prefixed', () => {
+    expect(fillOwner('সুমন ভাই {owner} এখন ঘুমাচ্ছেন।', 'সুমন ভাই')).toBe('সুমন ভাই এখন ঘুমাচ্ছেন।');
+  });
+
   it('fills assistant/reply_by only when provided', () => {
     expect(fillOwner('আমি {assistant}', 'X', { assistant: 'সহকারী' })).toBe('আমি সহকারী');
     expect(fillOwner('আমি {assistant}', 'X')).toBe('আমি {assistant}');

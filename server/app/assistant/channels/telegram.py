@@ -240,11 +240,11 @@ async def _owner_command(db: AsyncSession, text: str) -> tuple[str, dict[str, An
     if cmd == "/stop":
         for sc in ("app", "web"):
             await wcfg.save_config(db, {"mode": "shadow"}, scope=sc)
-        return "সব অটো-উত্তর বন্ধ। এখন শুধু খসড়া হবে। আবার চালু করতে /resume", None
+        return "সব নিজে উত্তর বন্ধ। এখন শুধু খসড়া হবে। আবার চালু করতে /resume", None
     if cmd == "/resume":
         for sc in ("app", "web"):
             await wcfg.save_config(db, {"mode": "auto"}, scope=sc)
-        return "অটো-উত্তর চালু হয়েছে।", None
+        return "নিজে উত্তর চালু হয়েছে।", None
     if cmd == "/status":
         cfg = await _effective_cfg(db)
         return status_text(cfg), status_keyboard(cfg)
@@ -364,7 +364,7 @@ async def send_approval(db: AsyncSession, contact: WaContact, incoming: WaMessag
         draft_shown = "(খসড়া অ্যাপে দেখুন)" if private else _card_text(privacy.unseal(draft.body) or "")[:1500]
         lines += ["", "✍ সহকারীর খসড়া উত্তর:", draft_shown]
     else:
-        lines += ["", "⚙ এই মানুষের ইঞ্জিন বদলাতে নিচের বোতাম চাপুন — পরের বার্তা থেকে সেভাবেই উত্তর যাবে।"]
+        lines += ["", "⚙ এই মানুষের উত্তর দেওয়ার ধরন বদলাতে নিচের বোতাম চাপুন — পরের বার্তা থেকে সেভাবেই উত্তর যাবে।"]
     lines += ["", "↩ এই বার্তার Reply-তে নিজে লিখলে সেটাই ওই মানুষের কাছে যাবে। ✏️ বোতাম চাপলেও Reply-তে ঠিক করা উত্তর লিখুন।"]
     try:
         mid = await send_text(settings.TELEGRAM_OWNER_ID, chr(10).join(lines),
@@ -571,7 +571,7 @@ async def handle_callback(db: AsyncSession, cb: dict[str, Any]) -> None:
             if c is not None:
                 c.profile = {**(c.profile or {}), "engine": eng}
                 await db.commit()
-                note = f"✓ ইঞ্জিন: {brain.ENGINE_LABELS[eng]} — পরের বার্তা থেকে এভাবেই উত্তর যাবে"
+                note = f"✓ উত্তর দেবে: {brain.ENGINE_LABELS[eng]} — পরের বার্তা থেকে এভাবেই উত্তর যাবে"
         try:
             await answer_callback(str(cb.get("id") or ""), note[:190])
         except SendError:

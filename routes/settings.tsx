@@ -38,14 +38,14 @@ function PasskeyCard() {
     setBusy(true);
     try {
       const r = await passkeyRegister(SERVER);
-      if (r.ok) showSnackbar(bn ? 'হয়ে গেছে ✓ — পরের বার আঙুলের ছাপ বা মুখ দিয়ে ঢুকতে পারবেন' : 'Passkey created ✓ — next time sign in with fingerprint or face', 'success');
-      else if (!r.cancelled) showSnackbar(r.error || (bn ? 'বানানো যায়নি, আবার চেষ্টা করুন' : 'Could not create the passkey'), 'danger');
+      if (r.ok) showSnackbar(bn ? 'হয়ে গেছে ✓ — পরের বার আঙুলের ছাপ বা মুখ দিয়ে ঢুকতে পারবেন' : 'Fingerprint sign-in created ✓ — next time sign in with fingerprint or face', 'success');
+      else if (!r.cancelled) showSnackbar(r.error || (bn ? 'বানানো যায়নি, আবার চেষ্টা করুন' : 'Could not create fingerprint sign-in'), 'danger');
     } finally { setBusy(false); }
   };
   return (
     <Card icon="fingerprint" title={bn ? 'আঙুলের ছাপ বা মুখ দিয়ে ঢোকা' : 'Sign in with fingerprint or face'}>
       <Text style={{ lineHeight: 22, marginBottom: 8 }}>{bn ? 'কী করবেন: একবার বানিয়ে নিলে লগইনে শুধু আঙুলের ছাপ বা মুখ লাগবে। এটি আপনার Google অ্যাকাউন্টে নিরাপদে থাকে।' : 'Create it once and sign in with just a fingerprint or face. It stays safely in your Google account.'}</Text>
-      <AppButton icon="fingerprint" label={bn ? 'এই ফোনে চালু করুন' : 'Create a passkey on this phone'} loading={busy} onPress={() => void make()} accessibilityLabel={bn ? 'এই ফোনে চালু করুন' : 'Create a passkey on this phone'} />
+      <AppButton icon="fingerprint" label={bn ? 'এই ফোনে চালু করুন' : 'Create fingerprint sign-in on this phone'} loading={busy} onPress={() => void make()} accessibilityLabel={bn ? 'এই ফোনে চালু করুন' : 'Create fingerprint sign-in on this phone'} />
     </Card>
   );
 }
@@ -141,12 +141,12 @@ export default function SettingsScreen() {
   return (
     <Page title={bn ? 'সেটিংস' : 'Settings'} subtitle={bn ? 'অ্যাপের পছন্দ ও সুরক্ষা' : 'Preferences and safety'}>
       <Hero icon="cog-outline" eyebrow={bn ? 'সেটিং ও হিসাব' : 'Settings'} title={bn ? 'সব পছন্দ এক জায়গায়' : 'Everything in one place'} subtitle={bn ? 'কী করবেন: দরকারি সুইচ বদলালেই সঙ্গে সঙ্গে সংরক্ষণ হয়ে যাবে।' : 'Change a switch and it saves right away.'} />
-      <Card icon="rocket-launch-outline" title={bn ? 'মালিকের দ্রুত সেটআপ' : 'Owner quick setup'}>
+      <Card icon="rocket-launch-outline" title={bn ? 'মালিকের দ্রুত সাজানো' : 'Owner quick setup'}>
         {[
           { icon: 'brain' as const, title: bn ? 'AI চাবি যোগ করুন' : 'Add AI keys', sub: bn ? 'ফ্রি Gemini বা OpenRouter চাবি বসালে সহকারী সবসময় সচল থাকবে' : 'Keep multiple free AI keys active', href: '/ai' },
-          { icon: 'send-circle-outline' as const, title: bn ? 'Telegram বট সংযোগ করুন' : 'Connect Telegram bot', sub: bn ? 'এক ট্যাপে বটের বার্তা আসার পথ চালু করুন' : 'Enable Telegram webhook in 1 tap', href: '/m/telegram' },
-          { icon: 'battery-charging' as const, title: bn ? 'Vivo ব্যাটারি সেটআপ' : 'Vivo battery setup', sub: bn ? 'অ্যাপ না খুললেও ২–৩ দিন ব্যাকগ্রাউন্ডে চলবে' : 'Keep running for days in background', href: '/vivo-setup' },
-          { icon: 'robot-outline' as const, title: bn ? 'মাস্টার সুইচ ও নিয়ম' : 'Master switch & rules', sub: bn ? 'সহকারী চালু/খসড়া এবং পরিবার ও ব্যবসার নিয়ম' : 'Assistant on/drafts and chat rules', href: '/rules' },
+          { icon: 'send-circle-outline' as const, title: bn ? 'Telegram বট সংযোগ করুন' : 'Connect Telegram bot', sub: bn ? 'এক ট্যাপে বটের বার্তা আসার পথ চালু করুন' : 'Turn on the Telegram connection in 1 tap', href: '/m/telegram' },
+          { icon: 'battery-charging' as const, title: bn ? 'Vivo ব্যাটারি সাজানো' : 'Vivo battery setup', sub: bn ? 'অ্যাপ না খুললেও ২–৩ দিন পেছনে চলবে' : 'Keep running for days in background', href: '/vivo-setup' },
+          { icon: 'robot-outline' as const, title: bn ? 'সব চালু/বন্ধ সুইচ ও নিয়ম' : 'All on/off switch & rules', sub: bn ? 'সহকারী চালু/খসড়া এবং পরিবার ও ব্যবসার নিয়ম' : 'Assistant on/drafts and chat rules', href: '/rules' },
         ].map((item, idx) => (
           <Pressable
             key={item.href}
@@ -276,7 +276,7 @@ export default function SettingsScreen() {
         <Card icon="bell-alert-outline" title={bn ? 'জরুরি অ্যালার্ম ও রাতের নীরবতা' : 'Urgent alarms and quiet nights'}>
           {limits ? (
             <>
-              <ChipGroup<(typeof CAPS)[number]> label={bn ? 'দিনে সর্বোচ্চ জরুরি অ্যালার্ট' : 'Max urgent alerts a day'} options={CAPS} value={String(limits.urgent_per_day) as (typeof CAPS)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void saveLimits({ urgent_per_day: Number(c) }); }} />
+              <ChipGroup<(typeof CAPS)[number]> label={bn ? 'দিনে সর্বোচ্চ জরুরি জানান' : 'Max urgent alerts a day'} options={CAPS} value={String(limits.urgent_per_day) as (typeof CAPS)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void saveLimits({ urgent_per_day: Number(c) }); }} />
               <ChipGroup<(typeof FROM)[number]> label={bn ? 'রাতে চুপ থাকা শুরু' : 'Quiet time starts'} options={FROM} value={limits.quiet_from as (typeof FROM)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void saveLimits({ quiet_from: c }); }} />
               <ChipGroup<(typeof TO)[number]> label={bn ? 'চুপ থাকার সময় শেষ' : 'Quiet time ends'} options={TO} value={limits.quiet_to as (typeof TO)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void saveLimits({ quiet_to: c }); }} />
               <ToggleRow label={bn ? 'চুপ থাকার সময়ে শুধু সবচেয়ে জরুরি' : 'Only the most urgent in quiet time'} hint={bn ? 'বাকি খবর সকালে একসাথে পাবেন।' : 'Everything else waits until morning.'} value={limits.quiet_urgent_only} onChange={(v) => void saveLimits({ quiet_urgent_only: v })} />
@@ -295,7 +295,7 @@ export default function SettingsScreen() {
       </MoreBox>
 
       <AppConfirmDialog visible={confirm} danger icon="link-off" title={bn ? 'সংযোগ বিচ্ছিন্ন করবেন?' : 'Unpair this phone?'}
-        description={(bn ? 'এই ফোন থেকে আর বার্তা যাবে না, জরুরি অ্যালার্টও আসবে না। আবার জোড়া লাগাতে নতুন কোড লাগবে।' : 'This phone will stop sending messages and will not get urgent alerts. You need a new code to pair again.') + unsentWarning(bn)}
+        description={(bn ? 'এই ফোন থেকে আর বার্তা যাবে না, জরুরি জানানও আসবে না। আবার জোড়া লাগাতে নতুন কোড লাগবে।' : 'This phone will stop sending messages and will not get urgent alerts. You need a new code to pair again.') + unsentWarning(bn)}
         cancelLabel={bn ? 'না' : 'No'} confirmLabel={bn ? 'বিচ্ছিন্ন করুন' : 'Unpair'} onCancel={() => setConfirm(false)}
         onConfirm={async () => { setConfirm(false); try { await va.logout(); } catch { /* offline: still sign out here */ } await clearOfflineCache(db); unpair(); router.replace('/login' as never); }} />
     </Page>

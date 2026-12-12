@@ -202,7 +202,7 @@ export function LockGate({ children }: PropsWithChildren) {
   // The pad + card need ~640dp stacked; on a short screen (small phone, large text)
   // a fixed centred View clips the bottom row with no way to reach it — scroll instead.
   return (
-    <ScrollView style={styles.wrap} contentContainerStyle={styles.wrapContent} showsVerticalScrollIndicator={false} accessibilityViewIsModal accessibilityLabel={bn ? 'অ্যাপ লক' : 'App locked'}>
+    <ScrollView style={styles.wrap} contentContainerStyle={styles.wrapContent} showsVerticalScrollIndicator={false} accessibilityViewIsModal accessibilityLabel={bn ? 'অ্যাপে তালা' : 'App locked'}>
       <Animated.View style={[styles.card, shakeStyle]}>
         <View style={styles.badge}><AppIcon name="lock-check-outline" size={control.iconSize + 12} color={design.lime} /></View>
         <View style={styles.dots}>
@@ -213,7 +213,7 @@ export function LockGate({ children }: PropsWithChildren) {
         <Text style={[styles.error, !failed && wait <= 0 && styles.errorHidden]}>{wait > 0 ? (bn ? `অনেকবার ভুল হয়েছে। ${toBn(wait)} সেকেন্ড পরে আবার চেষ্টা করুন` : `Too many wrong tries. Try again in ${wait} s`) : (bn ? 'ভুল পিন — আবার চেষ্টা করুন' : 'Wrong PIN — try again')}</Text>
         {/* আঙুলের ছাপ বন্ধ থাকলে এই বোতামটিও থাকে না — খোলার একমাত্র পথ PIN প্যাড। */}
         {appLockBiometric ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বায়োমেট্রিক দিয়ে আনলক' : 'Unlock with biometrics'} onPress={() => { bioTried.current = false; setBioNonce(n => n + 1); }} hitSlop={8} style={({ pressed }) => StyleSheet.flatten([styles.bioBtn, pressed && styles.pressed])}>
+          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'আঙুলের ছাপ দিয়ে খুলুন' : 'Unlock with fingerprint'} onPress={() => { bioTried.current = false; setBioNonce(n => n + 1); }} hitSlop={8} style={({ pressed }) => StyleSheet.flatten([styles.bioBtn, pressed && styles.pressed])}>
             <AppIcon name="fingerprint" size={control.iconSize} color={colors.primary} />
           </Pressable>
         ) : null}

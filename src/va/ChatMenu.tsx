@@ -62,7 +62,7 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
     ...(inThisChat ? [] : [{ key: 'open', icon: 'message-text-outline', bn: 'চ্যাট খুলুন', en: 'Open chat', run: () => go('/contact') } as Item]),
     ...(inThisChat && onOpenSearch ? [{ key: 'search', icon: 'magnify', bn: 'এই চ্যাটে খুঁজুন', en: 'Search in chat', run: () => { setOpen(false); onOpenSearch(); } } as Item] : []),
     ...(inThisChat && onOpenInApp ? [{ key: 'open_app', icon: 'open-in-new', bn: 'অ্যাপে খুলুন', en: 'Open in app', run: () => { setOpen(false); onOpenInApp(); } } as Item] : []),
-    { key: 'profile', icon: 'account-outline', bn: 'প্রোফাইল', en: 'Profile', run: () => go('/profile') },
+    { key: 'profile', icon: 'account-outline', bn: 'তথ্য', en: 'Details', run: () => go('/profile') },
     c.unread > 0 || c.state !== 'done'
       ? { key: 'done', icon: 'check-circle-outline', bn: 'শেষ হিসেবে রাখুন', en: 'Done — handled', run: () => patch({ state: 'done' }, bn ? 'শেষ হিসেবে রাখা হয়েছে' : 'Marked done') }
       : { key: 'reopen', icon: 'restore', bn: 'আবার খুলুন', en: 'Reopen', run: () => patch({ state: 'assistant' }, bn ? 'আবার খোলা হয়েছে' : 'Reopened') },

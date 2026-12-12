@@ -21,7 +21,7 @@ import { getWindowSizeClass, layout, spacing, typography, type AccentName } from
 // tab: it opens the voice conversation on the assistant screen (/f0?voice=1).
 export const primaryNavItems = [
   { href: '/', icon: 'home-outline' as const, activeIcon: 'home' as const, tone: 'green' as AccentName, en: 'Home', bn: 'হোম', centre: false },
-  { href: '/inbox', icon: 'inbox-outline' as const, activeIcon: 'inbox' as const, tone: 'blue' as AccentName, en: 'Inbox', bn: 'ইনবক্স', centre: false },
+  { href: '/inbox', icon: 'inbox-outline' as const, activeIcon: 'inbox' as const, tone: 'blue' as AccentName, en: 'Messages', bn: 'বার্তা', centre: false },
   { href: '/f0', icon: 'microphone' as const, activeIcon: 'microphone' as const, tone: 'green' as AccentName, en: 'Talk', bn: 'কথা বলুন', centre: true },
   { href: '/tasks', icon: 'checkbox-marked-circle-outline' as const, activeIcon: 'checkbox-marked-circle' as const, tone: 'orange' as AccentName, en: 'Tasks', bn: 'কাজ', centre: false },
   { href: '/more', icon: 'dots-grid' as const, activeIcon: 'dots-grid' as const, tone: 'purple' as AccentName, en: 'More', bn: 'আরও', centre: false },

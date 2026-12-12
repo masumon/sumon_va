@@ -51,6 +51,6 @@ describe('vivoSetup (Phase 10 — Vivo চেকলিস্ট + FCM)', () => {
     expect(fcmEffective({ switchOn: true, firebaseConfigured: false })).toBe(false);
     expect(fcmEffective({ switchOn: false, firebaseConfigured: true })).toBe(false);
     expect(fcmEffective({ switchOn: true, firebaseConfigured: true })).toBe(true);
-    expect(fcmNoteBn({ switchOn: true, firebaseConfigured: false })).toContain('Firebase এখনো বসানো হয়নি');
+    expect(fcmNoteBn({ switchOn: true, firebaseConfigured: false })).toContain('জাগানোর ব্যবস্থা এখনো বসানো হয়নি');
   });
 });

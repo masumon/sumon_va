@@ -22,6 +22,7 @@ from typing import Any
 
 from app.assistant import privacy
 from app.assistant import wa_brain as brain
+from app.assistant import wa_config as wcfg
 
 MISSED_TEXT = "[মিসড কল]"
 UTC = timezone.utc
@@ -144,7 +145,7 @@ def analyze(cfg: dict[str, Any], contact: Any, recent: list[dict[str, Any]], ope
     # ── burst control ─────────────────────────────────────────────────────────
     alerted = [m for m in in_burst if (m.get("meta") or {}).get("call_alert")]
     if p > 4:
-        out.suppressed_why = "প্রসঙ্গ বা বারবার ফোনের প্রমাণ নেই, তাই আলাদা অ্যালার্ট নয় (ইনবক্সে আছে)"
+        out.suppressed_why = "প্রসঙ্গ বা বারবার ফোনের প্রমাণ নেই, তাই আলাদা জানান নয় (বার্তার বাক্সে আছে)"
     elif not alerted:
         out.alert = True
     else:
@@ -155,7 +156,7 @@ def analyze(cfg: dict[str, Any], contact: Any, recent: list[dict[str, Any]], ope
         if new_message or p < prev_p or by_count:
             out.alert = out.escalated = True
         else:
-            out.suppressed_why = f"{out.attempts_burst}তম ফোন — এই {s['burst_min']} মিনিটের অ্যালার্ট আগেই গেছে, নতুন তথ্য নেই"
+            out.suppressed_why = f"{out.attempts_burst}তম ফোন — এই {s['burst_min']} মিনিটের জানান আগেই গেছে, নতুন তথ্য নেই"
 
     top = out.hypotheses[0]
     out.action = ("আগে চ্যাট দেখুন, তারপর উত্তর দিন বা কলব্যাক করুন" if (tasks or unanswered) and not answered
@@ -185,18 +186,24 @@ def tactful_call_reply(
     if stranger and ins.attempts_burst < 2:
         return None
     owner = str(cfg.get("owner_name") or "সুমন ভাই").strip()
+    owner_en = str(cfg.get("owner_name_en") or owner).strip()
     st = status or brain.current_status(cfg)
     st_key = (st or {}).get("key") or "free"
-    st_say = str((st or {}).get("say") or "").strip().rstrip("।.")
+    # The stored status line is a template ("{owner} এখন ঘুমাচ্ছেন।") — fill the
+    # real name in, and never prefix it a second time.
+    st_say = wcfg.fill_owner_placeholders(str((st or {}).get("say") or ""), cfg).rstrip("।.")
     if lang == "en":
         if stranger:
             return (
-                f"Assalamu Alaikum, {owner} could not take your call right now. "
+                f"Assalamu Alaikum, {owner_en} could not take your call right now. "
                 "Please share your name and the purpose of your call here; he will get back to you soon."
             )
-        busy_en = (st or {}).get("say_en") or brain.DEFAULT_SAY_EN.get(st_key, "is occupied right now")
+        busy_en = wcfg.fill_owner_placeholders(
+            str((st or {}).get("say_en") or brain.DEFAULT_SAY_EN.get(st_key, "is occupied right now")), cfg, en=True
+        ).rstrip(".")
+        busy_part = busy_en if busy_en.startswith(owner_en) else f"{owner_en} {busy_en}"
         return (
-            f"Assalamu Alaikum, we saw your missed call. {owner} {busy_en}. "
+            f"Assalamu Alaikum, we saw your missed call. {busy_part}. "
             "Your call has been noted with priority and he will call you back as soon as he is free. "
             "If it is urgent, please leave a short text here."
         )
@@ -205,7 +212,10 @@ def tactful_call_reply(
             f"আসসালামু আলাইকুম, {owner} এখন কল ধরতে পারছেন না। "
             "কে বলছেন এবং কী প্রয়োজনে ফোন দিয়েছেন অনুগ্রহ করে লিখে জানান, তিনি দেখে যোগাযোগ করবেন।"
         )
-    status_part = f"{owner} {st_say}।" if st_say and st_key != "free" else f"{owner} এই মুহূর্তে কলটি রিসিভ করতে পারেননি।"
+    if st_say and st_key != "free":
+        status_part = f"{st_say}।" if st_say.startswith(owner) else f"{owner} {st_say}।"
+    else:
+        status_part = f"{owner} এই মুহূর্তে কলটি রিসিভ করতে পারেননি।"
     facts_joined = " ".join(ins.facts or [])
     ctx_part = ""
     if "খোলা কাজ" in facts_joined:

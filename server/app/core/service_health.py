@@ -76,7 +76,7 @@ async def _site(client: httpx.AsyncClient) -> tuple[dict, dict]:
             v = await client.get("https://api.cloudflare.com/client/v4/user/tokens/verify", headers=auth)
             j = v.json() if v.content else {}
             if not j.get("success"):
-                cf = _fail("Cloudflare API টোকেন কাজ করছে না — নতুন টোকেন দিন")
+                cf = _fail("Cloudflare চাবি কাজ করছে না — নতুন চাবি দিন")
             else:
                 cf["token"] = "valid"
                 zone = os.environ.get("CLOUDFLARE_ZONE_ID", "").strip()
@@ -87,9 +87,9 @@ async def _site(client: httpx.AsyncClient) -> tuple[dict, dict]:
                     if zr.get("status") and zr["status"] != "active":
                         cf = _fail(f"Cloudflare জোন সক্রিয় নয় (অবস্থা: {zr['status']})")
         except Exception as exc:  # noqa: BLE001
-            cf = _fail(f"Cloudflare API-তে পৌঁছানো যায়নি: {type(exc).__name__}")
+            cf = _fail(f"Cloudflare-এ পৌঁছানো যায়নি: {type(exc).__name__}")
     elif not cf_on:
-        cf = _skip("সাইট Cloudflare দিয়ে যাচ্ছে না বা টোকেন দেওয়া নেই (ঐচ্ছিক)")
+        cf = _skip("সাইট Cloudflare দিয়ে যাচ্ছে না বা চাবি দেওয়া নেই (ঐচ্ছিক)")
     return site, cf
 
 
@@ -103,15 +103,15 @@ async def _supabase(client: httpx.AsyncClient) -> dict:
     except Exception as exc:  # noqa: BLE001
         return _fail(f"Supabase-এ পৌঁছানো যায়নি: {type(exc).__name__}")
     if r.status_code >= 500:
-        return _fail(f"Supabase সার্ভার সমস্যায় (HTTP {r.status_code}) — হয়তো প্রজেক্ট Paused")
+        return _fail(f"Supabase-এ সমস্যা (HTTP {r.status_code}) — হয়তো কাজ বন্ধ আছে")
     if r.status_code in (401, 403):
-        return _fail("Supabase কী ভুল — SUPABASE_ANON_KEY মিলিয়ে নিন")
+        return _fail("Supabase চাবি ভুল — SUPABASE_ANON_KEY মিলিয়ে নিন")
     return {"ok": True, "host": urlparse(url).netloc, "status": r.status_code}
 
 
 def _render() -> dict:
     if os.environ.get("RENDER", "").lower() != "true":
-        return _skip("এই সার্ভার Render-এ চলছে না (লোকাল/অন্য হোস্ট)")
+        return _skip("এই সহকারীর সিস্টেম Render-এ চলছে না (এখানে/অন্য জায়গায়)")
     return {"ok": True, "service": os.environ.get("RENDER_SERVICE_NAME", ""),
             "commit": os.environ.get("RENDER_GIT_COMMIT", "")[:7], "branch": os.environ.get("RENDER_GIT_BRANCH", "")}
 
@@ -145,7 +145,7 @@ async def _cron(client: httpx.AsyncClient, db: AsyncSession) -> dict:
             if bad:
                 out = {**out, **_fail("শেষবার ব্যর্থ জব: " + ", ".join(bad[:3]))}
         except Exception as exc:  # noqa: BLE001
-            out["api_note"] = f"cron-job.org API পাওয়া যায়নি: {type(exc).__name__}"
+            out["api_note"] = f"cron-job.org পাওয়া যায়নি: {type(exc).__name__}"
     return out
 
 
@@ -166,7 +166,7 @@ async def _resend(client: httpx.AsyncClient) -> dict:
     if r.status_code in (401, 403) and "restricted" in r.text.lower():
         return {"ok": True, "note": "কী বৈধ (শুধু ইমেইল পাঠানোর অনুমতি)"}
     if r.status_code in (401, 403):
-        return _fail("Resend API কী ভুল বা বাতিল")
+        return _fail("Resend চাবি ভুল বা বাতিল")
     return _fail(f"Resend HTTP {r.status_code}")
 
 

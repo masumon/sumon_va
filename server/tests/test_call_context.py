@@ -174,3 +174,32 @@ def test_the_settings_are_clamped_and_default_to_the_documented_values():
     assert cc.settings({}) == {"burst_min": 10, "escalate_after": 0, "reply": False}
     assert cc.settings({"calls": {"burst_min": 9999, "escalate_after": "x"}})["burst_min"] == 120
     assert wc.DEFAULT_CONFIG["calls"] == {"burst_min": 10, "escalate_after": 0, "reply": False}
+
+
+# ── {owner} placeholder: a finished draft carries the real name, never the mark ──
+
+def test_missed_call_draft_fills_the_owner_name_instead_of_the_placeholder():
+    c = cfg()
+    c["status"] = {"key": "sleeping", "until": None, "custom": "{owner} এখন ঘুমাচ্ছেন।"}
+    ins = cc.analyze(c, person(category="business"), [text(-30, "ভাই ডিজাইনটা কবে পাব?")], [], T0, 5)
+    reply = cc.tactful_call_reply(c, person(category="business"), ins, status=brain.current_status(c, T0))
+    assert reply is not None
+    assert "{owner}" not in reply and "{" not in reply
+    assert "সুমন ভাই এখন ঘুমাচ্ছেন।" in reply
+    assert "সুমন ভাই সুমন ভাই" not in reply  # the name is not prefixed twice
+
+
+def test_missed_call_draft_in_english_fills_the_owner_name_too():
+    c = cfg()
+    c["status"] = {"key": "sleeping", "until": None, "custom": ""}
+    ins = cc.analyze(c, person(category="business"), [text(-30, "when is it ready?")], [], T0, 5)
+    reply = cc.tactful_call_reply(c, person(category="business"), ins, status=brain.current_status(c, T0), lang="en")
+    assert reply is not None
+    assert "{owner}" not in reply and "Sumon is resting right now." in reply
+    assert "সুমন ভাই" not in reply
+
+
+def test_fill_owner_placeholders_uses_the_assistant_identity_and_dedupes():
+    c = cfg()
+    out = wc.fill_owner_placeholders("সুমন ভাই {owner} এখন ঘুমাচ্ছেন। আমি {assistant}।", c)
+    assert out == "সুমন ভাই এখন ঘুমাচ্ছেন। আমি সুমন ভাইয়ের ভার্চুয়াল সহকারী।"

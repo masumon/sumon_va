@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, BackHandler, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router, usePathname } from 'expo-router';
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,16 +9,16 @@ import { AppText as Text } from '../ui/AppText';
 import { AppIcon } from '../ui/AppIcon';
 import { AppConfirmDialog, useAppFeedback } from '../ui/AppFeedback';
 import { useAppPreferences } from '../app/AppPreferences';
-import { spacing, type ThemeColors } from '../theme';
+import { spacing, type AccentRole, type ThemeColors } from '../theme';
 import { formatBangladeshNumber } from '../i18n/date-time';
 import type { DesignTokens } from '../theme/designs';
 import { getStatus, isInstalled, unpair, unsentWarning } from '../../modules/va-bridge';
-import { MODULES } from './modules';
+import { MODULES, settingsKeyOf } from './modules';
 import { computeChecks, verdict } from './connect';
 import { useSQLiteContext } from 'expo-sqlite';
 import { clearOfflineCache, useLoad } from './hooks';
 import { va } from './api';
-import { MENU } from './menu';
+import { MENU, type MenuItem } from './menu';
 import { useShell } from './shell';
 import { PoweredBy } from './BrandMark';
 
@@ -31,12 +31,18 @@ export function Drawer() {
   const db = useSQLiteContext();
   const { colors, language, reduceMotion, design, accents } = useAppPreferences();
   const bn = language === 'bn';
-  const { drawer, open, close } = useShell();
+  // Selectors, not the whole store: a refresh tick or a custom-apps change must not
+  // re-render the menu (that re-render landing mid-tap is what made taps feel dropped).
+  const drawer = useShell((st) => st.drawer);
+  const open = useShell((st) => st.open);
+  const close = useShell((st) => st.close);
   const pathname = usePathname();
   // Like the AI keys page: only the apps you really connected are listed; every other app is connected from "All apps".
-  const chans = useLoad(() => va.channels(), 'channels', 60000);
-  const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);
-  const ov = useLoad(() => va.overview(), 'overview', 30000);
+  // The menu is shut almost all the time, so its three loads only run while it is open:
+  // badges/status come from the shared cache the instant it opens, then refresh quietly.
+  const chans = useLoad(() => va.channels(), 'channels', 60000, { always: true, enabled: drawer });
+  const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000, { always: true, enabled: drawer });
+  const ov = useLoad(() => va.overview(), 'overview', 30000, { always: true, enabled: drawer });
   // Pending badge follows the server's total rule: held people are already inside
   // waiting, so they are not added a second time.
   const badgeFor = (href: string): number => href === '/inbox' ? (ov.data?.waiting ?? 0) : href === '/tasks' ? (ov.data?.tasks_open ?? 0) : href === '/pending' ? ((ov.data?.tasks_open ?? 0) + (ov.data?.waiting ?? 0) + (ov.data?.drafts ?? 0) + (ov.data?.failed_24h ?? 0)) : href === '/alerts' ? (ov.data?.urgent ?? 0) : 0;
@@ -46,7 +52,7 @@ export function Drawer() {
   const hidden = useMemo(() => {
     const out = new Set<string>();
     for (const m of MODULES) {
-      if (platforms?.[m.key]?.enabled === false) { out.add(m.key); continue; }
+      if (platforms?.[settingsKeyOf(m)]?.enabled === false) { out.add(m.key); continue; }
       try { if (verdict(computeChecks(m, { bridge: getStatus(), channels: chans.data ?? null, received: 0, installed: isInstalled })) === 'off') out.add(m.key); }
       catch { out.add(m.key); }
     }
@@ -62,7 +68,9 @@ export function Drawer() {
   // The menu is drawn ONLY while it is open or sliding shut. When the state says "closed" it is removed after the slide, so a
   // stuck animation can never leave a ghost menu on the screen (owner bug: menu opened by itself / would not go away).
   const [gone, setGone] = useState(true);
-  const bridge = getStatus();
+  // One native status read per opening, not one per render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const bridge = useMemo(() => getStatus(), [drawer]);
 
   // The menu always starts shut and shuts whenever the screen changes (owner bug, 2026-11-05).
   useEffect(() => { close(); }, [pathname, close]);
@@ -92,20 +100,35 @@ export function Drawer() {
     return () => sub.remove();
   }, [close]);
 
-  // R1: a narrow left-edge swipe zone so the menu opens with a swipe as well as the hamburger (the hamburger stays the
-  // primary path). It is only mounted while the menu is shut; the veil owns the edge while it is open. The pan needs a
-  // real rightward move (12dp to arm, 40dp — or a fast fling — to open) and fails on vertical movement, so taps pass
-  // through to the screen below and the inbox filter chips / chat action strip horizontal scrollers are not stolen.
+  // R1: a left-edge swipe zone so the menu opens with a swipe as well as the hamburger (the hamburger stays the
+  // primary path). It is only mounted while the menu is shut; the veil owns the edge while it is open. The zone is
+  // 36dp wide (24dp was hard to hit — owner: "সহজে আসে না"); the pan needs a real rightward move (8dp to arm,
+  // 28dp — or a fling — to open) and fails on vertical movement, so taps pass through to the screen below and the
+  // inbox filter chips / chat action strip horizontal scrollers are not stolen.
+  const swipeOpened = useSharedValue(false);
   const edgeSwipe = useMemo(() => Gesture.Pan()
-    .activeOffsetX(12)
-    .failOffsetY([-12, 12])
-    .onEnd((e) => { if (e.translationX >= 40 || e.velocityX > 500) open(); }), [open]);
+    .activeOffsetX(8)
+    .failOffsetY([-16, 16])
+    .onBegin(() => { swipeOpened.value = false; })
+    // Open the moment the swipe is clearly a menu swipe, while the finger is still
+    // moving — waiting for finger-up (the old onEnd-only check) read as "it ignores me".
+    .onUpdate((e) => {
+      if (!swipeOpened.value && (e.translationX >= 28 || e.velocityX > 350)) {
+        swipeOpened.value = true;
+        runOnJS(open)();
+      }
+    })
+    .onEnd((e) => { if (!swipeOpened.value && (e.translationX >= 28 || e.velocityX > 350)) runOnJS(open)(); }),
+  // swipeOpened is a shared value: its identity never changes, and listing it as a
+  // dependency makes the compiler lint treat the worklet writes as mutations.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  [open]);
 
   useEffect(() => {
-    x.value = withTiming(drawer ? 0 : -panel, { duration: reduceMotion ? 0 : 220, easing: Easing.out(Easing.cubic) });
+    x.value = withTiming(drawer ? 0 : -panel, { duration: reduceMotion ? 0 : 180, easing: Easing.out(Easing.cubic) });
   }, [drawer, panel, reduceMotion, x]);
   useEffect(() => {
-    const t = setTimeout(() => { if (!drawer) x.value = -panel; setGone(!drawer); }, drawer ? 0 : (reduceMotion ? 0 : 300));
+    const t = setTimeout(() => { if (!drawer) x.value = -panel; setGone(!drawer); }, drawer ? 0 : (reduceMotion ? 0 : 240));
     return () => clearTimeout(t);
   }, [drawer, panel, reduceMotion, x]);
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
@@ -113,7 +136,7 @@ export function Drawer() {
 
   // Already on that screen: close the drawer and stay — push would stack a
   // duplicate of the same screen on every tap (Back then needs one press per tap).
-  const go = (href: string) => { close(); if (href === pathname) return; router.push(href as never); };
+  const go = useCallback((href: string) => { close(); if (href === pathname) return; router.push(href as never); }, [close, pathname]);
   const signOut = async () => {
     setConfirm(false);
     close();
@@ -141,12 +164,12 @@ export function Drawer() {
             <Text style={styles.kicker}>{bn ? 'সুমন সহকারী' : 'Sumon Assistant'}</Text>
             <Text numberOfLines={1} style={styles.name}>{bn ? 'আসসালামু আলাইকুম' : 'Assalamu alaikum'}</Text>
             <Text numberOfLines={2} style={styles.email}>
-              {(ov.data ? (ov.data.enabled ? (bn ? 'সচল' : 'On') : (bn ? 'বন্ধ আছে' : 'Off')) : (bn ? 'এই ফোন জোড়া আছে' : 'This phone is paired'))}
+              {(ov.data ? (ov.data.enabled ? (bn ? 'সচল' : 'On') : (bn ? 'বন্ধ আছে' : 'Off')) : (bn ? 'এই ফোন জোড়া আছে' : 'This phone is connected'))}
               {ov.data?.urgent ? (bn ? ` · জরুরি ${formatBangladeshNumber(ov.data.urgent, language)}টি` : ` · ${ov.data.urgent} urgent`) : ''}
               {bridge.accountName ? `\n${bridge.accountName}` : ''}
             </Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ করুন' : 'Close'} onPress={close} style={({ pressed }) => [styles.x, pressed && { opacity: 0.55 }]}><AppIcon name="close" size={22} color="#FFFFFF" /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ করুন' : 'Close'} hitSlop={10} onPress={close} style={({ pressed }) => [styles.x, pressed && { opacity: 0.55 }]}><AppIcon name="close" size={22} color="#FFFFFF" /></Pressable>
         </LinearGradient>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: spacing.md }}>
           {MENU.map((section) => {
@@ -158,24 +181,15 @@ export function Drawer() {
               if (section.key === 'settings' && !DRAWER_SETTINGS.has(item.href)) return false;
               return true;
             });
+            if (items.length === 0) return null;
             return (
             <View key={section.key} style={{ marginTop: spacing.md }}>
               <Text style={styles.section}>{bn ? section.bn : section.en}</Text>
-              {items.map((item, i) => {
-                const active = item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`);
-                const tone = tones[i % tones.length]!;
-                const badge = badgeFor(item.href);
-                return (
-                  <Pressable key={item.href} accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => go(item.href)} style={({ pressed }) => [styles.item, active && styles.itemActive, pressed && { opacity: 0.85 }]}>
-                    <View style={[styles.tile, { backgroundColor: tone.soft }]}><AppIcon name={item.icon} size={21} color={tone.on} /></View>
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text numberOfLines={1} style={styles.itemLabel}>{bn ? item.bn : item.en}</Text>
-                      <Text numberOfLines={2} style={styles.itemHint}>{bn ? item.hintBn : item.hintEn}</Text>
-                    </View>
-                    {badge > 0 ? <View style={styles.count}><Text style={styles.countText}>{badge > 99 ? (bn ? '৯৯+' : '99+') : formatBangladeshNumber(badge, language)}</Text></View> : null}
-                  </Pressable>
-                );
-              })}
+              {items.map((item, i) => (
+                <DrawerItem key={item.href} item={item} bn={bn} language={language} styles={styles}
+                  active={item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`)}
+                  tone={tones[i % tones.length]!} badge={badgeFor(item.href)} onGo={go} />
+              ))}
               {section.key === 'settings' ? (
                 <Pressable accessibilityRole="button" onPress={() => go('/more')} style={({ pressed }) => [styles.item, pressed && { opacity: 0.85 }]}>
                   <View style={[styles.tile, { backgroundColor: tones[0]!.soft }]}><AppIcon name="format-list-bulleted" size={21} color={tones[0]!.on} /></View>
@@ -202,25 +216,43 @@ export function Drawer() {
         <PoweredBy />
       </Animated.View>
       <AppConfirmDialog visible={confirm} danger icon="logout" title={bn ? 'সাইন আউট করবেন?' : 'Sign out?'}
-        description={(bn ? 'এই ফোন থেকে আর বার্তা সার্ভারে যাবে না, জরুরি অ্যালার্মও বাজবে না। আবার ঢুকতে নতুন কোড বা অনুমোদন লাগবে।' : 'This phone will stop syncing and will not ring for urgent alerts. You will need a new code or approval to sign in again.') + unsentWarning(bn)}
+        description={(bn ? 'এই ফোন থেকে আর বার্তা সহকারীর সিস্টেমে যাবে না, জরুরি অ্যালার্মও বাজবে না। আবার ঢুকতে নতুন কোড বা অনুমোদন লাগবে।' : 'This phone will stop sending messages and will not ring for urgent alerts. You will need a new code or approval to sign in again.') + unsentWarning(bn)}
         cancelLabel={bn ? 'না' : 'No'} confirmLabel={bn ? 'সাইন আউট' : 'Sign out'} onCancel={() => setConfirm(false)} onConfirm={() => void signOut()} />
     </View>
   );
 }
 
+/** One menu row, memoised: a badge-count refresh while the menu is open re-renders
+ *  only the rows whose count actually changed, not all ~35 rows. */
+const DrawerItem = memo(function DrawerItem({ item, bn, language, styles, active, tone, badge, onGo }: {
+  item: MenuItem; bn: boolean; language: 'bn' | 'en'; styles: ReturnType<typeof makeStyles>;
+  active: boolean; tone: AccentRole; badge: number; onGo: (href: string) => void;
+}) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => onGo(item.href)} style={({ pressed }) => [styles.item, active && styles.itemActive, pressed && { opacity: 0.85 }]}>
+      <View style={[styles.tile, { backgroundColor: tone.soft }]}><AppIcon name={item.icon} size={21} color={tone.on} /></View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text numberOfLines={1} style={styles.itemLabel}>{bn ? item.bn : item.en}</Text>
+        <Text numberOfLines={2} style={styles.itemHint}>{bn ? item.hintBn : item.hintEn}</Text>
+      </View>
+      {badge > 0 ? <View style={styles.count}><Text style={styles.countText}>{badge > 99 ? (bn ? '৯৯+' : '99+') : formatBangladeshNumber(badge, language)}</Text></View> : null}
+    </Pressable>
+  );
+});
+
 const makeStyles = (colors: ThemeColors, design: DesignTokens) => StyleSheet.create({
   layer: { zIndex: 1000, elevation: 1000 },
-  edgeZone: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 24, zIndex: 1000, elevation: 1000 },
+  edgeZone: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 36, zIndex: 1000, elevation: 1000 },
   veil: { backgroundColor: colors.overlay },
   panel: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.background, paddingHorizontal: 14, borderTopRightRadius: 32, borderBottomRightRadius: 32, elevation: 1001 },
   account: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.smd, padding: 18, borderRadius: 32, overflow: 'hidden', ...(design.heroShadow ?? {}) },
   kicker: { color: design.lime, fontSize: 12.5, fontWeight: '800' },
   name: { color: '#FFFFFF', fontWeight: '800', fontSize: 20, marginTop: 4 },
   email: { color: '#D7ECDD', fontSize: 13.5, lineHeight: 20, marginTop: 3 },
-  tile: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  tile: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   x: { width: 48, height: 48, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
   section: { color: colors.textMuted, fontSize: 12.5, fontWeight: '800', marginBottom: 8, marginLeft: 6 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, minHeight: 64, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 22 },
+  item: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, minHeight: 68, paddingHorizontal: 11, paddingVertical: 10, borderRadius: 22 },
   itemActive: { backgroundColor: colors.primaryTint },
   itemLabel: { color: colors.textPrimary, fontSize: 15.5, fontWeight: '700' },
   itemHint: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },

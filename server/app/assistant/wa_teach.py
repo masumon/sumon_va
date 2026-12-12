@@ -322,7 +322,7 @@ async def save_person_profile(db: AsyncSession, contact_id: str, patch: dict[str
     prof["contact_id"] = str(contact_id)
     profiles[str(contact_id)] = prof
     items = list(profiles.values())
-    await _save_json_list(db, PERSON_PROFILES_KEY, items[:500], "প্রতি-মানুষের প্রোফাইল (শেখানো পছন্দ)")
+    await _save_json_list(db, PERSON_PROFILES_KEY, items[:500], "প্রতি-মানুষের তথ্য (শেখানো পছন্দ)")
     return prof
 
 
@@ -332,5 +332,5 @@ async def delete_person_profile(db: AsyncSession, contact_id: str) -> bool:
     if str(contact_id) not in profiles:
         return False
     del profiles[str(contact_id)]
-    await _save_json_list(db, PERSON_PROFILES_KEY, list(profiles.values()), "প্রতি-মানুষের প্রোফাইল (শেখানো পছন্দ)")
+    await _save_json_list(db, PERSON_PROFILES_KEY, list(profiles.values()), "প্রতি-মানুষের তথ্য (শেখানো পছন্দ)")
     return True

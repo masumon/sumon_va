@@ -107,6 +107,14 @@ class VaBridgeModule : Module() {
     Name("VaBridge")
 
     Events("inboxChanged", "audioState")
+
+    // চ্যাটের ভেতরে ভিডিও (VaVideoView.kt) — Android-এর নিজের player, নতুন library নয়।
+    View(VaVideoView::class) {
+      Events("onVideoError", "onVideoEnd")
+      Prop("uri") { view: VaVideoView, uri: String? -> view.setUri(uri) }
+      Prop("playing") { view: VaVideoView, playing: Boolean -> view.setPlaying(playing) }
+      OnViewDestroys { view: VaVideoView -> view.release() }
+    }
     OnStartObserving { Bus.listener = { sendEvent("inboxChanged", mapOf("at" to System.currentTimeMillis())) } }
     OnStopObserving { Bus.listener = null }
 

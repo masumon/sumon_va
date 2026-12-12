@@ -109,6 +109,7 @@ export function AppHeader() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={inner.back ? (bn ? `পেছনে: ${inner.back}` : `Back: ${inner.back}`) : (bn ? 'পেছনে' : 'Back')}
+          hitSlop={8}
           onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/' as never); }}
           style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
         >
@@ -136,7 +137,10 @@ export function AppHeader() {
 
   return (
     <View style={styles.bar}>
-      <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'মেনু খুলুন' : 'Open menu'} onPress={open} style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
+      {/* Opens on touch-down (onPressIn) so it feels instant; onPress stays for
+          accessibility activation, and opening twice is a no-op. hitSlop grows the
+          48dp tile's touch area — the owner found the menu hard to hit. */}
+      <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'মেনু খুলুন' : 'Open menu'} hitSlop={{ top: 12, bottom: 12, left: 12, right: 8 }} onPressIn={open} onPress={open} style={({ pressed }) => [styles.tile, pressed && styles.pressed]}>
         <AppIcon name="menu" size={23} color={colors.textPrimary} />
       </Pressable>
       <Pressable
@@ -162,6 +166,7 @@ export function AppHeader() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={bn ? 'সহকারীর সঙ্গে কথা বলুন' : 'Talk to the assistant'}
+        hitSlop={6}
         onPress={() => {
           // Same as the bottom bar's Talk button: already on /f0, push would
           // stack a duplicate assistant screen per tap — replace instead.
@@ -175,6 +180,7 @@ export function AppHeader() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={urgent ? (bn ? `বিজ্ঞপ্তি, ${formatBangladeshNumber(urgent, language)}টি জরুরি` : `Notifications, ${urgent} urgent`) : (bn ? 'বিজ্ঞপ্তি' : 'Notifications')}
+        hitSlop={{ top: 12, bottom: 12, left: 6, right: 12 }}
         onPress={() => router.push('/alerts' as never)}
         style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
       >

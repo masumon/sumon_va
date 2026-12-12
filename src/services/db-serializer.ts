@@ -60,7 +60,7 @@ export function serializeDatabaseCalls(db: SQLiteDatabase): void {
 
   const forward = async (name: string, args: unknown[], error?: unknown): Promise<unknown> => {
     const next = await waitForReplacement(db);
-    if (!next) throw error ?? new Error('The database is reconnecting. Please try again.');
+    if (!next) throw error ?? new Error('Your saved information is reconnecting. Please try again.');
     return (next as unknown as Record<string, DbMethod>)[name]!(...args);
   };
 

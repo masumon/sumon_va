@@ -39,7 +39,7 @@ export default function RulesScreen() {
   // from the real switch states — never hard-coded.
   const masterState = !c ? null
     : !c.enabled
-      ? (bn ? 'এখন: বন্ধ — সহকারী কিছু করবে না, বার্তা শুধু ইনবক্সে জমা হবে' : 'Now: off — nothing happens, messages only collect in the inbox')
+      ? (bn ? 'এখন: বন্ধ — সহকারী কিছু করবে না, বার্তা শুধু বার্তার বাক্সে জমা হবে' : 'Now: off — nothing happens, messages only collect in your messages')
       : c.mode === 'auto'
         ? (bn ? `এখন: নিজে উত্তর দেবে${c.ai.family_ai ? ' (পরিবারেও)' : ''}` : `Now: replies by itself${c.ai.family_ai ? ' (family too)' : ''}`)
         : (bn ? 'এখন: শুধু খসড়া বানাবে, নিজে পাঠাবে না' : 'Now: drafts only, never sends by itself');
@@ -83,7 +83,7 @@ export default function RulesScreen() {
             icon="robot-outline"
             eyebrow={bn ? 'আমার অবস্থা ও নিয়ম' : 'My status & rules'}
             title={c.enabled ? (bn ? 'সহকারী সচল আছে' : 'Assistant is on') : (bn ? 'সহকারী বন্ধ আছে' : 'Assistant is off')}
-            subtitle={c.enabled ? (c.mode === 'auto' ? (bn ? 'এখনকার মোড: নিজে উত্তর দেবে' : 'Mode: replies by itself') : (bn ? 'এখনকার মোড: শুধু খসড়া বানাবে' : 'Mode: drafts only')) : (bn ? 'বার্তা শুধু ইনবক্সে জমা হবে' : 'Messages only collect in the inbox')}
+            subtitle={c.enabled ? (c.mode === 'auto' ? (bn ? 'এখনকার মোড: নিজে উত্তর দেবে' : 'Mode: replies by itself') : (bn ? 'এখনকার মোড: শুধু খসড়া বানাবে' : 'Mode: drafts only')) : (bn ? 'বার্তা শুধু বার্তার বাক্সে জমা হবে' : 'Messages only collect in your messages')}
           >
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Pressable
@@ -128,22 +128,22 @@ export default function RulesScreen() {
             <>
               <Card icon="toggle-switch-outline" title={bn ? 'কীভাবে উত্তর যাবে' : 'How it replies'}>
                 {!c.enabled ? (
-                  <InfoHint text={bn ? 'সহকারী এখন বন্ধ — তাই অটো-উত্তর, AI ও ভয়েস কোনোটিই কাজ করবে না। তবে আপনার সব বার্তা ইনবক্সে নিরাপদে জমা হতে থাকবে।' : 'Assistant is off — messages still arrive safely.'} />
+                  <InfoHint text={bn ? 'সহকারী এখন বন্ধ — তাই নিজে উত্তর, AI ও ভয়েস কোনোটিই কাজ করবে না। তবে আপনার সব বার্তা বার্তার বাক্সে নিরাপদে জমা হতে থাকবে।' : 'Assistant is off — messages still arrive safely.'} />
                 ) : null}
-                <ToggleRow icon="power" label={bn ? 'সহকারী চালু (মাস্টার সুইচ)' : 'Assistant on (master switch)'} hint={bn ? 'চালু: সহকারী বার্তা বুঝবে ও উত্তর/খসড়া বানাবে। বন্ধ: শুধু ইনবক্সে জমা হবে, কোনো উত্তর যাবে না।' : 'Off: inbox still collects messages.'} value={c.enabled} onChange={(v) => void save({ enabled: v })} />
+                <ToggleRow icon="power" label={bn ? 'সহকারী চালু (সব চালু/বন্ধ সুইচ)' : 'Assistant on (all on/off switch)'} hint={bn ? 'চালু: সহকারী বার্তা বুঝবে ও উত্তর/খসড়া বানাবে। বন্ধ: শুধু বার্তার বাক্সে জমা হবে, কোনো উত্তর যাবে না।' : 'Off: messages still collect.'} value={c.enabled} onChange={(v) => void save({ enabled: v })} />
                 <ToggleRow icon="robot-outline" label={bn ? 'নিজে নিজে উত্তর' : 'Reply by itself'} hint={bn ? 'চালু: সহকারী নিজেই উত্তর পাঠাবে। বন্ধ: শুধু খসড়া বানাবে, আপনি অনুমোদন দিলে যাবে।' : 'Off = drafts, sent when you approve.'} value={c.mode === 'auto'} onChange={(v) => void save({ ...(v && !c.enabled ? { enabled: true } : {}), mode: v ? 'auto' : 'shadow' })} />
                 <ToggleRow icon="brain" label={bn ? 'AI দিয়ে বুঝে নেওয়া' : 'Understand with AI'} hint={bn ? 'চালু: ছবি, লেখা ও অর্থ বুঝে কথা বলবে। বন্ধ: শুধু আপনার বাঁধা নিয়মে চলবে।' : 'Off = rules only.'} value={c.ai.enabled} onChange={(v) => void save({ ai: { enabled: v } })} />
-                <ToggleRow icon="microphone-outline" label={bn ? 'ভয়েস মেসেজ লিখে ফেলা' : 'Transcribe voice notes'} hint={bn ? 'চালু থাকলে বাংলা ও সিলেটি ভয়েস লিখে বোঝে (ওপরের AI চালু থাকতে হবে)।' : 'Requires AI above to be on.'} value={c.ai.voice} onChange={(v) => void save({ ai: { voice: v } })} />
-                <ToggleRow icon="account-group-outline" label={bn ? 'পরিবারের চ্যাটেও AI ও অটো-উত্তর চলবে' : 'AI & auto-replies in family chats too'} hint={bn ? 'চালু: আপনার পরিবারের চ্যাটেও সহকারী নিজে উত্তর দেবে। বন্ধ: পরিবারের বার্তা গোপন থাকবে এবং শুধু আপনাকেই জানাবে।' : 'On = family chats get auto-replies like everyone else. Off = private, you are only notified.'} value={c.ai.family_ai ?? false} onChange={(v) => void save({ ai: { family_ai: v } })} />
-                <ToggleRow icon="phone-ring-outline" label={bn ? 'মিসড কল ও কলের কৌশলী অটো-উত্তর' : 'Tactful auto-reply on missed calls'} hint={bn ? 'মিসড কলে ভদ্র উত্তর দেবে ও কলব্যাকের কাজ বানাবে।' : 'Crafts a polite status-aware reply on missed calls + callback task.'} value={c.call_tactical_reply ?? true} onChange={(v) => void save({ call_tactical_reply: v, calls: { ...(c.calls || { burst_min: 10, escalate_after: 0, reply: v }), reply: v } })} />
-                <ToggleRow icon="cellphone-check" label={bn ? 'ফোন হাতে সচল থাকলে অটো-উত্তরের বদলে খসড়া' : 'Draft instead of auto-reply while holding phone'} hint={bn ? 'ফোন হাতে থাকলে অটো-উত্তরের বদলে খসড়া বানাবে।' : 'Prepares a draft instead of auto-sending while phone is active.'} value={c.presence_draft_when_active ?? true} onChange={(v) => void save({ presence_draft_when_active: v })} />
+                <ToggleRow icon="microphone-outline" label={bn ? 'ভয়েস বার্তা লিখে ফেলা' : 'Write down voice notes'} hint={bn ? 'চালু থাকলে বাংলা ও সিলেটি ভয়েস লিখে বোঝে (ওপরের AI চালু থাকতে হবে)।' : 'Requires AI above to be on.'} value={c.ai.voice} onChange={(v) => void save({ ai: { voice: v } })} />
+                <ToggleRow icon="account-group-outline" label={bn ? 'পরিবারের চ্যাটেও AI ও নিজে উত্তর চলবে' : 'AI and replies by itself in family chats too'} hint={bn ? 'চালু: আপনার পরিবারের চ্যাটেও সহকারী নিজে উত্তর দেবে। বন্ধ: পরিবারের বার্তা গোপন থাকবে এবং শুধু আপনাকেই জানাবে।' : 'On = family chats get auto-replies like everyone else. Off = private, you are only notified.'} value={c.ai.family_ai ?? false} onChange={(v) => void save({ ai: { family_ai: v } })} />
+                <ToggleRow icon="phone-ring-outline" label={bn ? 'মিসড কল ও কলের কৌশলী নিজে উত্তর' : 'Tactful reply by itself on missed calls'} hint={bn ? 'মিসড কলে ভদ্র উত্তর দেবে ও কলব্যাকের কাজ বানাবে।' : 'Crafts a polite status-aware reply on missed calls + callback task.'} value={c.call_tactical_reply ?? true} onChange={(v) => void save({ call_tactical_reply: v, calls: { ...(c.calls || { burst_min: 10, escalate_after: 0, reply: v }), reply: v } })} />
+                <ToggleRow icon="cellphone-check" label={bn ? 'ফোন হাতে সচল থাকলে নিজে উত্তরের বদলে খসড়া' : 'Draft instead of replying by itself while holding phone'} hint={bn ? 'ফোন হাতে থাকলে নিজে উত্তরের বদলে খসড়া বানাবে।' : 'Prepares a draft instead of auto-sending while phone is active.'} value={c.presence_draft_when_active ?? true} onChange={(v) => void save({ presence_draft_when_active: v })} />
               </Card>
 
               <MoreBox
                 title={bn ? 'আরও বিস্তারিত দেখুন (দ্বিতীয় WhatsApp, ভূমিকা ও সময়সূচি)' : 'Show more details (second WhatsApp, roles & routine)'}
               >
-                <Card icon="whatsapp" title={bn ? 'আমার দ্বিতীয় WhatsApp নম্বর (সব আপডেট)' : 'My second WhatsApp number'}>
-                  <Field label={bn ? 'আপডেট পাওয়ার WhatsApp নম্বর' : 'Second WhatsApp number'} value={ownerWa ?? (c.owner_whatsapp ?? '')} onChangeText={setOwnerWa} placeholder={bn ? 'যেমন: 017XXXXXXXX' : 'e.g. 017XXXXXXXX'} hint={bn ? 'বট দেখার সময় না পেলেও জরুরি অ্যালার্ট, খসড়া ও সারাংশ আপনার এই আলাদা WhatsApp নম্বরে যাবে।' : 'Urgent alerts & summaries also go to this number.'} />
+                <Card icon="whatsapp" title={bn ? 'আমার দ্বিতীয় WhatsApp নম্বর (সব খবর)' : 'My second WhatsApp number'}>
+                  <Field label={bn ? 'খবর পাওয়ার WhatsApp নম্বর' : 'Second WhatsApp number'} value={ownerWa ?? (c.owner_whatsapp ?? '')} onChangeText={setOwnerWa} placeholder={bn ? 'যেমন: 017XXXXXXXX' : 'e.g. 017XXXXXXXX'} hint={bn ? 'বট দেখার সময় না পেলেও জরুরি জানান, খসড়া ও সারাংশ আপনার এই আলাদা WhatsApp নম্বরে যাবে।' : 'Urgent alerts & summaries also go to this number.'} />
                   <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                     <View style={{ flex: 1 }}>
                       <AppButton variant="secondary" label={bn ? 'নম্বর সংরক্ষণ' : 'Save number'} disabled={ownerWa === undefined}
@@ -245,7 +245,7 @@ export default function RulesScreen() {
                   label={showAllCats ? (bn ? 'কম বিভাগ দেখুন' : 'Show fewer categories') : (bn ? 'আরও ১০টি বিভাগ দেখুন (পরিবার, প্রবাসী, মেডিকেল…)' : 'Show 10 more categories')}
                   onPress={() => setShowAllCats((v) => !v)}
                 />
-                <InfoHint text={c.ai.family_ai ? (bn ? 'পরিবারেও AI অটো-উত্তর চালু আছে — বদলাতে “মূল ও কল” অংশের পরিবারের সুইচ দেখুন। স্প্যাম আলাদা হয়ে যায়।' : 'Family auto-reply is on — change it with the family switch on the Main tab. Spam is still separated.') : (bn ? 'পরিবার সব সময় ব্যক্তিগত, সেখানে সহকারী কখনও নিজে উত্তর দেয় না। স্প্যাম আলাদা হয়ে যায়।' : 'Family never gets unapproved auto-replies.')} />
+                <InfoHint text={c.ai.family_ai ? (bn ? 'পরিবারেও AI নিজে উত্তর চালু আছে — বদলাতে “মূল ও কল” অংশের পরিবারের সুইচ দেখুন। স্প্যাম আলাদা হয়ে যায়।' : 'Family replies by itself are on — change it with the family switch on the Main tab. Spam is still separated.') : (bn ? 'পরিবার সব সময় ব্যক্তিগত, সেখানে সহকারী কখনও নিজে উত্তর দেয় না। স্প্যাম আলাদা হয়ে যায়।' : 'Family never gets unapproved auto-replies.')} />
               </Card>
 
               <Card icon="account-edit-outline" title={bn ? 'নাম ও কথার ধরন' : 'Names and wording'}>
@@ -271,12 +271,12 @@ export default function RulesScreen() {
 
               <Card icon="speedometer" title={bn ? 'গতি ও সীমা' : 'Speed and limits'}>
                 <ChipGroup<(typeof SECS)[number]> label={bn ? 'উত্তরের আগে অপেক্ষা (সর্বোচ্চ সেকেন্ড)' : 'Wait before replying (max seconds)'} options={SECS} value={String(c.delay.max) as (typeof SECS)[number]} labelOf={(s) => num(s, bn)} onChange={(s) => { if (s) void save({ delay: { min: Math.min(20, Number(s)), max: Number(s) } }); }} />
-                <ChipGroup<(typeof PER_HOUR)[number]> label={bn ? 'একজনকে ঘণ্টায় সর্বোচ্চ অটো-উত্তর' : 'Max auto-replies to one person per hour'} options={PER_HOUR} value={String(c.per_sender_hour) as (typeof PER_HOUR)[number]} labelOf={(s) => num(s, bn)} onChange={(s) => { if (s) void save({ per_sender_hour: Number(s) }); }} />
+                <ChipGroup<(typeof PER_HOUR)[number]> label={bn ? 'একজনকে ঘণ্টায় সর্বোচ্চ নিজে উত্তর' : 'Max replies by itself to one person per hour'} options={PER_HOUR} value={String(c.per_sender_hour) as (typeof PER_HOUR)[number]} labelOf={(s) => num(s, bn)} onChange={(s) => { if (s) void save({ per_sender_hour: Number(s) }); }} />
                 <ChipGroup<(typeof HOLD)[number]> label={bn ? 'আমি নিজে উত্তর দিলে সহকারী চুপ থাকবে (ঘণ্টা)' : 'Stay quiet after I answer (hours)'} options={HOLD} value={String(c.hold_hours) as (typeof HOLD)[number]} labelOf={(s) => num(s, bn)} onChange={(s) => { if (s) void save({ hold_hours: Number(s) }); }} />
               </Card>
 
-              <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (গ্রুপিং ও রিমাইন্ডার)' : 'Show more details (grouping & reminders)'}>
-                <Card icon="brain" title={bn ? 'গ্রুপিং ও রিমাইন্ডার' : 'Grouping & reminders'}>
+              <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (দল বাঁধা ও মনে করিয়ে দেওয়া)' : 'Show more details (putting together & reminders)'}>
+                <Card icon="brain" title={bn ? 'দল বাঁধা ও মনে করিয়ে দেওয়া' : 'Putting together & reminders'}>
                   <ChipGroup<(typeof GROUP)[number]> label={bn ? 'একই মানুষের কয়েকটি বার্তা একসঙ্গে ধরে একটি উত্তর (মিনিট)' : 'Group messages (minutes)'} options={GROUP} value={String(c.grouping?.window_min ?? 5) as (typeof GROUP)[number]} labelOf={(s) => (s === '0' ? (bn ? 'বন্ধ' : 'Off') : num(s, bn))}
                     onChange={(s) => { if (s) void save({ grouping: { window_min: Number(s) } }); }} hint={bn ? 'জরুরি বার্তা অপেক্ষা করে না।' : 'Urgent messages never wait.'} />
                   <ChipGroup<(typeof REMIND)[number]> label={bn ? '“উত্তর বাকি” মনে করানো (মিনিট পর)' : '“Still unanswered” reminder (minutes)'} options={REMIND} value={String(c.reminders?.unanswered_min ?? 0) as (typeof REMIND)[number]} labelOf={(s) => (s === '0' ? (bn ? 'বন্ধ' : 'Off') : num(s, bn))}
@@ -284,7 +284,7 @@ export default function RulesScreen() {
                   <ToggleRow icon="star-outline" label={bn ? 'শুধু গুরুত্বপূর্ণ মানুষের জন্য মনে করানো' : 'Remind only for important people'} value={c.reminders?.only_important ?? true} onChange={(v) => void save({ reminders: { only_important: v } })} />
                   <ChipGroup<(typeof LEAD)[number]> label={bn ? 'কাজের সময়ের আগে মনে করানো (মিনিট)' : 'Remind before task due (minutes)'} options={LEAD} value={String(c.reminders?.task_lead_min ?? 0) as (typeof LEAD)[number]} labelOf={(s) => (s === '0' ? (bn ? 'বন্ধ' : 'Off') : num(s, bn))}
                     onChange={(s) => { if (s) void save({ reminders: { task_lead_min: Number(s) } }); }} />
-                  <ChipGroup<(typeof BURST)[number]> label={bn ? 'বারবার মিসড কল: এই সময়ের মধ্যে একটাই অ্যালার্ট (মিনিট)' : 'Repeated missed calls window (minutes)'} options={BURST} value={String(c.calls?.burst_min ?? 10) as (typeof BURST)[number]} labelOf={(s) => num(s, bn)}
+                  <ChipGroup<(typeof BURST)[number]> label={bn ? 'বারবার মিসড কল: এই সময়ের মধ্যে একটাই জানান (মিনিট)' : 'Repeated missed calls window (minutes)'} options={BURST} value={String(c.calls?.burst_min ?? 10) as (typeof BURST)[number]} labelOf={(s) => num(s, bn)}
                     onChange={(s) => { if (s) void save({ calls: { burst_min: Number(s) } }); }} />
                 </Card>
               </MoreBox>
@@ -302,11 +302,11 @@ export default function RulesScreen() {
                   onPress={() => { const split = (t?: string, d: string[] = []) => (t === undefined ? d : t.split(',').map((x) => x.trim()).filter(Boolean)); void save({ promo: { allow: split(lists.allow, c.promo?.allow), block: split(lists.block, c.promo?.block) } }).then((ok) => { if (ok) setLists({}); }); }} />
               </Card>
 
-              <Card icon="bell-outline" title={bn ? 'অ্যালার্ট সীমা, সারাংশ ও সংরক্ষণ' : 'Alert limits, digest & retention'}>
+              <Card icon="bell-outline" title={bn ? 'জানানোর সীমা, সারাংশ ও সংরক্ষণ' : 'Alert limits, morning summary & how long kept'}>
                 <ToggleRow icon="bell-alert-outline" label={bn ? 'জরুরি হলে আমাকে জানান' : 'Tell me when urgent'} value={c.notify.urgent} onChange={(v) => void save({ notify: { urgent: v } })} />
                 <ToggleRow icon="calendar-today" label={bn ? 'প্রতিদিন সারাংশ' : 'Daily summary'} hint={c.notify.digest ? (bn ? `প্রতিদিন ${num(c.notify.digest_time, true)}-এ` : `Every day at ${c.notify.digest_time}`) : undefined} value={c.notify.digest} onChange={(v) => void save({ notify: { digest: v } })} />
-                <ChipGroup<(typeof URGENT_PER_DAY)[number]> label={bn ? 'দিনে সর্বোচ্চ জরুরি অ্যালার্ট' : 'Max urgent alerts per day'} options={URGENT_PER_DAY} value={String(c.limits?.urgent_per_day ?? 5) as (typeof URGENT_PER_DAY)[number]} labelOf={(s) => num(s, bn)}
-                  onChange={(s) => { if (s) void save({ limits: { urgent_per_day: Number(s) } }); }} hint={bn ? 'সীমা বা নীরব সময়ে আটকে গেলে অ্যালার্ট হারায় না: আপনি পরে সারাংশ পাবেন।' : 'Held alerts are summarized later.'} />
+                <ChipGroup<(typeof URGENT_PER_DAY)[number]> label={bn ? 'দিনে সর্বোচ্চ জরুরি জানান' : 'Max urgent alerts per day'} options={URGENT_PER_DAY} value={String(c.limits?.urgent_per_day ?? 5) as (typeof URGENT_PER_DAY)[number]} labelOf={(s) => num(s, bn)}
+                  onChange={(s) => { if (s) void save({ limits: { urgent_per_day: Number(s) } }); }} hint={bn ? 'সীমা বা নীরব সময়ে আটকে গেলে জানান হারায় না: আপনি পরে সারাংশ পাবেন।' : 'Waiting messages are summarized later.'} />
                 <ChipGroup<(typeof KEEP)[number]> label={bn ? 'বার্তা কত দিন রাখবে' : 'Keep messages for (days)'} options={KEEP} value={String(c.retention_days) as (typeof KEEP)[number]} labelOf={(s) => num(s, bn)} onChange={(s) => { if (s) void save({ retention_days: Number(s) }); }} />
               </Card>
             </>
