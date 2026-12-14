@@ -442,7 +442,7 @@ export const va = {
   clearSpam: () => call<{ messages: number; people: number }>('POST', '/admin/wa/spam/clear', {}),
   sendOwnerReport: () => call<{ text: string; telegram: boolean; whatsapp_queued: boolean; channel?: string; note_bn?: string }>('POST', '/admin/wa/report/send-owner', {}),
   bulkInbox: (action: 'auto_organize' | 'approve_all_drafts' | 'mark_done' | 'delete_contacts', contact_ids: string[] = []) =>
-    call<{ drafted?: number; spam_cleared?: number; sent?: number; total?: number; count?: number }>('POST', '/admin/wa/inbox/bulk', { action, contact_ids }),
+    call<{ drafted?: number; spam_cleared?: number; bad_drafts?: number; sent?: number; total?: number; count?: number }>('POST', '/admin/wa/inbox/bulk', { action, contact_ids }),
   cleanOldTasks: (days = 7) => call<{ closed: number }>('POST', `/admin/wa/tasks/clean-old?days=${days}`, {}),
   smartOrganizeTasks: () => call<{ confirmed: number; total_open: number }>('POST', '/admin/wa/tasks/smart-organize', {}),
   aliases: (contactId: string) => call<{ aliases: string[] }>('GET', `/admin/wa/contacts/${contactId}/aliases`),

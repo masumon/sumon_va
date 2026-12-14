@@ -111,7 +111,7 @@ export default function InboxScreen() {
     try {
       const r = await va.bulkInbox(action, selectedIds);
       const msg = action === 'auto_organize'
-        ? (bn ? `সাজানো হয়েছে: ${num(r.drafted ?? 0, true)}টি খসড়া, ${num(r.spam_cleared ?? 0, true)}টি স্প্যাম আলাদা` : `Organized: ${r.drafted ?? 0} drafts`)
+        ? (bn ? `সাজানো হয়েছে: ${num(r.drafted ?? 0, true)}টি খসড়া, ${num(r.spam_cleared ?? 0, true)}টি স্প্যাম আলাদা${r.bad_drafts ? `, ${num(r.bad_drafts, true)}টি অকাজের খসড়া বাতিল` : ''}` : `Organized: ${r.drafted ?? 0} drafts${r.bad_drafts ? `, ${r.bad_drafts} useless drafts discarded` : ''}`)
         : action === 'approve_all_drafts'
           ? (bn ? `✓ ${num(r.sent ?? 0, true)}টি খসড়া পাঠানো হয়েছে` : `Sent ${r.sent ?? 0} drafts`)
           : action === 'mark_done'

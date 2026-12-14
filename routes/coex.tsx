@@ -5,7 +5,7 @@ import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { Card, ChipGroup, EmptyNote, Field, Stat, ToggleRow, useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
-import { formatBangladeshNumber } from '../src/i18n/date-time';
+import { formatBangladeshDateTime, formatBangladeshNumber } from '../src/i18n/date-time';
 import { border, spacing, typography } from '../src/theme';
 import { errTone, va, type PaymentRecord, type QuickCatalogItem } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
@@ -131,7 +131,7 @@ export default function ShopAndPaymentsScreen() {
 
                 <Stat
                   label={bn ? 'সর্বশেষ হালনাগাদ' : 'Last updated'}
-                  value={abo.data?.synced_at ? abo.data.synced_at.slice(0, 16).replace('T', ' ') : (bn ? 'এখনো আনা হয়নি' : 'Not updated yet')}
+                  value={abo.data?.synced_at ? formatBangladeshDateTime(/[zZ]|[+-]\d\d:?\d\d$/.test(abo.data.synced_at) ? abo.data.synced_at : `${abo.data.synced_at}Z`, language) : (bn ? 'এখনো আনা হয়নি' : 'Not updated yet')}
                   hint={abo.data?.last_error ? `${bn ? 'সমস্যা: ' : 'Error: '}${abo.data.last_error}` : undefined}
                 />
 

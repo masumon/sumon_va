@@ -10,7 +10,7 @@ import { Hero, HeroStat } from '../src/va/Hero';
 import { Page, Status } from '../src/va/Page';
 import { StatTile, TileGrid } from '../src/va/StatTile';
 
-const REASON_BN: Record<string, string> = { greeting: 'পরিচয়', thanks: 'ধন্যবাদ বা তথ্য নেওয়া', urgent: 'জরুরি বার্তা', ask: 'প্রশ্ন করা', unknown: 'জানা নেই', note: 'আপনার নোট', identity: 'মানুষ কি না জানতে চাওয়া', upset: 'বারবার লেখা', salam: 'সালাম', voice: 'ভয়েস', money_or_family: 'টাকা/পরিবার', work: 'কাজ', group: 'গ্রুপ', spam: 'স্প্যাম', general: 'সাধারণ' };
+const REASON_BN: Record<string, string> = { greeting: 'পরিচয়', thanks: 'ধন্যবাদ বা তথ্য নেওয়া', urgent: 'জরুরি বার্তা', ask: 'প্রশ্ন করা', unknown: 'জানা নেই', note: 'আপনার নোট', identity: 'মানুষ কি না জানতে চাওয়া', upset: 'বারবার লেখা', salam: 'সালাম', voice: 'ভয়েস', money_or_family: 'টাকা/পরিবার', work: 'কাজ', group: 'গ্রুপ', spam: 'স্প্যাম', general: 'সাধারণ', hold_ack: 'শুধু ‘বার্তা পেয়েছি’ জানানো', family: 'পরিবার', sensitive: 'সংবেদনশীল বিষয়', call_missed: 'মিসড কল', political: 'রাজনৈতিক (ধরে রাখা)' };
 const DAYS = ['7', '14', '30'] as const;
 
 /** How the assistant did: how many messages came, how many it answered, how many drafts you approved. */

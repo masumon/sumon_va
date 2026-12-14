@@ -236,6 +236,9 @@ async def connect_trunk(cfg: dict[str, Any] | None = None, secrets: dict[str, st
 
 def identity_prompt(secretary_name: str = "সহকারী", owner_name: str = "সুমন") -> str:
     """§16.2 — natural Dhaka Bangla, honest identity, bn-BD pinned."""
+    owner_name = (owner_name or "সুমন").strip()
+    if owner_name.endswith("ভাই") and len(owner_name) > 3:  # "সুমন ভাই" + "ভাইয়ের" must not become "সুমন ভাই ভাইয়ের"
+        owner_name = owner_name[:-3].strip()
     return (
         f"You are {secretary_name}, the personal secretary of {owner_name}. Speak only natural "
         "Bangla of Bangladesh (bn-BD) unless the caller switches to English. Start by politely "

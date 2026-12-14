@@ -23,7 +23,7 @@ import { HistoryImport } from '../src/va/HistoryImport';
 import { ContactMemory } from '../src/va/ContactMemory';
 import { ChatMenuButton } from '../src/va/ChatMenu';
 import { AppIcon } from '../src/ui/AppIcon';
-import { CATEGORY, CATEGORY_KEYS, categoryMeta, CHANNEL, MESSAGE_STATUS, MODE, PRIORITY, displayName, type PriorityMeta } from '../src/va/labels';
+import { CATEGORY, CATEGORY_KEYS, categoryMeta, CHANNEL, MESSAGE_STATUS, MODE, PRIORITY, displayName, initialOf, type PriorityMeta } from '../src/va/labels';
 import {
   autoSendInApp,
   callDirect,
@@ -1670,7 +1670,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
           >
             <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
               <Text style={{ fontSize: 17, fontWeight: '800', color: colors.primary }}>
-                {displayName(c).trim().charAt(0).toUpperCase() || '?'}
+                {initialOf(displayName(c))}
               </Text>
             </View>
             <View style={{ flex: 1, minWidth: 0 }}>

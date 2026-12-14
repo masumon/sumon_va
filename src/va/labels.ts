@@ -111,3 +111,9 @@ export const PRESENCE = {
   moving: { bn: 'আপনি পথে আছেন', en: 'You are on the move (location is changing)' },
   unknown: { bn: '', en: '' },
 } as const;
+
+/** The first real letter of a name — never half of an emoji ("🌸Rina" → "R", "+880…" → "?"). */
+export function initialOf(name: string): string {
+  const ch = Array.from(name.trim()).find((c) => /\p{L}/u.test(c));
+  return ch ? ch.toUpperCase() : '?';
+}

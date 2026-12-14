@@ -14,7 +14,7 @@ import { formatBangladeshRelativeDate, formatBangladeshTime } from '../i18n/date
 import { border, radius, spacing, type ThemeColors } from '../theme';
 import type { DesignTokens } from '../theme/designs';
 import type { Contact } from './api';
-import { categoryMeta, PRIORITY, displayName } from './labels';
+import { categoryMeta, PRIORITY, displayName, initialOf } from './labels';
 import { ChatMenuButton } from './ChatMenu';
 import { sourceLabel } from './modules';
 import { fillOwner, num } from './bd';
@@ -87,7 +87,7 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
             <SenderAvatar name={displayName(contact)} size={46} badge="gmail" />
           ) : (
             <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{displayName(contact).trim().charAt(0).toUpperCase() || '?'}</Text>
+              <Text style={styles.avatarText}>{initialOf(displayName(contact))}</Text>
               <View style={styles.avatarBadge}><BrandLogo brand={brand} size={16} /></View>
             </View>
           )}
@@ -106,7 +106,7 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
                 {contact.source_label || sourceLabel(contact.phone, contact.channel, bn)}
                 {categoryMeta(contact.category) ? ` · ${bn ? categoryMeta(contact.category)!.bn : categoryMeta(contact.category)!.en}` : ''}
               </Text>
-              {contact.is_vip ? <AppBadge label="গুরুত্বপূর্ণ" tone="warning" /> : null}
+              {contact.is_vip ? <AppBadge label={bn ? 'গুরুত্বপূর্ণ' : 'Important'} tone="warning" /> : null}
               {contact.is_family ? <AppBadge label={bn ? 'পরিবার' : 'Family'} tone="success" /> : null}
               {contact.draft_id ? <AppBadge label={bn ? 'খসড়া' : 'Draft'} tone="primary" /> : contact.state === 'done' ? <AppBadge label={bn ? 'শেষ' : 'Done'} tone="success" /> : null}
               {!contact.is_vip && !contact.is_family && contact.priority <= 2 ? <AppBadge label={bn ? pr.bn : pr.en} tone={pr.tone} /> : null}

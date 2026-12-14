@@ -8,7 +8,7 @@ import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { va, errTone, type Contact } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
-import { CHANNEL, categoryMeta, displayName } from '../src/va/labels';
+import { CHANNEL, categoryMeta, displayName, initialOf } from '../src/va/labels';
 import { callDirect } from '../modules/va-bridge';
 import {
   LANG_BN, LENGTH_BN, PROFILE_LABELS, SENSITIVE_TOPIC_OPTIONS, TIMING_BN, TONE_BN,
@@ -104,7 +104,7 @@ function ProfileBody({ contact: c, onSaved }: { contact: Contact; onSaved: () =>
   };
 
   const name = displayName(c);
-  const initial = name.trim().charAt(0).toUpperCase() || '?';
+  const initial = initialOf(name);
   const relLine = [c.relation, categoryMeta(c.category) ? (bn ? categoryMeta(c.category)!.bn : categoryMeta(c.category)!.en) : null]
     .filter(Boolean).join(' · ');
   const channelName = c.source_label || (bn ? CHANNEL[c.channel]?.bn : CHANNEL[c.channel]?.en) || c.channel;
