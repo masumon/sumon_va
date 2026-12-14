@@ -838,6 +838,12 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   const showScrollDownRef = useRef(false); // scroll events fire constantly; only a real change may re-render
   const nearBottomRef = useRef(true);
   const firstScrollRef = useRef(true);
+  // Opening a chat must land on the newest message without the visible "jump": the thread stays
+  // invisible for a moment while it settles at the bottom (no animation), then appears in place.
+  const [readyCid, setReadyCid] = useState('');
+  const threadReady = readyCid !== '' && readyCid === cid;  // another chat id starts hidden again by itself
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastCountRef = useRef(0);
   // তথ্য-ড্রপডাউন (আগের বড় কার্ডের জায়গায়) + শেখাও ফর্ম।
   const [infoOpen, setInfoOpen] = useState(initialInfo);
   const [teachFormOpen, setTeachFormOpen] = useState(false);
@@ -939,10 +945,29 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   // নতুন বার্তা এলে (বা চ্যাট খুললে) নিজে নিচে যাওয়া — শুধু আগে থেকেই নিচে থাকলে,
   // নইলে পুরনো বার্তা পড়ার সময় স্ক্রিন লাফিয়ে যাবে।
   useEffect(() => {
-    if (!nearBottomRef.current || displayMessages.length === 0 || !listRef.current) return;
-    listRef.current.scrollToEnd({ animated: !firstScrollRef.current });
-    firstScrollRef.current = false;
-  }, [displayMessages.length]);
+    const n = displayMessages.length;
+    const grew = n > lastCountRef.current;
+    lastCountRef.current = n;
+    // only a really NEW message scrolls smoothly, and only when the owner is already at the bottom
+    if (!threadReady || !grew || !nearBottomRef.current || n === 0 || !listRef.current) return;
+    listRef.current.scrollToEnd({ animated: true });
+  }, [displayMessages.length, threadReady]);
+
+  // A new chat (another id) starts hidden and settles again.
+  useEffect(() => {
+    firstScrollRef.current = true;
+    nearBottomRef.current = true;
+    lastCountRef.current = 0;
+  }, [cid]);
+
+  // Safety net: the thread always appears, even if no size change arrives (empty chat, slow phone).
+  useEffect(() => {
+    if (threadReady || !detail.data) return undefined;
+    const t = setTimeout(() => setReadyCid(cid), (detail.data.messages ?? []).length ? 900 : 0);
+    return () => clearTimeout(t);
+  }, [threadReady, detail.data, cid]);
+
+  useEffect(() => () => { if (settleTimerRef.current) clearTimeout(settleTimerRef.current); }, []);
 
   const clearComposer = () => { setText(''); setDraftMeta(null); setDraftAvoid([]); setDraftVariant(0); setDraftHint(''); };
 
@@ -1746,10 +1771,16 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
               if (show !== showScrollDownRef.current) { showScrollDownRef.current = show; setShowScrollDown(show); }
             }}
             onContentSizeChange={() => {
-              if (nearBottomRef.current && displayMessages.length > 0) {
-                listRef.current?.scrollToEnd({ animated: !firstScrollRef.current });
-                firstScrollRef.current = false;
+              if (displayMessages.length === 0) return;
+              if (!threadReady) {
+                // still settling: jump straight to the end (never animated), reveal once the size stops changing
+                listRef.current?.scrollToEnd({ animated: false });
+                if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
+                settleTimerRef.current = setTimeout(() => { firstScrollRef.current = false; setReadyCid(cid); }, 160);
+                return;
               }
+              // a picture loaded / a card grew: keep the bottom in place quietly, no animated jump
+              if (nearBottomRef.current) listRef.current?.scrollToEnd({ animated: false });
             }}
             scrollEventThrottle={16}
             renderItem={({ item: m, index }) => {
@@ -1812,9 +1843,10 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 </Text>
               </View>
             )}
+            style={{ opacity: threadReady ? 1 : 0 }}
             windowSize={8}
-            initialNumToRender={12}
-            maxToRenderPerBatch={8}
+            initialNumToRender={Math.min(Math.max(displayMessages.length, 12), 40)}
+            maxToRenderPerBatch={12}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             contentContainerStyle={{ gap: 10, paddingBottom: 8, flexGrow: 1, justifyContent: 'flex-end' }}
