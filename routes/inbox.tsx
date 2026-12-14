@@ -81,10 +81,17 @@ export default function InboxScreen() {
   useEffect(() => { const t = setTimeout(() => { setTerm(q); setPage(1); setItems([]); }, 350); return () => clearTimeout(t); }, [q]);
   const list = useLoad(async () => {
     const r = await va.contacts(view, term, page);
+    // After "load more" (page > 1) every refresh used to fetch only that last page, so the
+    // newest chats at the top kept their old preview/state forever. Page 1 is re-read too and
+    // wins; already-loaded rows below are updated in place when the server sent them again.
+    const top = page > 1 ? await va.contacts(view, term, 1) : r;
     setItems((prev) => {
       if (page === 1) return r.items;
-      const seen = new Set(prev.map((x) => x.id));
-      return [...prev, ...r.items.filter((x) => !seen.has(x.id))];
+      const fresh = new Map([...r.items, ...top.items].map((x) => [x.id, x] as const));
+      const topIds = new Set(top.items.map((x) => x.id));
+      const rest = prev.filter((x) => !topIds.has(x.id)).map((x) => fresh.get(x.id) ?? x);
+      const seen = new Set([...topIds, ...rest.map((x) => x.id)]);
+      return [...top.items, ...rest, ...r.items.filter((x) => !seen.has(x.id))];
     });
     return r;
   }, `contacts:${view}|${term}|${page}`, 30000);

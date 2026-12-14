@@ -106,7 +106,30 @@ def _clean_draft(text: str) -> str:
     t = re.sub(r"^(?:খসড়া|খসড়া|উত্তর|বার্তা|draft|reply|message)\s*[:：\-]\s*", "", t, flags=re.I)
     if len(t) >= 2 and t[0] in "\"“'‘" and t[-1] in "\"”'’":
         t = t[1:-1].strip()
+    # Owner audit 2026-12-14: an inbox draft was literally "[TEACH · সিলেটি অর্থ] mat=কথা" (a
+    # context fact copied back) and another was the AI's own refusal. Neither may ever be sent:
+    # bracketed context tags are dropped, and a refusal/AI-self-talk empties the draft so the
+    # caller falls back to its safe rule-based text.
+    t = re.sub(r"\[(?:OWNER\s+)?TEACH[^\]]*\][^\n]*|\[(?:পরিচিতজন|CONTEXT|NOTE|FACT)[^\]]*\]", "", t, flags=re.I).strip()
+    if _AI_SELF_TALK.search(t):
+        return ""
     return t[:1000]
+
+
+_CONTEXT_TAG = re.compile(r"\[(?:OWNER\s+)?TEACH[^\]]*\]|\[(?:পরিচিতজন|CONTEXT|NOTE|FACT)[^\]]*\]", re.I)
+
+
+def has_context_tag(text: str) -> bool:
+    """A stored draft that still carries an internal context tag (old drafts made before the cleaner)."""
+    return bool(_CONTEXT_TAG.search(text or ""))
+
+
+_AI_SELF_TALK = re.compile(
+    r"\bI(?:'m| am)\s+sorry,?\s+but\s+I\b|\bI\s+(?:cannot|can't|can not)\s+(?:provide|assist|help|share|do)\b|"
+    r"\bas\s+an\s+AI\b|\blanguage\s+model\b|আমি\s+(?:একটি\s+)?(?:এআই|AI)\s*(?:মডেল|ভাষা)|"
+    r"দুঃখিত,?\s*আমি\s+(?:এটি|এ\s*বিষয়ে|এই).{0,30}(?:পারব\s*না|পারি\s*না|সক্ষম\s*নই)",
+    re.I,
+)
 
 
 def _status_say(cfg: dict[str, Any], st: dict[str, Any]) -> str:

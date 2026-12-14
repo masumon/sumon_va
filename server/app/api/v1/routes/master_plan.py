@@ -126,12 +126,20 @@ async def sent_audit(days: int = Query(default=7, ge=1, le=90),
     from app.assistant import privacy, wa_brain as brain
     from app.models.wa import WaContact, WaMessage
 
+    from sqlalchemy import func, or_
+
     since = brain.now_dhaka() - timedelta(days=days)
+    # Owner audit 2026-12-14: this list is "what the ASSISTANT sent". The owner's own messages
+    # and calls (echoed from his phone, reason "owner"/"owner_voice") were mixed in, and "মোট"
+    # was just the 200-row page size. Both fixed: owner rows are left out, total is a real count.
+    mine = or_(WaMessage.reason.is_(None), WaMessage.reason.notin_(("owner", "owner_voice")))
+    where = (WaMessage.direction == "out", WaMessage.created_at >= since, mine)
     rows = (await db.execute(
         select(WaMessage, WaContact)
         .join(WaContact, WaMessage.contact_id == WaContact.id)
-        .where(WaMessage.direction == "out", WaMessage.created_at >= since)
+        .where(*where)
         .order_by(WaMessage.created_at.desc()).limit(200))).all()
+    real_total = int((await db.execute(select(func.count()).select_from(WaMessage).where(*where))).scalar() or 0)
     items, counts = [], {}
     for m, c in rows:
         counts[m.status] = counts.get(m.status, 0) + 1
@@ -139,7 +147,7 @@ async def sent_audit(days: int = Query(default=7, ge=1, le=90),
         items.append({"to": c.name or c.phone or "", "channel": m.channel, "status": m.status,
                       "at": m.created_at.isoformat() if m.created_at else "",
                       "preview": body_plain[:90], "cost_taka": 0})
-    return ApiResponse(data={"days": days, "counts": counts, "total": len(items), "items": items})
+    return ApiResponse(data={"days": days, "counts": counts, "total": real_total, "shown": len(items), "items": items})
 
 
 @router.get("/admin/wa/master-plan/call-log", response_model=ApiResponse)

@@ -163,7 +163,7 @@ export default function ModulesScreen() {
 
   return (
     <Page title={bn ? 'মাধ্যম ও অ্যাপ' : 'Ways and apps'} subtitle={bn ? 'সংযোগ চালু বা বন্ধ করুন' : 'Turn connections on or off'} onRefresh={() => { void counts.reload(); void overview.reload(); void chans.reload(); void cfg.reload(); }} refreshing={counts.loading && !!counts.data}>
-      <Hero icon="apps" title={bn ? `${n(liveCount)}টি মাধ্যম সচল` : `${liveCount} ways active`} subtitle={bn ? 'যেটা বন্ধ, সেটার নতুন বার্তা আর আসবে না।' : 'A way that is off stops receiving new messages.'} />
+      <Hero icon="apps" title={!counts.data && !counts.error ? (bn ? 'মাধ্যম দেখছি…' : 'Checking ways…') : bn ? `${n(liveCount)}টি মাধ্যম সচল` : `${liveCount} ways active`} subtitle={bn ? 'যেটা বন্ধ, সেটার নতুন বার্তা আর আসবে না।' : 'A way that is off stops receiving new messages.'} />
 
       {counts.error && !counts.data ? (
         <Card>

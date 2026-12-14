@@ -1572,6 +1572,11 @@ async def bulk_inbox_action(body: BulkInboxIn, db: AsyncSession = Depends(get_db
             c = await db.get(WaContact, m.contact_id)
             if c and c.is_blocked:
                 continue
+            if c and brain.is_no_reply_sender(c):
+                continue  # bank SMS / automatic mail: nobody reads a reply, the draft stays unsent
+            plain_chk = privacy.unseal(m.body) or ""
+            if not wa_ai._clean_draft(plain_chk) or wa_ai.has_context_tag(plain_chk):
+                continue  # an internal tag or an AI refusal inside: never sent by a bulk tap
             sc_cfg = web_cfg if (c and (c.channel or "whatsapp") == "whatsapp") else app_cfg
             if not wcfg.is_active(sc_cfg):
                 continue
@@ -1625,6 +1630,8 @@ async def bulk_inbox_action(body: BulkInboxIn, db: AsyncSession = Depends(get_db
                 c.state, c.unread = "done", 0
                 spam_cnt += 1
                 continue
+            if brain.is_no_reply_sender(c):
+                continue  # no draft for a bank SMS or an automatic mail sender
             has_draft = (await db.execute(select(WaMessage.id).where(WaMessage.contact_id == c.id, WaMessage.status == "draft").limit(1))).first() is not None
             if not has_draft and not privacy.is_private(c):
                 try:

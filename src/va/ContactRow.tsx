@@ -4,6 +4,7 @@ import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture
 import { AppIcon } from '../ui/AppIcon';
 import { useAppFeedback } from '../ui/AppFeedback';
 import { useShell } from './shell';
+import { localizeMediaText } from './mediaText';
 import { va, errTone } from './api';
 import { AppText as Text } from '../ui/AppText';
 import { AppBadge } from '../ui/AppSurface';
@@ -64,7 +65,7 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
       <Text style={styles.finishText}>{bn ? 'শেষ' : 'Done'}</Text>
     </Pressable>
   );
-  const previewText = contact.need || contact.summary || contact.preview || (bn ? 'কোনো বার্তা নেই' : 'No message');
+  const previewText = localizeMediaText(contact.need || contact.summary || contact.preview, bn).replace(/\n+/g, ' · ') || (bn ? 'কোনো বার্তা নেই' : 'No message');
   return (
     <ReanimatedSwipeable ref={swipe} enabled={canFinish} friction={2} overshootRight={false} dragOffsetFromRight={-36} dragOffsetFromLeft={36} renderRightActions={finishPane}>
       <Pressable

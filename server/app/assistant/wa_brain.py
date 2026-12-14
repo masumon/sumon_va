@@ -43,6 +43,8 @@ _RUDE = re.compile(r"শালা|হারামি|বাজে|ফালত�
 _SCAM = re.compile(r"(?:বিকাশ|নগদ|রকেট|ব্যাংক|bkash|nagad).*(?:পিন|pin|otp|ওটিপি|কোড)|(?:লটারি|পুরস্কার|lottery|prize).*(?:জিতেছেন|won)|send\s+(?:your\s+)?(?:pin|otp)", re.I)
 _CONDOLENCE = re.compile(r"ইন্নালিল্লাহ|মারা\s*গেছে|মারা\s*গেছেন|ইন্তেকাল|মৃত্যু|passed\s+away|\bdied\b", re.I)
 _SICK = re.compile(r"অসুস্থ|জ্বর|হাসপাতাল|ডাক্তার|দুর্ঘটনা|accident|hospital|sick|fever", re.I)
+_THANKS_ONLY = re.compile(r"^\W*(অনেক\s*)?(ধন্যবাদ|শুকরিয়া|জাযাকাল্লাহ(\s*খাইরান)?|thanks?(\s*you)?|thank\s*u|thx|tnx)\b[\s\W]*(ভাই|ভাইয়া|আপা|স্যার|bhai|vai|sir)?[\s\W]*$", re.I)
+_RELIGIOUS_GREET = re.compile(r"(জুম্মা|জুমা|জুমআ|ঈদ|রমজান|রামাদান|শবে\s*বরাত|শবে\s*কদর)\s*মোবারক|\b(jumm?a|eid|ramadan|ramzan)\s+mubarak\b", re.I)
 _CURRENCY = re.compile(r"(৳|টাকা|\btk\b|\btaka\b|\bbdt\b|\$|\busd\b|ডলার)", re.I)
 
 # ── security hard stops (audit slice) ─────────────────────────────────────────
@@ -53,7 +55,7 @@ _CURRENCY = re.compile(r"(৳|টাকা|\btk\b|\btaka\b|\bbdt\b|\$|\busd\b|�
 # (printing a banner, an ID card) is business, not political talk.
 _POLITICAL = re.compile(
     r"রাজনীতি|রাজনৈতিক|দলীয়|বিরোধী\s*দল|ক্ষমতাসীন|আওয়ামী\s*লীগ|বিএনপি|জামায়াত|জাতীয়\s*পার্টি|"
-    r"ভোট\s*(দিন|দেবেন|দাও|চাই|দিতে)|প্রার্থী(কে|র)?\s*(ভোট|সমর্থন)|মিছিলে\s*(যা|আস|যোগ)|"
+    r"ভোট\s*(দিন|দেবেন|দিবেন|দিয়েন|দিবা|দিও|দাও|চাই|দিতে)|(দল|মার্কা|প্রতীক)(কে|ে|য়)?\s*ভোট|প্রার্থী(কে|র)?\s*(ভোট|সমর্থন)|মিছিলে\s*(যা|আস|যোগ)|"
     r"নির্বাচনে\s*(দাঁড়|জিত|হার|ভোট)|সরকার\s*(পতন|বদল|নামা)|"
     r"\bpolitics\b|\bpolitical\b|\belection\s+(campaign|rally|vote)\b|\bvote\s+for\b|"
     r"\bawami\s+league\b|\bbnp\b|\bjamaat\b|rajneeti|nirbachon(e|er)?\s+(vote|bhot)",
@@ -315,6 +317,31 @@ def is_one_way_sms(contact: Any, text: str = "") -> bool:
         return False
     digits = re.sub(r"\D", "", addr)
     return bool(re.search(r"[A-Za-z]", addr)) or len(digits) < 6
+
+
+# Machine/marketing senders on the owner's own phone channels (Gmail/SMS notifications carry only a
+# display name). Never applied to WhatsApp or Telegram people — only to mail and SMS rows.
+_AUTOMATED_NAME = re.compile(
+    r"no[-_.]?reply|do[-_.]?not[-_.]?reply|notification|newsletter|\bsupport\b|\bteam\b|\.(com|org|net|io|co)\b|"
+    r"sentry|chatgpt|openai|anthropic|alibaba|getyourguide|google|linkedin|facebook|github|vercel|render|supabase|"
+    r"cloudflare|stripe|paypal|amazon|daraz|cron-?job|\bbank\b|\bvisa\b|bkash|nagad|rocket",
+    re.I,
+)
+
+
+def is_no_reply_sender(contact: Any, text: str = "") -> bool:
+    """True when nobody reads a reply: a bank/service SMS sender ID, or an automatic e-mail/app sender.
+    Drafts for these are noise, and one "send all drafts" tap must never message them."""
+    if is_one_way_sms(contact, text):
+        return True
+    ch = (getattr(contact, "channel", None) or "").lower()
+    raw_phone = str(getattr(contact, "phone", None) or "")
+    if ch in ("whatsapp", "telegram") and not raw_phone.startswith(("mail:", "sms:")):
+        return False
+    if ch not in ("sms", "email", "mail", "gmail", "app") and not raw_phone.startswith(("mail:", "sms:")):
+        return False
+    who = f"{getattr(contact, 'name', '') or ''} {raw_phone}"
+    return bool(_AUTOMATED_NAME.search(who))
 
 
 def category_for(text: str, cfg: dict[str, Any], contact: Any, kind: str, channel: str = "whatsapp", ai_category: str = "") -> str:
@@ -1063,6 +1090,21 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
         return d
     if _recent_out(recent, ("thanks",), quiet, now):
         d.reason, d.note = "quiet", "একটু আগেই ধন্যবাদ জানানো হয়েছে, তাই আবার উত্তর দেওয়া হয়নি"
+        return d
+    # A plain "ধন্যবাদ ভাই" or "জুম্মা মোবারক" used to get the generic "কী প্রয়োজনে লিখেছেন?"
+    # question. Short courtesy gets a short courtesy back, nothing more (owner audit 2026-12-14).
+    short_courtesy = len(body) <= 60 and "?" not in body and "؟" not in body
+    if short_courtesy and _THANKS_ONLY.search(body) and len(body) <= 40:
+        d.reply = "You're welcome!" if en else "আপনাকেও অনেক ধন্যবাদ।"
+        d.reason, d.summary, d.need = "thanks", "ধন্যবাদ জানিয়েছেন", ""
+        d.priority, d.notify = 5, False
+        return d
+    rg = _RELIGIOUS_GREET.search(body) if short_courtesy else None
+    if rg:
+        d.reply = (f"{rg.group(0).strip().title()}! May Allah bless you." if en
+                   else f"{rg.group(0).strip()}! আল্লাহ আপনাকে ভালো রাখুন।")
+        d.reason, d.summary, d.need = "salam", "ধর্মীয় শুভেচ্ছা", ""
+        d.priority, d.notify = 5, False
         return d
     if kind == "other" and is_question(body) and not _asked_count(recent) and not _recent_out(recent, ("unknown",), quiet, now):
         d.reply, d.reason = say("unknown_ack"), "unknown"  # a real question we hold no fact for → honest "I'll ask him"

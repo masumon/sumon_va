@@ -13,6 +13,9 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.telephony.TelephonyManager
 
+/** Bangla digits for owner-visible call labels ("২ মিনিট ৮ সেকেন্ড"); the server reads both kinds. */
+private fun bn(v: Long): String = v.toString().map { if (it in '0'..'9') ('০'.code + (it - '0')).toChar() else it }.joinToString("")
+
 /**
  * Listener health bookkeeping: when the system bound/unbound the notification listener and when it last
  * delivered an event, persisted in the same encrypted prefs as everything else so the facts survive a
@@ -407,9 +410,9 @@ object WaCallTracker {
     val m = sec / 60
     val s = sec % 60
     return when {
-      m > 0 && s > 0 -> "$m মিনিট $s সেকেন্ড"
-      m > 0 -> "$m মিনিট"
-      else -> "$s সেকেন্ড"
+      m > 0 && s > 0 -> "${bn(m)} মিনিট ${bn(s)} সেকেন্ড"
+      m > 0 -> "${bn(m)} মিনিট"
+      else -> "${bn(s)} সেকেন্ড"
     }
   }
 
@@ -631,9 +634,9 @@ class CallReceiver : BroadcastReceiver() {
       val m = sec / 60
       val s = sec % 60
       return when {
-        m > 0 && s > 0 -> "$m মিনিট $s সেকেন্ড"
-        m > 0 -> "$m মিনিট"
-        else -> "$s সেকেন্ড"
+        m > 0 && s > 0 -> "${bn(m)} মিনিট ${bn(s)} সেকেন্ড"
+        m > 0 -> "${bn(m)} মিনিট"
+        else -> "${bn(s)} সেকেন্ড"
       }
     }
 

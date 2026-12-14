@@ -110,7 +110,10 @@ def resolve_voice_policy(cfg: dict[str, Any] | None, *, inbound_is_audio: bool =
     if gender not in VOICE_GENDERS:
         gender = "male"
     reply_on_text = bool(vcfg.get("on_text_inbound", False))
-    should_send_voice = mode in ("VOICE_ONLY", "TEXT_AND_VOICE") and (inbound_is_audio or reply_on_text or mode == "VOICE_ONLY")
+    # Owner rule (2026-12-14): a voice message is answered in voice, a text message in text.
+    # VOICE_ONLY used to force voice even on a typed message; now voice goes only to a voice
+    # message, or to text too when the owner turned "লিখিত বার্তাতেও কণ্ঠ" on.
+    should_send_voice = mode in ("VOICE_ONLY", "TEXT_AND_VOICE") and (inbound_is_audio or reply_on_text)
     return {
         "mode": mode,
         "gender": gender,

@@ -12,6 +12,7 @@ import { Card, ChipGroup, Field, ToggleRow, useKit, type IconName } from '../src
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { formatBangladeshTime } from '../src/i18n/date-time';
 import { fillOwner, num } from '../src/va/bd';
+import { localizeMediaText } from '../src/va/mediaText';
 import { va, type Contact, type Engine, type Message, type QuickCatalogItem, errTone } from '../src/va/api';
 import { useAppActive, useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
@@ -225,28 +226,7 @@ function Bubble({
     ? (m.transcript || m.body || (m.media_id ? (bn ? 'ভয়েস বার্তা' : 'Voice message') : (bn ? 'ভয়েস বার্তা — মূলটি হোয়াটসঅ্যাপে আছে' : 'Voice message')))
     : (m.body || m.transcript || (m.kind === 'call' ? (bn ? 'হোয়াটসঅ্যাপ কল' : 'WhatsApp call') : (bn ? 'কোনো লেখা নেই' : 'No text')));
   // সার্ভারের ইংরেজি মিডিয়া-সারাংশ ("Sent 2 photos") বাংলায় দেখানো — মালিকের ভাষায়।
-  const localizeMediaSummary = (txt: string): string => {
-    if (!bn) return txt;
-    const clean = txt.trim();
-    const pv = clean.match(/^(?:📷\s*)?Sent\s+(\d+)\s+photos?,\s*(\d+)\s+videos?$/i);
-    if (pv) return `${num(pv[1]!, true)}টি ছবি ও ${num(pv[2]!, true)}টি ভিডিও পাঠানো হয়েছে`;
-    const sp = clean.match(/^(?:📷\s*)?Sent\s+(\d+)\s+photos?$/i);
-    if (sp) return `${num(sp[1]!, true)}টি ছবি পাঠানো হয়েছে`;
-    const sv = clean.match(/^(?:🎥\s*)?Sent\s+(\d+)\s+videos?$/i);
-    if (sv) return `${num(sv[1]!, true)}টি ভিডিও পাঠানো হয়েছে`;
-    if (/^(?:📷\s*)?Sent a photo$/i.test(clean) || /^Photo$/i.test(clean)) return 'ছবি পাঠানো হয়েছে';
-    if (/^(?:🎥\s*)?Sent a video$/i.test(clean) || /^Video$/i.test(clean)) return 'ভিডিও পাঠানো হয়েছে';
-    if (/^Sent a sticker$/i.test(clean) || /^Sticker$/i.test(clean)) return 'স্টিকার পাঠানো হয়েছে';
-    if (/^Sent a (?:voice message|audio)$/i.test(clean) || /^(?:Voice message|Audio)$/i.test(clean)) return 'ভয়েস বার্তা';
-    if (/^Sent a document$/i.test(clean) || /^Document$/i.test(clean)) return 'নথি পাঠানো হয়েছে';
-    if (/^(?:This message was deleted|You deleted this message)$/i.test(clean)) return 'বার্তাটি মুছে ফেলা হয়েছে';
-    const mp = clean.match(/^(?:📷\s*)?(\d+)\s+photos?$/i);
-    if (mp) return `${num(mp[1]!, true)}টি ছবি`;
-    const mv = clean.match(/^(?:🎥\s*)?(\d+)\s+videos?$/i);
-    if (mv) return `${num(mv[1]!, true)}টি ভিডিও`;
-    return txt;
-  };
-  const rawBody = localizeMediaSummary(rawText);
+  const rawBody = localizeMediaText(rawText, bn);
   const isUnreadable = rawBody.trim() === UNREADABLE_TEXT;
   const mainBody = rawBody;
   const urls = useMemo(() => extractUrls(`${m.body ?? ''} ${m.transcript ?? ''}`), [m.body, m.transcript]);

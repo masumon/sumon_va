@@ -1,0 +1,39 @@
+import { num } from './bd';
+
+/**
+ * WhatsApp/phone notifications arrive in the phone's language ("📷 Sent a photo",
+ * "🎤 Sent a voice message (0:04)"). The owner's screens are Bangla only, so each line of a
+ * message/preview is translated here. Anything not recognised is returned unchanged.
+ */
+const n = (v: string | number) => num(Number(v), true);
+
+function oneLine(line: string): string {
+  const clean = line.trim();
+  if (!clean) return line;
+  const voice = clean.match(/^(?:🎤\s*)?(?:Sent a )?(?:voice message|audio)\s*(?:\((\d+):(\d{1,2})\))?$/i);
+  if (voice) return voice[1] ? `🎤 ভয়েস বার্তা (${n(voice[1])}:${n(voice[2]!.padStart(2, '0')).padStart(2, '০')})` : '🎤 ভয়েস বার্তা';
+  const pv = clean.match(/^(?:📷\s*)?Sent\s+(\d+)\s+photos?,\s*(\d+)\s+videos?$/i);
+  if (pv) return `📷 ${n(pv[1]!)}টি ছবি ও ${n(pv[2]!)}টি ভিডিও পাঠানো হয়েছে`;
+  const sp = clean.match(/^(?:📷\s*)?Sent\s+(\d+)\s+photos?$/i);
+  if (sp) return `📷 ${n(sp[1]!)}টি ছবি পাঠানো হয়েছে`;
+  const sv = clean.match(/^(?:🎥\s*)?Sent\s+(\d+)\s+videos?$/i);
+  if (sv) return `🎥 ${n(sv[1]!)}টি ভিডিও পাঠানো হয়েছে`;
+  if (/^(?:📷\s*)?(?:Sent a )?photo$/i.test(clean)) return '📷 ছবি পাঠানো হয়েছে';
+  if (/^(?:🎥\s*)?(?:Sent a )?video$/i.test(clean)) return '🎥 ভিডিও পাঠানো হয়েছে';
+  if (/^(?:Sent a )?sticker$/i.test(clean)) return 'স্টিকার পাঠানো হয়েছে';
+  if (/^(?:📄\s*)?(?:Sent a )?document$/i.test(clean)) return '📄 নথি পাঠানো হয়েছে';
+  if (/^(?:Sent a )?GIF$/i.test(clean)) return 'GIF পাঠানো হয়েছে';
+  if (/^(?:📍\s*)?(?:Sent a )?location$/i.test(clean)) return '📍 অবস্থান পাঠানো হয়েছে';
+  if (/^(?:👤\s*)?(?:Sent a )?contact$/i.test(clean)) return '👤 পরিচিতি পাঠানো হয়েছে';
+  if (/^(?:This message was deleted|You deleted this message)$/i.test(clean)) return 'বার্তাটি মুছে ফেলা হয়েছে';
+  const mp = clean.match(/^(?:📷\s*)?(\d+)\s+photos?$/i);
+  if (mp) return `📷 ${n(mp[1]!)}টি ছবি`;
+  const mv = clean.match(/^(?:🎥\s*)?(\d+)\s+videos?$/i);
+  if (mv) return `🎥 ${n(mv[1]!)}টি ভিডিও`;
+  return line;
+}
+
+export function localizeMediaText(txt: string | null | undefined, bn = true): string {
+  if (!txt || !bn) return txt ?? '';
+  return txt.split('\n').map(oneLine).join('\n');
+}
