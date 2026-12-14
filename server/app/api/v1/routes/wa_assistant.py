@@ -149,7 +149,9 @@ def _contact(c: WaContact, preview: str | None = None, draft_id: Any = None, dra
             purpose = "কল করেছেন — বিস্তারিত জানতে দেখুন"
         else:
             from app.assistant import draft_writer as dw
-            purpose = dw.read_pattern(raw_prev).label
+            pat = dw.read_pattern(raw_prev)
+            # A generic "কিছু জানাচ্ছে / প্রশ্ন করছে" hides the newest message; the card then shows that message itself.
+            purpose = "" if pat.kind in ("statement", "question") else pat.label
     return {"id": str(c.id), "channel": c.channel or "whatsapp", "category": c.category, "tags": c.tags or [], "phone": c.phone, "name": c.name, "calls_him": c.calls_him, "relation": c.relation, "gender": c.gender,
             "mode": c.mode, "engine": brain.contact_engine(c), "is_vip": c.is_vip, "is_family": c.is_family, "is_blocked": c.is_blocked, "state": c.state,
             "hold_until": _iso(c.hold_until), "priority": c.priority, "need": c.need, "summary": c.summary, "profile": c.profile,

@@ -75,5 +75,8 @@ async def ingest(db: AsyncSession, *, channel: str, key: str, name: str | None, 
     db.add(msg)
     contact.unread += 1
     contact.last_inbound_at = contact.last_message_at = ts
+    # The old need/summary described the previous message; a new one makes it stale (owner audit 2026-12-14:
+    # the card kept saying "মাথার ব্যথা…" after newer messages). The brain writes a fresh one when it reads this.
+    contact.need, contact.summary = None, None
     await db.flush()
     return msg.id

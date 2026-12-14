@@ -298,6 +298,9 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                                 contact.state = "done"
                             else:
                                 contact.unread = int(contact.unread or 0) + 1
+                                # The old need/summary described the previous message; a new one makes it stale (owner audit 2026-12-14:
+                                # the card kept saying "মাথার ব্যথা…" after newer messages). The brain writes a fresh one when it reads this.
+                                contact.need, contact.summary = None, None
                             # Out-of-order delivery must not move contact times backwards.
                             if contact.last_inbound_at is None or ts > coexist.aware_dt(contact.last_inbound_at):
                                 contact.last_inbound_at = ts
