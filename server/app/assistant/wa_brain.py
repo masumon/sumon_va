@@ -1081,7 +1081,7 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
     # replies ---------------------------------------------------------------------
     # Only explicit per-contact manual notes may trigger verbatim `note_reply`.
     # Internal AI context ([OWNER TEACH ...], ABO catalog facts, order lookups) MUST NEVER be echoed to customers.
-    _INTERNAL_PREFIXES = ("[OWNER TEACH", "[TEACH", "[SYLHETI", "[CRM]", "[পরিচিতজন", "ABO ", "দোকান:", "পণ্য:", "সার্ভিস:", "অর্ডার #", "ক্যাটালগ:", "ডেলিভারি জোন")
+    _INTERNAL_PREFIXES = ("[OWNER TEACH", "[TEACH", "[SYLHETI", "[CRM]", "[ORDER]", "[LINK]", "[পরিচিতজন", "ABO ", "দোকান:", "পণ্য:", "সার্ভিস:", "অর্ডার #", "ক্যাটালগ:", "ডেলিভারি জোন")
     manual_notes = [n for n in notes if n and not str(n).lstrip().startswith(_INTERNAL_PREFIXES)]
     if manual_notes and not _recent_out(recent, ("note",), cfg.get("quiet_after_reply_min", 20), now):
         d.reply, d.reason, d.source = say("note_reply", note=" ".join(manual_notes)), "note", "note"
@@ -1090,7 +1090,11 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
             d.handoff, d.notify = True, True
         return d
     if ai and ai.get("answer"):
-        ans = guard_text(ai["answer"], facts)
+        allowed = facts
+        if "[ORDER]" in facts:  # confirming an order repeats the customer's own phone/quantity: only their DIGITS are allowed
+            said = " ".join([body] + [str(m.get("body") or "") for m in recent[:12] if m.get("direction") == "in"])
+            allowed = facts + "\n" + " ".join(re.findall(r"[0-9০-৯]+", said))
+        ans = guard_text(ai["answer"], allowed, untrusted=body)
         if ans and not cfg.get("abo", {}).get("prices") and _CURRENCY.search(ans):
             ans = None  # prices are only ever spoken when the owner turned the "prices" switch on
         if ans:
@@ -1254,9 +1258,14 @@ async def analyze(db: Any, cfg: dict[str, Any], body: str, recent: list[dict[str
         "Return JSON only: {\"kind\":\"" + kinds + "\",\"summary\":\"<=140 chars natural everyday Bangla (no tech jargon)\",\"need\":\"<=100 chars clear Bangla: what the person wants\","
         "\"category\":\"business|personal|social|spam\",\"urgent\":bool,\"upset\":bool,\"tasks\":[{\"title\":\"clear Bangla action\",\"due\":\"YYYY-MM-DD or null\"}],"
         "\"answer\":\"<=2 warm, polite, tactful Bangla sentences answering from FACTS and the conversation thread, in the person's own language and tone — for a personal/general question answer warmly and directly from what they actually asked; never invent prices, times, money, availability, or shop/product facts; empty string when unsure\"}. "
-        "Never promise prices, times, money or availability. Empty string when unsure. urgent = health, accident, death, emergency, urgent deadline. upset = angry, complaining, frustrated.\n" + ai_context(cfg)
+        "Never promise prices, times, money or availability. Empty string when unsure. urgent = health, accident, death, emergency, urgent deadline. upset = angry, complaining, frustrated.\n"
+        "Shop customers: catalog lines in FACTS are true shop facts — answer like a polite, professional shop assistant from them. "
+        "A [LINK] line tells what the link the person sent is. An [ORDER] line means they are buying: follow it exactly "
+        "(ask only for what is still missing, one or two things at a time; confirm back when all is there). Never copy the [..] lines themselves.\n" + ai_context(cfg)
     )
-    user = f"PATTERN: {pat.kind} ({pat.label})\nFACTS:\n{facts[:1100] or '(none)'}\n\nRECENT:\n{history or '(none)'}\n\nMESSAGE:\n{body[:600]}"
+    lines_ = (facts or "").split("\n")
+    facts = "\n".join([x for x in lines_ if x.startswith(("[ORDER]", "[LINK]"))] + [x for x in lines_ if not x.startswith(("[ORDER]", "[LINK]"))])
+    user = f"PATTERN: {pat.kind} ({pat.label})\nFACTS:\n{facts[:1600] or '(none)'}\n\nRECENT:\n{history or '(none)'}\n\nMESSAGE:\n{body[:600]}"
     try:
         out = await ai_hub.run(db, "json", system, user, json_mode=True, max_tokens=420)
     except Exception as exc:  # noqa: BLE001 — AI down/limit → rules only

@@ -112,10 +112,27 @@ async def abo_order_facts(db: AsyncSession, cfg: dict[str, Any], contact: WaCont
     except Exception:  # noqa: BLE001
         pass
 
-    if private or not ctx_dec.allow_business_facts or brain.is_no_reply_sender(contact, text):
-        return lines  # a bank SMS / automatic mail never gets shop facts
-
     abo = cfg.get("abo") or {}
+    no_reply = brain.is_no_reply_sender(contact, text)
+    # Owner request 2026-12-14 (shop_chat): ABO customers on the Business number — links read, buying handled in the chat.
+    shop_person = (not private and not no_reply and bool(abo.get("enabled"))
+                   and (contact.category or "business") in ("business", "customer", "service", "partner"))
+    if shop_person:
+        try:
+            from app.assistant import shop_chat
+
+            now_ = datetime.now(timezone.utc)
+            if shop_chat.urls(text):
+                lines.extend(await shop_chat.link_facts(text, await abo_store_sync.get_cached_store(db), bool(abo.get("prices"))))
+            if ctx_dec.allow_business_facts and shop_chat.has_buy_intent(text):
+                shop_chat.open_order(contact, now_)
+            if shop_chat.order_open(contact.profile, now_):
+                lines.append(shop_chat.ORDER_GUIDE)
+        except Exception:  # noqa: BLE001 — shop help must never break the flow
+            pass
+
+    if private or not ctx_dec.allow_business_facts or no_reply:
+        return lines  # a bank SMS / automatic mail never gets shop facts
     if abo.get("enabled") and abo.get("info"):
         owner_facts = str(abo.get("facts") or "").strip()
         if owner_facts:
@@ -1143,6 +1160,24 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 d.handoff, d.notify = True, True
         except Exception:  # noqa: BLE001
             pass
+    try:  # shop_chat (owner request 2026-12-14): an order the customer completed in the chat becomes a task + a normal
+        # notification (not an alarm). Read only while an order is open; one task per distinct order.
+        from app.assistant import shop_chat
+
+        if (msg.direction == "in" and shop_chat.order_open(contact.profile, now) and cfg.get("ai", {}).get("enabled")
+                and not privacy.is_private(contact, d.category)):
+            _thread = list(reversed(recent[:13])) + [{"direction": "in", "body": text_in}]
+            if d.reply:
+                _thread.append({"direction": "out", "body": d.reply})
+            _order = await shop_chat.read_order(db, _thread)
+            _last = ((contact.profile or {}).get(shop_chat.ORDER_KEY) or {}).get("last_sig")
+            if _order and _order["complete"] and shop_chat.order_sig(_order) != _last:
+                d.tasks = [*(d.tasks or []), {"title": shop_chat.order_task_title(_order), "due": None}]
+                d.summary = shop_chat.order_task_title(_order)
+                d.notify, d.priority = True, min(int(d.priority or 3), 3)
+                shop_chat.close_order(contact, shop_chat.order_sig(_order), now)
+    except Exception:  # noqa: BLE001 — order reading must never break the flow
+        pass
     try:  # Master Plan §13 (Round 2): after the conversation, remember what this person needs —
         # the same key's older fact is expired at the new one's start, never deleted (bi-temporal).
         from app.assistant.master_plan import memory_crm as _crm
