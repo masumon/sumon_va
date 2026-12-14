@@ -1,6 +1,6 @@
 /** Audit F1/F5: the owner must never see the server framework's raw English error text. */
-import { describe, expect, it } from '@jest/globals';
-import { plainHttpError, resolveHttpErrorMessage } from '../errors';
+import { describe, expect, it, test } from '@jest/globals';
+import { ownerErrorText, plainHttpError, resolveHttpErrorMessage } from '../errors';
 
 describe('resolveHttpErrorMessage', () => {
   it('maps the framework default "Not Found" to the Bangla explanation', () => {
@@ -39,5 +39,20 @@ describe('resolveHttpErrorMessage', () => {
       expect(plainHttpError(s)).toBeTruthy();
     }
     expect(plainHttpError(500)).toBe(plainHttpError(503)); // both are the "server is having trouble" wording
+  });
+});
+
+describe('owner never sees a bare English error', () => {
+  test('known English server phrases become plain Bangla', () => {
+    expect(resolveHttpErrorMessage(400, 'Wrong app code')).toBe('অ্যাপের কোডটি ভুল হয়েছে, আবার দেখে লিখুন।');
+    expect(resolveHttpErrorMessage(403, 'forbidden')).toBe('এই কাজের অনুমতি এই ফোনের নেই।');
+  });
+  test('an unknown English phrase falls back to the plain status text', () => {
+    expect(resolveHttpErrorMessage(500, 'psycopg OperationalError')).toBe(plainHttpError(500));
+  });
+  test('ownerErrorText keeps Bangla and hides unknown English', () => {
+    expect(ownerErrorText('পাসওয়ার্ড ভুল')).toBe('পাসওয়ার্ড ভুল');
+    expect(ownerErrorText('java.net.SocketTimeoutException')).toBe('কাজটি হয়নি, একটু পরে আবার চেষ্টা করুন।');
+    expect(ownerErrorText('', '')).toBe('');
   });
 });

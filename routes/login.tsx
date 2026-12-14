@@ -12,6 +12,7 @@ import { BrandMark, PoweredBy } from '../src/va/BrandMark';
 import { loginPassword, loginRequest, loginTelegramPoll, loginTelegramRequest, loginVerify, passkeyLogin } from '../modules/va-bridge';
 import { SERVER } from '../src/va/config';
 import { bd } from '../src/va/bd';
+import { ownerErrorText } from '../src/va/errors';
 
 type Step = 'choose' | 'telegram' | 'mail' | 'mailcode' | 'password' | 'totp' | 'phone' | 'phonecode' | 'phonetotp' | 'reset_req' | 'reset_cfm';
 
@@ -48,7 +49,7 @@ export default function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [phone, setPhone] = useState('');
   const [pkNone, setPkNone] = useState(false);
-  const fail = (msg?: string) => showSnackbar(msg || (bn ? 'কাজটি হয়নি' : 'That did not work'), 'danger');
+  const fail = (msg?: string) => showSnackbar(bn ? ownerErrorText(msg) : (msg || 'That did not work'), 'danger');
   const name = bn ? 'আমার ফোন' : 'My phone';
 
   // ── Telegram approval ──
@@ -63,7 +64,7 @@ export default function LoginScreen() {
     setStep('telegram'); setTgState('asking'); setTgError(''); setTgId(''); setTgCode('');
     try {
       const r = await loginTelegramRequest(SERVER, name);
-      if (!r.ok || !r.requestId) { setTgError(r.error ?? ''); setTgState('error'); return; }
+      if (!r.ok || !r.requestId) { setTgError(bn ? ownerErrorText(r.error, '') : (r.error ?? '')); setTgState('error'); return; }
       setTgId(r.requestId); setTgCode(r.code ?? ''); setTgLeft(r.expiresIn ?? 120); setTgState('waiting');
     } catch {
       const msg = bn ? 'সংযোগ হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন, অথবা অন্যভাবে ঢুকুন' : 'Could not connect. Check the internet and try again, or use another way';

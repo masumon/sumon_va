@@ -48,8 +48,38 @@ export function looksLikeApiError(detail: string): boolean {
   return API_ERROR_PATTERNS.some((p) => p.test(detail));
 }
 
-/** The message to show for an HTTP error: the server's own words when it explained itself, otherwise the plain mapping. */
+/** English details the shared server still writes (sign-in, device pairing) — said in plain Bangla on the owner's screen. */
+const KNOWN_EN: [RegExp, string][] = [
+  [/wrong app code/i, 'অ্যাপের কোডটি ভুল হয়েছে, আবার দেখে লিখুন।'],
+  [/two-step sign-in is already on/i, 'দুই ধাপের সুরক্ষা আগে থেকেই চালু আছে।'],
+  [/two-step sign-in is not on|set up two-step sign-in first/i, 'দুই ধাপের সুরক্ষা এখনো চালু করা হয়নি।'],
+  [/only the main owner/i, 'এই কাজটি শুধু মূল মালিক করতে পারেন।'],
+  [/device not recognised|device owner missing/i, 'এই ফোনটি চেনা যায়নি, আবার জোড়া লাগান।'],
+  [/admin account not active/i, 'এই অ্যাকাউন্ট এখন বন্ধ আছে।'],
+  [/user not found|admin not found/i, 'এই অ্যাকাউন্টটি পাওয়া যায়নি।'],
+  [/too large/i, 'লেখা বা ফাইলটা অনেক বড়, ছোট করে আবার দিন।'],
+  [/not configured|not set up/i, 'এই সংযোগটি এখনো চালু করা হয়নি।'],
+  [/forbidden|bad secret|bad token|bad signature/i, 'এই কাজের অনুমতি এই ফোনের নেই।'],
+  [/totp_required/i, 'অথেনটিকেটর অ্যাপের ৬ অঙ্কের কোড লাগবে।'],
+];
+
+const HAS_BANGLA = /[\u0980-\u09FF]/;
+
+/** The message to show for an HTTP error: the server's own words when it explained itself (in Bangla), otherwise plain Bangla. */
 export function resolveHttpErrorMessage(status: number, detail: unknown): string {
-  if (typeof detail === 'string' && detail.trim() !== '' && !FRAMEWORK_DETAILS.has(detail.trim()) && !looksLikeApiError(detail)) return detail;
+  if (typeof detail === 'string' && detail.trim() !== '' && !FRAMEWORK_DETAILS.has(detail.trim()) && !looksLikeApiError(detail)) {
+    if (HAS_BANGLA.test(detail)) return detail;
+    const known = KNOWN_EN.find(([re]) => re.test(detail));
+    return known ? known[1] : plainHttpError(status);  // a bare English/technical phrase never reaches the owner
+  }
   return plainHttpError(status);
+}
+
+/** Any error text for the owner's screen: Bangla passes through, a known English phrase is translated, anything else becomes a plain "did not work". */
+export function ownerErrorText(msg: string | null | undefined, fallback = 'কাজটি হয়নি, একটু পরে আবার চেষ্টা করুন।'): string {
+  const t = (msg ?? '').trim();
+  if (!t) return fallback;
+  if (HAS_BANGLA.test(t)) return t;
+  const known = KNOWN_EN.find(([re]) => re.test(t));
+  return known ? known[1] : fallback;
 }

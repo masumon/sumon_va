@@ -22,7 +22,9 @@ export function AppFeedbackProvider({ children }: PropsWithChildren) {
   // gets a sentence. Anything the app wrote itself passes through untouched.
   const { language: feedbackLanguage } = useAppPreferences();
   const showSnackbar = useCallback((message: string, tone: SnackbarTone = 'info', action?: SnackbarAction) => {
-    const shown = isTechnicalMessage(message)
+    // An error/warning on a Bangla screen must be Bangla: an empty or all-English error text (a raw "Network request failed") gets a plain sentence.
+    const bareError = feedbackLanguage === 'bn' && (tone === 'danger' || tone === 'warning') && !/[\u0980-\u09FF]/.test(message ?? '');
+    const shown = isTechnicalMessage(message) || bareError
       ? logAppError('snackbar', new Error(message), feedbackLanguage === 'bn' ? 'কাজটি করা গেল না — আবার চেষ্টা করুন।' : 'That did not work — please try again.')
       : message;
     sequence.current += 1; setSnackbar({ id: sequence.current, message: shown, tone, action });
