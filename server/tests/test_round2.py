@@ -751,7 +751,8 @@ def test_store_transcript_keeps_failure_reason_visible():
     from app.models.wa import WaMessage
 
     m = WaMessage(contact_id=None, direction="in", kind="audio", body="", status="received", meta={})
-    assert wa_flow._store_transcript(m, None, "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি") == "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি"
+    # visible in the thread, but never handed to the brain as the person's words (owner audit 2026-12-14)
+    assert wa_flow._store_transcript(m, None, "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি") is None
     assert m.transcript.startswith("ভয়েস লেখা যায়নি") and m.meta["transcribe_error"].startswith("ভয়েস লেখা যায়নি")
     m2 = WaMessage(contact_id=None, direction="in", kind="audio", body="", status="received", meta={})
     assert wa_flow._store_transcript(m2, "আসসালামু আলাইকুম", "") == "আসসালামু আলাইকুম"
@@ -810,7 +811,7 @@ async def test_fetch_media_400_is_bangla_not_raw_graph_error(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_describe_media_wa_returns_bangla_reason_on_gone_photo(monkeypatch):
+async def test_describe_media_wa_gone_photo_is_never_read_as_the_persons_words(monkeypatch):
     from app.assistant import wa_send
 
     async def boom_fetch(creds, media_id):
@@ -818,10 +819,12 @@ async def test_describe_media_wa_returns_bangla_reason_on_gone_photo(monkeypatch
 
     monkeypatch.setattr(wa_flow.wa_send, "fetch_media", boom_fetch)
     monkeypatch.setattr(wa_flow.wcfg, "get_secrets", lambda db: _async({}))
+    # owner audit 2026-12-14: the fetch error used to become the "description", which the brain then read as the
+    # person's message. Now: no description; the brain uses the plain media rule and the app shows "not available".
     out = await wa_flow._describe_media_wa(None, {"ai": {"enabled": True}}, "m1", "image", "")
-    assert out == "ছবিটি আর পাওয়া যাচ্ছে না"
+    assert out is None
     out = await wa_flow._extract_document(None, {"ai": {"enabled": True}}, "m1", "x.pdf")
-    assert out == "ফাইলটি আর পাওয়া যাচ্ছে না"
+    assert out is None
 
 
 def test_sealed_values_carry_key_id_and_survive_rotation(monkeypatch):

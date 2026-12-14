@@ -767,7 +767,9 @@ def _store_transcript(msg, text: str | None, why: str) -> str | None:
     if why:
         msg.transcript = why
         msg.meta = {**(msg.meta or {}), "transcribe_error": why}
-        return why
+        # The reason is for the owner's thread only: returned as a "transcript" the brain would read
+        # "ভয়েস লেখা যায়নি…" as the person's own words instead of using its voice-received rule (owner audit 2026-12-14).
+        return None
     return None
 
 
@@ -833,9 +835,9 @@ async def _extract_document(db: AsyncSession, cfg: dict[str, Any], media_id: str
         mime, data = await wa_send.fetch_media(await wcfg.get_secrets(db), media_id)
         text = extract_doc_text(mime, data, filename)
         return (text or "").strip()[:4000] or None
-    except wa_send.SendError as exc:  # old/expired file: say so in the thread, never the raw Graph error
+    except wa_send.SendError as exc:  # old/expired file: never returned as "the file's text" (the brain would read it as the person's words)
         logger.info("wa document extract: fetch failed: %s", str(exc)[:60])
-        return "ফাইলটি আর পাওয়া যাচ্ছে না" if "আর পাওয়া যাচ্ছে না" in str(exc) else str(exc)
+        return None
     except Exception as exc:  # noqa: BLE001 — never block the flow
         logger.info("wa document extract skipped: %s", type(exc).__name__)
         return None
@@ -873,6 +875,8 @@ async def _describe_media_wa(db: AsyncSession, cfg: dict[str, Any], media_id: st
         if cached:
             return cached[:1500]
         mime, data = await wa_send.fetch_media(await wcfg.get_secrets(db), media_id)
+        if (mime or "").startswith("video/") and len(data) > 15 * 1024 * 1024:
+            return None  # too big for any free AI reader: the owner watches it in the app, the brain uses the plain media rule
         prompt = (
             "Analyze this image or video sent to Sumon Bhai. Describe in 2-3 short natural Bangla sentences what is inside "
             "(any visible text, receipt amount, screenshot details, or scene) and what action or reply is needed."
@@ -883,9 +887,11 @@ async def _describe_media_wa(db: AsyncSession, cfg: dict[str, Any], media_id: st
         if desc:
             ai_hub.media_cache_put(ai_hub._media_cache, media_id, desc)
         return desc
-    except wa_send.SendError as exc:  # old photo/video: Meta no longer has it — say so in the thread, never the raw Graph error
+    except wa_send.SendError as exc:  # old photo/video: Meta no longer has it
+        # Never return the error as the "description": the brain would read "ছবি-ভিডিও ডাউনলোড হয়নি" as the person's own
+        # words (owner audit 2026-12-14). None → the plain "we received your photo" rule; the app shows its own "not available".
         logger.info("wa media describe: fetch failed: %s", str(exc)[:60])
-        return str(exc)
+        return None
     except Exception as exc:  # noqa: BLE001 - never block the flow
         logger.info("wa media describe skipped: %s", type(exc).__name__)
         return None
