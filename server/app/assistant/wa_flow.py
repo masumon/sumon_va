@@ -112,8 +112,8 @@ async def abo_order_facts(db: AsyncSession, cfg: dict[str, Any], contact: WaCont
     except Exception:  # noqa: BLE001
         pass
 
-    if private or not ctx_dec.allow_business_facts:
-        return lines
+    if private or not ctx_dec.allow_business_facts or brain.is_no_reply_sender(contact, text):
+        return lines  # a bank SMS / automatic mail never gets shop facts
 
     abo = cfg.get("abo") or {}
     if abo.get("enabled") and abo.get("info"):
@@ -141,7 +141,10 @@ async def abo_order_facts(db: AsyncSession, cfg: dict[str, Any], contact: WaCont
                     lines.append(st_line)
             except Exception:  # noqa: BLE001
                 pass
-    return lines
+    # Shop/order facts are context for the AI, never an owner note: tagged so wa_brain's
+    # verbatim note_reply can never send a catalog line (owner audit 2026-12-14: a bKash SMS
+    # got "...কম্বো অফার: ৳434" as its draft).
+    return [ln if str(ln).lstrip().startswith(("[", "ক্যাটালগ:")) else f"ক্যাটালগ: {ln}" for ln in lines]
 
 
 async def abo_lead(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, d: "brain.Decision") -> None:

@@ -257,6 +257,9 @@ def apply(
         or bool(getattr(contact, "is_vip", False))
         or getattr(contact, "mode", None) == "auto"
     )
+    _digits = re.sub(r"\D", "", str(getattr(contact, "phone", None) or "").split(":", 1)[-1])
+    if (0 < len(_digits) < 8) or brain.is_no_reply_sender(contact):  # a short code / service line: nobody reads a reply
+        want_reply = False
     if want_reply:
         d.reply = tactful_call_reply(cfg, contact, ins, status=status, lang=d.lang)
         d.reason = "call_missed"

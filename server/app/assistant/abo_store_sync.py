@@ -502,7 +502,10 @@ async def search_catalog_facts(
             w for part in text_parts for w in str(part or "").lower().split()
             if len(w) >= 3 and w not in generic
         ]
-        return any((w in q_toks if len(w) <= 5 else w in q_clean) for w in hay_words)
+        # Owner audit 2026-12-14: one shared short word ("from", "pack", "bank") made a bKash SMS
+        # "match" a gadget combo. A hit now needs one distinctive word (6+ letters) or two words.
+        hit = {w for w in hay_words if (w in q_toks if len(w) <= 5 else w in q_clean)}
+        return any(len(w) >= 6 for w in hit) or len(hit) >= 2
 
     for p in products:
         if _matches([p.get("name_en", ""), p.get("name_bn", ""), p.get("category", ""), p.get("brand", ""), p.get("sku", "")]):

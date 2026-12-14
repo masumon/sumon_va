@@ -1006,7 +1006,7 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
     # replies ---------------------------------------------------------------------
     # Only explicit per-contact manual notes may trigger verbatim `note_reply`.
     # Internal AI context ([OWNER TEACH ...], ABO catalog facts, order lookups) MUST NEVER be echoed to customers.
-    _INTERNAL_PREFIXES = ("[OWNER TEACH", "[SYLHETI", "[CRM]", "ABO ", "দোকান:", "পণ্য:", "সার্ভিস:", "অর্ডার #", "ক্যাটালগ:")
+    _INTERNAL_PREFIXES = ("[OWNER TEACH", "[TEACH", "[SYLHETI", "[CRM]", "[পরিচিতজন", "ABO ", "দোকান:", "পণ্য:", "সার্ভিস:", "অর্ডার #", "ক্যাটালগ:", "ডেলিভারি জোন")
     manual_notes = [n for n in notes if n and not str(n).lstrip().startswith(_INTERNAL_PREFIXES)]
     if manual_notes and not _recent_out(recent, ("note",), cfg.get("quiet_after_reply_min", 20), now):
         d.reply, d.reason, d.source = say("note_reply", note=" ".join(manual_notes)), "note", "note"

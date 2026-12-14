@@ -50,3 +50,57 @@ def test_no_reply_senders():
     assert brain.is_no_reply_sender(c(name="cron-job.org", phone="app:gmail:cron", channel="app"))
     assert not brain.is_no_reply_sender(c(name="Google Bhai", phone="8801711000000", channel="whatsapp"))
     assert not brain.is_no_reply_sender(c(name="রহিম", phone="sms:+8801711000000", channel="sms"))
+
+
+import pytest  # noqa: E402
+from datetime import datetime, timezone  # noqa: E402
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine  # noqa: E402
+
+from app.core.database import Base  # noqa: E402
+from app.models.models import AdminUser, Notification, Setting  # noqa: E402
+from app.models.wa import WaContact, WaMessage, WaNote, WaTask  # noqa: E402
+
+
+async def _session() -> AsyncSession:
+    eng = create_async_engine("sqlite+aiosqlite:///:memory:")
+    tabs = [x.__table__ for x in (AdminUser, Setting, Notification, WaContact, WaMessage, WaNote, WaTask)]
+    async with eng.begin() as conn:
+        await conn.run_sync(lambda sc: Base.metadata.create_all(sc, tables=tabs))
+    return async_sessionmaker(eng, class_=AsyncSession, expire_on_commit=False)()
+
+
+@pytest.mark.asyncio
+async def test_context_facts_are_never_sent_verbatim_as_an_owner_note():
+    db = await _session()
+    try:
+        cfg = {**wcfg.DEFAULT_CONFIG, "enabled": True}
+        c = WaContact(phone="8801711999000", name="গ্রাহক", category="business", unread=1,
+                      last_inbound_at=datetime.now(timezone.utc))
+        db.add(c)
+        await db.flush()
+        for fact in ("[TEACH · সিলেটি অর্থ] mat=কথা", "ক্যাটালগ: গ্যাজেট কম্বো প্যাক (কম্বো অফার): ৳434"):
+            d = await brain.decide(db, cfg, c, "ঠিক আছে ভাই, দেখি", "text", None, [], [fact])
+            assert d.reason != "note", fact
+            assert "TEACH" not in (d.reply or "") and "৳434" not in (d.reply or ""), d.reply
+    finally:
+        await db.close()
+
+
+def test_missed_call_from_a_short_code_gets_no_reply():
+    from types import SimpleNamespace
+
+    from app.assistant import call_context as cc
+    from app.assistant import wa_brain as brain
+    from app.assistant import wa_config as wcfg
+
+    import copy
+
+    cfg = copy.deepcopy(wcfg.DEFAULT_CONFIG)
+    short = SimpleNamespace(phone="+284666", channel="phone", name="284666", is_vip=True, is_family=False, mode="auto", lang="bn")
+    person = SimpleNamespace(phone="+8801711000000", channel="phone", name="Rahim", is_vip=True, is_family=False, mode="auto", lang="bn")
+    now = __import__("datetime").datetime.now(brain.DHAKA)
+    for c, want in ((short, False), (person, True)):
+        ins = cc.analyze(cfg, c, [], [], now, 3)
+        d = brain.Decision(priority=3, kind="call", lang="bn", summary="", need="")
+        cc.apply(d, ins, cfg, contact=c, status=brain.current_status(cfg))
+        assert bool(d.reply) is want, (c.phone, d.reply)
