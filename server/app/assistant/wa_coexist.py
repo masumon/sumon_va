@@ -41,6 +41,13 @@ def media_storage_enabled(cfg: dict[str, Any] | None) -> bool:
     coex_cfg = (cfg or {}).get("coex") or {}
     return bool(coex_cfg.get("media_storage", MEDIA_STORAGE_ENABLED_DEFAULT))
 
+
+def media_keep_copy(cfg: dict[str, Any] | None) -> bool:
+    """Cloudinary copy of every voice/photo/video/file (owner decision 2026-12-14). On unless cfg["coex"]["keep_copy"] is
+    False; does nothing while the Cloudinary keys are not set on the server."""
+    coex_cfg = (cfg or {}).get("coex") if isinstance(cfg, dict) else None
+    return bool((coex_cfg if isinstance(coex_cfg, dict) else {}).get("keep_copy", True))
+
 TextOf = Callable[[dict[str, Any]], tuple[str, str, str]]
 
 LOST_REASONS = {
@@ -1151,7 +1158,7 @@ async def refresh_poll_original(db: AsyncSession, contact_id: Any, poll_meta: di
 
 
 async def download_and_record_media(media_id: str, message_id: Any, creds: dict[str, str],
-                                    *, allow_storage: bool = False) -> dict[str, Any]:
+                                    *, allow_storage: bool = False, keep_copy: bool = False) -> dict[str, Any]:
     """Download media bytes promptly (the ID dies in 7 days) and persist metadata only:
     size, MIME, SHA-256 and download time in the message's meta JSON — no schema change,
     bytes are NOT stored in the database. Runs in its own session (it is a background task
@@ -1175,8 +1182,13 @@ async def download_and_record_media(media_id: str, message_id: Any, creds: dict[
         except Exception:  # noqa: BLE001
             pass
         return result
-    storage = "off"
-    if allow_storage:
+    archive: dict[str, Any] | None = None
+    if keep_copy:  # owner decision 2026-12-14: a private Cloudinary copy, so old voice/video still plays after Meta's 7 days
+        from app.assistant import media_store
+
+        archive = await media_store.upload(raw, mime, media_id)
+    storage = "cloudinary" if archive else "off"
+    if allow_storage and not archive:
         # No bucket is configured in this deployment — fail closed, do not invent one.
         import os
 
@@ -1192,7 +1204,8 @@ async def download_and_record_media(media_id: str, message_id: Any, creds: dict[
                             "media_mime": mime,
                             "media_sha256": hashlib.sha256(raw).hexdigest(),
                             "media_downloaded_at": _now().isoformat(timespec="seconds"),
-                            "media_storage": storage}
+                            "media_storage": storage,
+                            **({"media_archive": archive} if archive else {})}
             await db.commit()
     except Exception as exc:  # noqa: BLE001
         result["reason"] = f"db: {type(exc).__name__}"
@@ -1203,7 +1216,7 @@ async def download_and_record_media(media_id: str, message_id: Any, creds: dict[
 
 async def download_and_transcribe_owner_media(
     media_id: str, message_id: Any, creds: dict[str, str],
-    *, allow_storage: bool = False, cfg: dict[str, Any] | None = None,
+    *, allow_storage: bool = False, cfg: dict[str, Any] | None = None, keep_copy: bool = False,
 ) -> dict[str, Any]:
     """Owner-voice echo parity: download/record the media like inbound, then
     transcribe the owner's own voice note through the existing inbound
@@ -1217,7 +1230,7 @@ async def download_and_transcribe_owner_media(
     contacts, exactly like the echo body. Never raises; runs in its own
     session as a background task after the webhook's fast 200."""
     result = await download_and_record_media(
-        media_id, message_id, creds, allow_storage=allow_storage)
+        media_id, message_id, creds, allow_storage=allow_storage, keep_copy=keep_copy)
     if not result.get("ok"):
         return result
     from app.core.database import AsyncSessionLocal

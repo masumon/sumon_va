@@ -177,7 +177,8 @@ def _message(m: WaMessage) -> dict[str, Any]:
             "media_id": meta.get("media_id"), "reaction": meta.get("reaction"),
             # মিডিয়ার মেয়াদ/ধরন/আকার — meta-তেই আগে থেকে আছে (schema বদল নয়);
             # অ্যাপ এগুলো দিয়ে মেয়াদ-শেষ অবস্থা আগেই সৎভাবে দেখাতে পারে।
-            "media_expires_at": meta.get("media_expires_at"),
+            # A file kept on Cloudinary never runs out: no expiry, so the app still offers to play it.
+            "media_expires_at": None if meta.get("media_archive") else meta.get("media_expires_at"),
             "media_mime": meta.get("media_mime"), "media_size": meta.get("media_size"),
             "voice_duration_sec": meta.get("voice_duration_sec")}
 

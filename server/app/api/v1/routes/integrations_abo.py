@@ -22,7 +22,7 @@ from __future__ import annotations
 import hmac
 import json
 import logging
-from datetime import timezone
+from datetime import timedelta, timezone
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import JSONResponse
@@ -171,6 +171,74 @@ async def _notify_owner_bg(text: str, priority: int) -> None:
         logger.exception("ABO owner notify failed")
 
 
+def lead_first_message(payload: dict) -> str:
+    """A polite, professional first message for an ABO hot lead. No price, date or promise: only facts the lead gave."""
+    name = _s(payload.get("name"), 60)
+    interest = _s(payload.get("interest"), 120)
+    hello = f"আসসালামু আলাইকুম{' ' + name if name else ''}।"
+    about = f"ABO Enterprise-এ “{interest}” নিয়ে আগ্রহ দেখানোর জন্য ধন্যবাদ।" if interest else "ABO Enterprise-এ যোগাযোগের জন্য ধন্যবাদ।"
+    return f"{hello} {about} আপনার ঠিক কী দরকার, কতটুকু, আর কোথায় নেবেন জানালে বিস্তারিত তথ্য দিয়ে সাহায্য করতে পারব।"
+
+
+async def link_lead(db: AsyncSession, payload: dict) -> dict:
+    """Owner request 2026-12-14: an ABO lead becomes a known customer in the inbox, not just an alert.
+
+    The person (found by phone, else added as a business contact) gets what they were interested in remembered
+    (crm_facts → the brain sees it as "[CRM]" when they write), and ONE first-message draft waits for the owner's tap.
+    Nothing is sent from here: ABO's own "lead" automation may already have answered, and WhatsApp allows a plain
+    message only inside 24 hours of the customer's own last message. Family/private contacts are never touched."""
+    from datetime import datetime as _dt
+
+    from app.assistant import privacy
+    from app.assistant.master_plan import memory_crm as crm
+    from app.models.wa import WaMessage
+
+    digits = brain.normalize_phone(_s(payload.get("phone"), 40))
+    if len(digits) < 10:
+        return {"linked": False, "why": "no_phone"}
+    rows = (await db.execute(select(WaContact).where(WaContact.phone.like(f"%{digits[-10:]}")))).scalars().all()
+    c = next((r for r in rows if (r.channel or "whatsapp") == "whatsapp"), None) or (rows[0] if rows else None)
+    created = False
+    if c is None:
+        c = WaContact(phone=digits, name=_s(payload.get("name"), 120) or None, channel="whatsapp", category="business")
+        db.add(c)
+        await db.flush()
+        created = True
+    if c.is_family or c.is_blocked or privacy.is_private(c):
+        return {"linked": False, "why": "private"}
+    if not c.category:
+        c.category = "business"
+    now = _dt.now(timezone.utc)
+    want = "; ".join(x for x in (_s(payload.get("interest"), 120), _s(payload.get("summary_bn"), 200)) if x)
+    prof = dict(c.profile or {})
+    facts = list(prof.get("crm_facts") or [])
+    crm.remember(facts, f"abo_lead:{c.id}", f"ABO ওয়েবসাইটে আগ্রহী ক্রেতা — {want or 'বিস্তারিত দেননি'}", now)
+    prof["crm_facts"] = facts[-40:]
+    prof["abo_lead_id"] = _s(payload.get("lead_id"), 120)
+    c.profile = prof
+    waiting = (await db.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.direction == "out",
+                                                        WaMessage.status == "draft").limit(1))).scalar_one_or_none()
+    drafted = False
+    if waiting is None:
+        open_window = bool(c.last_inbound_at and now - (c.last_inbound_at if c.last_inbound_at.tzinfo else c.last_inbound_at.replace(tzinfo=timezone.utc)) <= timedelta(hours=24))
+        note = "ABO-র নতুন আগ্রহী ক্রেতা — আপনি অনুমোদন করলে তবেই যাবে" + (
+            "" if open_window else "। ইনি ২৪ ঘণ্টার মধ্যে WhatsApp-এ লেখেননি, তাই এখন সাধারণ বার্তা নাও যেতে পারে — দরকারে কল করুন")
+        db.add(WaMessage(contact_id=c.id, direction="out", channel=c.channel or "whatsapp", kind="text",
+                         body=lead_first_message(payload), status="draft", reason="abo_lead",
+                         meta={"via": "abo_lead", "note": note}))
+        drafted = True
+    await db.commit()
+    return {"linked": True, "contact_id": str(c.id), "created": created, "drafted": drafted}
+
+
+async def _link_lead_bg(payload: dict) -> None:
+    try:
+        async with AsyncSessionLocal() as db:
+            await link_lead(db, payload)
+    except Exception:  # noqa: BLE001 — the alert is already stored; linking is a bonus
+        logger.exception("ABO lead link failed")
+
+
 @router.post("/integrations/abo/webhook/{token}", dependencies=[Depends(rate_limit("abo_webhook", 60, 60))])
 async def abo_webhook(token: str, request: Request, background: BackgroundTasks,
                       db: AsyncSession = Depends(get_db)):
@@ -202,6 +270,8 @@ async def abo_webhook(token: str, request: Request, background: BackgroundTasks,
     if created and row is not None:
         text = row.title + (f"\n{row.body}" if row.body else "")
         background.add_task(_notify_owner_bg, text, priority)
+        if payload.get("type") == "lead":
+            background.add_task(_link_lead_bg, payload)
     return JSONResponse(status_code=200, content={"ok": True})
 
 

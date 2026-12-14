@@ -717,8 +717,9 @@ class VaBridgeModule : Module() {
           putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, if (lang.isNotBlank()) lang else "bn-BD")
           putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "বলুন, সহকারী শুনছে...")
           putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-          putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
-          putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2000L)
+          // Owner 2026-12-14: he speaks with pauses — wait longer before deciding he has finished.
+          putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 4000L)
+          putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3500L)
           putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 3500L)
         }
         act.startActivityForResult(intent, VOICE_REQ_CODE)

@@ -482,11 +482,13 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
             background.add_task(
                 coexist.download_and_transcribe_owner_media, media_id, message_id, creds,
                 allow_storage=coexist.media_storage_enabled(cfg), cfg=cfg,
+                keep_copy=coexist.media_keep_copy(cfg),
             )
         else:
             background.add_task(
                 coexist.download_and_record_media, media_id, message_id, creds,
                 allow_storage=coexist.media_storage_enabled(cfg),
+                keep_copy=coexist.media_keep_copy(cfg),
             )
     for mid in new_ids:
         background.add_task(flow.process_inbound, mid)
@@ -574,6 +576,12 @@ async def coex_status(db: AsyncSession = Depends(get_db), _a: str = Depends(owne
         {"key": "teach_voice", "label": "শেখানো নিয়ম ও বাংলা ভয়েস", "ok": True, "detail": f"{len(rules)}টি নিয়ম · ভয়েস: {'লেখা ও ভয়েস' if voice_cfg.get('mode', 'TEXT_AND_VOICE') == 'TEXT_AND_VOICE' else 'শুধু ভয়েস' if voice_cfg.get('mode') == 'VOICE' else 'শুধু লেখা'}"},
         {"key": "master_switch", "label": "সহকারীর সব চালু/বন্ধ সুইচ", "ok": master_on, "detail": "জরুরি বন্ধ চালু আছে — নিজে উত্তর থেমে আছে" if emergency_stopped else ("চালু (নিজে উত্তর)" if cfg.get('mode', 'auto') == 'auto' else "চালু (শুধু খসড়া)" if master_on else "নিরাপদে বন্ধ (প্রস্তুত হলে চালু করবেন)")},
     ]
+    from app.assistant import media_store as _ms
+
+    _keep = _ms.configured() and coexist.media_keep_copy(cfg)
+    checks.append({"key": "media_copy", "label": "ভয়েস/ছবি/ভিডিও স্থায়ীভাবে রাখা", "ok": _keep,
+                   "detail": "চালু — ৭ দিন পরেও অ্যাপে চালানো যাবে" if _keep else (
+                       "বন্ধ রাখা আছে" if _ms.configured() else "Cloudinary-র চাবি সার্ভারে বসানো নেই — ৭ দিন পর পুরোনো ফাইল চলবে না")})
     ok_count = sum(1 for c in checks if c["ok"])
 
     return ApiResponse(data={
@@ -882,12 +890,27 @@ async def coex_fetch_media(
     if not mid or len(mid) > 120 or "/" in mid or ".." in mid:
         raise HTTPException(status_code=400, detail="এই ফাইলটি খুঁজে পাওয়া যায়নি")
     creds = await wcfg.get_secrets(db)
+    fail: HTTPException | None = None
+    got: tuple[str, bytes] | None = None
     if not wa_send.ready(creds):
-        raise HTTPException(status_code=503, detail="WhatsApp Business সংযোগ চালু নেই")
-    try:
-        mime, raw = await wa_send.fetch_media(creds, mid)
-    except wa_send.SendError as exc:
-        raise HTTPException(status_code=502, detail=str(exc)) from exc
+        fail = HTTPException(status_code=503, detail="WhatsApp Business সংযোগ চালু নেই")
+    else:
+        try:
+            got = await wa_send.fetch_media(creds, mid)
+        except wa_send.SendError as exc:
+            fail = HTTPException(status_code=502, detail=str(exc))
+    if got is None:
+        # Meta's copy is gone (7 days) or unreachable: the private Cloudinary copy, if one was kept (owner decision 2026-12-14).
+        from app.assistant import media_store
+        from app.models.wa import WaMessage
+
+        row = (await db.execute(select(WaMessage).where(WaMessage.meta["media_id"].as_string() == mid)
+                                .order_by(WaMessage.created_at.desc()).limit(1))).scalars().first()
+        arc = (row.meta or {}).get("media_archive") if row is not None and isinstance(row.meta, dict) else None
+        got = await media_store.fetch(arc, MAX_INLINE_MEDIA_BYTES) if arc else None
+        if got is None:
+            raise fail or HTTPException(status_code=404, detail="এই ফাইলটি খুঁজে পাওয়া যায়নি")
+    mime, raw = got
     if len(raw) > MAX_INLINE_MEDIA_BYTES:
         raise HTTPException(status_code=413, detail="ফাইলটি অনেক বড় — সরাসরি WhatsApp খুলে দেখুন")
     return ApiResponse(data={
