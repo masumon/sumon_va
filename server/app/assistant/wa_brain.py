@@ -499,6 +499,26 @@ class Decision:
     lang_profile: dict[str, Any] = field(default_factory=dict)
 
 
+_SALAM_IN = re.compile(r"আস্?সালামু|সালামু\s*আলাইকুম|assalam|salamu", re.I)
+ACK_REASONS = ("hold_ack", "family", "sensitive")  # a minimal "received, he has been told" already went out
+ACK_MINUTES = 180  # at most one such acknowledgement per person in three hours
+
+
+def minimal_ack(cfg: dict[str, Any], contact: Any, lang: str = "bn", body: str = "") -> str:
+    """Owner rule 2026-12-14: everybody — family included — gets at least a short, content-free acknowledgement
+    while the owner is alerted. It promises nothing and repeats none of the person's words."""
+    if lang == "en":
+        owner = str(cfg.get("owner_name_en") or "Sumon").strip()
+        return f"Assalamu Alaikum. Your message has reached {owner}; he will reply as soon as he can."
+    owner = str(cfg.get("owner_name") or "সুমন ভাই").strip()
+    if getattr(contact, "is_family", False):
+        short = re.sub(r"\s*(ভাই|ভাইয়া|সাহেব|স্যার)$", "", owner).strip() or owner
+        salam = "ওয়া আলাইকুমুস সালাম। " if _SALAM_IN.search(body or "") else ""
+        return f"{salam}বার্তা পেয়েছি। {short} এখন একটু ব্যস্ত, তাকে জানিয়ে দিয়েছি — একটু পরেই উত্তর দেবে।"
+    greet = "ওয়া আলাইকুমুস সালাম।" if _SALAM_IN.search(body or "") else "আসসালামু আলাইকুম।"
+    return f"{greet} আপনার বার্তা পেয়েছি, {owner}কে জানানো হয়েছে। তিনি সুযোগ পেলেই উত্তর দেবেন।"
+
+
 def _recent_out(recent: list[dict[str, Any]], reasons: tuple[str, ...], minutes: int, now: datetime) -> bool:
     cut = now - timedelta(minutes=minutes)
     for m in recent:
@@ -696,6 +716,8 @@ def confidence_gate(d: "Decision", text: str, cfg: dict[str, Any]) -> dict[str, 
     hard = needs_owner_approval(text, d, cfg)
     if hard in ("injection", "political"):
         return {"action": "hold", "reason": hard, "confidence": d.confidence}  # even a note/script reply never auto-sends
+    if getattr(d, "source", "") == "minimal_ack" and d.reply:
+        return {"action": "auto_send", "reason": "", "confidence": d.confidence}  # content-free "received": safe for any topic
     if hard in ("money", "otp", "link", "price") and d.reason != "note":
         return {"action": "hold", "reason": hard, "confidence": d.confidence}
     if d.reason in _RULE_MATCH_HIGH or d.reason in ("note",):
@@ -885,6 +907,10 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
         d.note = "পরিবার/সংবেদনশীল বিষয় — সহকারী নিজে কিছু বলেনি, শুধু আপনাকে জানানো হয়েছে"
         if p == 1 and not _recent_out(recent, ("urgent",), 30, now):
             d.reply, d.reason = say("urgent_ack"), "urgent"
+        elif mode != "notify" and not _recent_out(recent, ACK_REASONS, ACK_MINUTES, now):
+            # owner rule 2026-12-14: family too gets a short "received" — never the topic, never a promise
+            d.reply, d.source = minimal_ack(cfg, contact, lang, body), "minimal_ack"
+            d.note = "পরিবার/সংবেদনশীল বিষয় — সহকারী শুধু 'বার্তা পেয়েছি' জানিয়েছে, আসল উত্তর আপনার"
         return d
 
     if kind_media == "audio" and not transcript:
@@ -1124,7 +1150,9 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
         # family_ai with the AI itself off: the rules may return a salam / thanks / "ভালো আছি", nothing more —
         # never a robotic "I am not sure, I will ask him" to Mother. Anything else is the owner's (owner audit 2026-12-14).
         d.reply, d.handoff, d.notify = None, True, True
-        d.reason, d.note = "family", "পরিবারের বার্তা — AI বন্ধ থাকায় সহকারী শুধু সালাম/কুশলের উত্তর দেয়, বাকিটা আপনাকে জানানো হলো"
+        d.reason, d.note = "family", "পরিবারের বার্তা — AI বন্ধ থাকায় সহকারী শুধু 'বার্তা পেয়েছি' জানায়, আসল উত্তর আপনার"
+        if not _recent_out(recent, ACK_REASONS, ACK_MINUTES, now):
+            d.reply, d.source = minimal_ack(cfg, contact, lang, body), "minimal_ack"
         return d
     if kind == "other" and is_question(body) and not _asked_count(recent) and not _recent_out(recent, ("unknown",), quiet, now):
         d.reply, d.reason = say("unknown_ack"), "unknown"  # a real question we hold no fact for → honest "I'll ask him"

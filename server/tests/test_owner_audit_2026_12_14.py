@@ -133,4 +133,10 @@ async def test_how_are_you_and_family_with_ai_off():
         assert d.reply and "ভালো" in d.reply and d.reason == "salam", (txt, d.reply)
     mother = SimpleNamespace(name="আম্মা", **{**base, "is_family": True, "category": "personal"})
     d = await brain.decide(None, c, mother, "বাবা কখন আসবি?", "text", None, [], [])
-    assert d.reply is None and d.handoff and d.notify
+    assert d.handoff and d.notify and d.source == "minimal_ack" and "আসবি" not in d.reply
+    assert "নিশ্চিত নই" not in d.reply  # never the robotic "I am not sure" to Mother
+    # a second message inside 3 hours: no second acknowledgement, the owner is still alerted
+    from datetime import datetime, timezone
+    recent = [{"direction": "out", "reason": "family", "status": "sent", "created_at": datetime.now(timezone.utc)}]
+    d2 = await brain.decide(None, c, mother, "কিছু বললি না যে", "text", None, recent, [])
+    assert d2.reply is None and d2.notify

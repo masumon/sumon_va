@@ -1348,9 +1348,31 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     mode, engine, _prec_reason = brain.resolve_mode_engine(cfg, contact, mode, engine)
     if _prec_reason and mode == "draft":
         mode_rule = _prec_reason
+    if mode == "draft" and d.source == "minimal_ack" and str(mode_rule).startswith("বিভাগ:"):
+        # Owner rule 2026-12-14: a category kept on drafts (family/personal) still gets the short content-free "received";
+        # the global test mode, the channel, the person's own draft choice and Telegram approval are still obeyed.
+        mode, mode_rule = "auto", "সবাইকে ন্যূনতম উত্তর: শুধু 'বার্তা পেয়েছি', আসল উত্তর আপনার"
     # Phase 4: the confidence gate holds this reply for the owner.
     if gate_hold and mode == "auto":
         mode, mode_rule = "draft", f"আস্থা কম / ঝুঁকি ({gate_decision.get('reason') or 'যাচাই লাগবে'}) — মালিকের অনুমোদন লাগবে"
+        # Owner rule 2026-12-14: nobody is left without an answer. While the real reply waits for him, the person gets a
+        # short, content-free "received" (never for a hard political/instruction-bait stop, a sender nobody reads, or twice in 3 hours).
+        try:
+            if (gate_decision.get("reason") not in ("injection", "political") and msg.direction == "in"
+                    and not brain.is_no_reply_sender(contact, msg_plain) and not (msg.meta or {}).get("group")
+                    and not ((contact.channel or "whatsapp") == "whatsapp" and not (contact.phone or "").isdigit())
+                    and not brain._recent_out(recent, brain.ACK_REASONS, brain.ACK_MINUTES, now)):
+                ack = brain.minimal_ack(cfg, contact, d.lang, msg_plain)
+                ack_row = WaMessage(contact_id=contact.id, direction="out", kind="text",
+                                 body=privacy.seal(ack) if privacy.is_private(contact, d.category) else ack,
+                                 reason="hold_ack", status="queued", send_after=now + timedelta(seconds=4),
+                                 meta={"source": "minimal_ack", "mode": "auto",
+                                       "note": "আসল উত্তর আপনার অনুমোদনের অপেক্ষায় — মানুষটিকে শুধু 'বার্তা পেয়েছি' জানানো হলো"})
+                db.add(ack_row)
+                await db.commit()
+                asyncio.create_task(_later(ack_row.id, 5))
+        except Exception:  # noqa: BLE001 — the acknowledgement must never stop the draft for the owner
+            logger.exception("minimal ack failed")
     if mode == "auto" and (contact.channel or "whatsapp") == "whatsapp" and not (contact.phone or "").isdigit():
         # BSUID/username-only: nothing can be sent to, so hold a draft instead
         # of queueing a send that can only bounce back.

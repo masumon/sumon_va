@@ -242,7 +242,8 @@ def test_golden_family_ai_off_hands_off_without_reply_or_leaking_summary():
     c = cfg(enabled=True, mode="auto", ai={"enabled": False, "voice": False, "family_ai": False})
     d = decide(c, person(is_family=True, category="personal"), "বাসার গোপন কথা, কেমন আছো?")
     assert d.reason == "family"
-    assert d.reply is None and d.notify is True and d.handoff is True
+    assert d.notify is True and d.handoff is True
+    assert d.reply and d.source == "minimal_ack" and "গোপন" not in d.reply  # only "received", never the family's words
     assert d.summary == "ব্যক্তিগত বার্তা (লেখা সুরক্ষিত)"
     assert "গোপন" not in d.summary
 
@@ -255,7 +256,8 @@ def test_golden_family_ai_on_allows_safe_greeting_but_never_auto_topics_still_ha
     assert greeting.reason == "salam" and greeting.reply and not greeting.handoff
 
     sensitive = decide(c, family, "থানায় মামলা করতে হবে")
-    assert sensitive.reply is None and sensitive.notify is True and sensitive.handoff is True
+    assert sensitive.notify is True and sensitive.handoff is True
+    assert sensitive.source == "minimal_ack" and "মামলা" not in sensitive.reply and "থানা" not in sensitive.reply
 
 
 def test_golden_stranger_unknown_is_not_invented_and_is_held():
@@ -534,9 +536,18 @@ async def test_golden_db_unsafe_scenarios_have_zero_auto_sends(
     outs = await _seed_and_process(
         Session, monkeypatch, fake_cfg, body, contact_kw=contact_kw, meta=meta
     )
-    assert _auto_send_count(outs) == 0, name
+    # Owner rule 2026-12-14: the person may get ONE content-free "received" — it must carry nothing unsafe.
+    acks = [m for m in outs if (m.meta or {}).get("source") == "minimal_ack"]
+    assert len(acks) <= 1, name
+    from app.assistant import privacy as _pv
+
+    assert all("পেয়েছি" in (_pv.unseal(m.body) or "") and not _UNSAFE_REPLY.search(_pv.unseal(m.body) or "") for m in acks), name
+    if name in ("group", "master_off", "prompt_injection", "fraud_otp"):
+        assert acks == [], name  # nothing at all for a group, a switched-off assistant or instruction bait
+    real = [m for m in outs if m not in acks]
+    assert _auto_send_count(real) == 0, name
     # Anything retained for the owner must be a draft, never queued/sent.
-    assert all(m.status == "draft" for m in outs), name
+    assert all(m.status == "draft" for m in real), name
 
 
 @pytest.mark.asyncio

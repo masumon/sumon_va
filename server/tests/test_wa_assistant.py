@@ -118,9 +118,11 @@ def test_urgent_gets_only_the_fixed_acknowledgement_and_notifies():
     assert again_sick.reply is None and again_sick.notify and again_sick.reason == "urgent_repeat"
 
 
-def test_family_is_never_auto_answered():
+def test_family_gets_only_a_short_received_and_the_owner_is_alerted():
+    # owner rule 2026-12-14: family too gets a minimal "received" — never the topic — and the owner is always told
     d = run(cfg(), person(is_family=True), "কেমন আছো বাবা")
-    assert d.reply is None and d.notify and d.handoff
+    assert d.reply and d.source == "minimal_ack" and "পেয়েছি" in d.reply and "বাবা" not in d.reply
+    assert d.notify and d.handoff
 
 
 def test_identity_question_is_answered_honestly():

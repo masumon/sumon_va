@@ -114,7 +114,8 @@ def _family_contact():
 async def test_family_handoff_when_family_ai_off_and_auto_when_on():
     base = cfg(enabled=True, mode="auto", ai={"enabled": False, "voice": False, "family_ai": False})
     d = await brain.decide(None, base, _family_contact(), "আসসালামু আলাইকুম", "text", None, [], [])
-    assert d.handoff and d.reason == "family" and d.reply is None
+    assert d.handoff and d.reason == "family" and d.notify
+    assert d.source == "minimal_ack" and d.reply.startswith("ওয়া আলাইকুমুস সালাম")  # owner rule 2026-12-14: a short answer + alert
 
     on = cfg(enabled=True, mode="auto", ai={"enabled": False, "voice": False, "family_ai": True})
     d2 = await brain.decide(None, on, _family_contact(), "আসসালামু আলাইকুম", "text", None, [], [])
