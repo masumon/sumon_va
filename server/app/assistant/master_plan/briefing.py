@@ -25,7 +25,10 @@ def identity_line(cfg: dict[str, Any] | None = None, lang: str = "bn") -> str:
     if lang == "en":
         return f"Assalamu Alaikum, I am {name} — {owner}'s virtual personal secretary."
     owner_stem = owner[:-3].strip() if owner.endswith("ভাই") and len(owner) > 3 else owner
-    return f"আসসালামু আলাইকুম/আদাব, আমি {name} — {owner_stem} ভাইয়ের ভার্চুয়াল পার্সোনাল সেক্রেটারি বলছি।"
+    # Shown and read aloud to the OWNER himself (master-plan screen): a salam to him, never "আদাব", never a stranger's intro.
+    if "সহকারী" in name:  # the default name already says it ("সুমন ভাইয়ের ভার্চুয়াল সহকারী") — never say it twice
+        return f"আসসালামু আলাইকুম {owner_stem} ভাই। আমি আপনার ব্যক্তিগত সহকারী, আপনার পাশেই আছি।"
+    return f"আসসালামু আলাইকুম {owner_stem} ভাই। আমি {name}, আপনার ব্যক্তিগত সহকারী।"
 
 
 def compose_bluf(data: dict[str, Any]) -> dict[str, Any]:

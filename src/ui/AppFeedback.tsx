@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type PropsWithChildren } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AppText as Text } from './AppText';
-import Animated, { SlideInDown, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeInUp, FadeOutUp, ZoomIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon } from './AppIcon';
 import { useAppPreferences } from '../app/AppPreferences';
@@ -30,10 +30,10 @@ export function AppFeedbackProvider({ children }: PropsWithChildren) {
     sequence.current += 1; setSnackbar({ id: sequence.current, message: shown, tone, action });
   }, [feedbackLanguage]);
   // M3 Snackbar guideline: 4–10s for non-technical readability; action snackbars linger longer (8s) so Undo can be tapped calmly.
-  useEffect(() => { if (!snackbar) return; const timeout = setTimeout(() => setSnackbar(current => current?.id === snackbar.id ? null : current), snackbar.action ? 8000 : 4500); return () => clearTimeout(timeout); }, [snackbar]);
+  useEffect(() => { if (!snackbar) return; const timeout = setTimeout(() => setSnackbar(current => current?.id === snackbar.id ? null : current), snackbar.action ? 8000 : snackbar.tone === 'danger' ? 6000 : 4500); return () => clearTimeout(timeout); }, [snackbar]);
   const dismiss = useCallback(() => setSnackbar(null), []);
   const value = useMemo(() => ({ showSnackbar }), [showSnackbar]);
-  return <FeedbackContext.Provider value={value}>{children}{snackbar ? <AppSnackbar {...snackbar} onDismiss={dismiss} /> : null}</FeedbackContext.Provider>;
+  return <FeedbackContext.Provider value={value}>{children}{snackbar ? <AppSnackbar key={snackbar.id} {...snackbar} onDismiss={dismiss} /> : null}</FeedbackContext.Provider>;
 }
 export function useAppFeedback() { const value = useContext(FeedbackContext); if (!value) throw new Error('useAppFeedback must be used inside AppFeedbackProvider'); return value; }
 export function AppSnackbar({ message, tone, action, onDismiss }: { message: string; tone: SnackbarTone; action?: SnackbarAction; onDismiss?: () => void }) {
@@ -46,9 +46,11 @@ export function AppSnackbar({ message, tone, action, onDismiss }: { message: str
     // ~200px tall (tools strip + input + two full-width buttons), so no bottom offset
     // clears it — a bottom snackbar always landed on the composer. Up here it never
     // covers the input, the mic or any footer button on any screen.
-    <View pointerEvents={action ? 'box-none' : 'none'} accessibilityLiveRegion="polite" style={[styles.snackbarWrap, { top: insets.top + spacing.sm }]}>
-      <Animated.View entering={reduceMotion ? undefined : SlideInDown.duration(220)} style={styles.snackFull}>
-        <View accessible accessibilityRole={tone === 'danger' ? 'alert' : 'text'} style={[styles.snackbar, { backgroundColor: design.deepGreen, borderColor: design.deepGreen }]}>
+    // 2026-12-14 polish: a short drop from just above (it used to travel up the whole screen), a soft fade away, a tone stripe, and a tap closes it.
+    <Animated.View pointerEvents="box-none" accessibilityLiveRegion="polite" entering={reduceMotion ? undefined : FadeInUp.duration(200)} exiting={reduceMotion ? undefined : FadeOutUp.duration(160)} style={[styles.snackbarWrap, { top: insets.top + spacing.sm }]}>
+      <View style={styles.snackFull}>
+        <Pressable onPress={onDismiss} accessible accessibilityRole={tone === 'danger' ? 'alert' : 'text'} accessibilityHint="চাপলে বন্ধ হবে" style={[styles.snackbar, { backgroundColor: design.deepGreen, borderColor: design.deepGreen }]}>
+          <View style={[styles.snackStripe, { backgroundColor: color }]} />
           <AppIcon name={icon} size={control.iconSize} color={color} />
           <Text numberOfLines={3} style={[styles.snackbarText, { color: '#FFFFFF' }]}>{message}</Text>
           {action ? (
@@ -56,9 +58,9 @@ export function AppSnackbar({ message, tone, action, onDismiss }: { message: str
               <Text style={[styles.snackActionText, { color: design.lime }]}>{action.label}</Text>
             </Pressable>
           ) : null}
-        </View>
-      </Animated.View>
-    </View>
+        </Pressable>
+      </View>
+    </Animated.View>
   );
 }
 type DialogIconName = ComponentProps<typeof AppIcon>['name'];
@@ -100,4 +102,4 @@ export function AppConfirmDialog({ visible, title, description, confirmLabel, ca
     </Modal>
   );
 }
-const styles = StyleSheet.create({ snackbarWrap: { position: 'absolute', left: spacing.lg, right: spacing.lg, zIndex: layout.feedbackZIndex, alignItems: 'center' }, snackFull: { width: '100%', alignItems: 'center' }, dialogWrap: { width: '100%', maxWidth: layout.dialogMaxWidth }, snackbar: { width: '100%', maxWidth: layout.snackbarMaxWidth, minHeight: control.buttonHeight, borderWidth: border.thin, borderRadius: 22, overflow: 'hidden', paddingHorizontal: spacing.md, paddingVertical: spacing.smd, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, ...elevation.floating }, snackbarText: { ...typography.bodySmall, fontWeight: '700', flex: 1 }, snackAction: { minHeight: control.buttonHeight, justifyContent: 'center', paddingHorizontal: spacing.sm }, snackActionText: { ...typography.bodySmall, fontWeight: '800' }, backdropScroll: { flex: 1 }, backdrop: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg }, dialog: { width: '100%', maxWidth: layout.dialogMaxWidth, borderWidth: border.thin, borderRadius: 28, overflow: 'hidden', padding: spacing.lg, ...elevation.floating }, dialogIcon: { alignSelf: 'center', width: 64, height: 64, borderRadius: radius.pill, borderWidth: border.thin, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md }, dialogTitle: { ...typography.dialogTitle, fontWeight: '700' }, dialogTitleCentered: { textAlign: 'center' }, dialogDescription: { ...typography.bodySmall, marginTop: spacing.sm }, dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.lg, flexWrap: 'wrap' }, dialogButton: { minHeight: control.buttonHeight, minWidth: layout.minTouchTarget, borderWidth: border.thin, borderRadius: radius.pill, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center' }, dialogButtonGrow: { flex: 1, flexBasis: 120 }, dialogConfirmRow: { flexDirection: 'row', gap: spacing.xs }, dialogCancelText: { fontWeight: '800' }, dialogConfirmText: { fontWeight: '800' }, pressed: { opacity: opacity.pressed } });
+const styles = StyleSheet.create({ snackbarWrap: { position: 'absolute', left: spacing.lg, right: spacing.lg, zIndex: layout.feedbackZIndex, alignItems: 'center' }, snackFull: { width: '100%', alignItems: 'center' }, dialogWrap: { width: '100%', maxWidth: layout.dialogMaxWidth }, snackbar: { width: '100%', maxWidth: layout.snackbarMaxWidth, minHeight: control.buttonHeight, borderWidth: border.thin, borderRadius: 22, overflow: 'hidden', paddingHorizontal: spacing.md, paddingVertical: spacing.smd, flexDirection: 'row', alignItems: 'center', gap: spacing.sm, ...elevation.floating }, snackbarText: { ...typography.bodySmall, fontWeight: '700', flex: 1 }, snackStripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 }, snackAction: { minHeight: control.buttonHeight, justifyContent: 'center', paddingHorizontal: spacing.sm }, snackActionText: { ...typography.bodySmall, fontWeight: '800' }, backdropScroll: { flex: 1 }, backdrop: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: spacing.lg }, dialog: { width: '100%', maxWidth: layout.dialogMaxWidth, borderWidth: border.thin, borderRadius: 28, overflow: 'hidden', padding: spacing.lg, ...elevation.floating }, dialogIcon: { alignSelf: 'center', width: 64, height: 64, borderRadius: radius.pill, borderWidth: border.thin, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.md }, dialogTitle: { ...typography.dialogTitle, fontWeight: '700' }, dialogTitleCentered: { textAlign: 'center' }, dialogDescription: { ...typography.bodySmall, marginTop: spacing.sm }, dialogActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.lg, flexWrap: 'wrap' }, dialogButton: { minHeight: control.buttonHeight, minWidth: layout.minTouchTarget, borderWidth: border.thin, borderRadius: radius.pill, paddingHorizontal: spacing.md, alignItems: 'center', justifyContent: 'center' }, dialogButtonGrow: { flex: 1, flexBasis: 120 }, dialogConfirmRow: { flexDirection: 'row', gap: spacing.xs }, dialogCancelText: { fontWeight: '800' }, dialogConfirmText: { fontWeight: '800' }, pressed: { opacity: opacity.pressed } });

@@ -207,7 +207,10 @@ async def test_f0_open_question_delegates_to_wa_ai_ask(Session, monkeypatch):
     async def fake_ai_parse(db, text):
         return None
 
-    async def fake_ask(db, q, contact_id=None):
+    seen_history: list = []
+
+    async def fake_ask(db, q, contact_id=None, history=None):
+        seen_history.append(list(history or []))
         return f"পরামর্শ: আগে জরুরি ক্লায়েন্টের উত্তর দিন ({q})"
 
     monkeypatch.setattr(f0, "ai_parse", fake_ai_parse)
@@ -218,6 +221,9 @@ async def test_f0_open_question_delegates_to_wa_ai_ask(Session, monkeypatch):
         res = await f0.run(s, "আজকে কোন কাজটা আগে করলে সবচেয়ে ভালো হবে?", NOW)
         assert res["intent"] == "ai_answer"
         assert "পরামর্শ: আগে জরুরি ক্লায়েন্টের উত্তর দিন" in res["answer"]
+        # a follow-up question carries the previous turn (owner audit 2026-12-14: chat like Gemini/ChatGPT)
+        await f0.run(s, "আর তারপর কোনটা করব বলো তো?", NOW)
+        assert seen_history[-1] and "আজকে কোন কাজটা" in seen_history[-1][-1]["q"]
 
 
 @pytest.mark.asyncio

@@ -288,7 +288,8 @@ def test_bluf_and_identity():
     assert "ভার্চুয়াল রফি" in line and "সুমন" in line
     assert "আমি সুমন নিজে" not in line
     line_bhai = briefing.identity_line({"secretary_name": "রফি", "owner_name": "সুমন ভাই"})
-    assert "সুমন ভাইয়ের" in line_bhai and "ভাই ভাই" not in line_bhai
+    assert "সুমন ভাই" in line_bhai and "ভাই ভাই" not in line_bhai
+    assert "আদাব" not in line_bhai and line_bhai.startswith("আসসালামু আলাইকুম")  # owner rule 2026-12-14: salam to him, no আদাব
 
 
 # ── §10.3 alarm matrix + §3গ address ────────────────────────────────────────

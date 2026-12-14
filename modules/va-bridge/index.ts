@@ -387,9 +387,21 @@ export const readChatFile = async (uri: string): Promise<{ ok: boolean; text?: s
   }
 };
 
+/** Words the phone's Bangla voice says wrong, spelled the way they should sound (speech only — the screen text never changes).
+ *  Owner 2026-12-14: "সহকারী" was heard as "সরকারী". */
+const SPEECH_FIXES: [RegExp, string][] = [
+  [/সহকারী/g, 'শহোকারী'],
+  [/সহকারি/g, 'শহোকারি'],
+  [/\bAI\b/g, 'এ-আই'],
+  [/WhatsApp/gi, 'হোয়াটসঅ্যাপ'],
+];
+export const speakableBangla = (text: string): string =>
+  SPEECH_FIXES.reduce((t, [re, rep]) => t.replace(re, rep), text)
+    .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ');  // emojis are not read out as "smiling face"
+
 export const speakBriefing = async (text: string, preferBluetooth = true): Promise<boolean> => {
   try {
-    return native?.speakBriefing ? await native.speakBriefing(text, preferBluetooth) : false;
+    return native?.speakBriefing ? await native.speakBriefing(speakableBangla(text), preferBluetooth) : false;
   } catch { return false; }
 };
 

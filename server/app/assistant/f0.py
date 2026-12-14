@@ -29,6 +29,42 @@ from app.assistant import wa_flow as flow
 from app.assistant.call_context import is_call
 from app.models.wa import WaContact, WaMessage, WaNote, WaTask
 
+_F0_HISTORY_KEY = "va_f0_history"  # the owner's last few free questions + answers (sealed), so follow-ups keep their context
+_F0_HISTORY_MIN = 30
+
+
+async def _history(db: AsyncSession) -> list[dict[str, str]]:
+    try:
+        import json
+
+        from app.models.models import Setting
+
+        row = (await db.execute(select(Setting).where(Setting.key == _F0_HISTORY_KEY))).scalar_one_or_none()
+        items = json.loads(privacy.unseal(row.value) or "[]") if row and row.value else []
+        cut = (flow.utcnow() - timedelta(minutes=_F0_HISTORY_MIN)).isoformat()
+        return [t for t in items if isinstance(t, dict) and str(t.get("at") or "") >= cut][-6:]
+    except Exception:  # noqa: BLE001 — memory of the chat is a nicety, never a blocker
+        return []
+
+
+async def _remember_turn(db: AsyncSession, q: str, a: str) -> None:
+    try:
+        import json
+
+        from app.models.models import Setting
+
+        items = [*(await _history(db)), {"q": q[:300], "a": a[:400], "at": flow.utcnow().isoformat()}][-6:]
+        payload = privacy.seal(json.dumps(items, ensure_ascii=False))
+        row = (await db.execute(select(Setting).where(Setting.key == _F0_HISTORY_KEY))).scalar_one_or_none()
+        if row:
+            row.value = payload
+        else:
+            db.add(Setting(key=_F0_HISTORY_KEY, value=payload, data_type="json", is_secret=True, is_editable=False,
+                           description="মালিকের সহকারী-চ্যাটের শেষ কয়েকটি কথা (গোপন)"))
+        await db.commit()
+    except Exception:  # noqa: BLE001
+        await db.rollback()
+
 UTC = timezone.utc
 _ID = re.compile(r"\s#([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*$", re.I)
 _BN_REPLY = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*-?কে\s+(?:বলো|বল|বলুন|জানাও|জানিয়ে\s*দাও|লিখো|লিখে\s*দাও|পাঠাও)\s+(?P<msg>.+)$", re.S)
@@ -89,7 +125,7 @@ _PARTIAL_REPLY = re.compile(
 )
 _HELP = re.compile(r"^\s*(?:হ্যালো|হাই|সালাম|আসসালামু\s*আলাইকুম|কেমন\s*আছো?|সাহায্য|কী\s*কী?\s*করতে\s*পারো?|hello|hi|hey|help)\s*[!?.।]*\s*$|একটা\s*(?:বার্তা|মেসেজ)\s*পাঠাতে\s*সাহায্য", re.I)
 _CONF_BN = {"high": "নিশ্চিত", "medium": "মাঝারি", "low": "কম"}
-UNKNOWN_HELP = "বুঝতে পারিনি। যেমন লিখতে পারেন: “রহিমকে বলো কাল জানাব”, “রহিম সম্পর্কে মনে রাখো সে মিরপুরে থাকে”, “কাজ যোগ করো কাল রহিমকে ফোন দিতে হবে”, “রহিমের কাজের কী হলো”, “মিসড কল”, “কার উত্তর বাকি”, “আমার কাজ”, “রহিম সম্পর্কে কী জানো”, “রহিম কী বলেছে”, “খুঁজো দাম”, “জরুরি”, “খসড়া”, “কী কী পাঠানো হয়েছে”, “সহকারীর অবস্থা”, “নিয়ম”"
+UNKNOWN_HELP = "দুঃখিত, কথাটা পুরো বুঝতে পারিনি — আরেকবার একটু খুলে বলবেন? যেমন বলতে পারেন: “রহিমকে বলো কাল জানাব”, “রহিম সম্পর্কে মনে রাখো সে মিরপুরে থাকে”, “কাজ যোগ করো কাল রহিমকে ফোন দিতে হবে”, “রহিমের কাজের কী হলো”, “মিসড কল”, “কার উত্তর বাকি”, “আমার কাজ”, “রহিম সম্পর্কে কী জানো”, “রহিম কী বলেছে”, “খুঁজো দাম”, “জরুরি”, “খসড়া”, “কী কী পাঠানো হয়েছে”, “সহকারীর অবস্থা”, “নিয়ম”"
 FRIENDLY_HELP = "আসসালামু আলাইকুম! আমি আপনার ব্যক্তিগত সহকারী। নিচের যেকোনোভাবে আমাকে বলতে পারেন:\n• কাউকে বার্তা দিতে: “রহিমকে বলো কাল আসব”\n• তথ্য মনে রাখতে: “রহিম সম্পর্কে মনে রাখো সে মিরপুরে থাকে”\n• কাজ লিখে রাখতে: “কাজ যোগ করো কাল রহিমকে ফোন দিতে হবে”\n• খোঁজ নিতে: “মিসড কল”, “কার উত্তর বাকি”, “জরুরি”\n• কাজের হিসাব: “আমার কাজ”, “রহিমের কাজের কী হলো”\n• পুরোনো কথা খুঁজতে: “খুঁজো দাম” বা “রহিম কী বলেছে”"
 
 
@@ -360,8 +396,49 @@ async def _reply_draft(db: AsyncSession, contacts: list[WaContact], msg: str, no
         "id": str(draft.id), "to": _label(target), "channel": target.channel or "whatsapp", "body": msg, "warnings": warnings})
 
 
+_CALL_WORDS = r"(?:এই\s*যে|এই|ওই|শোনো|শুনো|শুনছো|শোন|হ্যালো|hello|hey|hi)"
+
+
+def strip_address(text: str, names_: list[str]) -> str:
+    """'সহকারী, রহিমকে বলো…' / 'রফি শোনো, …' → the command alone. Calling the assistant by its name is understood, never parsed as a person."""
+    t = (text or "").strip()
+    alts = sorted({n.strip() for n in names_ if n and len(n.strip()) >= 2} | {"সহকারী", "সহকারি", "assistant", "sohokari"}, key=len, reverse=True)
+    pat = re.compile(rf"^\s*(?:{_CALL_WORDS}\s*)?(?:{'|'.join(re.escape(a) for a in alts)})(?![\u0980-\u09FF\w])(?:\s*(?:ভাই|আপু|জি)(?![\u0980-\u09FF\w]))?\s*(?:{_CALL_WORDS})?\s*[,،:।!\-]*\s*", re.I)
+    return pat.sub("", t, count=1).strip()  # "" = he only called the assistant by name
+
+
+def small_talk(text: str) -> str:
+    """The owner's own greeting / thanks / "how are you" to his assistant ('' = not small talk). He is the owner: a salam back,
+    never "আদাব", never the stranger's "সুমন ভাই এখন ব্যস্ত"."""
+    t = (text or "").strip()
+    if not t or len(t) > 60:
+        return ""
+    if brain._HOW_ARE_YOU_ONLY.match(t):  # noqa: SLF001
+        salam = "ওয়া আলাইকুমুস সালাম! " if brain._SALAM_IN.search(t) else ""  # noqa: SLF001
+        return f"{salam}আলহামদুলিল্লাহ, ভালো আছি 🙂 আপনি কেমন আছেন? বলুন, কী করতে পারি?"
+    if re.fullmatch(r"\W*(শুভ\s*(সকাল|দুপুর|বিকাল|সন্ধ্যা|রাত্রি|রাত)|good\s*(morning|night|evening|afternoon))\W*", t, re.I):
+        if re.search(r"রাত|night", t, re.I):
+            return "শুভ রাত্রি 🌙 ভালো করে বিশ্রাম নিন। জরুরি কিছু এলে আমি জানাব।"
+        return f"{t.strip(' !।.')}! 🙂 আজ কী করতে পারি?"
+    if brain.is_salam_only(t):
+        return "ওয়া আলাইকুমুস সালাম! 🙂 বলুন, কী করতে পারি?"
+    if brain._THANKS_ONLY.search(t):  # noqa: SLF001
+        return "আপনাকেও ধন্যবাদ 🙂 আর কিছু লাগলে বলবেন।"
+    return ""
+
+
 async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[str, Any]:
     now = now or flow.utcnow()
+    try:
+        _cfg = await wcfg.load_config(db)
+        text = strip_address(text, [str(_cfg.get("secretary_name") or ""), str(_cfg.get("assistant_name") or "")])
+    except Exception:  # noqa: BLE001 — addressing is a nicety
+        pass
+    if not (text or "").strip():
+        return _reply("ai_answer", "জি, বলুন — কী করতে হবে? 🙂")
+    small = small_talk(text)
+    if small:  # the owner greets / thanks his assistant: answered warmly even with the AI off
+        return _reply("ai_answer", small)
     p = parse(text)
     if p["intent"] == "unknown":  # free words: let the connected AI read the owner's own command
         clean = _ID.sub("", text or "").strip()
@@ -380,8 +457,9 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
             try:
                 from app.assistant import ai_hub, wa_ai
 
-                ans = (await wa_ai.ask(db, clean_q)).strip()
+                ans = (await wa_ai.ask(db, clean_q, history=await _history(db))).strip()
                 if ans:
+                    await _remember_turn(db, clean_q, ans)
                     return _reply("ai_answer", ans)
             except ai_hub.HubError as he:
                 return _reply("ai_answer", f"AI এখন সাড়া দিতে পারেনি: {he.message_bn}। তবুও আমি বার্তার বাক্স/কাজ/রিপোর্টের সব কমান্ড সরাসরি চালাতে পারি।")

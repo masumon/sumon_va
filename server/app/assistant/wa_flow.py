@@ -1344,7 +1344,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         return
     reply = d.reply
     greeted = reply.lstrip().lower().startswith(("আসসালামু", "assalam", "ওয়া আলাইকুম", "wa alaikum", "শুভ", "good "))
-    if not greeted and d.reason not in ("urgent", "identity", "thanks", "salam", "unknown") and (d.category == "business" or any(brain.has_any(str(t.get("label", "")), cfg.get("tag_client_words") or []) for t in (contact.tags or []))):
+    if not greeted and d.reason not in ("urgent", "identity", "thanks", "salam", "unknown", "emoji") and (d.category == "business" or any(brain.has_any(str(t.get("label", "")), cfg.get("tag_client_words") or []) for t in (contact.tags or []))):
         _glang = "bn" if any("ঀ" <= ch <= "৿" for ch in reply) else d.lang  # greeting in the reply's own script: never "Good night." before Bangla
         reply = f"{brain.mood_prefix(now.astimezone(brain.DHAKA), _glang)} {reply}"  # time-aware greeting for clients
     if contact.profile and d.reason not in brain.PROTECTED and not d.reason.startswith("urgent") and engine in ("combined", "ai"):

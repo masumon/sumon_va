@@ -46,6 +46,8 @@ _DOLLAR_SPEECH_RE = re.compile(r"\$\s*([0-9০-৯,]+(?:\.[0-9০-৯]+)?)")
 _PCT_SPEECH_RE = re.compile(r"([0-9০-৯]+)\s*%")
 _BRACKET_TAG_RE = re.compile(r"\[[^\]]{1,60}\]")
 _BN_SPEECH_WORDS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"সহকারী"), "শহোকারী"),  # owner 2026-12-14: the Bangla voice said "সরকারী" (speech only, text unchanged)
+    (re.compile(r"সহকারি"), "শহোকারি"),
     (re.compile(r"\bwhatsapp\b", re.I), "হোয়াটসঅ্যাপ"),
     (re.compile(r"\bassistant\b", re.I), "অ্যাসিস্ট্যান্ট"),
     (re.compile(r"\bpwa\b", re.I), "অ্যাপ"),

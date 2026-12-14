@@ -27,7 +27,7 @@ DHAKA = timezone(timedelta(hours=6))
 PROTECTED = {
     "urgent", "identity", "note", "blocked", "owner_active", "family",
     "condolence", "sick", "sensitive", "vip_tactful", "voice", "media_ack", "call_missed",
-    "group", "political", "injection_suspect",  # hard stops: no AI rewrite may reopen them
+    "group", "political", "injection_suspect", "emoji",  # hard stops: no AI rewrite may reopen them
 }  # never reworded or overwritten by casual AI rewrites
 _CARE_REASONS = ("urgent", "sick", "condolence")  # one caring acknowledgement per 30 minutes, whichever came first
 _SPLIT = re.compile(r"[\s,.!?;:।'\"()\-]+")
@@ -44,6 +44,35 @@ _SCAM = re.compile(r"(?:বিকাশ|নগদ|রকেট|ব্যাং�
 _CONDOLENCE = re.compile(r"ইন্নালিল্লাহ|মারা\s*গেছে|মারা\s*গেছেন|ইন্তেকাল|মৃত্যু|passed\s+away|\bdied\b", re.I)
 _SICK = re.compile(r"অসুস্থ|জ্বর|হাসপাতাল|ডাক্তার|দুর্ঘটনা|accident|hospital|sick|fever", re.I)
 _THANKS_ONLY = re.compile(r"^\W*(অনেক\s*)?(ধন্যবাদ|শুকরিয়া|জাযাকাল্লাহ(\s*খাইরান)?|thanks?(\s*you)?|thank\s*u|thx|tnx)\b[\s\W]*(ভাই|ভাইয়া|আপা|স্যার|bhai|vai|sir)?[\s\W]*$", re.I)
+# Owner audit 2026-12-14: "👍", "ok", "ঠিক আছে" or an emoji reaction used to get the long "I am the virtual assistant,
+# please explain" reply. People close a chat like this — no answer is the natural answer; a warm emoji gets one back.
+_EMOJI_ONLY = re.compile(r"^[\s\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\u20E3]+$")
+_ACK_ONLY = re.compile(
+    r"^\W*(ok+|okay|okk+|oke|k|thik\s*ache|thik\s*ase|accha|acha|achha|hmm+|hm+|ji|jee|jii|done|noted|got\s*it|"
+    r"ঠিক\s*আছে|ঠিক\s*আসে|আচ্ছা|আসসা|হুম+|হুঁ|জি|জ্বি|জী|ওকে|ওকে\s*ভাই|ঠিকাছে|বুঝেছি|বুঝছি|পাইছি|পেয়েছি)"
+    r"[\s,।!.]*(ভাই|ভাইয়া|আপা|স্যার|bhai|vai|sir)?[\s,।!.👍👌✅🙂]*$", re.I)
+_ACK_EMOJI = set("👍👌✅✔☑🆗")
+# Anger / alarm on its own is NOT small talk: it takes the normal path so the owner is told (never a cheerful 🙂 back).
+_ALARM_EMOJI = ("😡", "🤬", "😠", "👿", "🆘", "🚨", "⚠", "‼", "❗", "🔥", "🩸", "🚑", "😱", "😰", "😨")
+_REACTION = re.compile(r"^\s*\[ইমোজি সাড়া:[^\]]*\]\s*$")
+
+
+def emoji_reply(body: str) -> str:
+    """The emoji answer to an emoji-only message ('' = none is needed)."""
+    chars = set((body or "").replace("\ufe0f", "").replace("\u200d", "").split()) | set((body or "").replace("\ufe0f", ""))
+    if chars & _ACK_EMOJI:
+        return ""
+    if "🙏" in body:
+        return "🙏"
+    if any(e in body for e in ("❤", "😍", "🥰", "💖", "💕", "🌹", "😘", "♥")):
+        return "❤️"
+    if any(e in body for e in ("😂", "🤣", "😄", "😆", "😁", "😅")):
+        return "😄"
+    if any(e in body for e in ("😢", "😭", "💔", "😞", "😔")):
+        return "🤲"
+    return "🙂"
+
+
 _HOW_ARE_YOU_ONLY = re.compile(  # the whole message is only "how are you?" (Bangla, Sylheti or English), maybe after a salam
     r"^\W*(?P<salam>আসসালামু\s*আলাইকুম|আস্সালামু\s*আলাইকুম|সালাম|assalamu?\s*alaikum|salam)?[\s,।!.]*(ভাই|ভাইয়া|আপা|স্যার|bhai|vai)?[\s,।!.]*"
     r"(কেমন\s*আছ(েন|ো|িস)?|কী\s*খবর|কি\s*খবর|কিতা\s*খবর|কিতা\s*অবস্থা|কেমন\s*চলছে|(বালা|ভালা|ভালো)\s*আছ(ো|েন|ইন|নি)?\s*নি|"
@@ -570,9 +599,9 @@ CONF_VALIDATED_SEND = 0.70
 # Reasons that come straight from a rule/script (high rule match) vs an AI
 # answer (medium) vs "we do not know" (low) vs a deliberate silence (high —
 # staying silent on spam/blocked is a confident decision, not uncertainty).
-_RULE_MATCH_HIGH = {"salam", "thanks", "note", "urgent", "identity", "family", "condolence", "sick",
+_RULE_MATCH_HIGH = {"emoji", "salam", "thanks", "note", "urgent", "identity", "family", "condolence", "sick",
                     "call", "repeat", "ask1", "ask2", "vip_tactful", "sensitive", "voice", "media_ack"}
-_SILENT_CONFIDENT = {"spam", "blocked", "quiet", "group", "one_way_sms", "owner_active",
+_SILENT_CONFIDENT = {"ack", "reaction", "spam", "blocked", "quiet", "group", "one_way_sms", "owner_active",
                      "scam_guard", "rude_calm", "urgent_repeat", "political", "injection_suspect"}
 
 
@@ -891,6 +920,21 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
         return d
     if has_any(body, cfg.get("identity_words") or []):  # safety floor: honest answer, cannot be switched off
         d.reply, d.reason, d.note = say("identity_reply"), "identity", "কেউ জানতে চেয়েছে সহকারী মানুষ কি না — সৎ উত্তর"
+        return d
+    # emoji / "ok" closers (before the family and sensitive branches: Mother's 👍 needs no "message received")
+    stripped = (body or "").strip()
+    if stripped and _REACTION.match(stripped):
+        d.reply, d.reason, d.notify, d.priority = None, "reaction", False, 5
+        d.summary, d.need, d.note = "ইমোজি দিয়ে সাড়া দিয়েছেন", "", "শুধু ইমোজি-সাড়া — উত্তরের দরকার নেই"
+        return d
+    if stripped and len(stripped) <= 40 and (_ACK_ONLY.match(stripped) or _EMOJI_ONLY.match(stripped)) and not any(e in stripped for e in _ALARM_EMOJI):
+        er = emoji_reply(stripped) if _EMOJI_ONLY.match(stripped) else ""
+        d.priority, d.notify = (3, True) if er == "🤲" else (5, False)  # a lone 😭/💔 may mean trouble: the owner sees it
+        d.summary, d.need = ("ইমোজি পাঠিয়েছেন" if _EMOJI_ONLY.match(stripped) else "সম্মতি জানিয়েছেন (ঠিক আছে)"), ""
+        if er and not _recent_out(recent, ("emoji",), 60, now):
+            d.reply, d.reason, d.note = er, "emoji", "শুধু ইমোজি এসেছে — ছোট ইমোজিতে উত্তর"
+        else:
+            d.reply, d.reason, d.note = None, "ack", "‘ঠিক আছে/👍’ — কথা শেষ, উত্তরের দরকার নেই"
         return d
     mode = getattr(contact, "mode", "inherit")
     never = has_any(body, cfg.get("never_auto_words") or [])
