@@ -1627,6 +1627,16 @@ async def bulk_inbox_action(body: BulkInboxIn, db: AsyncSession = Depends(get_db
     if body.action == "auto_organize":
         waiting = (await db.execute(select(WaContact).where(WaContact.unread > 0, WaContact.state != "done", WaContact.is_blocked == False).limit(30))).scalars().all()  # noqa: E712
         drafted, done_cnt, spam_cnt = 0, 0, 0
+        # Old drafts nobody should ever get (bank SMS / automatic mail, an internal tag, an AI refusal) are set aside the same
+        # way the owner's own "বাতিল" does it: status "discarded", nothing deleted.
+        bad_n = 0
+        for m, c in (await db.execute(select(WaMessage, WaContact).join(WaContact, WaContact.id == WaMessage.contact_id)
+                                      .where(WaMessage.direction == "out", WaMessage.status == "draft").limit(300))).all():
+            txt = privacy.unseal(m.body) or ""
+            if brain.is_no_reply_sender(c) or (txt and (not wa_ai._clean_draft(txt) or wa_ai.has_context_tag(txt))):
+                m.status = "discarded"
+                m.meta = {**(m.meta or {}), "discarded_by": "auto_organize"}
+                bad_n += 1
         for c in waiting:
             if c.category == "spam":
                 c.state, c.unread = "done", 0
@@ -1644,8 +1654,9 @@ async def bulk_inbox_action(body: BulkInboxIn, db: AsyncSession = Depends(get_db
                 except Exception:  # noqa: BLE001
                     pass
         await db.commit()
-        return ApiResponse(data={"drafted": drafted, "spam_cleared": spam_cnt, "done": done_cnt},
-                           message=f"সাজানো হয়েছে: {n(drafted)}টি নতুন খসড়া, {n(spam_cnt)}টি স্প্যাম আলাদা")
+        return ApiResponse(data={"drafted": drafted, "spam_cleared": spam_cnt, "done": done_cnt, "bad_drafts": bad_n},
+                           message=f"সাজানো হয়েছে: {n(drafted)}টি নতুন খসড়া, {n(spam_cnt)}টি স্প্যাম আলাদা"
+                                   + (f", {n(bad_n)}টি অকাজের খসড়া বাতিল" if bad_n else ""))
     return ApiResponse(data={}, message="কোনো কাজ করা হয়নি")
 
 

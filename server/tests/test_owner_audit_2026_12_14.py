@@ -104,3 +104,33 @@ def test_missed_call_from_a_short_code_gets_no_reply():
         d = brain.Decision(priority=3, kind="call", lang="bn", summary="", need="")
         cc.apply(d, ins, cfg, contact=c, status=brain.current_status(cfg))
         assert bool(d.reply) is want, (c.phone, d.reply)
+
+
+def test_missed_audio_call_text_is_a_call():
+    from app.assistant import call_context as cc
+
+    assert cc.is_call({"body": "Missed Audio Call", "meta": {}})
+    assert cc.is_call({"body": "Missed voice call", "meta": {}})
+    assert not cc.is_call({"body": "audio পাঠালাম", "meta": {}})
+
+
+@pytest.mark.asyncio
+async def test_how_are_you_and_family_with_ai_off():
+    import copy
+    from types import SimpleNamespace
+
+    from app.assistant import wa_brain as brain
+    from app.assistant import wa_config as wc
+
+    c = copy.deepcopy(wc.DEFAULT_CONFIG)
+    c.update(enabled=True, mode="auto")
+    c["ai"] = {**c["ai"], "enabled": False, "family_ai": True}
+    base = dict(phone="8801711000000", channel="whatsapp", category="business", lang=None, is_blocked=False, state="assistant",
+                hold_until=None, mode="inherit", is_family=False, is_vip=False, profile=None, tags=[])
+    stranger = SimpleNamespace(name="করিম", **base)
+    for txt in ("কেমন আছেন ভাই?", "কিতা খবর ভাই?", "আসসালামু আলাইকুম, কেমন আছেন?"):
+        d = await brain.decide(None, c, stranger, txt, "text", None, [], [])
+        assert d.reply and "ভালো" in d.reply and d.reason == "salam", (txt, d.reply)
+    mother = SimpleNamespace(name="আম্মা", **{**base, "is_family": True, "category": "personal"})
+    d = await brain.decide(None, c, mother, "বাবা কখন আসবি?", "text", None, [], [])
+    assert d.reply is None and d.handoff and d.notify

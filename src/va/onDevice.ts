@@ -192,7 +192,7 @@ export function mediaRouteBn(route: MediaRoute, kind: 'voice' | 'photo'): string
   const what = kind === 'voice' ? 'ভয়েস' : 'ছবি';
   if (route === 'on-phone') return `${what} যাবে: শুধু এই ফোনেই বোঝা হবে, ইন্টারনেটে যাবে না ✓`;
   if (route === 'cloud-private-blocked') return `${what} যাবে: ব্যক্তিগত চ্যাট — ইন্টারনেটে পাঠানো হবে না, ফোনেই থাকবে`;
-  return `${what} যাবে: ইন্টারনেটে (ইন্টারনেটের AI-এর কাছে) — ফোনের ছোট বুদ্ধি এখনো তৈরি নয়`;
+  return `${what} বোঝার জন্য অনলাইনে সহকারীর কাছে পাঠানো হবে`;
 }
 
 export function mediaRouteText(route: MediaRoute, kind: 'voice' | 'photo', bn: boolean): string {

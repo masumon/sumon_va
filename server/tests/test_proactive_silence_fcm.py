@@ -176,6 +176,9 @@ async def test_push_owner_p4_p5_are_digest_only_not_phone_alerts(monkeypatch):
 @pytest.mark.asyncio
 async def test_push_owner_family_p5_still_alerts_and_override_reenables_p4(monkeypatch):
     monkeypatch.setattr(alerts_mod.telegram, "configured", lambda: False)
+    from app.assistant.master_plan import prayer as _prayer
+
+    monkeypatch.setattr(_prayer, "current_period", lambda now=None, *a, **k: {"in_prayer": None})  # not time-of-day dependent
     db = await _make_db()
     fam = WaContact(phone="+8801700000003", name="আম্মা", channel="sms", is_family=True)
     other = WaContact(phone="+8801700000004", name="রহিম", channel="sms", is_family=False)

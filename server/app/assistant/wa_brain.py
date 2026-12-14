@@ -44,6 +44,11 @@ _SCAM = re.compile(r"(?:বিকাশ|নগদ|রকেট|ব্যাং�
 _CONDOLENCE = re.compile(r"ইন্নালিল্লাহ|মারা\s*গেছে|মারা\s*গেছেন|ইন্তেকাল|মৃত্যু|passed\s+away|\bdied\b", re.I)
 _SICK = re.compile(r"অসুস্থ|জ্বর|হাসপাতাল|ডাক্তার|দুর্ঘটনা|accident|hospital|sick|fever", re.I)
 _THANKS_ONLY = re.compile(r"^\W*(অনেক\s*)?(ধন্যবাদ|শুকরিয়া|জাযাকাল্লাহ(\s*খাইরান)?|thanks?(\s*you)?|thank\s*u|thx|tnx)\b[\s\W]*(ভাই|ভাইয়া|আপা|স্যার|bhai|vai|sir)?[\s\W]*$", re.I)
+_HOW_ARE_YOU_ONLY = re.compile(  # the whole message is only "how are you?" (Bangla, Sylheti or English), maybe after a salam
+    r"^\W*(?P<salam>আসসালামু\s*আলাইকুম|আস্সালামু\s*আলাইকুম|সালাম|assalamu?\s*alaikum|salam)?[\s,।!.]*(ভাই|ভাইয়া|আপা|স্যার|bhai|vai)?[\s,।!.]*"
+    r"(কেমন\s*আছ(েন|ো|িস)?|কী\s*খবর|কি\s*খবর|কিতা\s*খবর|কিতা\s*অবস্থা|কেমন\s*চলছে|(বালা|ভালা|ভালো)\s*আছ(ো|েন|ইন|নি)?\s*নি|"
+    r"how\s*are\s*you|how\s*r\s*u|kemon\s*ach(en|o)|kita\s*khobor|ki\s*khobor)"
+    r"[\s,।!.?]*(ভাই|ভাইয়া|আপা|স্যার|bhai|vai|sir)?[\s,।!.?]*$", re.I)
 _RELIGIOUS_GREET = re.compile(r"(জুম্মা|জুমা|জুমআ|ঈদ|রমজান|রামাদান|শবে\s*বরাত|শবে\s*কদর)\s*মোবারক|\b(jumm?a|eid|ramadan|ramzan)\s+mubarak\b", re.I)
 _CURRENCY = re.compile(r"(৳|টাকা|\btk\b|\btaka\b|\bbdt\b|\$|\busd\b|ডলার)", re.I)
 
@@ -1105,6 +1110,21 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
                    else f"{rg.group(0).strip()}! আল্লাহ আপনাকে ভালো রাখুন।")
         d.reason, d.summary, d.need = "salam", "ধর্মীয় শুভেচ্ছা", ""
         d.priority, d.notify = 5, False
+        return d
+    hay = _HOW_ARE_YOU_ONLY.match(body) if len(body) <= 70 else None
+    if hay:  # a plain "কেমন আছেন?" / Sylheti "কিতা খবর?" is courtesy, not a question the owner must answer
+        salam = ("Wa alaikum assalam. " if en else "ওয়া আলাইকুমুস সালাম। ") if hay.group("salam") else ""
+        d.reply = salam + ("Alhamdulillah, all is well. How are you? If you need anything, please write." if en
+                           else "আলহামদুলিল্লাহ, সব ভালো। আপনি কেমন আছেন? কোনো প্রয়োজন থাকলে লিখে জানাবেন।")
+        d.reason, d.summary, d.need = "salam", "কুশল জিজ্ঞেস করেছেন", ""
+        if d.priority > 2:  # an important / VIP person keeps the owner's alert even for a greeting
+            d.priority, d.notify = 5, False
+        return d
+    if fam_ai and not (cfg.get("ai") or {}).get("enabled"):
+        # family_ai with the AI itself off: the rules may return a salam / thanks / "ভালো আছি", nothing more —
+        # never a robotic "I am not sure, I will ask him" to Mother. Anything else is the owner's (owner audit 2026-12-14).
+        d.reply, d.handoff, d.notify = None, True, True
+        d.reason, d.note = "family", "পরিবারের বার্তা — AI বন্ধ থাকায় সহকারী শুধু সালাম/কুশলের উত্তর দেয়, বাকিটা আপনাকে জানানো হলো"
         return d
     if kind == "other" and is_question(body) and not _asked_count(recent) and not _recent_out(recent, ("unknown",), quiet, now):
         d.reply, d.reason = say("unknown_ack"), "unknown"  # a real question we hold no fact for → honest "I'll ask him"

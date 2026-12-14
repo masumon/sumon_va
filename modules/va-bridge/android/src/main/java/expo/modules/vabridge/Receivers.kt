@@ -297,8 +297,8 @@ class VaNotificationListener : NotificationListenerService() {
     private val NOT_MESSAGE_CATEGORIES = setOf(Notification.CATEGORY_PROGRESS, Notification.CATEGORY_SERVICE, Notification.CATEGORY_SYSTEM, Notification.CATEGORY_STATUS,
       Notification.CATEGORY_TRANSPORT, Notification.CATEGORY_CALL, Notification.CATEGORY_ALARM, Notification.CATEGORY_RECOMMENDATION, Notification.CATEGORY_PROMO, Notification.CATEGORY_NAVIGATION)
     private val SYSTEM_TEXT = Regex("(preparing|creating|restoring|uploading|backup|checking for new messages|waiting for network|connecting|syncing|end-to-end encrypted|\\d+%|ব্যাকআপ)", RegexOption.IGNORE_CASE)
-    private val MISSED_SUMMARY = Regex("^\\d+\\s+missed\\s+(voice\\s+|video\\s+)?calls?", RegexOption.IGNORE_CASE)
-    private val MISSED_CALL_NOTIF = Regex("(missed\\s+(?:voice\\s+|video\\s+|group\\s+)?call|মিসড\\s*(?:ভয়েস|ভয়েস|ভিডিও)?\\s*কল)", RegexOption.IGNORE_CASE)
+    private val MISSED_SUMMARY = Regex("^\\d+\\s+missed\\s+(voice\\s+|video\\s+|audio\\s+)?calls?", RegexOption.IGNORE_CASE)
+    private val MISSED_CALL_NOTIF = Regex("(missed\\s+(?:voice\\s+|video\\s+|audio\\s+|group\\s+)?call|মিসড\\s*(?:অডিও|ভয়েস|ভয়েস|ভিডিও)?\\s*কল)", RegexOption.IGNORE_CASE)
     private val COUNT = Regex("\\s*\\(\\d+\\s+[^)]*\\)(:.*)?$")  // " (2 messages): ~ Rahim" -> ""
     private val SUMMARY = Regex("^\\d+\\s+(new\\s+)?(messages?|chats?|conversations?).*", RegexOption.IGNORE_CASE)
   }
@@ -318,7 +318,7 @@ class VaNotificationListener : NotificationListenerService() {
  */
 object WaCallTracker {
   private const val KEY = "wa_call_sessions"
-  private val MISSED = Regex("(missed\\s+(?:voice\\s+|video\\s+|group\\s+)?call|মিসড\\s*(?:ভয়েস|ভয়েস|ভিডিও)?\\s*কল)", RegexOption.IGNORE_CASE)
+  private val MISSED = Regex("(missed\\s+(?:voice\\s+|video\\s+|audio\\s+|group\\s+)?call|মিসড\\s*(?:অডিও|ভয়েস|ভয়েস|ভিডিও)?\\s*কল)", RegexOption.IGNORE_CASE)
   private val CALL_WORDS = Regex("(voice call|video call|incoming call|ongoing call|calling|ভয়েস কল|ভিডিও কল|কল আসছে|কল করা হচ্ছে)", RegexOption.IGNORE_CASE)
   private val INCOMING = Regex("(incoming|কল আসছে|ইনকামিং)", RegexOption.IGNORE_CASE)
   private val CALLING = Regex("(calling|dialing|কল করা হচ্ছে|রিং হচ্ছে)", RegexOption.IGNORE_CASE)

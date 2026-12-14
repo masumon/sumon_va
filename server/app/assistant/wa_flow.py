@@ -960,7 +960,26 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     wcfg.use_scope(wcfg.scope_for_channel(contact.channel))  # Cloud-API WhatsApp: the website's rules; everything else: the app's
     cfg = await presence.apply(db, await wcfg.load_config(db))
     if not wcfg.is_active(cfg):
-        return  # master switch off OR emergency stop: no draft, no alert, no auto-send (a plain `enabled` check would let replies through when the switch was flipped back on while the stop was still set)
+        # master switch off OR emergency stop: no draft, no auto-send (a plain `enabled` check would let replies through when the
+        # switch was flipped back on while the stop was still set). One exception, for the owner only: a real emergency
+        # ("এক্সিডেন্ট হয়েছে") still wakes him — nothing is ever sent to the person.
+        try:
+            raw = privacy.unseal(msg.body) or (msg.transcript or "")
+            if msg.direction == "in" and raw and not contact.is_blocked and not (msg.meta or {}).get("group") and not (msg.meta or {}).get("promo"):
+                p_now, _why = brain.rule_priority(raw, cfg, contact, brain.classify_kind(raw, cfg), False)
+                if p_now == 1:
+                    hidden = privacy.is_private(contact)
+                    d_off = brain.Decision(priority=1, kind="urgent", lang="bn",
+                                           summary="ব্যক্তিগত বার্তা (লেখা সুরক্ষিত)" if hidden else raw[:140], need="")
+                    d_off.notify, d_off.reason = True, "urgent"
+                    d_off.note = "সহকারী বন্ধ আছে — শুধু জরুরি খবরটি আপনাকে জানানো হলো, কাউকে কিছু পাঠানো হয়নি"
+                    if await _notify(db, cfg, contact, d_off, []):
+                        msg.meta = {**(msg.meta or {}), "notified": True, "notified_p": 1, "notified_while_off": True}
+                    await db.commit()
+        except Exception:  # noqa: BLE001 — the off-switch path must stay silent on any error
+            logger.exception("urgent alert while assistant off failed")
+            await db.rollback()
+        return
     if (msg.meta or {}).get("promo"):
         return  # promotional (operator / shop offer): spam folder only, nothing to answer or alert
     if not platforms.settings_for(cfg, platforms.platform_key(contact, cfg.get("custom_platforms")))["enabled"]:
@@ -1319,8 +1338,9 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         return
     reply = d.reply
     greeted = reply.lstrip().lower().startswith(("আসসালামু", "assalam", "ওয়া আলাইকুম", "wa alaikum", "শুভ", "good "))
-    if not greeted and d.reason not in ("urgent", "identity") and (d.category == "business" or any(brain.has_any(str(t.get("label", "")), cfg.get("tag_client_words") or []) for t in (contact.tags or []))):
-        reply = f"{brain.mood_prefix(now.astimezone(brain.DHAKA), d.lang)} {reply}"  # time-aware greeting for clients
+    if not greeted and d.reason not in ("urgent", "identity", "thanks", "salam", "unknown") and (d.category == "business" or any(brain.has_any(str(t.get("label", "")), cfg.get("tag_client_words") or []) for t in (contact.tags or []))):
+        _glang = "bn" if any("ঀ" <= ch <= "৿" for ch in reply) else d.lang  # greeting in the reply's own script: never "Good night." before Bangla
+        reply = f"{brain.mood_prefix(now.astimezone(brain.DHAKA), _glang)} {reply}"  # time-aware greeting for clients
     if contact.profile and d.reason not in brain.PROTECTED and not d.reason.startswith("urgent") and engine in ("combined", "ai"):
         reply = await brain.polish(db, cfg, reply, contact.profile)
     mode, mode_rule = explain_mode(cfg, contact)

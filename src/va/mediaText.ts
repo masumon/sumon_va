@@ -25,6 +25,11 @@ function oneLine(line: string): string {
   if (/^(?:Sent a )?GIF$/i.test(clean)) return 'GIF পাঠানো হয়েছে';
   if (/^(?:📍\s*)?(?:Sent a )?location$/i.test(clean)) return '📍 অবস্থান পাঠানো হয়েছে';
   if (/^(?:👤\s*)?(?:Sent a )?contact$/i.test(clean)) return '👤 পরিচিতি পাঠানো হয়েছে';
+  if (/^(?:\S.*\s)?posted a photo\.?$/i.test(clean)) return '📷 একটি ছবি পোস্ট করেছেন';
+  if (/^(?:\S.*\s)?posted a video\.?$/i.test(clean)) return '🎥 একটি ভিডিও পোস্ট করেছেন';
+  if (/^(?:📎\s*)?Sent an attachment\.?$/i.test(clean)) return '📎 একটি ফাইল পাঠানো হয়েছে';
+  const mc = clean.match(/^(?:(\d+)\s+)?missed\s+(voice\s+|video\s+|audio\s+|group\s+)?calls?$/i);
+  if (mc) return `${mc[1] ? `${n(mc[1])}টি ` : ''}${/video/i.test(mc[2] ?? '') ? 'মিসড ভিডিও কল' : 'মিসড কল'}`;
   if (/^(?:This message was deleted|You deleted this message)$/i.test(clean)) return 'বার্তাটি মুছে ফেলা হয়েছে';
   const mp = clean.match(/^(?:📷\s*)?(\d+)\s+photos?$/i);
   if (mp) return `📷 ${n(mp[1]!)}টি ছবি`;

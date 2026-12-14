@@ -50,7 +50,7 @@ def _at(v: Any) -> datetime | None:
 
 
 # WhatsApp / IMO / Messenger write these themselves; the phone forwards them as ordinary chat notifications.
-_APP_MISSED = re.compile(r"^\s*(?:\d+\s+)?missed\s+(?:voice\s+|video\s+|group\s+)?calls?\b|^\s*(?:[\d০-৯]+টি\s+)?মিসড\s*(?:ভয়েস\s*|ভিডিও\s*)?কল", re.I)
+_APP_MISSED = re.compile(r"^\s*(?:\d+\s+)?missed\s+(?:voice\s+|video\s+|audio\s+|group\s+)?calls?\b|^\s*(?:[\d০-৯]+টি\s+)?মিসড\s*(?:ভয়েস\s*|ভিডিও\s*|অডিও\s*)?কল", re.I)
 
 
 def is_call(m: dict[str, Any]) -> bool:
