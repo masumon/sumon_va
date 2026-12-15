@@ -615,6 +615,10 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
                         await wa_send.send_text(creds, contact.phone, plain_body)
                 elif vpol["fallback_to_text"]:
                     sent_wa_id = await wa_send.send_text(creds, contact.phone, plain_body)
+                else:
+                    # F-13 (restoration 2026-12-15): voice-only, the voice could not be made and text is not allowed —
+                    # nothing went out, so it must never be shown as sent. Retried like any temporary failure.
+                    raise wa_send.SendError("কণ্ঠ তৈরি করা যায়নি, আর শুধু-কণ্ঠ বেছে রাখা আছে — বার্তা যায়নি", retryable=True)
             else:
                 sent_wa_id = await wa_send.send_text(creds, contact.phone, plain_body)
             msg.wa_id = sent_wa_id or msg.wa_id
@@ -719,8 +723,9 @@ async def _notify(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, d: 
     await create_notification(db, type="wa_message", severity="warning" if d.priority in (1, 2, 4) else "info",
                               title=f"WhatsApp · {who} · {PRIO_LABEL.get(d.priority, '')}", body=d.summary or None,
                               link=f"/sumon/whatsapp?c={contact.id}", meta={"contact_id": str(contact.id), "priority": d.priority})
-    await alerts.push_owner(db, cfg, contact, d)
-    return True
+    # F-04 (restoration 2026-12-15): "told" must mean the owner was really alerted (quiet time / daily cap can hold it),
+    # exactly like the app branch above — the scripted "he has been informed" depends on it.
+    return await alerts.push_owner(db, cfg, contact, d)
 
 
 async def _whisper_first(db: AsyncSession, cfg: dict[str, Any], data: bytes, mime: str) -> str | None:
@@ -1008,6 +1013,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     if not platforms.settings_for(cfg, platforms.platform_key(contact, cfg.get("custom_platforms")))["enabled"]:
         return  # this platform is paused in its own settings: the message stays in the inbox, no draft, no alert
     now = utcnow()
+    _skipped: list[str] = []  # F-23 (2026-12-15): safety steps that failed silently, for the decision trace
     if contact.state == "done":
         contact.state = "assistant"
     if contact.state == "owner" and contact.hold_until:
@@ -1060,6 +1066,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         if _mp_switches.is_on("dialect_engine", cfg) and _dialect.detect(text_in) == "sylheti":
             notes = notes + ["[SYLHETI] প্রেরক সিলেটি ভাষায় লিখেছেন — সিলেটি ঢঙে অর্থ বুঝুন; উত্তর স্বাভাবিক বাংলায়, প্রয়োজনে সিলেটি আদর মিশিয়ে দিন।"]
     except Exception:  # noqa: BLE001 — dialect hints must never break the flow
+        _skipped.append("dialect")  # F-23: a silently skipped step is named in the trace
         pass
     try:  # Master Plan §13 (Round 2): bi-temporal memory — what we already know about this sender
         # (still inside its validity window) goes into the brain's context as talking points.
@@ -1076,6 +1083,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                     if pts:
                         notes = notes + ["[CRM] এই ব্যক্তি সম্পর্কে আগের তথ্য: " + "; ".join(pts)]
     except Exception:  # noqa: BLE001 — memory recall must never break the flow
+        _skipped.append("crm_recall")  # F-23: a silently skipped step is named in the trace
         pass
     engine = brain.contact_engine(contact)
     if engine == "telegram":
@@ -1112,7 +1120,8 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             if _cached and not any(tok in _cached for tok in ("[PERSON_", "[PHONE_", "[EMAIL_", "<PII_")):
                 _checked = brain.guard_text(_cached, _guard_pool, limit=450)
                 if _checked and _gate_for_proposal["action"] != "hold":
-                    d.reply, d.source = _checked, "cache:" + _cache_source
+                    d.reply = _checked
+                    brain.mark_ai_authored(d, "cache:" + _cache_source)  # F-01: cached AI words are AI words
             else:
                 thread_msgs = list(reversed((await db.execute(
                     select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.status != "draft")
@@ -1126,11 +1135,13 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                     _checked = brain.guard_text(better, _guard_pool, limit=450)
                     if _checked and _gate_for_proposal["action"] != "hold":
                         d.reply = _checked
+                        brain.mark_ai_authored(d)  # F-01: the final gate now judges the AI's words, not the replaced script
                     else:
                         d.note = (d.note + " · " if d.note else "") + "AI প্রস্তাব সহকারীর যাচাইয়ে টেকেনি — সহকারীর উত্তর রাখা হয়েছে"
                 else:
                     _ai_leg_failed = True
         except Exception:  # noqa: BLE001 - safe fallback to brain.decide reply
+            _skipped.append("ai_proposal")  # F-23: a silently skipped step is named in the trace
             _ai_leg_failed = True
     if _ai_leg_failed and d.reply:
         d.note = (d.note + " · " if d.note else "") + "AI এখন ব্যস্ত — সহকারী নিজে উত্তর দিচ্ছে"
@@ -1149,6 +1160,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             elif _risk["approval_required"]:
                 d.note = (d.note + " · " if d.note else "") + "অনুমোদন লাগবে — মালিকের কাছে ধরা হলো"
         except Exception:  # noqa: BLE001 — risk layer must never break the flow
+            _skipped.append("risk_check")  # F-23: a silently skipped step is named in the trace
             pass
         d.handoff, d.notify = True, True
     elif gate_decision["action"] == "validated_send" and d.reply:
@@ -1159,6 +1171,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 gate_hold = True
                 d.handoff, d.notify = True, True
         except Exception:  # noqa: BLE001
+            _skipped.append("style_gate")  # F-23: a silently skipped step is named in the trace
             pass
     try:  # shop_chat (owner request 2026-12-14): an order the customer completed in the chat becomes a task + a normal
         # notification (not an alarm). Read only while an order is open; one task per distinct order.
@@ -1177,6 +1190,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 d.notify, d.priority = True, min(int(d.priority or 3), 3)
                 shop_chat.close_order(contact, shop_chat.order_sig(_order), now)
     except Exception:  # noqa: BLE001 — order reading must never break the flow
+        _skipped.append("shop_order")  # F-23: a silently skipped step is named in the trace
         pass
     try:  # Master Plan §13 (Round 2): after the conversation, remember what this person needs —
         # the same key's older fact is expired at the new one's start, never deleted (bi-temporal).
@@ -1193,6 +1207,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 _prof["crm_facts"] = _facts[-40:]
                 contact.profile = _prof
     except Exception:  # noqa: BLE001 — remembering must never break the flow
+        _skipped.append("crm_remember")  # F-23: a silently skipped step is named in the trace
         pass
     if burst_n > 1:
         d.note = (d.note + " · " if d.note else "") + f"{burst_n}টি বার্তা একসঙ্গে পড়ে একটি উত্তর"
@@ -1228,6 +1243,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                     d.note = (d.note + " · " if d.note else "") + f"📅 তারিখ সতর্কতা ({_first['kind']}): {_first['date']}"
                     d.notify = True
         except Exception:  # noqa: BLE001 — vault/address hints must never break the flow
+            _skipped.append("dates_address")  # F-23: a silently skipped step is named in the trace
             pass
     plain = msg_plain or transcript or ""  # before sealing: the owner's own Telegram card shows the words
     via_tg = getattr(contact, "mode", None) == "telegram" or engine == "telegram"
@@ -1255,6 +1271,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 d.notify = True
                 d.note = (d.note + " · " if d.note else "") + f"⚠ পেমেন্ট যাচাই: {_fraud['note']}"
         except Exception:  # noqa: BLE001
+            _skipped.append("payment_check")  # F-23: a silently skipped step is named in the trace
             pass
         if not private and wcfg.scope_for_channel(contact.channel) == "app":  # what a business contact says about themselves, kept as an INFERRED fact
             try:
@@ -1337,6 +1354,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         "provider": (getattr(d, "confidence_parts", None) or {}).get("provider") or (d.source if d.ai_used else None),
         "ai_used": bool(d.ai_used),
         "engine": engine,
+        **({"skipped": _skipped} if _skipped else {}),
     }
     msg.meta = {**(msg.meta or {}), "priority": d.priority, "kind": d.kind, "reason": d.reason, "note": d.note,
                 "category": d.category, "decision": decision_trace}
@@ -1373,10 +1391,9 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     recent_out = (await db.execute(select(func.count()).select_from(WaMessage).where(
         WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.created_at >= now - timedelta(hours=1),
         WaMessage.status.in_(("sent", "queued", "sending")), WaMessage.reason.notin_(("owner", "manual"))))).scalar_one()
-    if recent_out >= int(cfg.get("per_sender_hour", 10)) and d.priority > 1:
-        if via_tg and d.reason not in ("spam", "blocked"):
-            await _telegram_card(db, contact, msg, plain, None)
-        return
+    # F-17 (restoration 2026-12-15, owner decision 2-ক): past the hourly limit the reply is no longer dropped in
+    # silence — it becomes a draft for the owner with the reason written on it.
+    capped = recent_out >= int(cfg.get("per_sender_hour", 10)) and d.priority > 1
     reply = d.reply
     greeted = reply.lstrip().lower().startswith(("আসসালামু", "assalam", "ওয়া আলাইকুম", "wa alaikum", "শুভ", "good "))
     if not greeted and d.reason not in ("urgent", "identity", "thanks", "salam", "unknown", "emoji") and (d.category == "business" or any(brain.has_any(str(t.get("label", "")), cfg.get("tag_client_words") or []) for t in (contact.tags or []))):
@@ -1393,9 +1410,11 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         # Owner rule 2026-12-14: a category kept on drafts (family/personal) still gets the short content-free "received";
         # the global test mode, the channel, the person's own draft choice and Telegram approval are still obeyed.
         mode, mode_rule = "auto", "সবাইকে ন্যূনতম উত্তর: শুধু 'বার্তা পেয়েছি', আসল উত্তর আপনার"
+    if capped and mode == "auto":
+        mode, mode_rule = "draft", "এক ঘণ্টায় এই ব্যক্তিকে অনেকগুলো উত্তর গেছে — এবারেরটা আপনার দেখার জন্য রাখা হলো"
     # Phase 4: the confidence gate holds this reply for the owner.
     if gate_hold and mode == "auto":
-        mode, mode_rule = "draft", f"আস্থা কম / ঝুঁকি ({gate_decision.get('reason') or 'যাচাই লাগবে'}) — মালিকের অনুমোদন লাগবে"
+        mode, mode_rule = "draft", f"{brain.hold_reason_bn(gate_decision.get('reason'))} — পাঠানোর আগে আপনি দেখবেন"
         # Owner rule 2026-12-14: nobody is left without an answer. While the real reply waits for him, the person gets a
         # short, content-free "received" (never for a hard political/instruction-bait stop, a sender nobody reads, or twice in 3 hours).
         try:

@@ -272,18 +272,21 @@ def _has_tier0_secrets(text: str) -> bool:
 def _has_blocking_tier0(text: str) -> bool:
     """Tier 0 content that CANNOT be reduced to an opaque token, so it must
     never reach an AI at all: OTP/PIN/password codes (mask_secrets has no
-    restore mapping by design — a code is never sent, even masked), health
-    prose, passport numbers. Structured NID/card/account numbers are NOT
+    restore mapping by design — a code is never sent, even masked) and
+    passport numbers. Structured NID/card/account numbers are NOT
     blocking: pseudonymize() replaces them with <PII_...> tokens and the
     value never leaves — the existing test
-    test_hub_sends_no_card_or_nid_to_provider pins exactly that."""
+    test_hub_sends_no_card_or_nid_to_provider pins exactly that.
+
+    Health words are NOT blocking (restoration 2026-12-15, F-30, owner decision 1-ক): the gate reads the whole AI
+    prompt (8–10 recent messages + facts), so one "ডাক্তার"/"ঔষধ"/"হাসপাতাল" anywhere used to switch the AI off for
+    the whole conversation — Mother's "ঔষধ শেষ" or "মামি হাসপাতালে" got only robotic scripts. Health text still
+    counts as Tier 0 (audit label) but leaves only pseudonymized: names, phones and numbers become placeholders."""
     if not text:
         return False
     if mask_secrets(text)[1]:
         return True
-    if _PASSPORT_WORDS.search(text) and re.search(r"[A-Z]{1,2}\d{6,9}|\d{7,9}", text):
-        return True
-    return bool(_HEALTH_WORDS.search(text))
+    return bool(_PASSPORT_WORDS.search(text) and re.search(r"[A-Z]{1,2}\d{6,9}|\d{7,9}", text))
 
 
 def classify_tier(text: str | None, *, is_family: bool = False, family_ai: bool = False,

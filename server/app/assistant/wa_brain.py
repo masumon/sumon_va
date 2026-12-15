@@ -526,6 +526,9 @@ class Decision:
     role: str = ""
     roles: list[str] = field(default_factory=list)  # every active role id (multi-select)
     lang_profile: dict[str, Any] = field(default_factory=dict)
+    # Restoration 2026-12-15 (F-02): a decision that says "held for the owner" must really be held.
+    # `handoff` only means "the owner should know"; this flag is the binding "do not auto-send" signal.
+    hold_for_owner: bool = False
 
 
 _SALAM_IN = re.compile(r"আস্?সালামু|সালামু\s*আলাইকুম|assalam|salamu", re.I)
@@ -735,6 +738,45 @@ def needs_owner_approval(text: str, d: "Decision", cfg: dict[str, Any]) -> str:
     return ""
 
 
+HOLD_REASON_BN = {  # the owner sees these words, never the internal codes (owner rule: plain Bangla only)
+    "injection": "সন্দেহজনক নির্দেশ আছে",
+    "political": "রাজনৈতিক বিষয়",
+    "price": "দাম জানতে চেয়েছেন",
+    "money": "টাকার কথা আছে",
+    "otp": "গোপন কোডের কথা আছে",
+    "link": "লিংক আছে",
+    "call": "কলের কথা আছে",
+    "settings": "সেটিং বদলের কথা আছে",
+    "low_confidence": "সহকারী পুরো নিশ্চিত নয়",
+    "medium_confidence": "আরেকবার দেখে নেওয়া ভালো",
+    "role_urgent_only": "চালু ভূমিকায় শুধু জরুরি উত্তর নিজে যায়",
+}
+
+
+def hold_reason_bn(reason: str | None) -> str:
+    return HOLD_REASON_BN.get(str(reason or ""), "আপনার দেখে নেওয়া দরকার")
+
+
+def is_ai_authored(d: "Decision") -> bool:
+    """True when the reply text was written by an AI (or replayed from the AI cache), not a fixed script."""
+    return str(getattr(d, "source", "") or "").startswith(("ai", "cache:"))
+
+
+def mark_ai_authored(d: "Decision", source: str = "ai") -> None:
+    """Restoration 2026-12-15 (F-01): the AI rewrote a scripted reply. The script's certainty must not carry over:
+    the text is now judged like any AI answer (rule signal of an AI answer, same example/classifier signals)."""
+    d.source = source
+    d.ai_used = True
+    parts = dict(getattr(d, "confidence_parts", None) or {})
+    rule = rule_match_for("answer", True)
+    if parts.get("classifier") is not None:
+        d.confidence = compute_confidence(float(parts.get("match") or 0.0), rule, float(parts["classifier"]))
+    else:
+        d.confidence = round(0.8 * rule + 0.2 * 0.5, 3)
+    parts.update(rule=rule, author="ai")
+    d.confidence_parts = parts
+
+
 def confidence_gate(d: "Decision", text: str, cfg: dict[str, Any]) -> dict[str, Any]:
     """The decision gate (Brain §2.2/§2.4 + style_engine.gate()): ≥0.90
     auto-send, 0.70–0.90 validated-send, <0.70 hold for the owner. Money /
@@ -747,13 +789,18 @@ def confidence_gate(d: "Decision", text: str, cfg: dict[str, Any]) -> dict[str, 
         return {"action": "hold", "reason": hard, "confidence": d.confidence}  # even a note/script reply never auto-sends
     if getattr(d, "source", "") == "minimal_ack" and d.reply:
         return {"action": "auto_send", "reason": "", "confidence": d.confidence}  # content-free "received": safe for any topic
+    if getattr(d, "hold_for_owner", False) and d.reply:
+        return {"action": "hold", "reason": "role_urgent_only", "confidence": d.confidence}  # F-02: the note says "held" → held
     if hard in ("money", "otp", "link", "price") and d.reason != "note":
         return {"action": "hold", "reason": hard, "confidence": d.confidence}
-    if d.reason in _RULE_MATCH_HIGH or d.reason in ("note",):
+    # F-01: "certain by construction" is true only for the fixed script itself. Once the AI rewrote the words,
+    # the reply is judged by the confidence band below like every other AI answer.
+    ai_text = is_ai_authored(d)
+    if not ai_text and (d.reason in _RULE_MATCH_HIGH or d.reason in ("note",)):
         return {"action": "auto_send", "reason": "", "confidence": d.confidence}
     if hard:
         return {"action": "hold", "reason": hard, "confidence": d.confidence}
-    if d.priority == 1:
+    if d.priority == 1 and not ai_text:
         return {"action": "auto_send", "reason": "", "confidence": d.confidence}
     if d.confidence >= CONF_AUTO_SEND:
         return {"action": "auto_send", "reason": "", "confidence": d.confidence}
@@ -801,7 +848,7 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
     try:
         role = role_for(contact, d.category, cfg)
         if str(role.get("auto_level") or "") == "low" and d.reply and d.priority > 1:
-            d.handoff, d.notify = True, True
+            d.handoff, d.notify, d.hold_for_owner = True, True, True
             d.note = (d.note + " · " if d.note else "") + "ভূমিকা: শুধু জরুরি উত্তর নিজে যাবে — মালিকের কাছে ধরা হলো"
     except Exception:  # noqa: BLE001
         pass
