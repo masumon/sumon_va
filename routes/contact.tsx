@@ -660,6 +660,17 @@ function Bubble({
           </View>
         ) : null}
 
+        {/* 2026-12-16: কে / কী চায় / কেন / কার জন্য / কখন / কোথায় / কীভাবে — only what the message really says. */}
+        {m.direction === 'in' && m.w5 && Object.keys(m.w5).length > 0 ? (
+          <View style={{ gap: 3, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: colors.primary + '33' }}>
+            {W5_ROWS.filter(([k]) => m.w5?.[k]).map(([k, bnLabel, enLabel]) => (
+              <Text key={k} style={{ fontSize: 12.5, lineHeight: 18, color: colors.textPrimary }}>
+                <Text style={{ fontWeight: '800', color: colors.textSecondary }}>{bn ? bnLabel : enLabel}: </Text>{m.w5?.[k]}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+
         {/* Clickable Link Preview Chips */}
         {urls.length > 0 ? (
           <View style={{ gap: 5 }}>
@@ -844,6 +855,11 @@ function Bubble({
     </Pressable>
   );
 }
+
+const W5_ROWS: [string, string, string][] = [
+  ['who', '👤 কে', 'Who'], ['what', '🎯 কী চায়', 'Wants'], ['why', '❓ কেন', 'Why'], ['for_whom', '🤝 কার জন্য', 'For whom'],
+  ['when', '🕐 কখন', 'When'], ['where', '📍 কোথায়', 'Where'], ['how', '🛠 কীভাবে', 'How'],
+];
 
 export default function ContactScreen() {
   const { id, info } = useLocalSearchParams<{ id: string; info?: string }>();

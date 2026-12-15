@@ -79,6 +79,14 @@ _TELLS: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(?i)\bplease do not hesitate to\b"), "নির্দ্বিধায়"),
     (re.compile(r"(?i)\bfurthermore,\s*"), ""),
     (re.compile(r"(?i)\bmoreover,\s*"), ""),
+    # 2026-12-16 owner: replies must sound like a real person, never like an AI
+    (re.compile(r"(আমি )?আপনার (উদ্বেগ|অনুভূতি|চিন্তা) (বুঝতে পারছি|বুঝি)[।.,]?\s*"), ""),
+    (re.compile(r"আপনার ধৈর্যের জন্য ধন্যবাদ[।.]?\s*"), ""),
+    (re.compile(r"অনুগ্রহ করে নিশ্চিন্ত থাকুন[।.,]?\s*"), ""),
+    (re.compile(r"আমি আপনাকে জানাতে চাই যে\s*"), ""),
+    (re.compile(r"আপনার সাথে যোগাযোগ করার জন্য ধন্যবাদ[।.]?\s*"), ""),
+    (re.compile(r"আর কোনো সাহায্য লাগলে (জানাবেন|বলবেন)[।.!]?\s*"), ""),
+    (re.compile(r"(?i)\b(i understand your concern|thank you for your patience|rest assured)[,.]?\s*"), ""),
 ]
 
 

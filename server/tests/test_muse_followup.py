@@ -47,7 +47,7 @@ def test_followup_percent_and_blocked():
     snap = followup.compute(tasks_open=3, tasks_done=7, tasks_late=2, waiting=4, urgent=1)
     assert snap["percent"] == 70
     assert snap["done"] == 7 and snap["pending"] == 1 and snap["blocked"] == 2
-    assert "70%" in snap["summary"]
+    assert "৭০%" in snap["summary"]  # Bangla digits in Bangla text (owner audit 2026-12-16)
 
 
 def test_followup_empty_is_done():

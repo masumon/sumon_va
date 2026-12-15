@@ -79,7 +79,9 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
       <Text style={styles.finishText}>{bn ? 'শেষ' : 'Done'}</Text>
     </Pressable>
   );
-  const previewText = localizeMediaText(contact.need || contact.summary || contact.preview, bn).replace(/\n+/g, ' · ') || (bn ? 'কোনো বার্তা নেই' : 'No message');
+  // Owner audit 2026-12-16: a person with new activity showed "কোনো বার্তা নেই" (the activity was on a linked chat or a call).
+  const previewText = localizeMediaText(contact.need || contact.summary || contact.preview || (contact as { purpose?: string }).purpose, bn).replace(/\n+/g, ' · ')
+    || (contact.unread > 0 || contact.last_message_at ? (bn ? 'নতুন কিছু এসেছে — খুলে দেখুন' : 'Something new — open to see') : (bn ? 'কোনো বার্তা নেই' : 'No message'));
   return (
     <ReanimatedSwipeable ref={swipe} enabled={canFinish} friction={2} overshootRight={false} dragOffsetFromRight={-36} dragOffsetFromLeft={36} renderRightActions={finishPane}>
       <Pressable

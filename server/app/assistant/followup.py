@@ -23,6 +23,9 @@ def compute(*, tasks_open: int, tasks_done: int, tasks_late: int,
     tasks_late = max(0, int(tasks_late))
     total = tasks_open + tasks_done
     percent = round(tasks_done * 100 / total) if total else 100
+
+    def _bn(t: str) -> str:  # Bangla text, Bangla digits (owner audit 2026-12-16: "কাজ 64% শেষ — 190টি")
+        return t.translate(str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯"))
     pending = max(0, tasks_open - tasks_late)
     blocked = tasks_late
     nxt = (next_tasks or [])[:5]
@@ -30,13 +33,13 @@ def compute(*, tasks_open: int, tasks_done: int, tasks_late: int,
     if total == 0 and waiting == 0:
         lines.append("কোনো কাজ বাকি নেই — সব শেষ।")
     else:
-        lines.append(f"কাজ {percent}% শেষ — {tasks_done}টি শেষ, {pending}টি বাকি, {blocked}টি আটকে আছে।")
+        lines.append(_bn(f"কাজ {percent}% শেষ — {tasks_done}টি শেষ, {pending}টি বাকি, {blocked}টি আটকে আছে।"))
     if waiting:
-        lines.append(f"{waiting} জন উত্তরের অপেক্ষায়, তার মধ্যে জরুরি {urgent} জন।")
+        lines.append(_bn(f"{waiting} জন উত্তরের অপেক্ষায়, তার মধ্যে জরুরি {urgent} জন।"))
     if held:
-        lines.append(f"{held}টি জরুরি জানান আটকে আছে।")
+        lines.append(_bn(f"{held}টি জরুরি জানান আটকে আছে।"))
     if tasks_proposed:
-        lines.append(f"{tasks_proposed}টি কাজ সহকারীর প্রস্তাব — আপনার অনুমোদন লাগবে।")
+        lines.append(_bn(f"{tasks_proposed}টি কাজ সহকারীর প্রস্তাব — আপনার অনুমোদন লাগবে।"))
     return {
         "total": total, "done": tasks_done, "pending": pending,
         "blocked": blocked, "proposed": max(0, int(tasks_proposed)),

@@ -184,12 +184,22 @@ def _tag(m: WaMessage) -> str | None:
     return "মুছে ফেলা হয়েছে" if meta.get("revoked") else "এডিট করা হয়েছে" if meta.get("edited") else "পুরনো চ্যাট" if m.status == "imported" else None
 
 
+def _w5(raw: Any) -> dict[str, str] | None:
+    if not raw:
+        return None
+    try:
+        data = json.loads(privacy.unseal(raw) or "")
+        return {k: str(v) for k, v in data.items() if v} if isinstance(data, dict) else None
+    except (ValueError, TypeError):
+        return None
+
+
 def _message(m: WaMessage) -> dict[str, Any]:
     meta = m.meta or {}
     return {"id": str(m.id), "wa_id": m.wa_id, "direction": m.direction, "kind": m.kind, "body": privacy.unseal(m.body), "transcript": privacy.unseal(m.transcript), "status": m.status,
             "reason": m.reason, "delivery": m.delivery, "error": m.error, "feedback": m.feedback, "created_at": _iso(m.created_at),
             "send_after": _iso(m.send_after), "note": meta.get("note"), "ai": meta.get("ai"), "tag": _tag(m),
-            "held_reason": meta.get("held_reason"), "decision": meta.get("decision"), "stale": bool(meta.get("stale")), "gist": privacy.unseal(meta.get("gist")) if meta.get("gist") else None,
+            "held_reason": meta.get("held_reason"), "decision": meta.get("decision"), "stale": bool(meta.get("stale")), "gist": privacy.unseal(meta.get("gist")) if meta.get("gist") else None, "w5": _w5(meta.get("w5")),
             "media_id": meta.get("media_id"), "reaction": meta.get("reaction"),
             # মিডিয়ার মেয়াদ/ধরন/আকার — meta-তেই আগে থেকে আছে (schema বদল নয়);
             # অ্যাপ এগুলো দিয়ে মেয়াদ-শেষ অবস্থা আগেই সৎভাবে দেখাতে পারে।

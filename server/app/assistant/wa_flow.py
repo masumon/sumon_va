@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 import random
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -1547,6 +1548,12 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 msg.meta = {**(msg.meta or {}), "gist": privacy.seal(g) if privacy.is_private(contact, d.category) else g}
         except Exception:  # noqa: BLE001 - a missing line must never stop the message
             logger.exception("gist failed")
+        if getattr(d, "w5", None):  # কে/কী/কেন/কার জন্য/কখন/কোথায়/কীভাবে — masked, sealed for private chats
+            w5 = {k: privacy.mask_sensitive(v) for k, v in d.w5.items()}
+            blob = json.dumps(w5, ensure_ascii=False)
+            msg.meta = {**(msg.meta or {}), "w5": privacy.seal(blob) if privacy.is_private(contact, d.category) else blob}
+        if not contact.is_family and brain.is_no_reply_sender(contact, msg_plain):
+            contact.state = "done"  # information from a machine sender, not a person waiting for an answer
     told = bool(d.notify) and await _notify(db, cfg, contact, d, recent, force=bool(call_insight and call_insight.escalated))
     if d.reply and d.reason == "urgent" and not told:
         # the scripted urgent answer says the owner "has been informed": never claim that unless the alert really went out
@@ -1559,6 +1566,10 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             msg.meta = {**msg.meta, "call_alert": {"p": d.priority, "n": call_insight.attempts_burst}}
     for t in ([] if one_way else d.tasks[:3]):
         is_cb = "কলব্যাক করুন" in t["title"]
+        if is_cb and await _callback_open_elsewhere(db, contact):
+            continue  # the same number already has an open callback under its other spelling (+880 1312-… vs +8801312…)
+        if _norm_title(t["title"]) in {_norm_title(o) for o in open_titles}:
+            continue  # the same task, written a little differently (spaces, dashes, digits) — one is enough
         if t["title"] not in open_titles and not (is_cb and any("কলব্যাক করুন" in o for o in open_titles)):
             due = brain._parse_dt(t.get("due")) if t.get("due") else None
             # Brain-suggested tasks go through the SAME proposed gate as any
@@ -1968,6 +1979,35 @@ async def _expire_status_if_due(db: AsyncSession, c: dict[str, Any], scope: str,
     return False
 
 
+def _norm_title(t: str) -> str:
+    """Title for duplicate checks: Bangla digits as ASCII, no spaces/dashes/brackets/punctuation, lower case."""
+    t = (t or "").translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")).lower()
+    return re.sub(r"[\s\-–—()\[\]+.,।:;!?\"'“”]", "", t)
+
+
+async def _callback_open_elsewhere(db: AsyncSession, contact: WaContact) -> bool:
+    """True when another chat of the SAME phone number (last 10 digits) already has an open callback task."""
+    digits = re.sub(r"\D", "", str(contact.phone or "").split(":", 1)[-1])[-10:]
+    if len(digits) < 10:
+        return False
+    rows = (await db.execute(select(WaContact.phone).join(WaTask, WaTask.contact_id == WaContact.id).where(
+        WaTask.is_done == False, WaTask.source != "abandoned", WaTask.title.contains("কলব্যাক"), WaContact.id != contact.id))).all()  # noqa: E712
+    return any(re.sub(r"\D", "", str(p or ""))[-10:] == digits for (p,) in rows)
+
+
+# Owner audit 2026-12-16: automatic senders (bank/OTP SMS, GitHub/Sentry/backup e-mails) were counted as "উত্তর বাকি"
+# (325 waiting). They are information, not people waiting for an answer: marked handled ("done"), still in the inbox.
+async def settle_no_reply_senders(db: AsyncSession) -> int:
+    rows = (await db.execute(select(WaContact).where(WaContact.unread > 0, WaContact.state != "done", WaContact.is_family == False)  # noqa: E712
+                             .limit(3000))).scalars().all()
+    n = 0
+    for c in rows:
+        if brain.is_no_reply_sender(c):
+            c.state = "done"
+            n += 1
+    return n
+
+
 async def set_aside_stale_drafts(db: AsyncSession, now: datetime) -> int:
     """B-4: drafts older than STALE_DRAFT_HOURS become "discarded" + meta.stale (kept in the thread, never deleted)."""
     cut = now - timedelta(hours=STALE_DRAFT_HOURS)
@@ -2163,6 +2203,9 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
             out["backup"] = bool(res.get("ok"))
     # B-4 (2026-12-16): a draft nobody looked at for 48 h is out of context — approving it days later would answer a
     # conversation that has moved on. It is set aside as "discarded" with stale=True (kept in the thread, never deleted).
+    if await _get_val(db, "va_noreply_settled_v1") != "1":
+        out["noreply_settled"] = await settle_no_reply_senders(db)
+        await _set_val(db, "va_noreply_settled_v1", "1")
     n_stale = await set_aside_stale_drafts(db, now)
     if n_stale:
         out["stale_drafts"] = n_stale

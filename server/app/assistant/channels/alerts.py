@@ -788,6 +788,15 @@ async def send_held_digest(db: AsyncSession, cfg: dict[str, Any]) -> int:
         return 0
     names = ", ".join(dict.fromkeys(i["who"] for i in phone_items))[:300]
     text = f"⏸ {brain.bn_digits(len(phone_items))}টি জরুরি বার্তা অপেক্ষায় ছিল ({phone_items[-1].get('why', '')}): {names}। অ্যাপে দেখুন।"
+    # Owner audit 2026-12-16: the same "⏸ N waiting" alert arrived twice a minute apart. Same text within 30 min = once.
+    import hashlib as _h
+    import time as _t
+    sig = _h.sha1(text.encode("utf-8")).hexdigest()[:16]
+    last = (await flow._get_val(db, "held_digest_last") or "").split("|")
+    if len(last) == 2 and last[0] == sig and last[1].isdigit() and _t.time() - int(last[1]) < 1800:
+        await db.commit()
+        return 0
+    await flow._set_val(db, "held_digest_last", f"{sig}|{int(_t.time())}")
     if telegram.configured() and settings.TELEGRAM_OWNER_ID:
         try:
             await telegram.send_text(settings.TELEGRAM_OWNER_ID, text)
@@ -961,6 +970,10 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
         # notification gets the short masked understanding line.
         need = privacy.mask_sensitive((d.need or "").strip()[:160])
         understood = f"\n💡 {need}" if need and need.strip("।. ") not in (d.summary or "") else ""
+        w5 = getattr(d, "w5", None) or {}
+        w5_line = " · ".join(f"{lbl}: {privacy.mask_sensitive(w5[k])}" for k, lbl in (("when", "🕐 কখন"), ("where", "📍 কোথায়"), ("for_whom", "👤 কার জন্য")) if w5.get(k))
+        if w5_line:
+            understood += f"\n{w5_line[:200]}"
         phone_text = None
         if contact.is_family:
             text = f"👪 পরিবার · {who} — {label or 'বার্তা'} (ভেতরের কথা এখানে নেই, অ্যাপে দেখুন)"

@@ -42,7 +42,7 @@ export default function ReportScreen() {
             <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
               <HeroStat value={n(d.counts.sent ?? 0)} label={bn ? 'পাঠানো' : 'Sent'} onPress={() => inbox('all')} />
               <HeroStat value={n(d.counts.draft ?? 0)} label={bn ? 'অনুমোদনের অপেক্ষায়' : 'Waiting for approval'} onPress={() => inbox('drafts')} />
-              <HeroStat value={d.approval_rate != null ? `${n(d.approval_rate)}%` : '—'} label={bn ? 'অনুমোদনের হার' : 'Approved'} onPress={() => inbox('drafts')} />
+              <HeroStat value={d.approval_rate != null ? `${n(d.approval_rate)}%` : '—'} label={bn ? 'খসড়ার মধ্যে পাঠানো' : 'Drafts sent'} onPress={() => inbox('drafts')} />
             </View>
           </Hero>
           <TileGrid>
