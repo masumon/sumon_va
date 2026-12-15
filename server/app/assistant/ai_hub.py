@@ -295,7 +295,7 @@ SEMANTIC_THRESHOLD = 0.93
 
 def semantic_cache_lookup(store: list[dict[str, Any]], query: str, *, threshold: float = SEMANTIC_THRESHOLD,
                           person: str | None = None, topic: str | None = None,
-                          now_ts: float | None = None) -> str | None:
+                          now_ts: float | None = None, strict_person: bool = False) -> str | None:
     """Closest cached reply for the same meaning (per-person/per-topic).
     Keys are pseudonymized text, never raw PII. Never used for
     family-private / time-sensitive / personal answers — the caller decides
@@ -309,6 +309,8 @@ def semantic_cache_lookup(store: list[dict[str, Any]], query: str, *, threshold:
             continue
         if person and entry.get("person") not in (None, person):
             continue
+        if strict_person and entry.get("person") != person:
+            continue  # F-15: a reply cached without a person (or for someone else) is never replayed into this chat
         if topic and entry.get("topic") not in (None, topic):
             continue
         score = _clf.token_similarity(query or "", str(entry.get("key") or ""))

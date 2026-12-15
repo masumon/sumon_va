@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -59,8 +60,21 @@ def cron_token() -> str:
     return hmac.new(settings.SECRET_KEY.encode(), b"wa-cron", hashlib.sha256).hexdigest()[:32]
 
 
+_NO_ADMIN = uuid.UUID(int=0)
+
+
 def _audit(db: AsyncSession, admin_id: str, action: str, entity_id: uuid.UUID | None = None, values: dict | None = None) -> None:
-    db.add(ActivityLog(admin_id=uuid.UUID(admin_id), action=action, entity_type="wa_assistant", entity_id=entity_id, new_values=values))
+    """Owner action trail. F-09 (restoration 2026-12-15): F0 / Telegram call these handlers directly with a placeholder
+    id ("000…0", "f0"); activity_logs.admin_id is a foreign key to admin_users, so such a row made the whole action fail
+    on Postgres (e.g. "স্প্যাম মোছো" from F0). Those calls are logged instead — the action itself always completes."""
+    try:
+        aid = uuid.UUID(str(admin_id))
+    except (ValueError, TypeError):
+        aid = _NO_ADMIN
+    if aid == _NO_ADMIN:
+        logging.getLogger(__name__).info("owner action via F0/Telegram: %s %s", action, values or "")
+        return
+    db.add(ActivityLog(admin_id=aid, action=action, entity_type="wa_assistant", entity_id=entity_id, new_values=values))
 
 
 # WhatsApp Cloud API webhook (verify/receive) deleted 2026-11-07: owner dropped the Cloud API

@@ -1168,12 +1168,12 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             _cache_source = ""
             if not privacy.is_private(contact, d.category):
                 _safe_in, _ = privacy.pseudonymize(text_in)
-                _cached = _hub.exact_cache_get(_hub._exact_cache, _hub.exact_cache_key("chat", _safe_in))
-                _cache_source = "exact"
-                if not _cached:
-                    _cached = _hub.semantic_cache_lookup(_hub._semantic_cache, _safe_in,
-                                                         person=str(contact.id), topic=d.kind)
-                    _cache_source = "semantic"
+                # F-15 (restoration 2026-12-15): only a reply made earlier FOR THIS PERSON may be reused. The old exact-key
+                # lookup could never hit (different key recipe), and the semantic one also accepted replies stored
+                # without a person (other tasks' JSON, other people's chats).
+                _cached = _hub.semantic_cache_lookup(_hub._semantic_cache, _safe_in, person=str(contact.id), topic=d.kind,
+                                                     strict_person=True)
+                _cache_source = "semantic"
             _guard_pool = " ".join([*notes, text_in, brain.current_status(cfg).get("say", ""), str(cfg.get("reply_by") or ""), d.reply or ""])
             if _cached and not any(tok in _cached for tok in ("[PERSON_", "[PHONE_", "[EMAIL_", "<PII_")):
                 _checked = brain.guard_text(_cached, _guard_pool, limit=450)
@@ -1811,7 +1811,11 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
         for mid in due:
             out["sent"] += 1 if await deliver(db, mid) else 0
         # stuck "sending" (server restarted mid-send) → failed, never silently re-sent
-        stuck_ids = (await db.execute(select(WaMessage.id).where(WaMessage.status == "sending", func.coalesce(WaMessage.sent_at, WaMessage.send_after, WaMessage.created_at) < now - timedelta(minutes=10)))).scalars().all()
+        # F-05 (restoration 2026-12-15): a message handed to the PHONE is not "stuck" after 10 minutes — the phone may be
+        # dozing. Its own command expiry decides (below / expire_unconfirmed_sms), and a late "done" still counts.
+        stuck_ids = (await db.execute(select(WaMessage.id).where(
+            WaMessage.status == "sending", WaMessage.delivery.is_distinct_from("device"),
+            func.coalesce(WaMessage.sent_at, WaMessage.send_after, WaMessage.created_at) < now - timedelta(minutes=10)))).scalars().all()
         if stuck_ids:
             await db.execute(update(WaMessage).where(WaMessage.id.in_(stuck_ids))
                              .values(status="failed", error="পাঠানোর মাঝখানে বন্ধ হয়েছিল — আবার পাঠাতে চাইলে নিজে পাঠান"))
@@ -1819,6 +1823,13 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
             await db.execute(update(InboxCommand).where(InboxCommand.msg_id.in_(stuck_ids), InboxCommand.status == "pending")
                              .values(status="cancelled", done_at=now, error="বার্তাটি ব্যর্থ হয়েছে — বাতিল"))
         # commands the phone never fetched within the alert window are retired so they do not pile up
+        # F-05: a send the phone never even fetched within the hour is shown as not sent (never silently "sending")
+        never_fetched = (await db.execute(select(InboxCommand.msg_id).where(
+            InboxCommand.status == "pending", InboxCommand.kind.in_(("sms", "reply", "owner_wa")), InboxCommand.msg_id.isnot(None),
+            InboxCommand.created_at < now - timedelta(hours=1)))).scalars().all()
+        if never_fetched:
+            await db.execute(update(WaMessage).where(WaMessage.id.in_(never_fetched), WaMessage.status == "sending")
+                             .values(status="failed", error="ফোন এক ঘণ্টায় নির্দেশটি নেয়নি — পাঠানো হয়নি, দেখে নিজে আবার পাঠান"))
         await db.execute(update(InboxCommand).where(
             InboxCommand.status == "pending", InboxCommand.created_at < now - timedelta(hours=1),
             # F-26: urgent alarms (p1/p2) wait a full day for an offline phone instead of expiring after an hour

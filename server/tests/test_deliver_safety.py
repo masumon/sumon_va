@@ -199,4 +199,6 @@ async def test_device_poll_withholds_sms_reply_when_killed(Session, monkeypatch)
         kinds = [c_["kind"] for c_ in out["commands"]]
         assert kinds == ["reply", "alert"]  # auto SMS withheld, approved + alert pass
         await s.refresh(cmds[0])
-        assert cmds[0].status == "pending"  # withheld, not fetched/lost
+        assert cmds[0].status == "cancelled"  # F-06 (restoration 2026-12-15): withheld → never sent, never lost:
+        await s.refresh(auto_m)
+        assert auto_m.status == "draft" and "খসড়া" in (auto_m.meta or {}).get("held_reason", "")  # a visible draft instead

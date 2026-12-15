@@ -613,9 +613,17 @@ async def device_poll(wait: int = Query(default=0, ge=0, le=25), dev: InboxDevic
                 m = msgs.get(c.msg_id) if c.msg_id else None
                 owner_side = bool(m and ((m.meta or {}).get("owner_approved") or (m.reason or "") in ("owner", "manual")))
                 if not owner_side:
-                    continue  # withheld: stays pending, not fetched, not sent
+                    # F-06 (restoration 2026-12-15): withheld by the stop switch → a visible draft for the owner (it used
+                    # to sit "pending" and then fail by timer, never sent and never shown)
+                    c.status, c.done_at, c.error = "cancelled", _now(), "নিজে উত্তর বন্ধ — খসড়া করা হলো"
+                    if m is not None and m.status in ("sending", "queued"):
+                        why = "নিজে উত্তর বন্ধ থাকায় পাঠানো হয়নি — খসড়া হিসেবে রাখা হলো, চাইলে নিজে পাঠান"
+                        m.status, m.error, m.send_after = "draft", why, None
+                        m.meta = {**(m.meta or {}), "held_reason": why}
+                    continue
             kept.append(c)
         rows = kept
+        await db.commit()
     for c in rows:
         if c.kind in ("sms", "reply", "owner_wa"):  # at most once: never risk double-sending on overlapping polls
             c.status = "fetched"
@@ -650,10 +658,14 @@ async def device_ack(body: AckIn, dev: InboxDevice = Depends(current_device), db
     now = _now()
     for cid in body.done:
         c = await db.get(InboxCommand, cid)
-        if c and c.status in ("pending", "fetched") and c.device_id in (None, dev.id):
+        late = bool(c and c.status in ("failed", "cancelled") and c.kind in ("sms", "reply", "owner_wa"))
+        if c and (c.status in ("pending", "fetched") or late) and c.device_id in (None, dev.id):
             c.status, c.done_at = "done", now
-            if c.kind != "alert" and c.msg_id and (m := await db.get(WaMessage, c.msg_id)) and m.status in ("sending", "queued"):
+            # F-05: the phone's "done" is the truth — a message the timer had already called failed/cancelled is sent
+            if c.kind != "alert" and c.msg_id and (m := await db.get(WaMessage, c.msg_id)) and m.status in ("sending", "queued", "failed"):
                 m.status, m.sent_at, m.delivery, m.error = "sent", now, "sent", None  # the phone really handed it to the network
+                if late:
+                    m.meta = {**(m.meta or {}), "late_ack": True}
     for cid in body.delivered:
         c = await db.get(InboxCommand, cid)
         if c and c.kind != "alert" and c.msg_id and c.device_id in (None, dev.id) and (m := await db.get(WaMessage, c.msg_id)):
@@ -666,7 +678,13 @@ async def device_ack(body: AckIn, dev: InboxDevice = Depends(current_device), db
         if c and c.status in ("pending", "fetched") and c.device_id in (None, dev.id):
             c.status, c.done_at, c.error = "failed", now, str(f.get("error") or "")[:290]
             if c.kind != "alert" and c.msg_id and (m := await db.get(WaMessage, c.msg_id)):
-                m.status, m.error = "failed", f"ফোন পাঠাতে পারেনি: {c.error}"[:290]
+                if (m.meta or {}).get("phone_fallback"):
+                    # F-07: the 24-hour WhatsApp fallback through the phone found no reply box — keep it as a visible draft
+                    why = "২৪ ঘণ্টা পেরিয়ে গেছে, ফোনেও এই চ্যাটের নোটিফিকেশন নেই — WhatsApp-এ নিজে উত্তর দিন বা মানুষটি আবার লিখলে পাঠান"
+                    m.status, m.error, m.send_after = "draft", why, None
+                    m.meta = {**(m.meta or {}), "held_reason": why}
+                else:
+                    m.status, m.error = "failed", f"ফোন পাঠাতে পারেনি: {c.error}"[:290]
     await db.commit()
     return {"ok": True}
 
@@ -1050,6 +1068,7 @@ async def device_login_telegram(body: TelegramLoginIn, request: Request, db: Asy
     text = chr(10).join([
         f'📲 "{req.name}" ফোন সুমনের ভার্চুয়াল সহকারীতে ঢুকতে চাইছে।',
         f"ফোনের পর্দায় এই কোড দেখাচ্ছে: {req.code}",
+        f"অনুরোধ এসেছে এই ইন্টারনেট ঠিকানা থেকে: {_client_ip(request)}",  # F-27: the owner sees where the request came from
         "কোড মিললে এবং আপনি নিজে চেষ্টা করলে ✅ চাপুন। না হলে ❌ চাপুন।",
         "২ মিনিট পর এটি আপনা-আপনি বাতিল হবে।",
     ])

@@ -127,6 +127,9 @@ def in_quiet_hours(limits: dict[str, Any], now: datetime) -> bool:
     return (start <= cur or cur < end) if start > end else (start <= cur < end)
 
 
+_COUNT_LOCK = asyncio.Lock()  # one process (render.yaml --workers 1): serialises the daily alert counter update
+
+
 async def _count_today(db: AsyncSession, today: str) -> int:
     raw = await flow._get_val(db, "inbox_alerts")
     day, _, n = raw.partition(":")
@@ -929,8 +932,9 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
         db.add(InboxCommand(device_id=None, kind="alert", target=target, body=with_open_marker(text, dest), msg_id=contact.id))
         await _queue_owner_whatsapp(db, cfg, text)
         today = now.strftime("%Y-%m-%d")
-        await flow._set_val(db, "inbox_alerts", f"{today}:{await _count_today(db, today) + 1}")
-        await db.commit()
+        async with _COUNT_LOCK:  # F-16: two alerts at the same moment must both count toward the daily cap
+            await flow._set_val(db, "inbox_alerts", f"{today}:{await _count_today(db, today) + 1}")
+            await db.commit()
         wake.notify()
         try:  # Phase 10b: opt-in FCM wake (OFF by default; generic text only —
             # no message words ever ride the FCM payload). Never breaks alerting.
