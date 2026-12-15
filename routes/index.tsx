@@ -430,14 +430,14 @@ export default function DashboardScreen() {
             value: !o
               ? (bn ? 'দেখা হচ্ছে…' : 'Checking…')
               : !o.enabled
-                ? (bn ? 'বন্ধ — কোনো উত্তর যাবে না, বার্তা শুধু জমা হচ্ছে' : 'Off — messages collected safely')
+                ? (bn ? 'বন্ধ — বার্তা শুধু জমা হচ্ছে। চাপুন: কোথায় নিরাপদে চালু করা যায় দেখুন' : 'Off — messages collected safely')
                 : auto
                   ? (bn ? 'চালু — নিজে উত্তর ও খসড়া দিচ্ছে' : 'On — replying automatically')
                   : (bn ? 'খসড়া মোড — আপনার অনুমোদনে উত্তর যাবে' : 'Drafts only — needs approval'),
             badge: !o ? (bn ? 'অপেক্ষা' : 'Wait') : !o.enabled ? (bn ? 'বন্ধ' : 'Off') : auto ? (bn ? 'চালু ✓' : 'On ✓') : (bn ? 'খসড়া' : 'Drafts'),
             tone: (!o ? 'neutral' : !o.enabled ? 'warning' : auto ? 'success' : 'primary') as 'success' | 'warning' | 'primary' | 'neutral',
             ok: Boolean(o?.enabled),
-            href: '/rules',
+            href: o && o.enabled && auto ? '/rules' : '/trust',  // off: go to the trust ladder (safe, step-by-step switch-on)
           },
           {
             icon: 'whatsapp' as const,

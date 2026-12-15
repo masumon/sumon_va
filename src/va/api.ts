@@ -289,6 +289,9 @@ export type ScheduledCallJob = { id: string; name: string; phone: string; channe
 export type AuditChainReport = { verified: boolean; total: number; entries: { seq: number; event: string; detail: string; hash: string }[] };
 export type MissionSession = { token: string; expires: number };
 
+export type TrustRow = { category: string; label_bn: string; as_is: number; edited: number; rejected: number; auto: number; waiting: number; stale: number; decided: number; as_is_pct: number | null; ready: boolean; auto_on: boolean };
+export type TrustReport = { by_category: TrustRow[]; overall: { as_is: number; edited: number; rejected: number; auto: number; waiting: number; stale: number; decided: number; as_is_pct: number | null }; min_decided: number; ready_pct: number; days: number; assistant_on: boolean; mode: string };
+export type LearnedExample = { contact_id: string; name: string; id: string; status: string; source: string; at: string | null; input: string; output: string; private: boolean };
 export type IdentityRef = { id: string; name: string; channel: string; key: string };
 export type IdentitySuggestion = { a: IdentityRef; b: IdentityRef; level: 'high' | 'medium'; reasons: string[] };
 export type Fact = {
@@ -440,6 +443,10 @@ export const va = {
   messageFeedback: (id: string, good: boolean) => call<{ feedback: number }>('POST', `/admin/wa/messages/${id}/feedback`, { good }),
   cleanMachineTasks: (dry_run: boolean) => call<{ count: number }>('POST', '/admin/wa/tasks/clean-machine', { dry_run }),
   undoCleanMachineTasks: () => call<{ count: number }>('POST', '/admin/wa/tasks/clean-machine/undo', {}),
+  trust: (days = 7) => call<TrustReport>('GET', `/admin/wa/trust?days=${days}`),
+  trustStart: (category: string) => call<{ auto_categories: string[] }>('POST', '/admin/wa/trust/start', { category }),
+  learned: () => call<LearnedExample[]>('GET', '/admin/wa/learned'),
+  forgetExample: (contact_id: string, example_id: string) => call<{ ok: boolean }>('POST', '/admin/wa/learned/forget', { contact_id, example_id }),
   identitySuggestions: (contactId?: string) => call<IdentitySuggestion[]>('GET', `/admin/wa/identity/suggestions${contactId ? `?cid=${encodeURIComponent(contactId)}` : ''}`),
   identityLink: (contact_ids: string[]) => call<unknown>('POST', '/admin/wa/identity/link', { contact_ids }),
   identityUnlink: (contactId: string) => call<unknown>('POST', `/admin/wa/identity/unlink/${contactId}`, {}),

@@ -701,6 +701,20 @@ async def send_evening_update(db: AsyncSession) -> bool:
     n = brain.bn_digits
     lines = [f"🌙 আজ কী কী হলো: উত্তর গেছে {n(today['sent'])}টি (AI দিয়ে {n(today['sent_ai'])}টি)"
              + (f", যায়নি {n(today['failed'])}টি" if today["failed"] else "") + "।"]
+    # Phase 2 (2026-12-16): who the assistant answered BY ITSELF today and what it said — the owner's daily check.
+    # Private/family chats show the name only, never the words.
+    from app.assistant import privacy as _privacy
+    auto_rows = (await db.execute(select(WaMessage, WaContact).join(WaContact, WaContact.id == WaMessage.contact_id)
+                                  .where(WaMessage.direction == "out", WaMessage.status == "sent", WaMessage.sent_at >= start,
+                                         WaMessage.reason.isnot(None), WaMessage.reason != "owner")
+                                  .order_by(WaMessage.sent_at.desc()).limit(30))).all()
+    auto_rows = [(m, c) for m, c in auto_rows if not (m.meta or {}).get("owner_approved")]
+    if auto_rows:
+        lines.append(f"🤖 সহকারী নিজে উত্তর দিয়েছে {n(len(auto_rows))} জনকে:")
+        for m, c in auto_rows[:6]:
+            who = c.name or (c.phone or "").split(":", 1)[-1]
+            said = "" if _privacy.is_private(c) else " — " + (_privacy.unseal(m.body) or "").replace("\n", " ")[:60]
+            lines.append(f"• {who}{said}")
     if waiting:
         names = ", ".join((c.name or c.phone.split(":", 1)[-1]) for c in waiting[:6])
         lines.append(f"⏳ এখনো আপনার উত্তরের অপেক্ষায় {n(len(waiting))} জন: {names}")

@@ -62,6 +62,20 @@ export default function MoreScreen() {
         </View>
         <AppIcon name="chevron-right" size={22} color={colors.primary} />
       </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/trust' as never)}
+        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 26, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface }, pressed && { opacity: 0.92 }]}
+      >
+        <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
+          <AppIcon name="shield-check-outline" size={24} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সহকারী কতটা ঠিক' : 'How right is the assistant'}</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{bn ? 'কত খসড়া না বদলে গেছে, কোথায় নিজে উত্তর চালু করা নিরাপদ, কী শিখেছে' : 'Accuracy, safe places to turn on, what it learned'}</Text>
+        </View>
+        <AppIcon name="chevron-right" size={22} color={colors.primary} />
+      </Pressable>
       {MENU.map((section) => (
 
         <View key={section.key} style={{ gap: 10 }}>

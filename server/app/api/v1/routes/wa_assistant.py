@@ -983,6 +983,90 @@ async def tasks(show: str = Query("open", max_length=6), db: AsyncSession = Depe
                               "proposed": t.source == "proposed", "abandoned": t.source == "abandoned"} for t, n, p in (await db.execute(stmt)).all()])
 
 
+@router.get("/admin/wa/trust", response_model=ApiResponse)
+async def trust_report(days: int = 7, db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """Phase 2 trust ladder: how often the assistant's replies went out unchanged, per kind of person (see trust.py)."""
+    from app.assistant import trust as trust_mod
+    days = max(1, min(int(days or 7), 60))
+    since = _now() - timedelta(days=days)
+    rows = (await db.execute(select(WaContact.category, WaMessage.status, WaMessage.meta)
+                             .join(WaContact, WaContact.id == WaMessage.contact_id)
+                             .where(WaMessage.direction == "out", WaMessage.created_at >= since,
+                                    WaMessage.reason.isnot(None), WaMessage.reason != "owner").limit(5000))).all()
+    cfg = await wcfg.load_config(db)
+    auto_on = {k: bool((v or {}).get("auto")) for k, v in (cfg.get("categories") or {}).items()} if (cfg.get("enabled") and cfg.get("mode") == "auto") else {}
+    data = trust_mod.summarize([(r[0], r[1], r[2]) for r in rows], auto_on)
+    data.update({"days": days, "assistant_on": bool(cfg.get("enabled")), "mode": cfg.get("mode")})
+    return ApiResponse(data=data)
+
+
+class TrustStartIn(BaseModel):
+    category: str
+
+
+@router.post("/admin/wa/trust/start", response_model=ApiResponse)
+async def trust_start(body: TrustStartIn, db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """The owner's one tap: automatic replies ON only for kinds of person that earned it; every other kind stays drafts.
+    Refused unless the chosen kind is really "ready" (enough decided drafts, >= 95% unchanged)."""
+    from app.assistant import trust as trust_mod
+    rep = (await trust_report(days=14, db=db, _a=_a)).data
+    rows = {r["category"]: r for r in rep["by_category"]}
+    target = rows.get(body.category)
+    if not target or not target["ready"]:
+        raise HTTPException(status_code=409, detail="এই ধরনে এখনো যথেষ্ট প্রমাণ নেই — আরও কিছু খসড়া দেখে অনুমোদন করুন")
+    cfg = await wcfg.load_config(db)
+    cats = {k: {"auto": bool(k == body.category or (k in rows and rows[k]["ready"] and rows[k]["auto_on"]))}
+            for k in (cfg.get("categories") or {})}
+    cats[body.category] = {"auto": True}
+    await wcfg.save_config_all(db, {"enabled": True, "mode": "auto", "categories": cats})
+    await db.commit()
+    on = [trust_mod.CATEGORY_BN.get(k, k) for k, v in cats.items() if v["auto"]]
+    return ApiResponse(data={"auto_categories": [k for k, v in cats.items() if v["auto"]]},
+                       message="সহকারী চালু — নিজে উত্তর দেবে শুধু: " + ", ".join(on) + "। বাকি সব খসড়া থাকবে।")
+
+
+@router.get("/admin/wa/learned", response_model=ApiResponse)
+async def learned_examples(limit: int = 60, db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """Phase 2 "কী শিখল": the newest examples the brain keeps (good and rejected), newest first. Private chats show no words."""
+    out: list[dict[str, Any]] = []
+    rows = (await db.execute(select(WaContact).where(WaContact.profile.isnot(None))
+                             .order_by(WaContact.last_message_at.desc().nulls_last()).limit(400))).scalars().all()
+    for c in rows:
+        private = privacy.is_private(c)
+        for ex in memory.examples_of(c.profile):
+            out.append({"contact_id": str(c.id), "name": c.name or (c.phone or "").split(":")[-1], "id": ex.get("id"),
+                        "status": ex.get("status"), "source": ex.get("source"), "at": ex.get("at"),
+                        "input": "" if private else (ex.get("input_text") or "")[:200],
+                        "output": "" if private else (ex.get("output_text") or "")[:300], "private": private})
+    out.sort(key=lambda e: e.get("at") or "", reverse=True)
+    return ApiResponse(data=out[:max(1, min(limit, 200))])
+
+
+class ForgetIn(BaseModel):
+    contact_id: uuid.UUID
+    example_id: str
+
+
+@router.post("/admin/wa/learned/forget", response_model=ApiResponse)
+async def forget_example(body: ForgetIn, db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """The owner says "this was wrong to learn": the example is marked forgotten (never reused), not erased."""
+    c = await db.get(WaContact, body.contact_id)
+    if not c:
+        raise HTTPException(status_code=404, detail="মানুষটি পাওয়া যায়নি")
+    exs = [dict(e) for e in memory.examples_of(c.profile)]  # a fresh copy, so the JSON column really sees the change
+    hit = False
+    for ex in exs:
+        if ex.get("id") == body.example_id and ex.get("status") != "forgotten":
+            ex["status"], hit = "forgotten", True
+    if not hit:
+        raise HTTPException(status_code=404, detail="উদাহরণটি পাওয়া যায়নি")
+    c.profile = memory._with_examples(dict(c.profile or {}), exs)
+    from sqlalchemy.orm.attributes import flag_modified
+    flag_modified(c, "profile")
+    await db.commit()
+    return ApiResponse(data={"ok": True}, message="ভুলে যাওয়া হয়েছে — আর ব্যবহার হবে না")
+
+
 class CleanMachineIn(BaseModel):
     dry_run: bool = False
 
