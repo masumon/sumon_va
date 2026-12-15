@@ -75,3 +75,33 @@ async def test_yesterday_s_words_of_a_family_member_are_answered(db):
     res = await f0.run(db, "ছোট ভাই গতকাল কী বলেছে?")
     assert res["intent"] == "search", res
     assert "গতকাল" in res["answer"] and "বাজার" in res["answer"]  # family included, words decrypted only for the owner
+
+
+@pytest.mark.asyncio
+async def test_same_name_on_gmail_and_whatsapp_is_asked_once_and_linked_people_show_as_one_row(db, monkeypatch):
+    from app.api.v1.routes import wa_assistant
+    from app.assistant import identity, wa_flow
+    from app.assistant.channels import alerts
+
+    told = []
+
+    async def notice(_db, txt, **k):
+        told.append(txt)
+        return True
+
+    monkeypatch.setattr(alerts, "owner_notice", notice)
+    wa = WaContact(phone="8801711000101", channel="whatsapp", name="রহিম উদ্দিন", category="business", priority=5, mode="inherit",
+                   state="assistant", is_vip=False, is_family=False, is_blocked=False, unread=1,
+                   last_message_at=datetime.now(timezone.utc) - timedelta(hours=2))
+    mail = WaContact(phone="mail:rahim@example.com", channel="email", name="রহিম উদ্দিন", category="business", priority=5,
+                     mode="inherit", state="assistant", is_vip=False, is_family=False, is_blocked=False, unread=2,
+                     last_message_at=datetime.now(timezone.utc))
+    db.add_all([wa, mail])
+    await db.commit()
+    assert await wa_flow.suggest_same_person(db, mail) and "একই মানুষ" in told[0]
+    assert not await wa_flow.suggest_same_person(db, mail)  # asked once only
+    await identity.link(db, [wa, mail], "owner", "test")
+    await db.commit()
+    out = await wa_assistant.contacts(view="all", q="", page=1, src="", db=db, _a="x")
+    rows = [i for i in out.data["items"] if "রহিম" in (i["name"] or "")]
+    assert len(rows) == 1 and rows[0]["unread"] == 3 and "WhatsApp" in rows[0]["source_label"] and "ইমেইল" in rows[0]["source_label"]

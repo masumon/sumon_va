@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant import assignments
 from app.assistant import identity
+from app.assistant import names
 from app.assistant import obligations
 from app.assistant import call_context as call_ctx
 from app.assistant import presence, privacy
@@ -1015,6 +1016,43 @@ async def _group_gate(msg_id: uuid.UUID) -> bool:
         return not skip
 
 
+async def suggest_same_person(db: AsyncSession, contact: WaContact) -> bool:
+    """Owner wish চ-১৪ (restoration 2026-12-15): one human = one chat. A number match links by itself (identity.auto_link);
+    a NAME match on another channel (e.g. "Rahim Uddin" on Gmail and "রহিম উদ্দিন" on WhatsApp) is never linked
+    blindly — two people can share a name — so the owner is asked ONCE, with one tap to make it one chat.
+    True when a suggestion went out."""
+    if not contact.name or not await identity.column_ready(db):
+        return False
+    prof = dict(contact.profile or {})
+    if prof.get("same_person_asked"):
+        return False
+    if len(await identity.person_contact_ids(db, contact)) > 1:
+        return False  # already one chat with someone
+    first = contact.name.strip().split()[0][:20]
+    pool = (await db.execute(select(WaContact).where(WaContact.id != contact.id, WaContact.channel != contact.channel,
+                                                     WaContact.is_blocked == False).limit(400))).scalars().all()  # noqa: E712
+    groups = await identity.group_contact_ids(db)
+    match = next((r for r in pool if r.id not in groups and (first.lower() in (r.name or "").lower() or names.similar(contact.name, r.name or ""))
+                  and identity.relate(contact, r).level in ("medium", "high")), None)
+    if match is None:
+        return False
+    prof["same_person_asked"] = True
+    contact.profile = prof
+    await db.commit()
+    here, there = _src_label(contact), _src_label(match)
+    await alerts.owner_notice(db, f"🔗 মনে হচ্ছে {here}-এর “{contact.name}” আর {there}-এর “{match.name}” একই মানুষ। "
+                                  "চ্যাট খুলে “একই ব্যক্তি?” অংশে “যুক্ত করুন” চাপুন — তাহলে সব মাধ্যমের কথা এক চ্যাটে আসবে।",
+                              target="p3", open_path=f"contact?id={contact.id}")
+    return True
+
+
+def _src_label(c: WaContact) -> str:
+    ch, key = c.channel or "whatsapp", (c.phone or "").lower()
+    if ch == "notif":
+        return "WhatsApp Business" if "w4b" in key else "WhatsApp" if "whatsapp" in key else "Messenger" if "orca" in key else "ফোনের অ্যাপ"
+    return {"whatsapp": "WhatsApp Business", "sms": "SMS", "email": "Gmail/ইমেইল", "telegram": "Telegram"}.get(ch, ch)
+
+
 async def process_inbound(msg_id: uuid.UUID) -> None:
     """Background job started by the webhook for each new incoming message."""
     try:
@@ -1040,6 +1078,12 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         await identity.auto_link(db, contact)  # same phone number on another channel = same human (high confidence only; logged, reversible)
     except Exception:  # noqa: BLE001 - linking must never stop a message from being processed
         logger.exception("identity auto_link failed")
+        await db.rollback()
+        contact = await db.get(WaContact, msg.contact_id)
+    try:  # owner wish চ-১৪: same name on another channel (Gmail ↔ WhatsApp) — ask him once to make it one chat
+        await suggest_same_person(db, contact)
+    except Exception:  # noqa: BLE001 - a suggestion must never stop the message
+        logger.exception("same-person suggestion failed")
         await db.rollback()
         contact = await db.get(WaContact, msg.contact_id)
     person_ids = await identity.person_contact_ids(db, contact)  # [contact.id] while nothing is linked
@@ -1939,6 +1983,19 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
             if sent_app:
                 await _set_val(db, "va_app_digest_last", today)
                 out["app_digest"] = True
+    # Owner wish চ-১১ (restoration 2026-12-15): the end-of-day "আজ কী কী হলো" update, every channel, once a day.
+    ev = app_cfg.get("notify") or {}
+    if app_cfg.get("enabled") and ev.get("evening", True) and await _get_val(db, "va_evening_last") != today:
+        eh = brain._hhmm(ev.get("evening_time", "21:00")) or 21 * 60
+        if local.hour * 60 + local.minute >= eh:
+            try:
+                sent_ev = await alerts.send_evening_update(db)
+            except Exception:  # noqa: BLE001 - an update must never break the minute tick
+                logger.exception("evening update failed")
+                await db.rollback()
+                sent_ev = False
+            await _set_val(db, "va_evening_last", today)  # once a day, even on a quiet day (nothing to tell = no message)
+            out["evening"] = bool(sent_ev)
     if cfg.get("enabled") and await _get_val(db, "wa_token_check_last") != today:
         await _set_val(db, "wa_token_check_last", today)
         await _check_token(db)

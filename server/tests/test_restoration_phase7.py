@@ -62,3 +62,38 @@ async def test_owner_state_reaches_whatsapp_business_too(db):
     assert res["intent"] == "owner_state" and "মিটিং" in res["answer"]
     for sc in ("web", "app"):
         assert (await wcfg.load_config(db, force=True, scope=sc))["status"]["key"] == "meeting"
+
+
+@pytest.mark.asyncio
+async def test_the_evening_update_tells_what_happened_today_on_every_channel(monkeypatch):
+    from datetime import datetime, timezone
+
+    from sqlalchemy import text as _text
+
+    from app.assistant.channels import alerts
+    from app.models.models import Notification
+    from app.models.wa import WaContact, WaMessage, WaTask
+
+    engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    async with engine.begin() as conn:
+        for model in (Setting, Notification, WaContact, WaMessage, WaTask):
+            await conn.run_sync(model.__table__.create)
+        await conn.execute(_text("ALTER TABLE wa_contacts ADD COLUMN person_id CHAR(32)"))
+    sent = []
+
+    async def capture(db, txt, **k):
+        sent.append(txt)
+        return True
+
+    monkeypatch.setattr(alerts, "owner_notice", capture)
+    async with async_sessionmaker(engine, expire_on_commit=False)() as s:
+        biz = WaContact(phone="8801711000099", channel="whatsapp", name="করিম", category="business", priority=3, mode="inherit",
+                        state="assistant", is_vip=False, is_family=False, is_blocked=False, unread=2)
+        s.add(biz)
+        await s.flush()
+        s.add(WaMessage(contact_id=biz.id, direction="out", channel="whatsapp", kind="text", body="জি", status="sent",
+                        created_at=datetime.now(timezone.utc), meta={"ai": True}))
+        await s.commit()
+        assert await alerts.send_evening_update(s)
+    await engine.dispose()
+    assert sent and "আজ কী কী হলো" in sent[0] and "করিম" in sent[0]  # WhatsApp Business is included

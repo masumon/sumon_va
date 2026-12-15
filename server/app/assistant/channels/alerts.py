@@ -676,6 +676,43 @@ async def digest_truth_lines(db: AsyncSession, now: datetime | None = None) -> t
     return lines, counts
 
 
+async def send_evening_update(db: AsyncSession) -> bool:
+    """Restoration 2026-12-15 (owner wish চ-১১: "সব কাজ শেষ করে নির্দিষ্ট সময় পরে আপডেট জানাতো"): one end-of-day
+    update covering EVERY channel, WhatsApp Business included — what went out, what is still waiting for him, which
+    tasks were finished and which are due tomorrow. Words of family/private chats never appear (names only)."""
+    from sqlalchemy import func, select
+
+    from app.models.wa import WaMessage, WaTask
+
+    local = brain.now_dhaka()
+    today = await yesterday_counts(db, local + timedelta(days=1))  # the window of "yesterday" seen from tomorrow = today
+    start = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    waiting = (await db.execute(select(WaContact).where(WaContact.unread > 0, WaContact.state != "done", WaContact.is_blocked == False)  # noqa: E712
+                                .order_by(WaContact.priority, WaContact.last_message_at.desc()).limit(50))).scalars().all()
+    waiting = [c for c in waiting if c.category != "spam"]
+    drafts = int((await db.execute(select(func.count()).select_from(WaMessage).where(
+        WaMessage.direction == "out", WaMessage.status == "draft"))).scalar_one())
+    done = (await db.execute(select(WaTask.title).where(WaTask.is_done == True, WaTask.done_at >= start).limit(5))).scalars().all()  # noqa: E712
+    tomorrow_end = (local + timedelta(days=2)).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    due = (await db.execute(select(WaTask.title).where(WaTask.is_done == False, WaTask.source != "abandoned",  # noqa: E712
+                                                       WaTask.due_at.isnot(None), WaTask.due_at < tomorrow_end).limit(5))).scalars().all()
+    if not any(today.values()) and not waiting and not drafts and not done and not due:
+        return False
+    n = brain.bn_digits
+    lines = [f"🌙 আজ কী কী হলো: উত্তর গেছে {n(today['sent'])}টি (AI দিয়ে {n(today['sent_ai'])}টি)"
+             + (f", যায়নি {n(today['failed'])}টি" if today["failed"] else "") + "।"]
+    if waiting:
+        names = ", ".join((c.name or c.phone.split(":", 1)[-1]) for c in waiting[:6])
+        lines.append(f"⏳ এখনো আপনার উত্তরের অপেক্ষায় {n(len(waiting))} জন: {names}")
+    if drafts:
+        lines.append(f"✍ আপনার দেখার জন্য খসড়া আছে {n(drafts)}টি।")
+    if done:
+        lines.append("✓ আজ শেষ হওয়া কাজ: " + "; ".join(t[:50] for t in done))
+    if due:
+        lines.append("📌 কাল পর্যন্ত যে কাজ আছে: " + "; ".join(t[:50] for t in due))
+    return await owner_notice(db, "\n".join(lines), target="p3", open_path="digest")
+
+
 async def send_held_digest(db: AsyncSession, cfg: dict[str, Any]) -> int:
     """Once the quiet time is over, tell the owner ONCE what was held back.
     Skips any contact who was already answered or marked done in the meantime.

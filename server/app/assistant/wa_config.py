@@ -193,7 +193,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "typing_indicator": True,
     "emoji_reactions": True,
     "f0": {"auto_send": False},  # the owner's own "tell X ..." commands: False = preview + one tap (manual), True = sent at once (auto)
-    "notify": {"urgent": True, "digest": True, "digest_time": "08:00", "all_inbound_push": False},
+    # evening/evening_time (restoration 2026-12-15, owner wish চ-১১): "আজ কী কী হলো" — one update at the end of the day.
+    "notify": {"urgent": True, "digest": True, "digest_time": "08:00", "all_inbound_push": False, "evening": True, "evening_time": "21:00"},
     "retention_days": 90,
     # Tags that mean "this person matters": their words raise the priority; client-like tags make the chat business.
     "tag_client_words": ["ক্লায়েন্ট", "গ্রাহক", "client", "customer", "কাস্টমার"],

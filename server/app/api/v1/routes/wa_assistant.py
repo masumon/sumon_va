@@ -538,7 +538,33 @@ async def contacts(view: str = Query("all", max_length=20), q: str = Query("", m
         else (WaContact.last_message_at.desc().nullslast(), (WaContact.unread > 0).desc(), WaContact.priority)
     )
     rows = (await db.execute(stmt.order_by(*order).offset((page - 1) * 30).limit(30))).all()
-    return ApiResponse(data={"items": [_contact(c, p, did, dbody) for c, p, did, dbody in rows], "total": total, "page": page})
+    # Owner wish চ-১৪ (restoration 2026-12-15): ONE row per human. Contacts linked to the same person (WhatsApp Business,
+    # SMS, Gmail, calls, Telegram…) collapse into the newest one; unread is the sum, and the row says every channel.
+    pmap: dict[Any, Any] = {}
+    try:
+        from app.assistant import identity as _identity
+
+        if await _identity.column_ready(db):
+            pmap = await _identity.person_map(db)
+    except Exception:  # noqa: BLE001 — linking is a bonus; the plain list always works
+        pmap = {}
+    items: list[dict[str, Any]] = []
+    seen_person: set[Any] = set()
+    for c, p, did, dbody in rows:
+        person = pmap.get(c.id)
+        if person is not None and person in seen_person:
+            continue  # this human is already shown by his newest channel
+        item = _contact(c, p, did, dbody)
+        if person is not None:
+            seen_person.add(person)
+            linked_ids = [k for k, v in pmap.items() if v == person]
+            if len(linked_ids) > 1:
+                linked = (await db.execute(select(WaContact).where(WaContact.id.in_(linked_ids)))).scalars().all()
+                item["unread"] = sum(int(x.unread or 0) for x in linked)
+                item["source_label"] = " · ".join(dict.fromkeys(_source_bn(x).split(" · ")[0] for x in linked))
+                item["linked_count"] = len(linked)
+        items.append(item)
+    return ApiResponse(data={"items": items, "total": total, "page": page})
 
 
 @router.get("/admin/wa/contacts/{cid}", response_model=ApiResponse)
