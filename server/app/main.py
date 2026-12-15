@@ -14,7 +14,6 @@ from app.core.ops_events import install_error_capture  # noqa: E402
 
 install_error_capture()
 from app.api.v1.router import api_router  # noqa: E402
-from app.core.admin_safety import protect_assistant_audit_logs  # noqa: E402
 from app.core.bootstrap import bootstrap_admin  # noqa: E402
 from app.core.exceptions import ABOException  # noqa: E402
 
@@ -66,7 +65,6 @@ app.include_router(api_router)
 from app.api.v1.routes.health import router as health_router  # noqa: E402
 
 app.include_router(health_router)
-app.middleware("http")(protect_assistant_audit_logs)
 
 
 @app.middleware("http")

@@ -85,45 +85,10 @@ class Settings(BaseSettings):
 
     ADMIN_NAME: str = "Admin"
 
-    # ⚠️ INHERITED & UNUSED in this codebase (audit S3, 2026-12-06): the BKASH_*, NAGAD_*,
-    # SSLCOMMERZ_*, SMS_API_*, GA4_*, VAPID_* and CLOUDINARY_* settings below — and
-    # GITHUB_ACTIONS_TOKEN further down — came with the ABO shop fork. A repo-wide grep finds
-    # no reader of any of them outside this file, and this app has no shop, payments or web-push.
-    # They are kept (owner's rule: nothing dropped) so existing Render env vars stay harmless,
-    # but do NOT set them expecting an effect, and do not build on them. The env vars this app
-    # actually reads are the ones used across app/ (DATABASE_URL, SECRET_KEY, Telegram/Resend/
-    # EMAIL_IMAP_*, AI keys in the encrypted hub store, ABO_API_BASE/ABO_INTEGRATION_TOKEN).
+    # F-22 cleanup (2026-12-15): the ABO-shop settings (bKash, Nagad, SSLCommerz, SMS OTP, GA4, web-push VAPID)
+    # had no reader anywhere and were removed. extra="ignore" above keeps old Render env vars harmless.
 
-    # bKash gateway (optional — only needed if bKash API integration is active)
-    BKASH_APP_KEY: str = ""
-    BKASH_APP_SECRET: str = ""
-    BKASH_USERNAME: str = ""
-    BKASH_PASSWORD: str = ""
-    BKASH_API_URL: str = "https://tokenized.sandbox.bka.sh/v1.2.0-beta"
-    BKASH_CALLBACK_URL: str = ""
-
-    # Nagad gateway (optional)
-    NAGAD_MERCHANT_ID: str = ""
-    NAGAD_MERCHANT_KEY: str = ""
-    NAGAD_API_URL: str = "https://sandbox.mynagad.com:10080/remote-payment-gateway-1.0"
-    NAGAD_CALLBACK_URL: str = ""
-    NAGAD_MERCHANT_NUMBER: str = ""
-
-    # SSLCommerz (optional)
-    SSLCOMMERZ_STORE_ID: str = ""
-    SSLCOMMERZ_STORE_PASSWORD: str = ""
-    SSLCOMMERZ_IS_SANDBOX: bool = True
-
-    # SMS OTP (optional — GreenWeb / BulkSMS)
-    SMS_API_URL: str = ""
-    SMS_API_KEY: str = ""
-
-    # GA4 Data API (optional — admin Visitor Analytics tab)
-    GA4_PROPERTY_ID: str = ""
-    GA4_CLIENT_EMAIL: str = ""
-    GA4_PRIVATE_KEY: str = ""
-
-    # Frontend URL for payment callbacks
+    # Old website address (kept: a few e-mail/backup links still read it). The Telegram webhook uses PUBLIC_API_URL.
     FRONTEND_URL: str = "https://va-api.aboenterprise.com"
     # Restoration 2026-12-15: THIS server's own public address, used for the Telegram webhook. Kept apart from
     # FRONTEND_URL, which the ABO fork used for the website (a stale value there sent Telegram's button presses away).
@@ -140,11 +105,6 @@ class Settings(BaseSettings):
     @property
     def device_passkey_origins(self) -> list[str]:
         return [o.strip() for o in self.DEVICE_PASSKEY_ANDROID_ORIGINS.split(",") if o.strip()]
-
-    # Offer notifications (Web Push). Generate once with: python scripts/generate_vapid_keys.py
-    VAPID_PUBLIC_KEY: str = ""
-    VAPID_PRIVATE_KEY: str = ""
-    VAPID_SUBJECT: str = "mailto:info@aboenterprise.com"
 
     # Separate admin site, e.g. https://admin.aboenterprise.com. Empty = admin stays on the main site
     # (/sumon) exactly as before; setting it switches on the admin origin for CORS, passkeys, e-mail links

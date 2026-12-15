@@ -1,4 +1,7 @@
-"""Audit S1 (2026-12-06): the two routers that were never mounted — and the live helpers inside one of them.
+"""Audit S1 (2026-12-06), F-22 cleanup (2026-12-15): the dead website login routes are deleted; the live
+sign-in lockout helpers now live in app/core/login_guard.py.
+
+Original note — the two routers that were never mounted, and the live helpers inside one of them.
 
 `routes/auth.py` and `routes/passkeys.py` are NOT mounted (nothing includes them in
 `app/main.py` / `app/api/v1/router.py`), so their routes answer 404 in production. But
@@ -10,7 +13,7 @@ These tests pin both halves of that trap:
 """
 import itertools
 
-from app.api.v1.routes import auth as auth_routes
+from app.core import login_guard as auth_routes
 
 _ip_counter = itertools.count(1)
 

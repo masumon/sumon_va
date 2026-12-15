@@ -31,7 +31,7 @@ from app.assistant import wa_flow as flow
 from app.assistant.channels import alerts, email_filter, imap_mail, phone_login, telegram, wake
 from app.assistant.channels.ingest import ingest
 from app.assistant.wa_send import SendError
-from app.api.v1.routes.auth import _client_ip, _clear_failures, _is_locked, _record_failure, _register_account_failure
+from app.core.login_guard import _client_ip, _clear_failures, _is_locked, _record_failure, _register_account_failure
 from app.core.admin_security import LOCK_MINUTES, is_locked as account_locked, verify_totp_once
 from app.core.security import verify_password
 from app.core.config import settings

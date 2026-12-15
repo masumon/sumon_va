@@ -1,5 +1,2 @@
-# Import canonical master models so they are registered on Base.metadata
-# whenever the model package is initialized (including Alembic env.py).
-from app.models.customer import Customer
-
-__all__ = ["Customer"]
+# The live models register on Base.metadata when their modules are imported (app.models.models, app.models.wa).
+# F-22 cleanup (2026-12-15): the ghost `Customer` shop model was removed.

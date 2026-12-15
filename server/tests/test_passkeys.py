@@ -35,7 +35,8 @@ def test_b64u_round_trip():
 
 @pytest.mark.asyncio
 async def test_login_options_shape():
-    r = await pk.login_options(_req("https://www.aboenterprise.com"), kind="admin")
-    o = r.data["options"]
+    rp_id, _origins = pk._rp(_req("https://www.aboenterprise.com"))
+    r = pk._login_options(rp_id, "login:admin")
+    o = r["options"]
     assert o["rpId"].endswith("aboenterprise.com") and o["challenge"] and o["userVerification"] == "required"
-    assert pk._read_challenge(r.data["token"], "login:admin") == pk._unb64u(o["challenge"])
+    assert pk._read_challenge(r["token"], "login:admin") == pk._unb64u(o["challenge"])

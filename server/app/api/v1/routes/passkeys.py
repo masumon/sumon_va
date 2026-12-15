@@ -1,40 +1,24 @@
-"""Passkeys — sign in with fingerprint / face / phone screen lock (WebAuthn).
+"""Passkey helpers (WebAuthn) for the phone's fingerprint/face sign-in in `routes/inbox.py`.
 
-⚠️ UNMOUNTED — this router is NOT live (audit S1, 2026-12-06). `app/main.py` and
-`app/api/v1/router.py` never include it, so these routes answer 404 in production; the phone
-app's passkey sign-in lives in the device routes (`routes/inbox.py`). This module is kept for a
-possible future web sign-in and is unit-tested standalone — do not mistake it for a live path.
-It also borrows `_set_session_cookie` from the equally unmounted `routes/auth.py`; see the
-warning at the top of that file before touching either.
-
-Admins and customers can add a passkey after a normal sign-in, then sign in with
-one touch. Password + 2FA (admins) and e-mail code (customers) stay as fallback.
-
-Challenges are stateless: each options call returns a short-lived signed token
-holding the challenge, which the verify call must send back (works with any
-number of workers and across restarts). Only the public key is stored.
+F-22 cleanup (2026-12-15): the website-era admin/customer passkey routes that were never mounted
+are deleted; only the helpers the live phone sign-in uses remain (options, verify, list, public view).
+Challenges are stateless: each options call returns a short-lived signed token holding the
+challenge, which the verify call must send back. Only the public key is stored.
 """
 from __future__ import annotations
 
 import base64
-import uuid
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import HTTPException, Request, status
 from jose import JWTError, jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.database import get_db
-from app.core.rate_limit import rate_limit
-from app.core.security import create_access_token, create_customer_token, require_admin, require_customer
-from app.models.models import AdminUser, Passkey
-from app.schemas.schemas import ApiResponse
-
-router = APIRouter(prefix="/passkeys", tags=["passkeys"])
+from app.models.models import Passkey
 
 _CHALLENGE_MINUTES = 5
 
@@ -150,45 +134,6 @@ async def _register_verify(request: Request | None, db: AsyncSession, owner_type
     return _public(pk)
 
 
-@router.post("/admin/register/options", response_model=ApiResponse)
-async def admin_register_options(request: Request, admin_id: str = Depends(require_admin), db: AsyncSession = Depends(get_db)):
-    user = (await db.execute(select(AdminUser).where(AdminUser.id == uuid.UUID(admin_id)))).scalar_one_or_none()
-    if not user:
-        raise HTTPException(status_code=404, detail="Admin not found")
-    return ApiResponse(data=await _register_options(request, db, "admin", admin_id, user.email, user.name or user.email))
-
-
-@router.post("/admin/register/verify", response_model=ApiResponse)
-async def admin_register_verify(request: Request, payload: RegisterVerifyIn, admin_id: str = Depends(require_admin), db: AsyncSession = Depends(get_db)):
-    return ApiResponse(data=await _register_verify(request, db, "admin", admin_id, payload), message="Passkey added")
-
-
-@router.get("/admin", response_model=ApiResponse)
-async def admin_list(admin_id: str = Depends(require_admin), db: AsyncSession = Depends(get_db)):
-    return ApiResponse(data=[_public(p) for p in await _owner_passkeys(db, "admin", admin_id)])
-
-
-@router.delete("/admin/{passkey_id}", response_model=ApiResponse)
-async def admin_delete(passkey_id: uuid.UUID, admin_id: str = Depends(require_admin), db: AsyncSession = Depends(get_db)):
-    p = (await db.execute(select(Passkey).where(Passkey.id == passkey_id, Passkey.owner_type == "admin",
-                                                Passkey.owner_ref == admin_id))).scalar_one_or_none()
-    if not p:
-        raise HTTPException(status_code=404, detail="Not found")
-    p.is_deleted = True
-    await db.commit()
-    return ApiResponse(message="Passkey removed")
-
-
-@router.post("/customer/register/options", response_model=ApiResponse)
-async def customer_register_options(request: Request, customer: str = Depends(require_customer), db: AsyncSession = Depends(get_db)):
-    return ApiResponse(data=await _register_options(request, db, "customer", customer, customer, customer))
-
-
-@router.post("/customer/register/verify", response_model=ApiResponse)
-async def customer_register_verify(request: Request, payload: RegisterVerifyIn, customer: str = Depends(require_customer), db: AsyncSession = Depends(get_db)):
-    return ApiResponse(data=await _register_verify(request, db, "customer", customer, payload), message="Passkey added")
-
-
 # ── Sign in with a passkey ───────────────────────────────────────────────────
 class LoginVerifyIn(BaseModel):
     token: str = Field(..., max_length=2000)
@@ -226,35 +171,3 @@ async def _login_verify(db: AsyncSession, token: str, credential: dict, purpose:
     pk.last_used_at = datetime.now(timezone.utc)
     return pk
 
-
-@router.post("/login/options", response_model=ApiResponse, dependencies=[Depends(rate_limit("passkey_opts", 30, 600))])
-async def login_options(request: Request, kind: str = "admin"):
-    if kind not in ("admin", "customer"):
-        raise HTTPException(status_code=400, detail="bad kind")
-    rp_id, _ = _rp(request)
-    return ApiResponse(data=_login_options(rp_id, f"login:{kind}"))
-
-
-@router.post("/login/verify", response_model=ApiResponse, dependencies=[Depends(rate_limit("passkey_login", 30, 600))])
-async def login_verify(request: Request, response: Response, payload: LoginVerifyIn, kind: str = "admin", db: AsyncSession = Depends(get_db)):
-    if kind not in ("admin", "customer"):
-        raise HTTPException(status_code=400, detail="bad kind")
-    rp_id, origins = _rp(request)
-    pk = await _login_verify(db, payload.token, payload.credential, f"login:{kind}", kind, rp_id, origins)
-
-    if kind == "customer":
-        await db.commit()
-        return ApiResponse(data={"verified": True, "phone": pk.owner_ref, "access_token": create_customer_token(pk.owner_ref)}, message="Signed in")
-
-    user = (await db.execute(select(AdminUser).where(AdminUser.id == uuid.UUID(pk.owner_ref), AdminUser.is_active == True))).scalar_one_or_none()  # noqa: E712
-    if not user:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="এই অ্যাকাউন্ট সক্রিয় নেই।")
-    user.failed_login_count = 0
-    user.locked_until = None
-    user.last_login = datetime.now(timezone.utc)
-    token = create_access_token(str(user.id), extra={"tv": int(user.token_version or 0)})
-    await db.commit()
-    from app.api.v1.routes.auth import _set_session_cookie
-
-    _set_session_cookie(request, response, token)
-    return ApiResponse(data={"access_token": token, "mfa_setup_required": False}, message="Login successful")

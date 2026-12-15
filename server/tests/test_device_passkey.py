@@ -57,7 +57,7 @@ async def make_dev(s, user):
 @pytest.fixture(autouse=True)
 def clean_state(monkeypatch):
     ib._otp_fail.clear()
-    from app.api.v1.routes import auth as auth_routes
+    from app.core import login_guard as auth_routes
     auth_routes._login_failures.clear()
     sent = {"mail": [], "tg": []}
 
