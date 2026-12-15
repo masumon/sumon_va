@@ -108,6 +108,8 @@ export type Message = {
   via?: string | null;
   /** মালিকের রায়: ১ = 👍, -১ = 👎 (সহকারীর উত্তরে)। */
   feedback?: number | null;
+  /** ৪৮ ঘণ্টার পুরোনো খসড়া নিজে সরানো হয়েছে (মোছা হয়নি)। */
+  stale?: boolean;
   /** "private" = পরিবারের/ব্যক্তিগত ভয়েস ইচ্ছা করে লেখা হয়নি (গোপন রাখা)। */
   transcribe_skipped?: string | null;
 };
@@ -436,6 +438,8 @@ export const va = {
   confirmTask: (id: string) => call<unknown>('POST', `/admin/wa/tasks/${id}/confirm`, {}),
   taskProgress: (id: string, d: { status?: string; progress?: string; blocker?: string }) => call<unknown>('POST', `/admin/wa/tasks/${id}/progress`, d),
   messageFeedback: (id: string, good: boolean) => call<{ feedback: number }>('POST', `/admin/wa/messages/${id}/feedback`, { good }),
+  cleanMachineTasks: (dry_run: boolean) => call<{ count: number }>('POST', '/admin/wa/tasks/clean-machine', { dry_run }),
+  undoCleanMachineTasks: () => call<{ count: number }>('POST', '/admin/wa/tasks/clean-machine/undo', {}),
   identitySuggestions: (contactId?: string) => call<IdentitySuggestion[]>('GET', `/admin/wa/identity/suggestions${contactId ? `?cid=${encodeURIComponent(contactId)}` : ''}`),
   identityLink: (contact_ids: string[]) => call<unknown>('POST', '/admin/wa/identity/link', { contact_ids }),
   identityUnlink: (contactId: string) => call<unknown>('POST', `/admin/wa/identity/unlink/${contactId}`, {}),

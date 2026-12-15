@@ -11,6 +11,7 @@ import { useLoad } from '../src/va/hooks';
 import { Hero, HeroStat } from '../src/va/Hero';
 import { Page, Status } from '../src/va/Page';
 import { num } from '../src/va/bd';
+import { MachineTaskCleanup } from '../src/va/MachineTaskCleanup';
 
 type TaskTab = 'today' | 'late' | 'proposed' | 'done';
 const STATES = ['in_progress', 'blocked', 'delayed', 'completed'] as const;
@@ -94,7 +95,7 @@ export default function TasksScreen() {
         subtitle={late ? (bn ? `${num(late, true)}টি কাজের সময় পার হয়ে গেছে` : `${late} overdue`) : (bn ? 'আজ আগে যা করবেন, এখানে সাজানো আছে' : 'What to do first today')}
       >
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <HeroStat value={formatBangladeshNumber(confirmedOpen.length, language)} label={bn ? 'আজকের বাকি' : 'Today'} />
+          <HeroStat value={formatBangladeshNumber(confirmedOpen.length, language)} label={bn ? 'খোলা কাজ' : 'Open'} />
           <HeroStat value={formatBangladeshNumber(proposedOpen.length, language)} label={bn ? 'অপেক্ষমাণ' : 'Waiting'} />
           <HeroStat value={formatBangladeshNumber(late || lateRows.length, language)} label={bn ? 'দেরি' : 'Late'} />
         </View>
@@ -108,6 +109,7 @@ export default function TasksScreen() {
           </View>
         </View>
       </Hero>
+      <MachineTaskCleanup onChanged={() => { void open.reload(); void done.reload(); void ov.reload(); }} />
       <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary, paddingHorizontal: 4 }}>{bn ? 'কী করবেন? শেষ হলে গোল চিহ্নে চাপুন। নতুন কাজ যোগ করতে নিচের “+ কাজ” বোতামে চাপুন।' : 'Tap the circle when done. Tap “+ Task” below to add a new one.'}</Text>
 
       {/* Compact Quick-Add Task Row (always reachable, highlighted when FAB tapped) */}
@@ -166,7 +168,7 @@ export default function TasksScreen() {
       {/* 4 Demo Filter Pills: আজ · দেরি · অপেক্ষমাণ · শেষ */}
       <View style={{ flexDirection: 'row', gap: 6 }}>
         {[
-          { k: 'today' as TaskTab, bn: `আজ (${num(confirmedOpen.length, true)})`, en: `Today (${confirmedOpen.length})` },
+          { k: 'today' as TaskTab, bn: `খোলা (${num(confirmedOpen.length, true)})`, en: `Open (${confirmedOpen.length})` },
           { k: 'late' as TaskTab, bn: `দেরি (${num(lateRows.length, true)})`, en: `Late (${lateRows.length})` },
           { k: 'proposed' as TaskTab, bn: `অপেক্ষমাণ (${num(proposedOpen.length, true)})`, en: `Waiting (${proposedOpen.length})` },
           { k: 'done' as TaskTab, bn: `শেষ (${num(doneRows.length, true)})`, en: `Done (${doneRows.length})` },

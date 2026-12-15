@@ -793,6 +793,7 @@ function Bubble({
                 ? ''
                 : ` · ${bn ? (m.delivery === 'read' ? 'দেখেছে' : m.delivery === 'delivered' ? 'পৌঁছেছে' : st.bn) : (m.delivery === 'read' ? 'Read' : m.delivery === 'delivered' ? 'Delivered' : st.en)}`}
               {m.tag ? ` · ${m.tag}` : ''}
+              {m.stale ? (bn ? ' · পুরোনো খসড়া, নিজে সরানো হয়েছে' : ' · old draft, set aside') : ''}
             </Text>
             <Ticks m={m} />
           </View>

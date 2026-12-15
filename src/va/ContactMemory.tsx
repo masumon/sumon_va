@@ -225,6 +225,18 @@ export function ContactMemory({ contactId }: { contactId: string }) {
 /** মালিক যাদের "আলাদা মানুষ" বলেছেন — আর জিজ্ঞেস করা হবে না (এই ফোনে মনে থাকে)। */
 const PREF_NOT_SAME = 'pref:identity_not_same';
 
+/** ফোনের নোটিফিকেশন থেকে আসা চ্যাটের আসল অ্যাপের নাম ("notif:<package>:<নাম>")। */
+const APP_NAMES: Record<string, string> = {
+  'com.whatsapp.w4b': 'WhatsApp Business', 'com.whatsapp': 'WhatsApp', 'com.facebook.orca': 'Messenger',
+  'com.facebook.katana': 'Facebook', 'com.instagram.android': 'Instagram', 'org.telegram.messenger': 'Telegram',
+  'com.imo.android.imoim': 'imo', 'com.viber.voip': 'Viber', 'com.google.android.gm': 'Gmail',
+};
+function appNameOf(key: string): string | null {
+  if (!key.startsWith('notif:')) return null;
+  const pkg = key.slice(6).split(':')[0] ?? '';
+  return APP_NAMES[pkg] ?? null;
+}
+
 export function SamePersonBanner({ contactId }: { contactId: string }) {
   const { bn, colors } = useKit();
   const { showSnackbar } = useAppFeedback();
@@ -243,7 +255,7 @@ export function SamePersonBanner({ contactId }: { contactId: string }) {
   const first = mine[0];
   if (!first) return null;
   const other = first.a.id === contactId ? first.b : first.a;
-  const where = (CHANNEL as Record<string, { bn: string; en: string }>)[other.channel]?.[bn ? 'bn' : 'en'] ?? other.channel;
+  const where = appNameOf(other.key) ?? (CHANNEL as Record<string, { bn: string; en: string }>)[other.channel]?.[bn ? 'bn' : 'en'] ?? other.channel;
   const doLink = async (x: IdentitySuggestion) => {
     setBusy(true);
     try {

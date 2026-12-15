@@ -7,6 +7,8 @@ Nothing happens until the owner switches the assistant on in the panel.
 """
 from __future__ import annotations
 
+import json
+
 import hashlib
 import hmac
 import logging
@@ -187,7 +189,7 @@ def _message(m: WaMessage) -> dict[str, Any]:
     return {"id": str(m.id), "wa_id": m.wa_id, "direction": m.direction, "kind": m.kind, "body": privacy.unseal(m.body), "transcript": privacy.unseal(m.transcript), "status": m.status,
             "reason": m.reason, "delivery": m.delivery, "error": m.error, "feedback": m.feedback, "created_at": _iso(m.created_at),
             "send_after": _iso(m.send_after), "note": meta.get("note"), "ai": meta.get("ai"), "tag": _tag(m),
-            "held_reason": meta.get("held_reason"), "decision": meta.get("decision"),
+            "held_reason": meta.get("held_reason"), "decision": meta.get("decision"), "stale": bool(meta.get("stale")),
             "media_id": meta.get("media_id"), "reaction": meta.get("reaction"),
             # মিডিয়ার মেয়াদ/ধরন/আকার — meta-তেই আগে থেকে আছে (schema বদল নয়);
             # অ্যাপ এগুলো দিয়ে মেয়াদ-শেষ অবস্থা আগেই সৎভাবে দেখাতে পারে।
@@ -452,12 +454,23 @@ async def pending_work(db: AsyncSession = Depends(get_db), _a: str = Depends(own
                       "title": n.title, "detail": (n.body or "")[:200],
                       "priority": None, "due_at": None, "created_at": _iso(n.created_at),
                       "late": False, "long_overdue": False, "proposed": False, "unread": None})
-    counts = {"waiting": waiting, "urgent": urgent, "held": len(active_held), "drafts": len(drafts_rows), "queued": queued,
-              "failed_24h": len(failed_rows), "tasks_open": len(open_tasks), "tasks_proposed": len(tasks_proposed),
-              "tasks_late": len(tasks_late), "tasks_long_overdue": len(tasks_long), "tasks_abandoned": tasks_abandoned,
+    # B-3 (2026-12-16): the lists above are capped for the screen; the COUNTS are real database counts, so this page
+    # and the home page ("বাকি কাজ") can never disagree again.
+    _open_t = (WaTask.is_done == False, WaTask.source != "abandoned")  # noqa: E712
+    n_drafts = (await db.execute(select(func.count()).select_from(WaMessage).where(WaMessage.direction == "out", WaMessage.status == "draft"))).scalar_one()
+    n_failed = (await db.execute(select(func.count()).select_from(WaMessage).where(WaMessage.direction == "out", WaMessage.status == "failed",
+                                                                                   WaMessage.created_at >= day_ago))).scalar_one()
+    n_open = (await db.execute(select(func.count()).select_from(WaTask).where(*_open_t))).scalar_one()
+    n_proposed = (await db.execute(select(func.count()).select_from(WaTask).where(WaTask.is_done == False, WaTask.source == "proposed"))).scalar_one()  # noqa: E712
+    n_late = (await db.execute(select(func.count()).select_from(WaTask).where(*_open_t, WaTask.due_at.isnot(None), WaTask.due_at < now))).scalar_one()
+    n_long = (await db.execute(select(func.count()).select_from(WaTask).where(*_open_t, WaTask.due_at.isnot(None),
+                                                                               WaTask.due_at < now - timedelta(days=3)))).scalar_one()
+    counts = {"waiting": waiting, "urgent": urgent, "held": len(active_held), "drafts": n_drafts, "queued": queued,
+              "failed_24h": n_failed, "tasks_open": n_open, "tasks_proposed": n_proposed,
+              "tasks_late": n_late, "tasks_long_overdue": n_long, "tasks_abandoned": tasks_abandoned,
               "suggestions": len(suggestions),
               # held people are (almost always) already inside "waiting", so they are not added again here.
-              "total": waiting + len(drafts_rows) + len(failed_rows) + len(open_tasks) + len(suggestions)}
+              "total": waiting + n_drafts + n_failed + n_open + len(suggestions)}
     return ApiResponse(data={"counts": counts, "items": items})
 
 
@@ -963,11 +976,58 @@ async def tasks(show: str = Query("open", max_length=6), db: AsyncSession = Depe
         stmt = stmt.where((WaTask.is_done == True) | (WaTask.source == "abandoned"))  # noqa: E712
     else:  # open: abandoned tasks are closed, not open work
         stmt = stmt.where(WaTask.is_done == False, WaTask.source != "abandoned")  # noqa: E712
-    stmt = stmt.order_by(WaTask.due_at.asc().nullslast(), WaTask.created_at.desc()).limit(100)
+    stmt = stmt.order_by(WaTask.due_at.asc().nullslast(), WaTask.created_at.desc()).limit(500)
     return ApiResponse(data=[{"id": str(t.id), "title": t.title, "due_at": _iso(t.due_at), "is_done": t.is_done, "source": t.source,
                               "contact_id": str(t.contact_id) if t.contact_id else None, "who": n or p, "contact_name": n,
                               "late": bool(t.due_at and not t.is_done and _aw(t.due_at) < _now()),
                               "proposed": t.source == "proposed", "abandoned": t.source == "abandoned"} for t, n, p in (await db.execute(stmt)).all()])
+
+
+class CleanMachineIn(BaseModel):
+    dry_run: bool = False
+
+
+MACHINE_CLEANUP_KEY = "task_machine_cleanup"
+
+
+@router.post("/admin/wa/tasks/clean-machine", response_model=ApiResponse)
+async def clean_machine_tasks(body: CleanMachineIn, db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """B-2 (2026-12-16): open tasks the ASSISTANT made from a one-way sender (bank/OTP/notifier SMS) are closed as
+    "abandoned" — never deleted, never the owner's own tasks — and the list is kept so one tap undoes it."""
+    from app.assistant import wa_brain as _brain
+    rows = (await db.execute(select(WaTask, WaContact).join(WaContact, WaContact.id == WaTask.contact_id)
+                             .where(WaTask.is_done == False, WaTask.source.in_(("proposed", "ai"))))).all()  # noqa: E712
+    junk = [(t, c) for t, c in rows if _brain.is_one_way_sms(c)]
+    if body.dry_run:
+        return ApiResponse(data={"count": len(junk)})
+    saved = [{"id": str(t.id), "source": t.source} for t, _c in junk]
+    for t, _c in junk:
+        t.source = "abandoned"
+    if saved:
+        await flow._set_val(db, MACHINE_CLEANUP_KEY, json.dumps({"at": _now().isoformat(timespec="seconds"), "items": saved}))
+    await db.commit()
+    return ApiResponse(data={"count": len(saved)}, message=f"{len(saved)}টি যন্ত্র-বার্তার কাজ সরানো হয়েছে")
+
+
+@router.post("/admin/wa/tasks/clean-machine/undo", response_model=ApiResponse)
+async def undo_clean_machine_tasks(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    raw = await flow._get_val(db, MACHINE_CLEANUP_KEY)
+    try:
+        items = (json.loads(raw) if raw else {}).get("items") or []
+    except (ValueError, AttributeError):
+        items = []
+    back = 0
+    for it in items:
+        try:
+            t = await db.get(WaTask, uuid.UUID(str(it.get("id"))))
+        except ValueError:
+            continue
+        if t and t.source == "abandoned" and not t.is_done:
+            t.source = str(it.get("source") or "proposed")[:10]
+            back += 1
+    await flow._set_val(db, MACHINE_CLEANUP_KEY, json.dumps({"items": []}))
+    await db.commit()
+    return ApiResponse(data={"count": back}, message=f"{back}টি কাজ ফেরানো হয়েছে")
 
 
 @router.post("/admin/wa/tasks", response_model=ApiResponse)

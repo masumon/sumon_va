@@ -54,7 +54,7 @@ export default function PendingScreen() {
       <Hero icon="clipboard-list-outline" title={bn ? 'বাকি কাজ' : 'Pending work'} subtitle={bn ? 'আগে জরুরি ও আটকে থাকাগুলো দেখুন, তারপর বাকিগুলো।' : 'Waiting and urgent first, then the rest.'}>
         {data?.total !== null && data?.total !== undefined ? (
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <HeroStat value={formatBangladeshNumber(data.total, language)} label={bn ? 'মোট বাকি' : 'Total pending'} />
+            <HeroStat value={formatBangladeshNumber(data.total, language)} label={bn ? 'সব মিলিয়ে (বার্তা + কাজ)' : 'All (messages + tasks)'} />
             <HeroStat value={formatBangladeshNumber(data.sections.held.count ?? 0, language)} label={bn ? 'আটকে থাকা' : 'Held'} />
             <HeroStat value={formatBangladeshNumber(data.sections.tasks.count ?? 0, language)} label={bn ? 'খোলা কাজ' : 'Open tasks'} />
           </View>

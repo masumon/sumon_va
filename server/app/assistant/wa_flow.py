@@ -35,6 +35,7 @@ from app.models.models import Notification, Setting
 from app.models.wa import InboxCommand, WaContact, WaMessage, WaNote, WaTask
 
 logger = logging.getLogger(__name__)
+STALE_DRAFT_HOURS = 48  # B-4: older drafts are set aside (kept, marked stale)
 WINDOW = timedelta(hours=24)
 PRIO_LABEL = {1: "জরুরি", 2: "টাকা/পরিবার", 3: "নতুন কাজ", 4: "বিরক্ত/বারবার", 5: "সাধারণ"}
 
@@ -1388,7 +1389,8 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         except Exception:  # noqa: BLE001
             _skipped.append("payment_check")  # F-23: a silently skipped step is named in the trace
             pass
-        if not private:  # what a contact says about themselves, kept as an INFERRED fact — WhatsApp Business too (task 12, 2026-12-15)
+        # A one-way sender (bank/OTP/notifier SMS) is a machine: it never gives the owner a task or a fact about a person (B-2, 2026-12-16).
+        if not private and not one_way:  # what a contact says about themselves, kept as an INFERRED fact — WhatsApp Business too (task 12, 2026-12-15)
             try:
                 for line in extract_mod.extract(text_in):
                     prof, fact, _why = memory.add(contact.profile, line, "ai", f"msg:{msg.id}", "low", now)
@@ -1397,7 +1399,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                         d.note = (d.note + " · " if d.note else "") + "নতুন তথ্য মনে রাখা হয়েছে (অনুমান, নিশ্চিত করুন)"
             except Exception:  # noqa: BLE001 - learning facts must never break the reply flow
                 logger.warning("fact extraction failed", exc_info=True)
-        for cand in [c for c in assignments.detect(text_in, now) if c["confidence"] in ("high", "medium")]:  # only PROPOSED: the owner confirms
+        for cand in ([] if one_way else [c for c in assignments.detect(text_in, now) if c["confidence"] in ("high", "medium")]):  # only PROPOSED: the owner confirms
             title = assignments.proposal_title(contact, cand["title_body"], private)
             if title not in open_titles:
                 task = WaTask(contact_id=contact.id, title=title, due_at=cand["due_at"], source=assignments.PROPOSED)
@@ -1406,7 +1408,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 await task_details.set_details(db, task.id, status="proposed", source_msg_id=msg.id, confidence=cand["confidence"], assigner_contact_id=contact.id)
                 open_titles.add(title)
                 d.note = (d.note + " · " if d.note else "") + "কাজের অনুরোধ ধরা হয়েছে (প্রস্তাবিত, নিশ্চিত করুন)"
-        ob = obligations.detect(text_in, cfg, now)  # domains 3/6: an official matter (dated or undated) or a DATED invitation is not forgotten
+        ob = None if one_way else obligations.detect(text_in, cfg, now)  # domains 3/6: an official matter (dated or undated) or a DATED invitation is not forgotten
         if ob and (ob["due_at"] is not None or ob["kind"] == "official"):
             title = obligations.proposal_title(contact, ob["kind"], text_in, private)
             if title not in open_titles:
@@ -1436,7 +1438,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         msg.meta = {**(msg.meta or {}), "notified": True, "notified_p": d.priority}
         if call_insight:
             msg.meta = {**msg.meta, "call_alert": {"p": d.priority, "n": call_insight.attempts_burst}}
-    for t in d.tasks[:3]:
+    for t in ([] if one_way else d.tasks[:3]):
         is_cb = "কলব্যাক করুন" in t["title"]
         if t["title"] not in open_titles and not (is_cb and any("কলব্যাক করুন" in o for o in open_titles)):
             due = brain._parse_dt(t.get("due")) if t.get("due") else None
@@ -1847,6 +1849,17 @@ async def _expire_status_if_due(db: AsyncSession, c: dict[str, Any], scope: str,
     return False
 
 
+async def set_aside_stale_drafts(db: AsyncSession, now: datetime) -> int:
+    """B-4: drafts older than STALE_DRAFT_HOURS become "discarded" + meta.stale (kept in the thread, never deleted)."""
+    cut = now - timedelta(hours=STALE_DRAFT_HOURS)
+    rows = (await db.execute(select(WaMessage).where(WaMessage.direction == "out", WaMessage.status == "draft",
+                                                     WaMessage.created_at < cut).limit(200))).scalars().all()
+    for m in rows:
+        m.status = "discarded"
+        m.meta = {**(m.meta or {}), "stale": True, "stale_at": now.isoformat(timespec="seconds")}
+    return len(rows)
+
+
 async def run_cron(db: AsyncSession) -> dict[str, Any]:
     cfg = await wcfg.load_config(db, force=True, scope="web")  # digest / token checks below belong to the website's WhatsApp
     app_cfg = await wcfg.load_config(db, force=True, scope="app")
@@ -2002,6 +2015,11 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
     if cfg.get("enabled") and await _get_val(db, "wa_token_check_last") != today:
         await _set_val(db, "wa_token_check_last", today)
         await _check_token(db)
+    # B-4 (2026-12-16): a draft nobody looked at for 48 h is out of context — approving it days later would answer a
+    # conversation that has moved on. It is set aside as "discarded" with stale=True (kept in the thread, never deleted).
+    n_stale = await set_aside_stale_drafts(db, now)
+    if n_stale:
+        out["stale_drafts"] = n_stale
     if await _get_val(db, "wa_purge_last") != today:
         purged = 0
         for scope_cfg, on_scope in ((cfg, WaContact.channel == "whatsapp"), (app_cfg, WaContact.channel != "whatsapp")):
