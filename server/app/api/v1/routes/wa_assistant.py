@@ -1213,11 +1213,19 @@ async def _identity_ready(db: AsyncSession) -> None:
 
 
 @router.get("/admin/wa/identity/suggestions", response_model=ApiResponse)
-async def identity_suggestions(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
-    """People who may be the SAME human on different channels. Medium confidence = only a suggestion, the owner decides."""
+async def identity_suggestions(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER)), cid: uuid.UUID | None = None):
+    """People who may be the SAME human on different channels. Medium confidence = only a suggestion, the owner decides.
+    `cid` (one open chat): only pairs with that person — the global list is capped at 50, so a busy inbox used to hide them."""
     await _identity_ready(db)
-    contacts = (await db.execute(select(WaContact).where(WaContact.name.isnot(None)).limit(2000))).scalars().all()
+    contacts = (await db.execute(select(WaContact).where(WaContact.name.isnot(None))
+                                 .order_by(WaContact.last_message_at.desc().nulls_last()).limit(3000))).scalars().all()
+    if cid is not None and not any(c.id == cid for c in contacts):
+        me = await db.get(WaContact, cid)
+        if me is not None and me.name:
+            contacts = [*contacts, me]
     pairs = identity.suggestions(contacts, await identity.group_contact_ids(db), await identity.person_map(db))
+    if cid is not None:
+        pairs = [p for p in pairs if p["a"].id == cid or p["b"].id == cid]
     return ApiResponse(data=[{"a": _who(p["a"]), "b": _who(p["b"]), "level": p["level"], "reasons": p["reasons"]} for p in pairs[:50]])
 
 

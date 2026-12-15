@@ -436,7 +436,7 @@ export const va = {
   confirmTask: (id: string) => call<unknown>('POST', `/admin/wa/tasks/${id}/confirm`, {}),
   taskProgress: (id: string, d: { status?: string; progress?: string; blocker?: string }) => call<unknown>('POST', `/admin/wa/tasks/${id}/progress`, d),
   messageFeedback: (id: string, good: boolean) => call<{ feedback: number }>('POST', `/admin/wa/messages/${id}/feedback`, { good }),
-  identitySuggestions: () => call<IdentitySuggestion[]>('GET', '/admin/wa/identity/suggestions'),
+  identitySuggestions: (contactId?: string) => call<IdentitySuggestion[]>('GET', `/admin/wa/identity/suggestions${contactId ? `?cid=${encodeURIComponent(contactId)}` : ''}`),
   identityLink: (contact_ids: string[]) => call<unknown>('POST', '/admin/wa/identity/link', { contact_ids }),
   identityUnlink: (contactId: string) => call<unknown>('POST', `/admin/wa/identity/unlink/${contactId}`, {}),
   identityOf: (contactId: string) => call<{ linked: IdentityRef[] }>('GET', `/admin/wa/contacts/${contactId}/identity`),

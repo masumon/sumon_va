@@ -59,7 +59,7 @@ function Muted({ children }: { children: ReactNode }) {
 function SamePerson({ contactId }: { contactId: string }) {
   const { bn } = useKit();
   const { showSnackbar } = useAppFeedback();
-  const sugg = useLoad(() => va.identitySuggestions(), `identity-sugg:${contactId}`);
+  const sugg = useLoad(() => va.identitySuggestions(contactId), `identity-sugg:${contactId}`);
   const linked = useLoad(() => va.identityOf(contactId), `identity-of:${contactId}`);
   const [link, setLink] = useState<IdentitySuggestion | null>(null);
   const [unlink, setUnlink] = useState<IdentityRef | null>(null);
@@ -228,7 +228,7 @@ const PREF_NOT_SAME = 'pref:identity_not_same';
 export function SamePersonBanner({ contactId }: { contactId: string }) {
   const { bn, colors } = useKit();
   const { showSnackbar } = useAppFeedback();
-  const sugg = useLoad(() => va.identitySuggestions(), `identity-sugg:${contactId}`);
+  const sugg = useLoad(() => va.identitySuggestions(contactId), `identity-sugg:${contactId}`);
   const [link, setLink] = useState<IdentitySuggestion | null>(null);
   const [busy, setBusy] = useState(false);
   const db = useSQLiteContext();
@@ -257,7 +257,7 @@ export function SamePersonBanner({ contactId }: { contactId: string }) {
     }
   };
   return (
-    <View style={{ marginBottom: spacing.sm, padding: spacing.md, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: spacing.xs }}>
+    <View style={{ marginHorizontal: 12, marginTop: 6, marginBottom: spacing.sm, padding: spacing.md, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: spacing.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <AppIcon name="account-multiple-outline" size={20} color={colors.textPrimary} />
         <Text style={{ flex: 1, fontWeight: '700', color: colors.textPrimary }}>

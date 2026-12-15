@@ -1821,6 +1821,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
           {/* P1-14: the thread is a FlatList (windowed, keyed by message id) — the old
               ScrollView mounted every bubble and re-rendered the whole thread on each
               10s poll. Header/footer content below is unchanged, only relocated. */}
+          <SamePersonBanner contactId={c.id} />
           <FlatList
             ref={listRef}
             data={displayMessages}
@@ -1887,7 +1888,6 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
             }}
             ListHeaderComponent={(
               <>
-          <SamePersonBanner contactId={c.id} />
           {/* In-Chat Search Bar — হেডারের 🔍 আইকনে খোলে; খুঁজুন/অ্যাপে-খুলুন চিপ আর এখানে নেই। */}
           {searchOpen ? (
             <Field label="" value={chatSearch} onChangeText={setChatSearch} placeholder={bn ? 'বার্তা খুঁজুন…' : 'Search messages…'} />

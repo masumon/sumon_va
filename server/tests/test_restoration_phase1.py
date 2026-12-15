@@ -298,3 +298,25 @@ async def test_owner_thumbs_teach_the_brain_once_per_verdict(Session, monkeypatc
         await s.refresh(out)
     assert out.feedback == -1
     assert seen == ["owner_approved|দাম কত?|৫০০ টাকা ভাই", "telegram_reject|দাম কত?|৫০০ টাকা ভাই"]
+
+
+@pytest.mark.asyncio
+async def test_same_person_suggestion_for_one_chat_is_never_hidden_by_the_global_cap(Session):
+    """A busy inbox has more than 50 name pairs; asking for one chat (?cid=) still returns that chat's pair."""
+    from app.api.v1.routes import wa_assistant as wa_routes
+
+    async with Session() as s:
+        for i in range(60):  # 60 unrelated same-name pairs fill the global list
+            for ch in ("whatsapp", "sms"):
+                s.add(WaContact(phone=f"notif:{ch}:Person {i:02d} Khan", channel=ch, name=f"Person {i:02d} Khan", category="business",
+                                priority=5, mode="inherit", state="assistant", is_vip=False, is_family=False, is_blocked=False, unread=0))
+        wa = WaContact(phone="16464075459", channel="whatsapp", name="Yasir Arafat", category="business", priority=5, mode="inherit",
+                       state="assistant", is_vip=False, is_family=False, is_blocked=False, unread=0)
+        biz = WaContact(phone="notif:com.whatsapp.w4b:Yasir Arafat", channel="whatsapp", name="Yasir Arafat", category="business",
+                        priority=5, mode="inherit", state="assistant", is_vip=False, is_family=False, is_blocked=False, unread=0)
+        s.add_all([wa, biz])
+        await s.commit()
+        res = await wa_routes.identity_suggestions(cid=wa.id, db=s, _a="owner")
+    pairs = res.data
+    assert len(pairs) == 1 and {pairs[0]["a"]["id"], pairs[0]["b"]["id"]} == {str(wa.id), str(biz.id)}
+    assert pairs[0]["level"] == "medium"  # name only: a suggestion, never an automatic link
