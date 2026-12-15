@@ -85,3 +85,15 @@ async def test_every_stop_and_resume_button_means_the_same(db):
     await orch.set_emergency_stop(db, False)
     for cfg in await both(db):
         assert wcfg.automation_state(cfg) == "drafts"  # releasing the stop resumes safely
+
+
+@pytest.mark.asyncio
+async def test_f0_shows_and_aligns_the_two_settings(db):
+    await wcfg.save_config(db, {"assistant_name": "ওয়েব"}, scope="web")
+    await wcfg.save_config(db, {"assistant_name": "অ্যাপ"}, scope="app")
+    shown = await f0.run(db, "সেটিংস অমিল দেখাও")
+    assert shown["intent"] == "scope_diff" and any(i["title"] == "সহকারীর নাম" for i in shown["items"])
+    done = await f0.run(db, "সেটিংস এক করো")
+    assert done["intent"] == "scope_align"
+    web, app = await both(db)
+    assert web["assistant_name"] == app["assistant_name"] == "অ্যাপ"

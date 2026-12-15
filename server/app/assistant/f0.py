@@ -73,6 +73,18 @@ _BANGLISH_REPLY = re.compile(
     r"^\s*(?P<name>[a-zA-Z][a-zA-Z0-9._-]*(?:\s+[a-zA-Z][a-zA-Z0-9._-]*)?)\s*-?ke\s+(?:bolo|bol|bolun|janao|janiye\s*dao|likho|likhe\s*dao|pathao)\s+(?P<msg>.+)$",
     re.I | re.S,
 )
+_SETTING_BN = {  # the owner reads Bangla names, never setting codes
+    "assistant_name": "সহকারীর নাম", "assistant_name_en": "সহকারীর নাম (ইংরেজি)", "owner_name": "আপনার নাম",
+    "owner_name_en": "আপনার নাম (ইংরেজি)", "enabled": "সহকারী চালু/বন্ধ", "mode": "নিজে উত্তর না শুধু খসড়া",
+    "status": "আপনার এখনকার অবস্থা", "statuses": "অবস্থার তালিকা", "active_roles": "চালু ভূমিকা", "active_role": "মূল ভূমিকা",
+    "custom_roles": "ভূমিকার তালিকা", "voice": "কণ্ঠে উত্তর", "ai": "AI-র সেটিং", "limits": "জানানোর সীমা ও নীরব সময়",
+    "notify": "জানানো ও সারাংশ", "categories": "ভাগ অনুযায়ী নিয়ম", "platforms": "মাধ্যম অনুযায়ী নিয়ম", "channels": "মাধ্যম চালু/বন্ধ",
+    "scripts": "তৈরি করা উত্তরগুলো", "questions": "প্রশ্নের ধরন", "delay": "উত্তর দেওয়ার দেরি", "reply_by": "কখন উত্তর দেবেন",
+    "owner_whatsapp": "আপনার দ্বিতীয় WhatsApp", "master_plan": "বিশেষ সুইচগুলো", "abo": "দোকানের তথ্য", "clone_dna": "আপনার লেখার ধরন",
+    "places": "সংরক্ষিত জায়গা", "schedule": "সাপ্তাহিক রুটিন", "hold_hours": "আপনি ধরলে কতক্ষণ সহকারী চুপ",
+}
+_SCOPE_DIFF = re.compile(r"সেটিং(?:স|গুলো)?\s*(?:অমিল|মিলিয়ে\s*দেখ|পার্থক্য|আলাদা\s*কী)")
+_SCOPE_ALIGN = re.compile(r"সেটিং(?:স|গুলো)?\s*(?:এক\s*কর|মিলিয়ে\s*দাও|সমান\s*কর)")
 # "রহিমের জন্য নোট: সোমবার মাল আসবে" / "রহিমকে বলার নোট: ..." — the assistant may tell this person exactly these words.
 _NOTE = re.compile(r"^\s*(?P<name>.+?)(?:-?এর|ের|-?র|-?কে)?\s*(?:জন্য|বলার)\s*নোট\s*[:：]\s*(?P<text>.{2,500})$")
 _REMEMBER = re.compile(
@@ -168,6 +180,10 @@ def parse(text: str) -> dict[str, Any]:
     pr = _PARTIAL_REPLY.match(t)
     if pr:
         return {"intent": "partial_reply", "name": pr.group("name").strip().rstrip("-"), "msg": "", "contact_id": cid}
+    if _SCOPE_DIFF.search(t):  # owner decision 4: see which settings differ between WhatsApp Business and the app
+        return {"intent": "scope_diff", "name": "", "msg": "", "contact_id": cid}
+    if _SCOPE_ALIGN.search(t):  # ...and make them one (the app's choices win, as he decided after seeing the list)
+        return {"intent": "scope_align", "name": "", "msg": "", "contact_id": cid}
     nt = _NOTE.match(t)
     if nt:  # restoration (owner decision 5-ক): a note the assistant may quote to this person
         return {"intent": "note", "name": nt.group("name").strip().rstrip("-"), "msg": nt.group("text").strip(), "contact_id": cid}
@@ -468,6 +484,15 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
             ai["contact_id"] = p["contact_id"]
             p = ai
     intent = p["intent"]
+    if intent in ("scope_diff", "scope_align"):
+        diff = await wcfg.scope_differences(db)
+        if intent == "scope_align" and diff:
+            done = await wcfg.align_scopes(db, [d["key"] for d in diff], "app")
+            return _reply(intent, f"{len(done)}টি সেটিং এখন WhatsApp Business আর অ্যাপে এক — অ্যাপের পছন্দই রাখা হলো")
+        items = [{"title": _SETTING_BN.get(d["key"], "অন্যান্য সেটিং"), "subtitle": f"WhatsApp Business: {str(d['whatsapp_business'])[:60]} · অ্যাপ: {str(d['app'])[:60]}"}
+                 for d in diff[:20]]
+        return _reply(intent, "সব সেটিং দুই জায়গায় এক আছে ✓" if not diff else
+                      f"{len(diff)}টি সেটিং দুই জায়গায় আলাদা। এক করতে লিখুন: “সেটিংস এক করো”", items)
     if intent == "set_owner_wa":
         num = p["msg"]
         await wcfg.save_config_all(db, {"owner_whatsapp": num})  # F-03: one owner number for every channel
