@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import logging
+import base64
+import binascii
 import re
 import secrets
 import time
@@ -188,6 +190,10 @@ class IngestItem(BaseModel):
     direction: str = Field(default="in", pattern="^(in|out|unknown)$")  # unknown only for a call seen mid-way (see record)
     kind: str | None = Field(default=None, pattern="^(text|call|voice|photo|video|document|sticker|gif|location|contact|audio|image|doc)$")
     duration_sec: int | None = Field(default=None, ge=0, le=86_400)  # call / voice / video length when the phone really knows it
+    # 2026-12-16: the voice note itself, found by the phone in WhatsApp's own folder ("all files" permission) — base64,
+    # at most ~2 MB of audio. Only turned into text in memory; the audio is never stored.
+    audio_b64: str | None = Field(default=None, max_length=2_900_000)
+    audio_mime: str | None = Field(default=None, max_length=40)
 
 
 class IngestIn(BaseModel):
@@ -528,11 +534,21 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
                     # stored kinds follow the existing flow vocabulary (image/audio/doc)
                     kind = {"photo": "image", "voice": "audio", "document": "doc"}.get(it.kind, it.kind)
                     extra_meta = {"media_kind": it.kind}
+                voice_audio: bytes | None = None
+                if kind == "audio" and it.audio_b64:
+                    try:
+                        voice_audio = base64.b64decode(it.audio_b64, validate=True)
+                    except (ValueError, binascii.Error):
+                        voice_audio = None
+                    if voice_audio:
+                        extra_meta = {**extra_meta, "voice_file": True}
                 mid = await ingest(db, channel=it.channel, key=key, name=(name or sender), body=text, ext_id=ext, kind=kind,
                                    meta={"app": app_, "call": False, "talked": False, "device": str(dev.id),
                                          **({"group": True} if it.group else {}), **extra_meta}, at=at)
                 if mid:
                     ids.append(mid)
+                    if voice_audio:
+                        flow.stash_voice(mid, (it.audio_mime or "audio/ogg")[:40], voice_audio)
         except IntegrityError:  # the same ext_id arrived twice at once: already stored, nothing to do
             continue
         except Exception as exc:  # noqa: BLE001 - keep the other items

@@ -189,7 +189,7 @@ def _message(m: WaMessage) -> dict[str, Any]:
     return {"id": str(m.id), "wa_id": m.wa_id, "direction": m.direction, "kind": m.kind, "body": privacy.unseal(m.body), "transcript": privacy.unseal(m.transcript), "status": m.status,
             "reason": m.reason, "delivery": m.delivery, "error": m.error, "feedback": m.feedback, "created_at": _iso(m.created_at),
             "send_after": _iso(m.send_after), "note": meta.get("note"), "ai": meta.get("ai"), "tag": _tag(m),
-            "held_reason": meta.get("held_reason"), "decision": meta.get("decision"), "stale": bool(meta.get("stale")),
+            "held_reason": meta.get("held_reason"), "decision": meta.get("decision"), "stale": bool(meta.get("stale")), "gist": privacy.unseal(meta.get("gist")) if meta.get("gist") else None,
             "media_id": meta.get("media_id"), "reaction": meta.get("reaction"),
             # মিডিয়ার মেয়াদ/ধরন/আকার — meta-তেই আগে থেকে আছে (schema বদল নয়);
             # অ্যাপ এগুলো দিয়ে মেয়াদ-শেষ অবস্থা আগেই সৎভাবে দেখাতে পারে।

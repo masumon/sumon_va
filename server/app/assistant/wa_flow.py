@@ -267,6 +267,28 @@ def _ai_may_read(cfg: dict[str, Any], contact: WaContact, category: str | None =
     return bool((cfg.get("ai") or {}).get("family_ai"))
 
 
+def _ai_may_hear(cfg: dict[str, Any], contact: WaContact) -> bool:
+    """May a voice note be turned into text by an AI service? Everyone the AI may read, plus family/personal when the
+    owner's private_voice switch is on (owner decision 2026-12-16: understand every voice; the text is masked and sealed)."""
+    return _ai_may_read(cfg, contact) or bool((cfg.get("ai") or {}).get("private_voice"))
+
+
+# Voice-note audio the phone found in WhatsApp's own folder and uploaded with the notification item (2026-12-16).
+# Held in memory only until process_inbound turns it into text (single worker; lost on a restart = the note just stays
+# "voice message", as before). Never written to the database.
+_VOICE_BYTES: dict[str, tuple[str, bytes, float]] = {}
+
+
+def stash_voice(msg_id: Any, mime: str, data: bytes) -> None:
+    import time as _t
+    now = _t.time()
+    for k in [k for k, v in _VOICE_BYTES.items() if now - v[2] > 1800]:
+        _VOICE_BYTES.pop(k, None)
+    while len(_VOICE_BYTES) >= 30:
+        _VOICE_BYTES.pop(next(iter(_VOICE_BYTES)))
+    _VOICE_BYTES[str(msg_id)] = (mime or "audio/ogg", data, now)
+
+
 def effective_mode(cfg: dict[str, Any], contact: WaContact) -> str:
     """auto | draft. Global "shadow" (test phase) forces drafts for everyone. See explain_mode for the order and the reason."""
     return explain_mode(cfg, contact)[0]
@@ -768,9 +790,25 @@ async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str) -> t
         except Exception:  # noqa: BLE001 — old/expired media: say so, never the raw error
             logger.info("wa transcribe: media fetch failed for %s", (media_id or "")[:12])
             return None, "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি"
+        text, why = await _transcribe_bytes(db, cfg, data, mime)
+        if text:
+            ai_hub.media_cache_put(ai_hub._media_cache, media_id, text)
+        return text, why
+    except Exception as exc:  # noqa: BLE001 — never block the flow; the owner sees the reason, not the raw error
+        logger.info("wa transcribe skipped: %s", type(exc).__name__)
+        return None, "ভয়েস লেখা যায়নি — AI শুনতে পারেনি"
+
+
+async def _transcribe_bytes(db: AsyncSession, cfg: dict[str, Any], data: bytes, mime: str) -> tuple[str | None, str]:
+    """Audio bytes → text: Groq Whisper first, then Gemini listens again (Sylheti-aware) when Whisper gave nothing,
+    a silence loop or the wrong script. Same (text, reason_bn) contract as _transcribe."""
+    if not (cfg.get("ai", {}).get("enabled") and cfg["ai"].get("voice")):
+        return None, ""
+    try:
+        from app.assistant import ai_hub
+
         heard = await _whisper_first(db, cfg, data, mime)
         if heard and not transcript_suspect(heard):
-            ai_hub.media_cache_put(ai_hub._media_cache, media_id, heard[:1500])
             return heard[:1500], ""
         # Second pass (restored ABO two-pass Sylheti engine, commit a951cfa8): Whisper gave nothing, a silence loop or
         # the wrong script (Hindi/Arabic letters for Sylheti speech) — Gemini listens again, told it may be Sylheti.
@@ -779,11 +817,10 @@ async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str) -> t
                                "(never Hindi/Devanagari or Arabic letters), English in Latin letters. Output only the text. "
                                "If it is silence or unintelligible output nothing.", "Transcribe.", images=[(mime, data)], max_tokens=500)
         if out.strip() and not transcript_suspect(out):
-            ai_hub.media_cache_put(ai_hub._media_cache, media_id, out.strip()[:1500])
             return out.strip()[:1500], ""
         return None, "ভয়েস স্পষ্ট বোঝা যায়নি — শুনে দেখুন" if (heard or out.strip()) else "ভয়েস লেখা যায়নি — AI কিছু শুনতে পারেনি"
-    except Exception as exc:  # noqa: BLE001 — never block the flow; the owner sees the reason, not the raw error
-        logger.info("wa transcribe skipped: %s", type(exc).__name__)
+    except Exception as exc:  # noqa: BLE001
+        logger.info("voice transcribe skipped: %s", type(exc).__name__)
         return None, "ভয়েস লেখা যায়নি — AI শুনতে পারেনি"
 
 
@@ -1132,11 +1169,21 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         if not _mode_on:
             contact.state, contact.hold_until = "assistant", None
     transcript = msg.transcript
-    if msg.kind == "audio" and not transcript and _ai_may_read(cfg, contact):  # family/personal voice never goes to an AI service (unless family_ai is on)
+    phone_voice = _VOICE_BYTES.pop(str(msg.id), None) if msg.kind == "audio" else None
+    if msg.kind == "audio" and not transcript and _ai_may_hear(cfg, contact):
+        # family/personal voice is heard only with the owner's private_voice switch (default on, owner 2026-12-16)
         if (contact.channel or "whatsapp") == "whatsapp":
-            transcript = _store_transcript(msg, *await _transcribe(db, cfg, (msg.meta or {}).get("media_id", "")))
+            heard_raw = await _transcribe(db, cfg, (msg.meta or {}).get("media_id", ""))
         elif contact.channel == "telegram":
-            transcript = _store_transcript(msg, *await _transcribe_telegram(db, cfg, (msg.meta or {}).get("file_id", "")))
+            heard_raw = await _transcribe_telegram(db, cfg, (msg.meta or {}).get("file_id", ""))
+        elif phone_voice:
+            heard_raw = await _transcribe_bytes(db, cfg, phone_voice[1], phone_voice[0])
+        else:
+            heard_raw = (None, "")
+        safe_heard = privacy.mask_sensitive(heard_raw[0]) if heard_raw[0] else None
+        transcript = _store_transcript(msg, safe_heard, heard_raw[1])
+        if transcript and privacy.is_private(contact):
+            msg.transcript = privacy.seal(transcript)  # stored sealed; the brain below works on the masked plain text
     elif msg.kind == "audio" and not transcript:
         # Kept private on purpose (family/personal, family_ai off): say so in the thread instead of a bare "not found".
         msg.meta = {**(msg.meta or {}), "transcribe_skipped": "private"}
@@ -1428,6 +1475,19 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             d.notify = True  # the owner hears what is really on record; nothing is promised to the person
     if not call_insight:  # a call must not overwrite what we know the person needs / the conversation summary
         contact.need, contact.summary = d.need[:400] or contact.need, d.summary[:600] or contact.summary
+    # Owner wish 2026-12-16: one line under EVERY incoming message — what the assistant understood from it (a machine SMS
+    # is read locally: amount in/out, balance, code-came-hidden, offer). Sealed for private chats like the body.
+    if msg.direction == "in" and not is_missed_call:
+        try:
+            from app.assistant import sms_gist
+            g = sms_gist.gist(contact.name or contact.phone or "", text_in) if one_way else (d.need or "").strip()
+            if g and g.strip("।. ") != (msg_plain or transcript or "").strip("।. "):
+                g = privacy.mask_sensitive(g[:200])
+                if one_way:
+                    d.need = g  # the alert below shows the same plain line
+                msg.meta = {**(msg.meta or {}), "gist": privacy.seal(g) if privacy.is_private(contact, d.category) else g}
+        except Exception:  # noqa: BLE001 - a missing line must never stop the message
+            logger.exception("gist failed")
     told = bool(d.notify) and await _notify(db, cfg, contact, d, recent, force=bool(call_insight and call_insight.escalated))
     if d.reply and d.reason == "urgent" and not told:
         # the scripted urgent answer says the owner "has been informed": never claim that unless the alert really went out

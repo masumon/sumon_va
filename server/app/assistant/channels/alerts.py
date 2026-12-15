@@ -16,6 +16,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant import channels as ch
+from app.assistant import privacy
 from app.assistant import wa_brain as brain
 from app.assistant import wa_flow as flow
 from app.assistant.channels import platforms, telegram, wake
@@ -955,10 +956,17 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
         rel = str(getattr(contact, "relation", "") or "").strip()
         if rel and rel not in who and rel not in ("অচেনা", "পরিবার"):  # phase 3: "রহিম (ছোট ভাই)" — the owner sees who it is to him
             who = f"{who} ({rel})"
+        # 2026-12-16 owner wish: the alert says WHAT was said / understood. "💡" = the assistant's one-line understanding
+        # (for a machine SMS read locally). Family: Telegram/second WhatsApp stay wordless; only the owner's own phone
+        # notification gets the short masked understanding line.
+        need = privacy.mask_sensitive((d.need or "").strip()[:160])
+        understood = f"\n💡 {need}" if need and need.strip("।. ") not in (d.summary or "") else ""
+        phone_text = None
         if contact.is_family:
             text = f"👪 পরিবার · {who} — {label or 'বার্তা'} (ভেতরের কথা এখানে নেই, অ্যাপে দেখুন)"
+            phone_text = f"👪 পরিবার · {who} — {label or 'বার্তা'}" + (f"\n💡 {need}" if need else "\n(অ্যাপে খুলে দেখুন)")
         else:
-            text = f"{ch.icon(contact.channel)} {ch.label(contact.channel)} · {who} · {label}" + (f"\n{d.summary[:200]}" if d.summary else "")
+            text = f"{ch.icon(contact.channel)} {ch.label(contact.channel)} · {who} · {label}" + (f"\n{d.summary[:200]}" if d.summary else "") + understood
         if telegram.configured() and settings.TELEGRAM_OWNER_ID:
             try:
                 await telegram.send_text(settings.TELEGRAM_OWNER_ID, text)
@@ -980,7 +988,7 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
         # else that contact's chat, else the notification centre. msg_id stays the
         # CONTACT either way — clear_alert matching depends on it.
         dest = valid_open_path(open_path) or (f"contact?id={contact.id}" if contact.id else "alerts")
-        db.add(InboxCommand(device_id=None, kind="alert", target=target, body=with_open_marker(text, dest), msg_id=contact.id))
+        db.add(InboxCommand(device_id=None, kind="alert", target=target, body=with_open_marker(phone_text or text, dest), msg_id=contact.id))
         await _queue_owner_whatsapp(db, cfg, text)
         today = now.strftime("%Y-%m-%d")
         async with _COUNT_LOCK:  # F-16: two alerts at the same moment must both count toward the daily cap

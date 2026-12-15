@@ -1244,13 +1244,13 @@ async def download_and_transcribe_owner_media(
             if row is None or row.kind != "audio" or row.transcript:
                 return result
             contact = await db.get(WaContact, row.contact_id)
-            if contact is None or not flow._ai_may_read(cfg or {}, contact):
+            if contact is None or not flow._ai_may_hear(cfg or {}, contact):
                 result["transcribed"] = False
                 result["transcribe_skipped"] = "privacy_gate"
                 return result
             text, why = await flow._transcribe(db, cfg or {}, media_id)
             if text:
-                masked, _ = privacy.mask_secrets(text[:4000])
+                masked = privacy.mask_sensitive(text[:4000])
                 row.transcript = privacy.seal(masked) if privacy.is_private(contact) else masked
                 row.meta = {**(row.meta if isinstance(row.meta, dict) else {}),
                             "owner_voice_transcribed": True}

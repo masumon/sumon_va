@@ -5,6 +5,7 @@ import type { ViewProps } from 'react-native';
 export type BridgeStatus = {
   paired: boolean;
   notificationAccess: boolean;
+  allFilesAccess?: boolean;
   smsReceive: boolean;
   smsSend: boolean;
   phoneState: boolean;
@@ -114,6 +115,7 @@ type Native = {
   notify(target: string, body: string, id: string): boolean;
   openNotificationAccess(): boolean;
   openDndAccess(): boolean;
+  openAllFilesAccess(): boolean;
   openBatterySettings(): boolean;
   /** Vivo ব্যাটারি ব্যবহারের পাতা (High background power খুঁজতে) — ছাড়ের অনুরোধ নয়। */
   openBatteryUsageSettings(): boolean;
@@ -249,6 +251,7 @@ export const testAlertLevel = call('testAlertLevel');
 export const notify = call('notify');
 export const openNotificationAccess = call('openNotificationAccess');
 export const openDndAccess = call('openDndAccess');
+export const openAllFilesAccess = call('openAllFilesAccess');
 export const openBatterySettings = call('openBatterySettings');
 /** Vivo "High background power": ব্যাটারি ব্যবহারের পাতা খোলে; পুরোনো বিল্ডে কিছু করে না। */
 export const openBatteryUsageSettings = call('openBatteryUsageSettings');

@@ -650,6 +650,16 @@ function Bubble({
           </View>
         ) : null}
 
+        {/* 2026-12-16: one line under every incoming message — what the assistant understood (SMS read locally). */}
+        {m.direction === 'in' && m.gist && m.gist !== voiceParts.summary && !(m.kind === 'image' || m.kind === 'video' || m.kind === 'doc') ? (
+          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'flex-start', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 14, backgroundColor: colors.primaryTint }}>
+            <Text style={{ fontSize: 13 }}>💡</Text>
+            <Text style={{ flex: 1, fontSize: 12.5, lineHeight: 18, color: colors.textPrimary }}>
+              <Text style={{ fontWeight: '800' }}>{bn ? 'সহকারী যা বুঝেছে: ' : 'Understood: '}</Text>{m.gist}
+            </Text>
+          </View>
+        ) : null}
+
         {/* Clickable Link Preview Chips */}
         {urls.length > 0 ? (
           <View style={{ gap: 5 }}>

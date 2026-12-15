@@ -171,6 +171,10 @@ DEFAULT_CONFIG: dict[str, Any] = {
         "voice": True,
         "voice_reply": True,
         "family_ai": False,
+        # Owner decision 2026-12-16: family/personal VOICE notes are also turned into text by the online AI (only to
+        # understand them — replies there stay governed by family_ai). The text is masked (codes, card/NID/account numbers)
+        # and sealed in storage. Off = such voices stay unheard, as before.
+        "private_voice": True,
         "link_inspector": True,
         "verifier_v2": True,
         "financial_ledger": True,

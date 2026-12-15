@@ -153,7 +153,14 @@ object Outbox {
         val arr = load(c)
         if (arr.length() == 0) return@repeat
         val batch = JSONArray()
-        for (i in 0 until minOf(50, arr.length())) batch.put(arr.get(i))
+        var audioBytes = 0L
+        for (i in 0 until minOf(50, arr.length())) {
+          // A voice note travels with its audio (VoiceNotes): at most ~3 MB of audio per upload, the rest waits its turn.
+          val (one, n) = VoiceNotes.withAudio(arr.getJSONObject(i))
+          if (n > 0 && batch.length() > 0 && audioBytes + n > 3_000_000L) break
+          audioBytes += n
+          batch.put(one)
+        }
         val r = Http.call(c, "POST", "/device/ingest", JSONObject().put("items", batch).toString())
         when {
           r.code in 200..299 -> {
@@ -212,6 +219,7 @@ object Outbox {
 
   /** Removes the first `count` items from the stored queue. */
   private fun save(c: Context, arr: JSONArray, count: Int) {
+    for (k in 0 until minOf(count, arr.length())) try { VoiceNotes.cleanup(arr.getJSONObject(k)) } catch (_: Exception) {}
     val rest = JSONArray()
     for (i in count until arr.length()) rest.put(arr.get(i))
     Store.prefs(c).edit().putString("queue", rest.toString()).apply()

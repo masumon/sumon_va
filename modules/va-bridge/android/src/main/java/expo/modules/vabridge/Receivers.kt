@@ -185,7 +185,21 @@ class VaNotificationListener : NotificationListenerService() {
         if (line.isBlank() || SYSTEM_TEXT.containsMatchIn(line) || ReplyBoxes.wasJustSent(line)) continue
         if (Outbox.duplicate("${sbn.packageName}|$chat|$line|${at / 60000}")) continue
         val ext = "n:" + sha("${sbn.packageName}|$chat|$line|${at / 60000}")
-        toAdd.add(item("msg", "notif", chat, sbn.packageName, line, ext, null, group))
+        val msgItem = item("msg", "notif", chat, sbn.packageName, line, ext, null, group)
+        // A WhatsApp voice note: wait a few seconds for WhatsApp to save the audio, send it along to be turned into text.
+        val vSecs = if ((sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b") && VoiceNotes.allowed()) VoiceNotes.seconds(body) else null
+        if (vSecs != null) {
+          VoiceNotes.attachThenQueue(ctx, sbn.packageName, at, vSecs, msgItem) { ready ->
+            persistExec.execute {
+              try {
+                Outbox.add(ctx, ready)
+                flushExec.execute { Awake.hold(ctx, 30_000, "notif") { Outbox.flush(ctx) } }
+              } catch (_: Exception) {}
+            }
+          }
+          continue
+        }
+        toAdd.add(msgItem)
       }
       // Storing and uploading can wait for the disk/network: do it on one ordered background thread so this callback returns at once.
       if (toAdd.isNotEmpty()) persistExec.execute {

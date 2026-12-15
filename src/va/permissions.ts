@@ -1,5 +1,5 @@
 import { PermissionsAndroid, type Permission } from 'react-native';
-import { openAccessibilitySettings, openBatterySettings, openDndAccess, openExactAlarmSettings, openFullScreenSettings, openNotificationAccess, requestDeviceAdmin, startService, type BridgeStatus } from '../../modules/va-bridge';
+import { openAccessibilitySettings, openAllFilesAccess, openBatterySettings, openDndAccess, openExactAlarmSettings, openFullScreenSettings, openNotificationAccess, requestDeviceAdmin, startService, type BridgeStatus } from '../../modules/va-bridge';
 
 /**
  * Every permission the app can use, in one list: what it is for, whether it is needed, how to check it, how to ask for it.
@@ -48,6 +48,7 @@ export const PERMISSIONS: PermDef[] = [
     failBn: 'চালু হচ্ছে না? Play Store ছাড়া অন্য জায়গা থেকে নেওয়া অ্যাপে ফোন এটা আটকে রাখে (“সীমাবদ্ধ সেটিংস”)। “অ্যাপের তথ্য খুলুন” চাপুন, উপরে ডানে ⋮ চাপুন, “সীমাবদ্ধ সেটিংস অনুমোদন করুন” বেছে নিন। তারপর আবার চেষ্টা করুন।',
     failEn: 'Cannot switch it on? The phone blocks this for apps put in from outside (“restricted settings”). Press “Open app info” → ⋮ top right → “Allow restricted settings”, then try again.',
   },
+  { key: 'voicefiles', group: 'catch', grade: 'good', bn: 'ভয়েস বোঝা (সব ফাইল দেখা)', en: 'Understand voice notes (all files)', whyBn: 'WhatsApp-এ কেউ ভয়েস পাঠালে সহকারী সেটা শুনে লেখায় বদলাবে — চ্যাটে ও জানানে দেখাবে। শুধু পড়ে, কিছু মোছে না। “খুলুন” চাপুন, তারপর “সব ফাইল পরিচালনার অনুমতি” চালু করুন।', whyEn: 'Voice notes on WhatsApp are turned into text in chat and alerts. Read only. Press “Open”, then allow access to all files.', ok: (s) => !!s.allFilesAccess, open: () => { openAllFilesAccess(); } },
   { key: 'sms', group: 'catch', grade: 'must', bn: 'SMS পাওয়া ও পাঠানো', en: 'Receive and send SMS', whyBn: 'আসা SMS ধরতে, আর আপনি অনুমোদন দিলে উত্তর পাঠাতে।', whyEn: 'To catch SMS and send replies you approve.', ok: (s) => s.smsReceive && s.smsSend, runtime: [P.RECEIVE_SMS, P.SEND_SMS] },
   { key: 'calls', group: 'catch', grade: 'must', bn: 'মিসড কল ধরা', en: 'Catch missed calls', whyBn: 'কে কল করেছিল তা জানাতে।', whyEn: 'To tell you who called.', ok: (s) => s.phoneState && s.callLog, runtime: [P.READ_PHONE_STATE, P.READ_CALL_LOG] },
   { key: 'dnd', group: 'alarm', grade: 'good', bn: 'ডোন্ট ডিস্টার্ব অ্যাক্সেস', en: 'Do Not Disturb access', whyBn: 'এটা দিলে ফোন সাইলেন্ট থাকলেও পরিবারের জরুরি বার্তায় বাজবে।', whyEn: 'Lets urgent family messages ring even on silent.', ok: (s) => s.dndAccess, open: () => { openDndAccess(); } },

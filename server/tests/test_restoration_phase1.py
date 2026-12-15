@@ -236,8 +236,10 @@ async def test_a_day_late_whatsapp_message_reaches_the_owner_but_gets_no_stale_r
 
 @pytest.mark.asyncio
 async def test_family_voice_kept_private_says_why_in_the_thread(Session, monkeypatch):
-    """A family voice note with family_ai off is never sent to a transcriber, and the thread says it was kept private."""
+    """A family voice note with family_ai AND private_voice off is never sent to a transcriber, and the thread says it was
+    kept private. (Since 2026-12-16 private_voice is on by default — owner decision; this is the switched-off case.)"""
     cfg = _cfg()
+    cfg.setdefault("ai", {})["private_voice"] = False
 
     async def fake_cfg(db, force=False, scope=None):
         return copy.deepcopy(cfg)

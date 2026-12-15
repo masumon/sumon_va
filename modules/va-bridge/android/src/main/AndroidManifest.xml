@@ -26,6 +26,11 @@
        try/catch around it hides the failure completely. -->
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
   <uses-permission android:name="android.permission.CALL_PHONE" />
+  <!-- 2026-12-16 (owner's personal phone, owner decision): "All files access" lets the app read the voice note WhatsApp
+       has just saved in its own media folder, so a voice from WhatsApp / WhatsApp Business is turned into text.
+       Only read, never written or deleted; the owner switches it on himself in Android settings. -->
+  <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+  <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
   <!-- SYSTEM_ALERT_WINDOW removed (audit K2, 2026-12-06): declared but never used — no overlay
        window is ever created (no TYPE_APPLICATION_OVERLAY anywhere). An unused sensitive
        permission only costs owner trust and policy-review questions. -->

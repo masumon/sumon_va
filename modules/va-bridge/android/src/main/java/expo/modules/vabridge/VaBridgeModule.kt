@@ -125,6 +125,7 @@ class VaBridgeModule : Module() {
       mapOf(
         "paired" to Store.paired(c),
         "notificationAccess" to NotificationManagerCompat.getEnabledListenerPackages(c).contains(c.packageName),
+        "allFilesAccess" to VoiceNotes.allowed(),
         // Listener health (see ListenerHealth in Receivers.kt). "listenerConnected" is the live truth for
         // this process — the system binds the listener here (no android:process in the manifest), so a
         // non-null instance means bound right now; a persisted flag alone could lie after a force-stop.
@@ -540,6 +541,13 @@ class VaBridgeModule : Module() {
 
     Function("openNotificationAccess") { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
     Function("openDndAccess") { open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+    // 2026-12-16: "All files access" — so a WhatsApp voice note can be read and turned into text (VoiceNotes.kt).
+    Function("openAllFilesAccess") {
+      if (Build.VERSION.SDK_INT >= 30) {
+        try { open(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + ctx.packageName))) }
+        catch (_: Exception) { open(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+      } else open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
+    }
     Function("openBatterySettings") {
       val i = if (Build.VERSION.SDK_INT >= 23) Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + ctx.packageName)) else Intent(Settings.ACTION_SETTINGS)
       open(i)

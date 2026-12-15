@@ -259,6 +259,19 @@ def restore(text: str | None, mapping: dict[str, str]) -> str:
     return out
 
 
+def mask_sensitive(text: str | None) -> str:
+    """For transcripts of voice notes (owner decision 2026-12-16): hide one-time codes/PINs/passwords, and show
+    card / NID / bank-account numbers only by their last 4 digits — the meaning stays, the secret does not."""
+    if not text:
+        return text or ""
+    out, _ = mask_secrets(text)
+    safe, mapping = tokenize_structured(out)
+    for token, original in mapping.items():
+        digits = re.sub(r"\D", "", original.translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")))
+        safe = safe.replace(token, "••••" + digits[-4:] if len(digits) >= 4 else MASK)
+    return safe
+
+
 # ── Phase 0 — privacy gate: detect → classify → decide → act → audit ─────────
 # Research: FULL_AUTOMATION_CLONE_RESEARCH §1. The gate sits at the ONE choke
 # point every cloud-AI call passes through (ai_hub.run); no path may bypass it.
