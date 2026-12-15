@@ -452,6 +452,7 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
                         for d in (await db.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.direction == "out", WaMessage.status.in_(("draft", "failed"))))).scalars().all():
                             d.status = "discarded"
                         if text_in:
+                            flow.learn_owner_address(c, text_in)  # phase 3: speak to them the way the owner does
                             self_wa_id = f"self:{ext}"[:120]
                             exists = (await db.execute(select(WaMessage.id).where(WaMessage.wa_id == self_wa_id))).first()
                             if not exists:

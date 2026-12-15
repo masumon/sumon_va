@@ -330,6 +330,10 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
         if getattr(contact, "is_family", False) or (contact.category or "") in ("personal", "family")
         else "সুর: ক্লায়েন্ট/ব্যবসায়িক হলে পেশাদার ও ভদ্র ('আপনি') সুরে, বন্ধু/পরিচিত হলে সহজ ও আন্তরিক সুরে উত্তর দাও।\n"
     )
+    try:  # restored ABO relation addressing (phase 3): who this person is to the owner and how to address them
+        addr_line = brain.addressing_line(contact, last_in, str(cfg.get("owner_name") or "সুমন ভাই"))
+    except Exception:  # noqa: BLE001 — addressing is a nicety, never a blocker
+        addr_line = ""
     shop_line = (
         "এই প্রশ্নটি দোকান/পণ্য/দাম/অর্ডার নিয়ে — NOTES-এ দোকানের তথ্য থাকলে শুধু সেটুকুই ব্যবহার করো, তার বাইরে কিছু বানাবে না।\n"
         if _shop_q else
@@ -341,6 +345,7 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
         + "কথোপকথনের পুরো প্রসঙ্গ বুঝে প্রেরকের শেষ বার্তায় আসলে যা জানতে চাওয়া হয়েছে, ঠিক সেটারই সরাসরি, ভদ্র ও প্রাসঙ্গিক উত্তর দাও (১–২ বাক্য) — "
         "প্রসঙ্গের বাইরে যাবে না, আগের কোনো টেমপ্লেট টেনে আনবে না। "
         + tone_line + shop_line
+        + addr_line
         + "নিজে থেকে দাম, তারিখ, টাকা বা কোনো প্রতিশ্রুতি বানাবে না; শুধু NOTES, বাকি কাজ ও বর্তমান অবস্থার তথ্য ব্যবহার করো।\n"
         + role_line + dna_line + brain.ai_context(cfg, include_roles=False)
     )

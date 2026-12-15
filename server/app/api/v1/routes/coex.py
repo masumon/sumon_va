@@ -417,6 +417,8 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                             # The owner answered personally: any assistant reply still
                             # queued for this person is now redundant — cancel it. A
                             # delayed old echo only cancels replies queued before it.
+                            if kind == "text" and safe_echo:
+                                flow.learn_owner_address(contact, safe_echo)  # phase 3: speak to them the way the owner does
                             fresh_echo = (_now() - ts) <= timedelta(minutes=15)
                             await coexist.cancel_queued_assistant_replies(
                                 db, contact.id, echo_wa_id=wid,

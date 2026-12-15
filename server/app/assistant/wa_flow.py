@@ -765,18 +765,74 @@ async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str) -> t
             logger.info("wa transcribe: media fetch failed for %s", (media_id or "")[:12])
             return None, "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি"
         heard = await _whisper_first(db, cfg, data, mime)
-        if heard:
+        if heard and not transcript_suspect(heard):
             ai_hub.media_cache_put(ai_hub._media_cache, media_id, heard[:1500])
             return heard[:1500], ""
-        out = await ai_hub.run(db, "vision", "Transcribe this voice message exactly as spoken, in its original language (Bangla/Sylheti/English). "
-                               "Output only the text. If it is unintelligible output nothing.", "Transcribe.", images=[(mime, data)], max_tokens=500)
-        if out.strip():
+        # Second pass (restored ABO two-pass Sylheti engine, commit a951cfa8): Whisper gave nothing, a silence loop or
+        # the wrong script (Hindi/Arabic letters for Sylheti speech) — Gemini listens again, told it may be Sylheti.
+        out = await ai_hub.run(db, "vision", "Transcribe this voice message exactly as spoken. The speaker is from Sylhet, Bangladesh "
+                               "and often speaks Sylheti or Bangla (sometimes English). Write Bangla/Sylheti speech in Bangla script "
+                               "(never Hindi/Devanagari or Arabic letters), English in Latin letters. Output only the text. "
+                               "If it is silence or unintelligible output nothing.", "Transcribe.", images=[(mime, data)], max_tokens=500)
+        if out.strip() and not transcript_suspect(out):
             ai_hub.media_cache_put(ai_hub._media_cache, media_id, out.strip()[:1500])
             return out.strip()[:1500], ""
-        return None, "ভয়েস লেখা যায়নি — AI কিছু শুনতে পারেনি"
+        return None, "ভয়েস স্পষ্ট বোঝা যায়নি — শুনে দেখুন" if (heard or out.strip()) else "ভয়েস লেখা যায়নি — AI কিছু শুনতে পারেনি"
     except Exception as exc:  # noqa: BLE001 — never block the flow; the owner sees the reason, not the raw error
         logger.info("wa transcribe skipped: %s", type(exc).__name__)
         return None, "ভয়েস লেখা যায়নি — AI শুনতে পারেনি"
+
+
+def learn_owner_address(contact: Any, owner_text: str | None) -> bool:
+    """Restored ABO `learn_from_owner_reply_bg` (commit 0e642dc5): when the owner answers someone himself, remember
+    how HE addresses them (তুই / তুমি / আপনি) and his last few replies, so the assistant speaks the same way.
+    Family/private chats keep only the pronoun (no words). Returns True when the profile changed."""
+    clean = (owner_text or "").strip()
+    if len(clean) < 3 or contact is None:
+        return False
+    prof = dict(getattr(contact, "profile", None) or {})
+    before = prof.get("address_pronoun")
+    if any(w in clean for w in ("তুই", "তোর", "তোকে", "আছস", "করস")):
+        prof["address_pronoun"] = "তুই"
+    elif any(w in clean for w in ("তুমি", "তোমার", "তোমাকে", "আছো")):
+        prof["address_pronoun"] = "তুমি"
+    elif any(w in clean for w in ("আপনি", "আপনার", "আপনাকে")):
+        prof["address_pronoun"] = "আপনি"
+    if not privacy.is_private(contact):
+        prof["recent_owner_replies"] = [*list(prof.get("recent_owner_replies") or []), brain.scrub(clean)[:240]][-5:]
+    prof["last_owner_reply_at"] = utcnow().isoformat(timespec="minutes")
+    contact.profile = prof
+    return prof.get("address_pronoun") != before
+
+
+_WHISPER_LOOP_PHRASES = ("thank you for watching", "thanks for watching", "please subscribe", "subscribe to my channel",
+                         "i am very excited", "like and subscribe", "ধন্যবাদ দেখার জন্য", "সাবস্ক্রাইব করুন", "amara.org")
+
+
+def transcript_suspect(txt: str | None) -> bool:
+    """A transcription that must not be trusted (restored from ABO `_is_hallucinated_transcript` + `_has_wrong_script`):
+    empty, a known Whisper silence phrase, the same clause/word looping, or letters of a script nobody here writes in."""
+    import re as _re
+
+    raw = (txt or "").strip()
+    if not raw:
+        return True
+    low = _re.sub(r"\s+", " ", raw).lower()
+    if len(_re.sub(r"[\W_]+", "", low)) < 2 or low.rstrip(".!?।, ") in ("you", "thank you", "thanks", "mbc", "bye"):
+        return True
+    if any(p in low for p in _WHISPER_LOOP_PHRASES):
+        return True
+    for ch in raw:  # Devanagari / other Indic / Arabic script = misheard Sylheti
+        cp = ord(ch)
+        if (0x0900 <= cp <= 0x097F) or (0x0A00 <= cp <= 0x0DFF) or (0x0600 <= cp <= 0x06FF):
+            return True
+    clauses = [c.strip() for c in _re.split(r"[.!?।;\n]+", low) if len(_re.sub(r"\W+", "", c)) >= 2]
+    if len(clauses) >= 3 and max(clauses.count(c) for c in clauses) >= 3:
+        return True
+    words = [w.strip(".,!?।:;\"'()") for w in low.split() if w.strip(".,!?।:;\"'()")]
+    if len(words) >= 4 and max(words.count(w) for w in words) >= max(4, len(words) * 0.6):
+        return True
+    return False
 
 
 def _store_transcript(msg, text: str | None, why: str) -> str | None:
@@ -1133,6 +1189,13 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                     # Brain approval: the proposal must pass guard_text AND
                     # the confidence gate must not be holding this reply.
                     _checked = brain.guard_text(better, _guard_pool, limit=450)
+                    if _checked:  # restored ABO critic: status truth, no shop talk to family, unbacked promises held
+                        _checked, _critic_hold = brain.critic_verify_reply(
+                            _checked, body=text_in, facts=" ".join(notes), category=str(d.category or contact.category or ""),
+                            active_status_key=str(brain.current_status(cfg).get("key") or "free"))
+                        if _critic_hold:
+                            d.hold_for_owner = True
+                            d.note = (d.note + " · " if d.note else "") + "AI-র উত্তরে কথা দেওয়া আছে — পাঠানোর আগে আপনি দেখবেন"
                     if _checked and _gate_for_proposal["action"] != "hold":
                         d.reply = _checked
                         brain.mark_ai_authored(d)  # F-01: the final gate now judges the AI's words, not the replaced script

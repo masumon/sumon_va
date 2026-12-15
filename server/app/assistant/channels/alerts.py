@@ -877,6 +877,9 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
                                is_family=bool(contact.is_family))  # held, not lost: shown in the app and summarised once the quiet time ends
             return False
         label = label or flow.PRIO_LABEL.get(d.priority, "")
+        rel = str(getattr(contact, "relation", "") or "").strip()
+        if rel and rel not in who and rel not in ("অচেনা", "পরিবার"):  # phase 3: "রহিম (ছোট ভাই)" — the owner sees who it is to him
+            who = f"{who} ({rel})"
         if contact.is_family:
             text = f"👪 পরিবার · {who} — {label or 'বার্তা'} (ভেতরের কথা এখানে নেই, অ্যাপে দেখুন)"
         else:

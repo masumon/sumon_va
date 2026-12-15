@@ -42,6 +42,15 @@ _SALAM = (*_SALAM_ACTUAL, "hello", "hi", "hey", "হ্যালো", "হাই
 _RUDE = re.compile(r"শালা|হারামি|বাজে|ফালতু|চুদ|মাদারচোদ|গাধা|বেয়াদব|চোর|বাটপার|stupid|idiot|fuck|bastard|scammer|nonsense|shut up", re.I)
 _SCAM = re.compile(r"(?:বিকাশ|নগদ|রকেট|ব্যাংক|bkash|nagad).*(?:পিন|pin|otp|ওটিপি|কোড)|(?:লটারি|পুরস্কার|lottery|prize).*(?:জিতেছেন|won)|send\s+(?:your\s+)?(?:pin|otp)", re.I)
 _CONDOLENCE = re.compile(r"ইন্নালিল্লাহ|মারা\s*গেছে|মারা\s*গেছেন|ইন্তেকাল|মৃত্যু|passed\s+away|\bdied\b", re.I)
+_NO_ANSWER_COMPLAINT = re.compile(
+    r"(?:ফোন|কল)\s*(?:ধরেন|ধরো|ধরিস|ধরছেন|ধরছো|ধরেন\s*না|রিসিভ\s*কর[েো]ন)\s*না|ধরেন\s*না\s*কেন|কয়বার\s*(?:কল|ফোন)|"
+    r"(?:উত্তর|রিপ্লাই)\s*(?:দেন|দাও|দিচ্ছেন)\s*না|why\s+(?:don'?t|are\s+n'?t)\s+you\s+(?:pick|answer|reply)", re.I)
+# Saved people on the owner's personal side: when they ask or want something, the owner hears about it (a normal
+# notification, never an alarm by itself). Shop customers are not in this list.
+_PERSONAL_SIDE = {"family", "relative", "friend", "personal", "social", "partner", "office", "service", "religious", "official"}
+_COURTESY_REASONS = {"salam", "thanks", "emoji", "ack", "reaction", "quiet", "spam", "blocked", "group", "one_way_sms",
+                     "owner_active", "scam_guard", "identity"}
+_MEDICINE = re.compile(r"ঔষধ|ওষুধ|ঔষুধ|ওষধ|অষুধ|medicine|tablet|ট্যাবলেট|ইনসুলিন|insulin", re.I)
 _SICK = re.compile(r"অসুস্থ|জ্বর|হাসপাতাল|ডাক্তার|দুর্ঘটনা|accident|hospital|sick|fever", re.I)
 _THANKS_ONLY = re.compile(r"^\W*(অনেক\s*)?(ধন্যবাদ|শুকরিয়া|জাযাকাল্লাহ(\s*খাইরান)?|thanks?(\s*you)?|thank\s*u|thx|tnx)\b[\s\W]*(ভাই|ভাইয়া|আপা|স্যার|bhai|vai|sir)?[\s\W]*$", re.I)
 # Owner audit 2026-12-14: "👍", "ok", "ঠিক আছে" or an emoji reaction used to get the long "I am the virtual assistant,
@@ -268,9 +277,25 @@ def _spell(text: str) -> str:
     return re.sub(r"্(?=\s|$|[^\u0980-\u09FF])", "", (text or "").translate(_BN_SPELL))
 
 
+# Sylheti → standard Bangla for rule matching (restoration phase 3; the owner's family and personal contacts write
+# Sylheti). Only the matching copy is changed — stored text and replies keep the person's own words.
+_SYLHETI_STD = (
+    (re.compile(r"টেকা"), "টাকা"), (re.compile(r"ফইসা"), "পয়সা"), (re.compile(r"আইজ"), "আজ"), (re.compile(r"কাইল(?:কা)?"), "কাল"),
+    (re.compile(r"জরুর(?=\s|$)"), "জরুরি"), (re.compile(r"ফুন"), "ফোন"), (re.compile(r"হাসপাতালো"), "হাসপাতালে"),
+    (re.compile(r"অসুখ"), "অসুস্থ"), (re.compile(r"মরি\s*গেছে|মরি\s*গেলা"), "মারা গেছে"),
+)
+
+
+def sylheti_std(text: str) -> str:
+    out = text or ""
+    for pat, std in _SYLHETI_STD:
+        out = pat.sub(std, out)
+    return out
+
+
 def has_any(text: str, words: list[str]) -> str | None:
     """First matching word. Short words (≤3 chars) must be a whole token so "কই" does not hit "কইতে"."""
-    low = _spell((text or "").lower())
+    low = _spell(sylheti_std(text or "").lower())
     toks = set(tokens(low))
     for w in words or []:
         wl = _spell((w or "").strip().lower())
@@ -543,12 +568,182 @@ def minimal_ack(cfg: dict[str, Any], contact: Any, lang: str = "bn", body: str =
         owner = str(cfg.get("owner_name_en") or "Sumon").strip()
         return f"Assalamu Alaikum. Your message has reached {owner}; he will reply as soon as he can."
     owner = str(cfg.get("owner_name") or "সুমন ভাই").strip()
-    if getattr(contact, "is_family", False):
+    addr = relation_addressing(contact, body, owner_name=owner)
+    close = addr["seniority"] in ("elder", "spouse", "junior", "family", "relative", "peer_or_elder")
+    lead = f"{addr['person_addr']}, " if close and addr["person_addr"] else ""
+    if getattr(contact, "is_family", False) or addr["seniority"] in ("spouse", "junior"):
         short = re.sub(r"\s*(ভাই|ভাইয়া|সাহেব|স্যার)$", "", owner).strip() or owner
+        ref = addr["owner_short"] if addr["owner_short"].startswith("তোমার") else short
         salam = "ওয়া আলাইকুমুস সালাম। " if _SALAM_IN.search(body or "") else ""
-        return f"{salam}বার্তা পেয়েছি। {short} এখন একটু ব্যস্ত, তাকে জানিয়ে দিয়েছি — একটু পরেই উত্তর দেবে।"
+        return f"{salam}{lead}বার্তা পেয়েছি। {ref} এখন একটু ব্যস্ত, তাকে জানিয়ে দিয়েছি — একটু পরেই উত্তর দেবে।"
     greet = "ওয়া আলাইকুমুস সালাম।" if _SALAM_IN.search(body or "") else "আসসালামু আলাইকুম।"
-    return f"{greet} আপনার বার্তা পেয়েছি, {owner}কে জানানো হয়েছে। তিনি সুযোগ পেলেই উত্তর দেবেন।"
+    return f"{greet} {lead}আপনার বার্তা পেয়েছি, {owner}কে জানানো হয়েছে। তিনি সুযোগ পেলেই উত্তর দেবেন।"
+
+
+# ── relationship & addressing (restored from the ABO good-era brain, 2026-12-03, commits ca0a5288/28220073) ──
+# The person's saved relation / tags / name / what they call the owner decide how the assistant addresses them
+# ("ভাবি", "আম্মা", "চাচা", "তুমি" to a younger brother) and how it refers to the owner ("তোমার বড় ভাই", "সুমন").
+
+def _tag_items(tags: Any) -> list[dict[str, Any]]:
+    if isinstance(tags, list):
+        return [t if isinstance(t, dict) else {"label": str(t)} for t in tags]
+    return []
+
+
+def _contact_tag_labels(contact: Any) -> list[str]:
+    return [str(t.get("label") or "").strip() for t in _tag_items(getattr(contact, "tags", None)) if str(t.get("label") or "").strip()]
+
+
+_REL_PATTERNS: list[tuple[str, str, str, tuple[str, ...]]] = [
+    ("আপন ছোট ভাই/বোন", "junior", "স্নেহশীল ও ঘরোয়া আপন সুর (আপন ছোট ভাই/বোন — 'তুমি')", ("আপন ছোট ভাই", "আপন ছোট বোন", "ছোট ভাই", "ছোট বোন", "choto bhai", "choto bon", "younger brother", "younger sister")),
+    ("আপন বড় ভাই/বোন", "peer_or_elder", "আন্তরিক ও সম্মানজনক আপন পারিবারিক সুর ('আপনি' বা 'ভাই'/'আপা')", ("আপন বড় ভাই", "আপন বড় বোন", "বড় ভাই", "বড় বোন", "বড় আপা")),
+    ("চাচাতো বড় ভাই/বোন", "peer_or_elder", "সম্মান ও আন্তরিক পারিবারিক সুর (বাবার বাড়ির আত্মীয় — 'ভাই'/'আপু')", ("চাচাতো বড় ভাই", "চাচাতো বড় বোন", "চাচাত বড় ভাই", "চাচাত বড় বোন", "chachato boro")),
+    ("চাচাতো ছোট ভাই/বোন", "junior", "স্নেহশীল ও আপন পারিবারিক সুর (বাবার বাড়ির ছোট — 'তুমি')", ("চাচাতো ছোট ভাই", "চাচাতো ছোট বোন", "চাচাত ছোট ভাই", "চাচাত ছোট বোন", "chachato choto")),
+    ("চাচাতো/ফুফাতো ভাই/বোন", "peer", "আন্তরিক পারিবারিক সুর (বাবার বাড়ির আত্মীয়)", ("চাচাত", "ফুফাত", "chachato", "fufato")),
+    ("মামাতো/খালাতো ভাই/বোন", "peer", "আন্তরিক পারিবারিক সুর (মায়ের বাড়ির আত্মীয়)", ("মামাত", "খালাত", "mamato", "khalato", "cousin")),
+    ("ভাতিজা/ভাগ্নি/ছোট", "junior", "স্নেহশীল ও সুন্দর ভদ্র সুর (ছোট/ভাতিজা/ভাগ্নি)", ("ভাতিজা", "ভাতিজি", "ভাগ্নে", "ভাগ্নি", "ভাগিনা", "vatija", "bhatija", "vagni", "bhagni")),
+    ("শ্বশুরবাড়ির আত্মীয়", "relative", "বিশেষ সম্মান ও আতিথেয়তার শ্বশুরবাড়ির সুর ('আপনি')", ("শ্বশুরবাড়ি", "শশুড়বাড়", "শ্বশুর", "শাশুড়ি", "শ্যালক", "শালা", "শালী", "ভায়রা", "ননদ", "দেবর", "দুলাভাই", "বেয়াই", "বেয়াইন", "mother_in_law", "father_in_law")),
+    ("মায়ের বাড়ির আত্মীয়", "relative", "আন্তরিক ও শ্রদ্ধাশীল মায়ের বাড়ির সুর ('আপনি')", ("মায়ের বাড়ির আত্মীয়", "মায়ের আত্মীয়", "মায়ের বাড়ি")),
+    ("বাবার বাড়ির আত্মীয়", "relative", "আন্তরিক ও শ্রদ্ধাশীল বাবার বাড়ির সুর ('আপনি')", ("বাবার বাড়ির আত্মীয়", "বাবার আত্মীয়", "বাবার বাড়ি")),
+    ("মা", "elder", "সর্বোচ্চ ভক্তি ও আদব (মা/আম্মু)", ("আম্মা", "আম্মু", " মা ", "amma", "ammu", "mom", "mother")),
+    ("বাবা", "elder", "সর্বোচ্চ ভক্তি ও আদব (বাবা/আব্বু)", ("আব্বা", "আব্বু", "বাবা", "abba", "abbu", "dad", "father")),
+    ("স্ত্রী", "spouse", "আন্তরিক ও সম্মানজনক পারিবারিক সুর (স্ত্রী/ভাবি)", ("স্ত্রী", "বউ", "wife", "bhabi", "ভাবি", "ভাবী")),
+    ("দাদা/নানা/দাদি/নানি", "elder", "সর্বোচ্চ ভক্তি ও আদব (দাদা/নানা/দাদি/নানি)", ("নানি", "নানী", "নানা", "দাদি", "দাদী", "দাদা", "nani", "nana", "dadi", "dada")),
+    ("মামা", "elder", "গুরুজন — মায়ের বাড়ির গভীর শ্রদ্ধা (মামা)", ("মামা", "mama", "maternal_uncle")),
+    ("মামী", "elder", "গুরুজন — মায়ের বাড়ির গভীর শ্রদ্ধা (মামী)", ("মামী", "মামি", "mami")),
+    ("চাচা", "elder", "গুরুজন — বাবার বাড়ির গভীর শ্রদ্ধা (চাচা/চাচি)", ("চাচা", "চাচী", "চাচি", "chacha", "uncle", "আঙ্কেল", "paternal_uncle")),
+    ("খালা", "elder", "গুরুজন — গভীর শ্রদ্ধা (খালা/খালু/ফুফু/ফুফা/আন্টি)", ("খালু", "খালা", "ফুফা", "ফুফু", "khalu", "khala", "fufu", "fufa", "aunty", "আন্টি")),
+    ("গুরুজন", "elder", "গুরুজন — শ্রদ্ধা ও আদব ('আপনি')", ("গুরুজন",)),
+    ("স্কুল ফ্রেন্ড/বন্ধু", "peer", "ঘনিষ্ঠ ও সহজ বন্ধুসুলভ সুর (বন্ধু / স্কুল ফ্রেন্ড)", ("স্কুল ফ্রেন্ড", "স্কুল বন্ধু", "school friend", "বন্ধু", "দোস্ত", "friend", "dost")),
+    ("কলিগ/সহকর্মী", "peer", "ভদ্র, সহজ ও সহযোগিতামূলক সহকর্মী সুর (কলিগ/অফিস)", ("কলিগ", "সহকর্মী", "colleague", "অফিস")),
+    ("ব্যবসায়ী/গ্রাহক", "peer", "প্রফেশনাল, স্পষ্ট ও ভদ্র ব্যবসায়িক সুর (ব্যবসায়ী/গ্রাহক)", ("ব্যবসায়ী", "গ্রাহক", "ক্লায়েন্ট", "client", "business")),
+    ("স্যার/ডাক্তার", "elder", "সর্বোচ্চ প্রফেশনাল সম্মান (স্যার/ডাক্তার)", ("স্যার", "ম্যাডাম", "ডাক্তার", "ডা.", "dr ", "dr.", "doctor", "sir", "madam")),
+    ("আপা/বোন", "peer_or_elder", "বিনয়ী ও সম্মানজনক (আপা/আপু/বোন)", ("আপা", "আপু", "বোন", "apa", "apu", "sister")),
+    ("ভাই", "peer_or_elder", "আন্তরিক ও সম্মানজনক (ভাই/ভাইয়া)", ("ভাই", "ভাইয়া", "bhai", "vai", "bhaiya", "vaiya")),
+]
+_ELDER_FAMILY_WORDS = ("মা", "বাবা", "স্ত্রী", "বড় ভাই", "মামা", "মামী", "চাচা", "খালা", "খালু", "ফুফু", "স্যার", "হুজুর")
+
+
+def infer_relationship(contact: Any, text: str = "") -> tuple[str, str, str]:
+    """(relation label, seniority, tone guidance). The person's own saved relation / tags / name always win over
+    the message text; the message ("চাচা" said by a nephew) only decides when nothing is saved."""
+    saved_rel = str(getattr(contact, "relation", "") or "").strip()
+    tag_labels = _contact_tag_labels(contact)
+    cname = str(getattr(contact, "name", "") or "").strip()
+    calls_him = str(getattr(contact, "calls_him", "") or "").strip().lower()
+    id_hay = f" {saved_rel} {' '.join(tag_labels)} {cname} ".lower()
+    if any(k in id_hay for k in ("ছোট ভাই", "ছোট বোন", "চাচাতো ছোট", "চাচাত ছোট", "choto bhai", "choto bon", "younger brother", "younger sister")):
+        return saved_rel or (tag_labels[0] if tag_labels else "ছোট ভাই/বোন"), "junior", "স্নেহশীল ও আপন সুর ('তুমি', কখনো 'ভাই' বা 'আপনি' নয়)"
+    call_hay = f" {calls_him} {text[:160]} ".lower()
+    if not any(k in id_hay for k in _ELDER_FAMILY_WORDS):
+        if any(w in call_hay for w in ("চাচা", "চাচ্চু", "চাচু", "chacha", "chachu", "kaka", "কাকা")):
+            return "ভাতিজা/ভাগ্নি", "junior", "স্নেহশীল ও আপন সুর (ভাতিজা/ভাগ্নি — 'তুমি' বলবে, সুমন ভাইকে 'তোমার চাচা' বলবে)"
+    for label, seniority, guide, kws in _REL_PATTERNS:
+        if any(k in id_hay for k in kws):
+            return saved_rel or (tag_labels[0] if tag_labels else label), seniority, guide
+    for label, seniority, guide, kws in _REL_PATTERNS:
+        if any(k in f" {text[:120]} ".lower() for k in kws):
+            return saved_rel or label, seniority, guide
+    if getattr(contact, "is_family", False):
+        return saved_rel or (tag_labels[0] if tag_labels else "পরিবার"), "family", "আন্তরিক ও সম্মানজনক পারিবারিক সুর"
+    if getattr(contact, "is_vip", False):
+        return saved_rel or (tag_labels[0] if tag_labels else "বিশেষ গ্রাহক/VIP"), "elder", "সর্বোচ্চ প্রফেশনাল ও আন্তরিক সম্মান"
+    return saved_rel or (tag_labels[0] if tag_labels else "পরিচিত/গ্রাহক"), "peer", "স্বাভাবিক, ভদ্র ও প্রফেশনাল বাংলাদেশি সুর ('আপনি')"
+
+
+def relation_addressing(contact: Any, text: str = "", owner_name: str = "সুমন ভাই",
+                        recent: list[dict[str, Any]] | None = None) -> dict[str, str]:
+    """How the assistant addresses this person and how it refers to the owner (exact Bangla forms)."""
+    recent_in = " ".join(str(m.get("body") or "") for m in (recent or [])[:6] if m.get("direction") == "in")
+    combined = f"{text} {recent_in}".strip()
+    rel_label, seniority, guide = infer_relationship(contact, combined)
+    saved_rel = str(getattr(contact, "relation", "") or "").strip()
+    cname = str(getattr(contact, "name", "") or "").strip()
+    first_name = cname.split()[0] if cname else ""
+    calls_him = str(getattr(contact, "calls_him", "") or "").strip().lower()
+    prof = getattr(contact, "profile", None) or {}
+    saved_pronoun = str(prof.get("address_pronoun") or "").strip() if isinstance(prof, dict) else ""
+    tags_txt = " ".join(_contact_tag_labels(contact))
+    rel_low = f" {saved_rel} {tags_txt} {rel_label} {cname} ".lower()
+    rel_toks = set(tokens(rel_low))
+    saved_low = f" {saved_rel} {tags_txt} {cname} ".lower()
+    call_low = f" {calls_him} {combined[:220]} ".lower()
+    person_addr = first_name
+    pronoun, possessive, obj_pronoun = "আপনি", "আপনার", "আপনাকে"
+    owner_ref, owner_short = owner_name, owner_name
+    if seniority == "junior" or any(w in rel_low for w in ("ভাতিজা", "ভাতিজি", "ভাগ্নে", "ভাগ্নি", "ভাগিনা", "ছোট ভাই", "ছোট বোন", "চাচাতো ছোট", "চাচাত ছোট")):
+        pronoun, possessive, obj_pronoun = "তুমি", "তোমার", "তোমাকে"
+        person_addr = "" if first_name in ("ছোট",) else first_name
+        if any(w in rel_low for w in ("ছোট ভাই", "ছোট বোন", "চাচাতো ছোট", "চাচাত ছোট", "younger")):
+            owner_ref, owner_short = f"তোমার বড় ভাই ({owner_name})", "তোমার বড় ভাই"
+            person_addr = ""
+        elif any(w in call_low for w in ("মামা", "mama")) or any(w in saved_low for w in ("ভাগ্নি", "ভাগ্নে", "ভাগিনা")):
+            owner_ref, owner_short = f"তোমার মামা ({owner_name})", "তোমার মামা"
+        else:
+            owner_ref, owner_short = f"তোমার চাচা ({owner_name})", "তোমার চাচা"
+    elif ("মা" in rel_toks or any(w in rel_low for w in ("আম্মা", "আম্মু", "mom", "mother"))) and "মামা" not in rel_toks \
+            and "মায়ের" not in rel_low and "in_law" not in rel_low and "শাশুড়ি" not in rel_low:
+        person_addr = "আম্মা"
+        owner_ref, owner_short = "সুমন (আপনার ছেলে)", "সুমন"
+    elif any(w in rel_toks for w in ("বাবা", "আব্বা", "আব্বু", "dad", "father")) and "বাবার" not in rel_low and "in_law" not in rel_low:
+        person_addr = "বাবা" if "বাবা" in saved_low else "আব্বা"
+        owner_ref, owner_short = "সুমন", "সুমন"
+    elif seniority == "spouse" or any(w in rel_low for w in ("স্ত্রী", "বউ", "wife", "ভাবি", "ভাবী")):
+        person_addr = "ভাবি"
+    elif any(w in rel_low for w in ("বড় ভাই", "চাচাতো বড় ভাই")):
+        person_addr = "বড় ভাই" if "চাচাত" not in rel_low else (f"{first_name} ভাই" if first_name else "বড় ভাই")
+        owner_ref, owner_short = "সুমন", "সুমন"
+    elif any(w in rel_low for w in ("বড় বোন", "বড় আপা", "চাচাতো বড় বোন", "আপু")):
+        person_addr = f"{first_name} আপু" if first_name and "আপু" in rel_low else "আপা"
+        owner_ref, owner_short = "সুমন", "সুমন"
+    elif any(w in rel_low for w in ("মামা", "মামি", "মামী", "চাচা", "চাচি", "চাচী", "খালা", "খালু", "ফুফু", "ফুফা", "দাদা", "নানা",
+                                     "দাদি", "নানি", "শ্বশুর", "শাশুড়ি", "mother_in_law", "father_in_law")):
+        for elder_w in ("মামি", "মামী", "মামা", "চাচি", "চাচী", "চাচা", "খালু", "খালা", "ফুফা", "ফুফু", "দাদা", "নানা", "দাদি", "নানি", "শ্বশুর", "শাশুড়ি"):
+            if elder_w in rel_low:
+                person_addr = {"শাশুড়ি": "আম্মা", "শ্বশুর": "আব্বা"}.get(elder_w, elder_w)  # a son-in-law says আম্মা/আব্বা
+                break
+        else:
+            person_addr = "আম্মা" if "mother_in_law" in rel_low else "আব্বা" if "father_in_law" in rel_low else person_addr
+        owner_ref, owner_short = "সুমন", "সুমন"
+    elif any(w in rel_low for w in ("হুজুর", "ইমাম")):
+        person_addr = "হুজুর"
+    elif any(w in rel_low for w in ("স্যার", "ম্যাডাম", "sir", "madam")):
+        person_addr = "ম্যাডাম" if ("ম্যাডাম" in rel_low or "madam" in rel_low) else "স্যার"
+    if saved_pronoun in ("তুই", "তুমি", "আপনি") and seniority not in ("elder", "spouse"):
+        pronoun = saved_pronoun
+        possessive, obj_pronoun = {"তুমি": ("তোমার", "তোমাকে"), "তুই": ("তোর", "তোকে")}.get(pronoun, ("আপনার", "আপনাকে"))
+    return {"role_label": rel_label, "seniority": seniority, "person_addr": person_addr, "pronoun": pronoun,
+            "possessive": possessive, "obj_pronoun": obj_pronoun, "owner_ref": owner_ref, "owner_short": owner_short,
+            "guide": guide}
+
+
+_CRITIC_SHOP_WORDS = ("ABO Enterprise", "ডেলিভারি চার্জ", "আমাদের ক্যাটালগ", "আমাদের দোকান", "অর্ডার কনফার্ম")
+_CRITIC_COMMITMENTS = ("কনফার্ম করা হলো", "আজকেই পাঠিয়ে দিচ্ছি", "কাল ডেলিভারি পাবেন", "অর্ডার চূড়ান্ত", "পাঠিয়ে দিচ্ছি", "টাকা পাঠাচ্ছি")
+
+
+def critic_verify_reply(ans: str | None, *, body: str, facts: str, category: str, active_status_key: str) -> tuple[str | None, bool]:
+    """Restored ABO "zero-mistake critic" (commit 3a7069f3): the last check before an AI reply is accepted.
+    Returns (reply or None, hold_for_owner). None = reject the AI text (the brain's own reply stays)."""
+    if not ans:
+        return None, False
+    cleaned = ans.strip()
+    low = cleaned.lower()
+    if active_status_key == "free" and any(w in low for w in ("ঘুমাচ্ছেন", "ঘুমিয়ে", "নামাজে আছেন", "sleeping right now", "praying right now")):
+        return None, False  # never invent the owner's status
+    if category in ("family", "relative", "friend", "personal", "religious", "medical") and not any(
+            w in (body or "").lower() for w in ("অর্ডার", "দাম", "প্রাইস", "ডেলিভারি", "order", "price")):
+        if any(m in cleaned for m in _CRITIC_SHOP_WORDS):
+            return None, False  # no shop talk to family/friends
+    hold = any(p in cleaned for p in _CRITIC_COMMITMENTS) and "অর্ডার #" not in (facts or "")
+    return cleaned, hold
+
+
+def addressing_line(contact: Any, text: str, owner_name: str, recent: list[dict[str, Any]] | None = None) -> str:
+    """One instruction line for an AI prompt: who this person is to the owner and how to address them."""
+    a = relation_addressing(contact, text, owner_name=owner_name, recent=recent)
+    who = f"'{a['person_addr']}' বলে সম্বোধন করো, " if a["person_addr"] else ""
+    return (f"সম্পর্ক: {a['role_label']} ({a['guide']})। {who}'{a['pronoun']}' ব্যবহার করো; "
+            f"মালিককে উল্লেখ করতে '{a['owner_short']}' বলো।\n")
 
 
 def _recent_out(recent: list[dict[str, Any]], reasons: tuple[str, ...], minutes: int, now: datetime) -> bool:
@@ -850,6 +1045,22 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
         if str(role.get("auto_level") or "") == "low" and d.reply and d.priority > 1:
             d.handoff, d.notify, d.hold_for_owner = True, True, True
             d.note = (d.note + " · " if d.note else "") + "ভূমিকা: শুধু জরুরি উত্তর নিজে যাবে — মালিকের কাছে ধরা হলো"
+    except Exception:  # noqa: BLE001
+        pass
+    # Restoration phase 3 (owner example: Mother "ঔষধ শেষ অই গেছে"): a family member or elder telling about
+    # medicine is something the owner must hear about soon, even though nobody is sick right now.
+    try:
+        if _MEDICINE.search(body) and (getattr(contact, "is_family", False)
+                                       or infer_relationship(contact, body)[1] in ("elder", "spouse", "family", "relative")):
+            d.priority, d.notify = min(int(d.priority or 5), 2), True
+    except Exception:  # noqa: BLE001
+        pass
+    # Restoration phase 3 (owner examples: neighbour "গাড়ি গেটের সামনে", driver "চাকা পাংচার, মেকানিক ডাকমু নি?",
+    # partner "পার্টি টেকা দিতো রাজি"): a saved personal-side person asking or wanting something reaches the owner.
+    try:
+        if (str(getattr(contact, "category", "") or d.category or "") in _PERSONAL_SIDE and d.reason not in _COURTESY_REASONS
+                and not d.notify and len(body) >= 6):
+            d.priority, d.notify = min(int(d.priority or 5), 3), True
     except Exception:  # noqa: BLE001
         pass
     # Price-ask hold: a drafted reply to "দাম কত?" goes to the owner first
@@ -1193,6 +1404,15 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
         else:
             d.reason = "quiet"
         d.handoff = True
+        return d
+    if _NO_ANSWER_COMPLAINT.search(sylheti_std(body)):
+        # Restoration phase 3 (owner example: "ফোন ধরেন না কেন? কয়বার কল দিলাম"): an upset caller gets an apology,
+        # never the "please don't call" notice, and the owner hears about it.
+        owner_n = str(cfg.get("owner_name_en") if en else cfg.get("owner_name") or "সুমন ভাই").strip()
+        d.priority, d.notify, d.kind = min(p, 4), True, "upset"
+        d.reply = (f"Sorry, {owner_n} could not pick up the phone. I have told him; he will contact you as soon as he can." if en
+                   else f"দুঃখিত, {owner_n} ব্যস্ত থাকায় ফোন ধরতে পারেননি। আপনার কথা তাঁকে জানিয়েছি, সুযোগ পেলেই যোগাযোগ করবেন।")
+        d.reason, d.note = "repeat", "ফোন না ধরায় বিরক্ত হয়েছেন — দুঃখপ্রকাশ করে আপনাকে জানানো হলো"
         return d
     if has_any(body, cfg.get("call_words") or []):
         d.reply, d.reason = _compose([say("call_notice")]), "call"

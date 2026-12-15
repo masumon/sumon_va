@@ -14,7 +14,7 @@ from app.assistant import wa_config as wcfg
 
 from tests.owner_scorecard_cases import CASES, PROMISE_WORDS
 
-CURRENT_PHASE = 1  # raised as each restoration phase lands
+CURRENT_PHASE = 3  # raised as each restoration phase lands
 
 
 def _cfg() -> dict:
