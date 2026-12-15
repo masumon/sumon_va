@@ -434,7 +434,10 @@ async def test_f0_search_skips_private_chats_and_lists_drafts_and_history(Sessio
         hit = await f0.run(db, "খুঁজো দাম")
         assert len(hit["items"]) == 1 and "Rahim" in hit["items"][0]["subtitle"]       # the family chat is not searched
         who = await f0.run(db, "আম্মু কী বলেছে")
-        assert "সার্চে ধরা হয় না" in who["answer"] and who["items"] == []
+        # Owner wish চ-৯ (restoration 2026-12-15): asking about ONE named person of his own family is answered — the
+        # words are decrypted on the server and shown only to him, nothing goes to an AI. Broad keyword search above
+        # still never lists family chats.
+        assert who["intent"] == "search" and len(who["items"]) == 1 and "দাম নিয়ে কথা" in who["items"][0]["title"]
         drafts = await f0.run(db, "খসড়া")
         assert len(drafts["items"]) == 1
         hist = await f0.run(db, "কী কী পাঠানো হয়েছে")

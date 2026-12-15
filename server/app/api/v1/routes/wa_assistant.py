@@ -530,14 +530,38 @@ async def contacts(view: str = Query("all", max_length=20), q: str = Query("", m
 @router.get("/admin/wa/contacts/{cid}", response_model=ApiResponse)
 async def contact_detail(cid: uuid.UUID, db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
     c = await _get_contact(db, cid)
-    msgs = (await db.execute(select(WaMessage).where(WaMessage.contact_id == cid).order_by(WaMessage.created_at.desc()).limit(80))).scalars().all()
-    notes = (await db.execute(select(WaNote).where(WaNote.contact_id == cid).order_by(WaNote.created_at.desc()).limit(30))).scalars().all()
-    tasks = (await db.execute(select(WaTask).where(WaTask.contact_id == cid).order_by(WaTask.is_done, WaTask.due_at.asc().nullslast()).limit(30))).scalars().all()
-    if c.unread:
+    # Restoration phase 5 (F-24, owner wish চ-১৪): ONE chat per human. Messages from every channel this person is linked
+    # on (WhatsApp Business, SMS, calls, Gmail, Telegram…) appear together, each saying where it came from.
+    try:
+        from app.assistant import identity as _identity
+
+        ids = list(await _identity.person_contact_ids(db, c)) or [cid]
+    except Exception:  # noqa: BLE001 — linking is a bonus; the person's own chat always shows
+        ids = [cid]
+    msgs = (await db.execute(select(WaMessage).where(WaMessage.contact_id.in_(ids)).order_by(WaMessage.created_at.desc()).limit(120))).scalars().all()
+    via: dict[Any, str] = {}
+    if len(ids) > 1:
+        for other in (await db.execute(select(WaContact).where(WaContact.id.in_(ids)))).scalars().all():
+            via[other.id] = _source_bn(other)
+            if other.unread and other.id != cid:
+                other.unread = 0
+    notes = (await db.execute(select(WaNote).where(WaNote.contact_id.in_(ids)).order_by(WaNote.created_at.desc()).limit(30))).scalars().all()
+    tasks = (await db.execute(select(WaTask).where(WaTask.contact_id.in_(ids)).order_by(WaTask.is_done, WaTask.due_at.asc().nullslast()).limit(30))).scalars().all()
+    if c.unread or via:
         c.unread = 0
         await db.commit()
+
+    def _msg(m: WaMessage) -> dict[str, Any]:
+        out = _message(m)
+        if via:  # only when more than one channel is joined: the note line tells where this message came from
+            label = via.get(m.contact_id, "")
+            out["via"] = label
+            out["note"] = f"{label}{' · ' + out['note'] if out.get('note') else ''}" if label else out.get("note")
+        return out
+
     return ApiResponse(data={
-        "contact": _contact(c), "messages": [_message(m) for m in reversed(msgs)],
+        "contact": _contact(c), "messages": [_msg(m) for m in reversed(msgs)],
+        "linked_channels": sorted(set(via.values())),
         "notes": [{"id": str(n.id), "text": n.text, "until": _iso(n.until), "is_active": n.is_active} for n in notes],
         "tasks": [{"id": str(t.id), "title": t.title, "due_at": _iso(t.due_at), "is_done": t.is_done, "source": t.source} for t in tasks]})
 

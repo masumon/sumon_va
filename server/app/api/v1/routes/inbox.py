@@ -418,6 +418,15 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
     # F-28 (restoration 2026-12-15): while the owner pauses the phone channel, messages are still KEPT (he can read them
     # later) but not acted on — no reply, no alert. They used to be thrown away without a trace.
     paused = not (cfg.get("channels", {}).get("device") or {}).get("enabled", True)
+    # F-24 (owner decision 4: Meta Coexistence is the main WhatsApp Business path, never duplicates): while Meta's webhook
+    # is alive, the phone's WhatsApp Business notification of the same message is not stored again. Calls still come
+    # from the phone (Meta does not deliver them).
+    cloud_live = False
+    try:
+        last_ok = await flow._get_val(db, "wa_hook_last_ok_at")
+        cloud_live = bool(last_ok) and _now() - datetime.fromisoformat(last_ok) < timedelta(hours=48)
+    except (ValueError, TypeError):
+        cloud_live = False
     ids: list[uuid.UUID] = []
     dropped = 0
     skipped = 0
@@ -470,6 +479,9 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
                         # Never auto-close them — one reply can be about something else entirely —
                         # surface a "মনে হচ্ছে শেষ হয়েছে — নিশ্চিত করবেন?" suggestion instead.
                         await flow.suggest_tasks_maybe_done(db, c)
+                    continue
+                if cloud_live and it.channel == "notif" and it.type != "call" and (app_ or "").strip() == "com.whatsapp.w4b":
+                    skipped += 1  # the same message already arrives through Meta's webhook (one person, one chat)
                     continue
                 if email_filter.is_email_source(it.channel, app_):  # mail: only what matters (promotions never reach the database)
                     known = (await db.execute(select(WaContact.id).where(WaContact.phone == key, (WaContact.is_vip == True) | (WaContact.is_family == True) | (WaContact.tags.isnot(None))).limit(1))).first() is not None  # noqa: E712

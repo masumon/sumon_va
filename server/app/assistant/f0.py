@@ -98,7 +98,12 @@ _PENDING = re.compile(r"উত্তর\s*বাকি|কার\s*উত্ত�
 _TASKS = re.compile(r"আমার\s*(?:কাজ|টাস্ক|কাম)|কামগুলো|কাজের\s*তালিকা|টাস্ক\s*(?:দেখাও|তালিকা)|my\s+tasks|open\s+tasks|amar\s+kaj|kajer\s+talika", re.I)
 _MEMORY = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*(?:সম্পর্কে|বিষয়ে)\s*(?:কী|কি)\s*(?:জানো|মনে\s*আছে)|what\s+do\s+you\s+know\s+about\s+(?P<name2>\w+)", re.I)
 _PERSON = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*কে\s*\??\s*$|who\s+is\s+(?P<name2>\w+)", re.I)
-_SEARCH_NAME = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*(?:কী|কি)\s*(?:বলেছে|বলেছিল|চেয়েছে|চেয়েছিল|লিখেছে|লিখেছিল)|what\s+did\s+(?P<name2>\w+)\s+(?:say|ask|want)", re.I)
+_DAY_WORDS = r"আজকে|আজ|গতকাল|গত\s*কাল|কালকে|কাল|পরশু|yesterday|today"
+# Restoration phase 5 (task 27, owner wish চ-৯): "ছোট ভাই গতকাল কী বলেছে?" — a day word between the name and the question.
+_SEARCH_NAME = re.compile(
+    rf"^\s*(?P<name>\S+(?:\s(?!(?:{_DAY_WORDS})\b)\S+)?)\s*(?P<day>{_DAY_WORDS})?\s*(?:কী|কি)\s*"
+    r"(?:বলেছে|বলেছিল|বলছে|বলছিল|বলেছেন|চেয়েছে|চেয়েছিল|চাইছে|লিখেছে|লিখেছিল|লিখছে|পাঠিয়েছে)"
+    r"|what\s+did\s+(?P<name2>\w+)\s+(?:say|ask|want)", re.I)
 _SEARCH_Q = re.compile(r"(?:খুঁজো|খুঁজুন|খোঁজো|খুঁজে\s*(?:দাও|দিন|দেখো|বের\s*করো)|সার্চ)\s+(?P<q>.+)|^\s*(?:search|find|khujo|khojo|khuje\s+dao)\s+(?P<q2>.+)", re.I | re.S)
 _ALERTS = re.compile(r"অ্যালার্ট|জরুর[িী]|urgent|alerts?|joruri", re.I)
 _DRAFTS = re.compile(r"খসড়া|খসড়া|drafts?|khosra", re.I)
@@ -181,7 +186,7 @@ def parse(text: str) -> dict[str, Any]:
             return {"intent": "task_status", "name": (mm.groupdict().get("name") or mm.groupdict().get("name2") or "").strip(), "msg": "", "contact_id": cid}
     sn = _SEARCH_NAME.match(t)
     if sn:
-        return {"intent": "search", "name": (sn.group("name") or sn.group("name2")).strip(), "msg": "", "contact_id": cid}
+        return {"intent": "search", "name": (sn.group("name") or sn.group("name2")).strip(), "msg": (sn.group("day") or "").strip(), "contact_id": cid}
     sq = _SEARCH_Q.search(t)
     if sq:
         return {"intent": "search", "name": "", "msg": (sq.group("q") or sq.group("q2")).strip(), "contact_id": cid}
@@ -321,6 +326,17 @@ def _fuzzy_match(c: WaContact, raw_name: str, qkey: str | None, qdigits: str, ql
             return True
     if qlow and any(qlow in str(a).casefold() for a in ((c.profile or {}).get("aliases") or [])):
         return True
+    # Restoration phase 5: the owner names people the way he calls them — "ছোট ভাই", "আম্মা", "ভাবি" — so the saved
+    # relation (and the relation the brain infers from name/tags) finds them too.
+    if qlow and len(qlow) >= 2:
+        rel = str(getattr(c, "relation", "") or "").casefold()
+        if rel and (qlow == rel or qlow in rel):
+            return True
+        try:
+            if brain.relation_addressing(c, "").get("person_addr", "").casefold() == qlow:
+                return True
+        except Exception:  # noqa: BLE001
+            pass
     if len(qdigits) >= 4 and qdigits in re.sub(r"\D", "", c.phone or ""):
         return True
     return False
@@ -570,7 +586,7 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
             [{"title": fact_text, "subtitle": "আপনার দেওয়া · আস্থা নিশ্চিত", "contact_id": str(target.id)}],
         )
     if intent == "search":
-        return await _search_person(db, contacts, who)
+        return await _search_person(db, contacts, who, p.get("msg") or "")
     if intent == "task_status":
         theirs = (await db.execute(select(WaTask).where(WaTask.contact_id.in_([c.id for c in contacts])).order_by(WaTask.created_at.desc()).limit(5))).scalars().all()
         known = [{"title": t.title, "due_at": t.due_at, "is_done": t.is_done, "done_at": t.done_at, "source": t.source} for t in theirs]
@@ -598,15 +614,40 @@ def _when(dt: datetime | None) -> str:
     return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).astimezone(brain.now_dhaka().tzinfo or UTC).strftime("%d/%m %H:%M")
 
 
-async def _search_person(db: AsyncSession, contacts: list[WaContact], who: str) -> dict[str, Any]:
-    """What this person wrote lately. Private and family chats are NOT searched (their words stay sealed and out of the way)."""
-    open_ = [c for c in contacts if not privacy.is_private(c)]
-    if not open_:
-        return _reply("search", f"{who} ব্যক্তিগত/পরিবারের চ্যাট, তাই সার্চে ধরা হয় না — অ্যাপে চ্যাট খুলে পড়ুন")
-    rows = (await db.execute(select(WaMessage).where(WaMessage.contact_id.in_([c.id for c in open_]), WaMessage.direction == "in", WaMessage.status != "imported")
-                             .order_by(WaMessage.created_at.desc()).limit(8))).scalars().all()
-    items = [{"title": _clip(privacy.unseal(m.transcript or m.body)), "subtitle": " · ".join(p for p in (_when(m.created_at), CHANNEL_BN.get(m.channel or "", "")) if p), "contact_id": str(m.contact_id)} for m in rows]
-    return _reply("search", f"{who}-এর শেষ {len(items)}টি বার্তা" if items else f"{who}-এর কোনো বার্তা পাইনি", items)
+def _day_window(day: str, now: datetime) -> tuple[datetime | None, datetime | None, str]:
+    """(start, end, Bangla label) of a Dhaka day named by the owner; (None, None, '') = no day filter."""
+    d = re.sub(r"\s+", "", (day or "").lower())
+    if not d:
+        return None, None, ""
+    local = now.astimezone(brain.DHAKA)
+    back = 0 if d in ("আজ", "আজকে", "today") else 2 if d == "পরশু" else 1
+    start = (local - timedelta(days=back)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return start.astimezone(timezone.utc), (start + timedelta(days=1)).astimezone(timezone.utc), {0: "আজ", 1: "গতকাল", 2: "পরশু"}[back]
+
+
+async def _search_person(db: AsyncSession, contacts: list[WaContact], who: str, day: str = "") -> dict[str, Any]:
+    """What this person wrote (on that day, when the owner named one). Restoration phase 5 (owner wish চ-৯): family and
+    private chats are included — these are the owner's own messages, decrypted on this server and shown only to him;
+    nothing goes to an AI. Every channel the person is linked on is searched (SMS, WhatsApp, calls, voice text)."""
+    ids = {c.id for c in contacts}
+    for c in contacts:
+        try:
+            ids.update(await identity.person_contact_ids(db, c))
+        except Exception:  # noqa: BLE001
+            pass
+    start, end, label = _day_window(day, flow.utcnow())
+    q = select(WaMessage).where(WaMessage.contact_id.in_(list(ids)), WaMessage.direction == "in", WaMessage.status != "imported")
+    if start is not None:
+        q = q.where(WaMessage.created_at >= start, WaMessage.created_at < end)
+    rows = (await db.execute(q.order_by(WaMessage.created_at.desc()).limit(10))).scalars().all()
+    items = [{"title": _clip(privacy.unseal(m.transcript or m.body), 160),
+              "subtitle": " · ".join(p for p in (_when(m.created_at), CHANNEL_BN.get(m.channel or "", ""), "ভয়েস" if m.kind == "audio" else "") if p),
+              "contact_id": str(m.contact_id)} for m in rows]
+    when = f"{label} " if label else ""
+    if not items:
+        return _reply("search", f"{who} {when}কোনো বার্তা পাঠাননি" if label else f"{who}-এর কোনো বার্তা পাইনি")
+    gist = "; ".join(_clip(privacy.unseal(m.transcript or m.body), 70) for m in rows[:3])
+    return _reply("search", f"{who} {when}{len(items)}টি বার্তা পাঠিয়েছেন। মূল কথা: {gist}", items)
 
 
 async def _overview_intents(db: AsyncSession, intent: str, p: dict[str, Any], now: datetime) -> dict[str, Any]:

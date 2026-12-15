@@ -180,6 +180,37 @@ def tokenize_structured(text: str | None) -> tuple[str, dict[str, str]]:
     return out, mapping
 
 
+_ID_DOC_WORDS = re.compile(r"\bNID\b|জাতীয়\s*পরিচয়পত্র|আইডি\s*কার্ড|পাসপোর্ট|passport|জন্ম\s*নিবন্ধন|birth\s*certificate", re.I)
+_PASSPORT_NO = re.compile(r"\b[A-Z]{1,2}\d{6,9}\b")
+
+
+def hide_id_numbers(text: str | None) -> tuple[str, bool]:
+    """Restoration phase 5 (task 26, owner wish চ-৮): ID / card / account numbers never sit in a summary, an alert or a
+    Telegram message — they become plain-Bangla placeholders. A Bangladesh phone number (880…) is left alone.
+    Returns (text, True when anything was hidden)."""
+    if not text:
+        return text or "", False
+    hidden = False
+
+    def mark(label: str):
+        def _sub(m: re.Match[str]) -> str:
+            nonlocal hidden
+            hidden = True
+            return label
+        return _sub
+
+    out = _CARD.sub(lambda m: (mark("[কার্ড নম্বর]")(m) if _luhn_ok(re.sub(r"[\s-]", "", m.group(0))) else m.group(0)), text)
+    out = _ACCT.sub(lambda m: m.group(0).replace(m.group(1), mark("[অ্যাকাউন্ট নম্বর]")(m), 1), out)
+    out = _NID.sub(lambda m: m.group(0) if (len(m.group(0)) == 13 and m.group(0).startswith("880")) else mark("[পরিচয়পত্রের নম্বর]")(m), out)
+    if _ID_DOC_WORDS.search(out):
+        out = _PASSPORT_NO.sub(mark("[পাসপোর্ট নম্বর]"), out)
+    return out, hidden
+
+
+def mentions_id_document(text: str | None) -> bool:
+    return bool(_ID_DOC_WORDS.search(text or "")) or hide_id_numbers(text)[1]
+
+
 import contextvars
 
 # Names of the people in the conversation being processed (set by wa_flow._process); masked like numbers before an AI call.

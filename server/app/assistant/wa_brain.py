@@ -1047,6 +1047,17 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
             d.note = (d.note + " · " if d.note else "") + "ভূমিকা: শুধু জরুরি উত্তর নিজে যাবে — মালিকের কাছে ধরা হলো"
     except Exception:  # noqa: BLE001
         pass
+    # Restoration phase 5 (task 26, owner wish চ-৮): an ID document (NID, passport, birth certificate, card) arrived —
+    # its numbers never stay in the summary/alert, and the owner is asked what to do with it.
+    try:
+        if privacy.mentions_id_document(body):
+            d.summary = privacy.hide_id_numbers(d.summary)[0]
+            d.need = privacy.hide_id_numbers(d.need)[0]
+            d.notify = True
+            d.priority = min(int(d.priority or 5), 3)
+            d.note = (d.note + " · " if d.note else "") + "পরিচয়পত্র/কাগজের তথ্য এসেছে — নম্বর লুকিয়ে রাখা হলো, কী করবেন জানাবেন"
+    except Exception:  # noqa: BLE001
+        pass
     # Restoration phase 3 (owner example: Mother "ঔষধ শেষ অই গেছে"): a family member or elder telling about
     # medicine is something the owner must hear about soon, even though nobody is sick right now.
     try:
