@@ -25,3 +25,5 @@
 -keep class expo.modules.adapters.react.apploader.RNHeadlessAppLoader { *; }
 
 # @generated end expo-build-properties
+# On-phone small AI (llama.rn): JNI looks these classes up by name.
+-keep class com.rnllama.** { *; }

@@ -147,7 +147,11 @@ type Native = {
   playAudioBase64?(dataB64: string, mime: string): Promise<{ ok: boolean; durationMs?: number; error?: string }>;
   stopAudio?(): boolean;
   hashFileSha256?(path: string): Promise<FileHashResult>;
+  deviceMemory?(): DeviceMemory;
 };
+
+/** RAM + free space of this phone (bytes), used to pick an on-phone model that fits. */
+export type DeviceMemory = { totalRam: number; availRam: number; lowRam: boolean; freeStorage: number; cores: number; abi: string };
 
 // Optional, like device-state: null in tests and in any build without the native side.
 const native = requireOptionalNativeModule<Native>('VaBridge');
@@ -434,6 +438,16 @@ export const hashFileSha256 = async (path: string): Promise<string> => {
   const digest = r?.ok && typeof r.sha256 === 'string' ? r.sha256.trim().toLowerCase() : '';
   if (!/^[0-9a-f]{64}$/.test(digest)) throw new Error(r?.error ?? 'hash-failed');
   return digest;
+};
+
+/** Null when the native side is missing (tests, old builds) — callers then fall back to the smallest model. */
+export const deviceMemory = (): DeviceMemory | null => {
+  try {
+    const r = native?.deviceMemory?.();
+    return r && typeof r.totalRam === 'number' ? r : null;
+  } catch {
+    return null;
+  }
 };
 
 

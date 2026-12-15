@@ -1,0 +1,34 @@
+/**
+ * ইন্টারনেট না থাকলে চ্যাটের "AI লেখক"-এর জন্য ফোনের ছোট AI দিয়ে খসড়া।
+ * মডেল বসানো ও চালু না থাকলে, বা ফোন গরম হলে null — তখন আগের মতোই ত্রুটি দেখায়।
+ * ফল শুধু খসড়া (লেখার ঘরে বসে); মালিক দেখে পাঠান।
+ */
+import { deviceMemory, thermalStatus } from '../../../modules/va-bridge';
+import { PREF_ONDEVICE_ENABLED, readBoolPref, type PrefDb } from '../localPrefs';
+import { HEAT_THERMAL_STOP } from '../onDevice';
+import { verifiedModel } from './installer';
+import { askLocal } from './runtime';
+
+export type LocalDraftInput = { name: string; lastMessage: string; instruction: string };
+
+export function localDraftPrompt(i: LocalDraftInput): { system: string; user: string } {
+  return {
+    system:
+      'তুমি সুমন ভাইয়ের হয়ে উত্তর লেখো। ছোট (১–২ বাক্য), ভদ্র, সহজ বাংলায়। ' +
+      'কোনো দাম, তারিখ বা কথা দেওয়া বানিয়ে লিখবে না; জানা না থাকলে বলো "আমি একটু পরে জানাচ্ছি"। শুধু উত্তরটা লেখো।',
+    user:
+      `${i.name ? `${i.name} লিখেছেন` : 'তিনি লিখেছেন'}: "${i.lastMessage.slice(0, 600)}"\n` +
+      (i.instruction ? `সুমন ভাই চান: ${i.instruction.slice(0, 300)}\n` : '') +
+      'উত্তর:',
+  };
+}
+
+export async function localDraft(db: PrefDb, input: LocalDraftInput): Promise<string | null> {
+  if (!input.lastMessage && !input.instruction) return null;
+  if (!(await readBoolPref(db, PREF_ONDEVICE_ENABLED, false))) return null;
+  if (thermalStatus() >= HEAT_THERMAL_STOP) return null;
+  const v = await verifiedModel(db);
+  if (!v) return null;
+  const text = await askLocal(v.model, v.uri, deviceMemory()?.cores ?? 4, { ...localDraftPrompt(input), maxTokens: 160, timeoutMs: 40_000 });
+  return text.replace(/^উত্তর:\s*/, '').replace(/^"|"$/g, '').trim() || null;
+}

@@ -6,7 +6,7 @@ import type { ModelInstallRecord, ModelRecordStore } from './localLlm/modelStore
  * db যেকোনো { getFirstAsync, runAsync } আকৃতির অবজেক্ট হতে পারে — jest-এ নকল db দিয়ে পরীক্ষা করা যায়।
  */
 
-type PrefDb = {
+export type PrefDb = {
   getFirstAsync: (sql: string, params: (string | number | null)[]) => Promise<{ value: string } | null | undefined>;
   runAsync: (sql: string, params: (string | number | null)[]) => Promise<unknown>;
 };
@@ -48,6 +48,8 @@ export const PREF_VIVO_DONE = 'pref:vivo_done';
 export const PREF_ONDEVICE_SHADOW = 'pref:ondevice_shadow';
 /** যাচাই পাস করা মডেলের install record (JSON) — modelStore সবার শেষে লেখে। */
 export const PREF_ONDEVICE_MODEL_RECORD = 'pref:ondevice_model_record';
+/** মালিক নিজে যে মডেল বেছেছেন (না বাছলে ফোন দেখে নিজে বাছা হয়)। */
+export const PREF_ONDEVICE_MODEL_ID = 'pref:ondevice_model_id';
 
 /** JSON pref পড়া — নষ্ট/অর্ধেক JSON হলে null (কখনো আন্দাজে মান বানায় না)। */
 export async function readJsonPref<T>(db: PrefDb, key: string): Promise<T | null> {

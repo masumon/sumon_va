@@ -38,7 +38,7 @@
             "enableShrinkResourcesInReleaseBuilds": true,
             "enablePngCrunchInReleaseBuilds": true,
             "useLegacyPackaging": true,
-            "extraProguardRules": "# Keep ML Kit text-recognizer classes resolved dynamically by react-native-image-analysis.\n-keep class com.google.mlkit.vision.text.** { *; }\n\n# react-native-image-analysis reaches for ML Kit's optional subject-segmentation classes\n# (deliberately not installed — we only call analyzeImage for text).\n-dontwarn com.google.mlkit.vision.segmentation.subject.**\n\n# AppLoaderProvider.createLoader() finds RNHeadlessAppLoader by name for background tasks.\n-keep class expo.modules.adapters.react.apploader.RNHeadlessAppLoader { *; }\n",
+            "extraProguardRules": "# Keep ML Kit text-recognizer classes resolved dynamically by react-native-image-analysis.\n-keep class com.google.mlkit.vision.text.** { *; }\n\n# react-native-image-analysis reaches for ML Kit's optional subject-segmentation classes\n# (deliberately not installed — we only call analyzeImage for text).\n-dontwarn com.google.mlkit.vision.segmentation.subject.**\n\n# AppLoaderProvider.createLoader() finds RNHeadlessAppLoader by name for background tasks.\n-keep class expo.modules.adapters.react.apploader.RNHeadlessAppLoader { *; }\n\n# On-phone small AI (llama.rn): JNI looks these classes up by name.\n-keep class com.rnllama.** { *; }\n",
             "buildArchs": [
               "arm64-v8a"
             ]

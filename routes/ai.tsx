@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
+import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import { useSQLiteContext } from 'expo-sqlite';
-import { File, Paths } from 'expo-file-system';
 import { AppText as Text, AppTextInput } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
@@ -14,11 +13,6 @@ import { Hero, HeroStat } from '../src/va/Hero';
 import { Page, Status } from '../src/va/Page';
 import { num } from '../src/va/bd';
 import { guideOf } from '../src/va/aiGuides';
-import { isLlamaAvailable, thermalStatus } from '../modules/va-bridge';
-import { PREF_ONDEVICE_ENABLED, modelRecordStore, readBoolPref, writeBoolPref } from '../src/va/localPrefs';
-import { HEAT_THERMAL_STOP, NARROW_TASK_BN, ON_DEVICE_MODEL, describeOnDeviceState, downloadProgressBn, onDeviceState } from '../src/va/onDevice';
-import { isPinnedManifest } from '../src/va/localLlm/manifest';
-import type { ModelInstallRecord } from '../src/va/localLlm/modelStore';
 
 const PRIMARY_PROVIDERS = ['auto', 'gemini', 'groq', 'openrouter', 'mistral', 'cloudflare'] as const;
 const EXTRA_PROVIDERS = ['cerebras', 'sambanova', 'zai', 'llm7', 'siliconflow', 'ovh', 'opencode', 'chutes', 'huggingface', 'nvidia', 'cohere', 'vercel', 'openai', 'anthropic', 'deepseek', 'xai', 'local', 'custom'] as const;
@@ -263,177 +257,17 @@ export default function AiScreen() {
   );
 }
 
-/**
- * ফোনের ছোট মডেল (পরীক্ষামূলক) — সৎ অবস্থা শুধু।
- *
- * ফাইল ফোনে থাকলেই মডেল "তৈরি" নয়: pinned manifest (নির্দিষ্ট সংস্করণ +
- * exact আকার + SHA-256) বসানো না থাকলে অবস্থা `blocked`, যাচাইয়ের রেকর্ড
- * না মিললে `verifying`, রেকর্ড মিললেও সর্বোচ্চ `shadow` (shadow মূল্যায়ন
- * পাসের প্রমাণ এই পর্দায় নেই, তাই `ready` কখনো দেখানো হয় না)।
- * Pinned manifest + নেটিভ runtime দুটোই না থাকলে সুইচ ও ডাউনলোড বন্ধ।
- * এই মডেল ভয়েস/ছবি বোঝে না — শুধু সংকীর্ণ লেখার কাজের জন্য ভাবা।
- */
-function modelFileInfo(): { exists: boolean; size: number; staged: boolean } {
-  try {
-    const f = new File(Paths.document, ON_DEVICE_MODEL.fileName);
-    const part = new File(Paths.document, `${ON_DEVICE_MODEL.fileName}.part`);
-    return { exists: f.exists, size: f.size ?? 0, staged: part.exists };
-  } catch {
-    return { exists: false, size: 0, staged: false };
-  }
-}
-
+/** ফোনের ছোট AI — পুরো কাজ নিজস্ব পাতায় (routes/ondevice.tsx): ফোন দেখে মডেল বাছাই, এক চাপে নামানো ও চালু। */
 function OnDeviceCard() {
   const { bn, colors } = useKit();
-  const db = useSQLiteContext();
-  const { showSnackbar } = useAppFeedback();
-  const [enabled, setEnabled] = useState(false);
-  const [fileInfo, setFileInfo] = useState(modelFileInfo);
-  const [record, setRecord] = useState<ModelInstallRecord | null>(null);
-  const [downloading, setDownloading] = useState(false);
-  const [progress, setProgress] = useState('');
-  const [thermal] = useState(() => thermalStatus());
-  const [failed, setFailed] = useState(false);
-  const llama = isLlamaAvailable();
-  const pinned = isPinnedManifest(ON_DEVICE_MODEL);
-  // সুইচ/ডাউনলোডের শর্ত দুটোই: যাচাই করা pinned manifest + নেটিভ runtime।
-  const canUse = llama && pinned;
-
-  useEffect(() => {
-    let alive = true;
-    void readBoolPref(db, PREF_ONDEVICE_ENABLED, false).then((v) => { if (alive) setEnabled(v); }).catch(() => {});
-    void modelRecordStore(db).read().then((r) => { if (alive) setRecord(r); }).catch(() => {});
-    return () => { alive = false; };
-  }, [db]);
-
-  // যাচাইয়ের রেকর্ড pinned manifest-এর সঙ্গে পুরোপুরি মিললে তবেই "verified";
-  // ফাইলের আকারও exact মিলতে হবে। তবু shadow-এর বেশি নয় (ওপরে দেখুন)।
-  const recordMatches = pinned && record !== null
-    && record.modelId === ON_DEVICE_MODEL.id
-    && record.fileName === ON_DEVICE_MODEL.fileName
-    && record.revision === ON_DEVICE_MODEL.revision
-    && record.exactBytes === ON_DEVICE_MODEL.exactBytes
-    && record.sha256 === ON_DEVICE_MODEL.sha256
-    && fileInfo.exists
-    && fileInfo.size === ON_DEVICE_MODEL.exactBytes;
-
-  const state = !llama
-    ? 'unavailable' as const
-    : !pinned
-      ? 'blocked' as const
-      : onDeviceState({
-        llamaAvailable: llama,
-        enabled,
-        fileExists: fileInfo.exists,
-        downloading,
-        hot: thermal >= HEAT_THERMAL_STOP,
-        error: failed,
-        manifestPinned: pinned,
-        verifying: fileInfo.staged && !recordMatches,
-        verified: recordMatches,
-        shadowPassed: false,
-      });
-
-  const blockedWhy = !llama
-    ? (bn ? 'এই অ্যাপে ফোনের ছোট বুদ্ধির অংশ এখনো বসানো হয়নি' : 'The on-phone small brain part is not in this app yet')
-    : (bn ? 'যাচাই করা বুদ্ধির তথ্য এখনো বসানো হয়নি, তাই ছোট বুদ্ধি চালু করা যাবে না' : 'Checked small-brain details are not set yet, so the small brain cannot be turned on');
-
-  const toggle = async (on: boolean) => {
-    if (!canUse) {
-      // বন্ধ সুইচ: অবস্থা বদলায় না, সংরক্ষিত পছন্দও ছোঁয়া হয় না।
-      showSnackbar(blockedWhy, 'info');
-      return;
-    }
-    setEnabled(on);
-    await writeBoolPref(db, PREF_ONDEVICE_ENABLED, on);
-  };
-
-  const download = async () => {
-    const url = ON_DEVICE_MODEL.url;
-    const exactBytes = ON_DEVICE_MODEL.exactBytes;
-    if (!canUse || !enabled || downloading || !url || exactBytes === null) return;
-    setDownloading(true);
-    setFailed(false);
-    setProgress('');
-    const part = new File(Paths.document, `${ON_DEVICE_MODEL.fileName}.part`);
-    try {
-      // শুধু staging ফাইলে নামে — যাচাই (exact আকার/GGUF/SHA-256) শেষ না
-      // হওয়া পর্যন্ত আসল জায়গায় বসে না, ব্যবহারও হয় না।
-      await File.downloadFileAsync(url, part, {
-        idempotent: true,
-        onProgress: ({ bytesWritten, totalBytes }) => setProgress(downloadProgressBn(bytesWritten, totalBytes > 0 ? totalBytes : exactBytes)),
-      });
-      setFileInfo(modelFileInfo());
-      showSnackbar(bn ? 'ছোট বুদ্ধি নামানো হয়েছে — যাচাই শেষ না হওয়া পর্যন্ত ব্যবহার হবে না' : 'Small brain downloaded — it will not be used until checking finishes', 'info');
-    } catch (e) {
-      try { if (part.exists) part.delete(); } catch { /* ignore */ }
-      setFileInfo(modelFileInfo());
-      setFailed(true);
-      showSnackbar(e instanceof Error ? e.message : (bn ? 'ছোট বুদ্ধি নামানো যায়নি — ইন্টারনেট দেখে আবার চেষ্টা করুন' : 'Download failed — check internet and retry'), 'danger');
-    } finally {
-      setDownloading(false);
-    }
-  };
-
-  const sizeLabel = ON_DEVICE_MODEL.exactBytes !== null ? `${num(Math.round(ON_DEVICE_MODEL.exactBytes / (1024 * 1024)), bn)} MB` : null;
-  const canDownload = canUse && enabled && !downloading && !recordMatches;
-  const stateNote = state === 'blocked'
-    ? (bn ? 'যাচাই করা বুদ্ধির তথ্য (নির্দিষ্ট সংস্করণ, ঠিক আকার ও যাচাইয়ের সংকেত) বসানো হয়নি — তাই নামানো ও সুইচ দুটোই বন্ধ। ফোনে কোনো ফাইল থাকলেও তা ব্যবহার হবে না।' : 'Checked small-brain details (fixed version, exact size and safety check) are not set — download and the switch stay off. Any file already on the phone will not be used.')
-    : state === 'unavailable'
-      ? (bn ? 'এই অ্যাপে ছোট বুদ্ধি চালানোর অংশ নেই — নামানো ও সুইচ বন্ধ।' : 'This version has no small-brain part — download and the switch stay off.')
-      : state === 'verifying'
-        ? (bn ? 'ফাইল আছে, কিন্তু যাচাই শেষ হয়নি — বুদ্ধিটি এখনো তৈরি নয়, ব্যবহারও হচ্ছে না।' : 'A file is present but checking has not finished — the small brain is not ready and is not being used.')
-        : state === 'shadow'
-          ? (bn ? 'যাচাইয়ের রেকর্ড মিলেছে, তবু এটি শুধু পরীক্ষামূলক (নীরব পরীক্ষা) — উত্তর পাঠায় না, তৈরি বলে ধরা হয় না।' : 'The checking record matches, but this is quiet testing only — it sends no replies and is not counted as ready.')
-          : null;
-
   return (
-    <Card icon="cellphone" title={bn ? 'ফোনের ছোট বুদ্ধি (পরীক্ষামূলক)' : 'On-phone small brain (testing)'}>
+    <Card icon="cellphone" title={bn ? 'ফোনের ছোট AI' : 'On-phone small AI'}>
       <Text style={{ fontSize: 13, lineHeight: 20, color: colors.textPrimary }}>
-        {bn
-          ? 'চালু হলে শুধু সংকীর্ণ লেখার কাজে সাহায্য করবে — বিষয় বাছাই, তারিখ/টাকার অঙ্ক বের করা আর ছোট সারাংশ। চূড়ান্ত উত্তর কখনো লেখে না, আর ভয়েস বা ছবি ফোনে বোঝার কাজ এই বুদ্ধি করে না। বাংলা/সিলেটি কতটা ভালো বুঝবে, তা এখনো পরীক্ষা হয়নি।'
-          : 'If enabled, it only helps with narrow text jobs — topic sorting, date/money extraction and short summaries. It never writes the final reply, and it does not understand voice or photos on the phone. Bangla/Sylheti quality is unverified.'}
+        {bn ? 'ইন্টারনেট ছাড়াও ফোনের ভেতরে চলে। ফোনের RAM ও জায়গা দেখে নিজেই সেরা মডেল বেছে দেয়।' : 'Runs inside the phone, even offline. Picks the best model for this phone by itself.'}
       </Text>
-      <Text style={{ fontSize: 13, fontWeight: '700', marginTop: 8, color: state === 'hot' ? colors.warning : colors.textPrimary }}>
-        {describeOnDeviceState(state, bn)}
-      </Text>
-      {stateNote ? <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textSecondary, marginTop: 4 }}>{stateNote}</Text> : null}
-      {Object.entries(NARROW_TASK_BN).map(([k, label]) => (
-        <Text key={k} style={{ fontSize: 12.5, color: colors.textSecondary }}>• {label}</Text>
-      ))}
-      <View style={{ marginTop: 10 }}>
-        <ToggleRow
-          label={bn ? 'ফোনের ছোট বুদ্ধি চালু' : 'On-phone small brain on'}
-          hint={canUse ? (bn ? 'বন্ধ থাকলে সব কাজ ইন্টারনেটের AI-ই করবে।' : 'Off = internet AI does everything.') : blockedWhy}
-          value={canUse && enabled}
-          onChange={(v) => void toggle(v)}
-        />
-      </View>
       <View style={{ marginTop: 8 }}>
-        <AppButton
-          icon="download"
-          label={downloading
-            ? (bn ? `নামছে… ${progress}` : `Downloading… ${progress}`)
-            : sizeLabel
-              ? (bn ? `ছোট বুদ্ধি নামান (${sizeLabel})` : `Download small brain (${sizeLabel})`)
-              : (bn ? 'ছোট বুদ্ধি নামান (এখন বন্ধ)' : 'Download small brain (unavailable yet)')}
-          loading={downloading}
-          disabled={!canDownload}
-          onPress={() => void download()}
-        />
-        <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 6 }}>
-          {canDownload
-            ? (bn ? 'ওয়াই-ফাইয়ে নামানো ভালো। নামানোর পর যাচাই শেষ না হলে ছোট বুদ্ধি ব্যবহার হবে না।' : 'Wi-Fi is best. After downloading, the small brain is not used until checking finishes.')
-            : recordMatches
-              ? (bn ? 'যাচাইয়ের রেকর্ড মিলেছে — আবার নামানোর দরকার নেই।' : 'Checking record matches — no need to download again.')
-              : (bn ? 'যাচাই করা বুদ্ধির তথ্য ও ফোনের অংশ দুটোই তৈরি হলে নামানো চালু হবে।' : 'Download turns on only when checked small-brain details and the phone part are both ready.')}
-        </Text>
+        <AppButton icon="download" label={bn ? 'ছোট AI-এর পাতা খুলুন' : 'Open the small AI page'} onPress={() => router.push('/ondevice' as never)} />
       </View>
-      {thermal >= HEAT_THERMAL_STOP ? (
-        <Text style={{ fontSize: 12.5, color: colors.warning, marginTop: 6 }}>
-          {bn ? 'ফোন গরম — ছোট বুদ্ধি আপাতত থেমে আছে, ঠান্ডা হলে আবার চলবে।' : 'Phone is hot — the small brain is paused until it cools down.'}
-        </Text>
-      ) : null}
     </Card>
   );
 }

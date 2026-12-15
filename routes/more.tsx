@@ -48,6 +48,20 @@ export default function MoreScreen() {
         </View>
         <AppIcon name="open-in-new" size={20} color={colors.primary} />
       </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => router.push('/ondevice' as never)}
+        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 26, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface }, pressed && { opacity: 0.92 }]}
+      >
+        <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
+          <AppIcon name="download" size={24} color={colors.primary} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontWeight: '800', color: colors.textPrimary }}>{bn ? 'ফোনের ছোট AI নামান' : 'Get the on-phone small AI'}</Text>
+          <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{bn ? 'ফোন দেখে নিজেই সেরাটা বেছে দেয় — এক চাপে নামে ও চালু হয়' : 'Picks the best one for this phone — one tap to download and turn on'}</Text>
+        </View>
+        <AppIcon name="chevron-right" size={22} color={colors.primary} />
+      </Pressable>
       {MENU.map((section) => (
 
         <View key={section.key} style={{ gap: 10 }}>

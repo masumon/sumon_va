@@ -703,6 +703,18 @@ class VaBridgeModule : Module() {
       val c = ctx
       io.execute { promise.resolve(streamSha256(c, path)) }
     }
+    /** RAM + free space of this phone, for choosing an on-phone model that fits (bytes, as doubles). */
+    Function("deviceMemory") {
+      val c = ctx
+      val mi = android.app.ActivityManager.MemoryInfo()
+      try { (c.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(mi) } catch (_: Exception) {}
+      val free = try { c.filesDir.usableSpace.toDouble() } catch (_: Exception) { 0.0 }
+      mapOf(
+        "totalRam" to mi.totalMem.toDouble(), "availRam" to mi.availMem.toDouble(), "lowRam" to mi.lowMemory,
+        "freeStorage" to free, "cores" to Runtime.getRuntime().availableProcessors(),
+        "abi" to (android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: ""),
+      )
+    }
     AsyncFunction("startVoiceInput") { lang: String, promise: Promise ->
       val act = appContext.currentActivity
       if (act == null) {

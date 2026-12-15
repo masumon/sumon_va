@@ -41,6 +41,7 @@ import {
   stopAudio,
 } from '../modules/va-bridge';
 import { mediaRoute } from '../src/va/onDevice';
+import { localDraft } from '../src/va/localLlm/draft';
 import { editedDraftTeachingNote, teachPayload } from '../src/va/profileCard';
 import { dedupeThreadMessages } from '../src/va/chatFreshness';
 import { menuAnchor, shouldAutoScrollToBottom, shouldShowScrollDown } from '../src/va/chatScroll';
@@ -982,7 +983,18 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
     const instruction = opts?.customHint ?? (isRetry ? draftHint : text.trim());
     if (!isRetry) setDraftHint(instruction);
     void act(async () => {
-      const r = await va.suggest(c.id, { instruction, tone, avoid: nextAvoid, variant: nextVariant });
+      let r: Awaited<ReturnType<typeof va.suggest>>;
+      try {
+        r = await va.suggest(c.id, { instruction, tone, avoid: nextAvoid, variant: nextVariant });
+      } catch (e) {
+        // ইন্টারনেট/সার্ভার না পেলে ফোনের ছোট AI (বসানো থাকলে) খসড়া লেখে — ফোনের ভেতরেই, কিছু বাইরে যায় না।
+        const lastIn = [...(detail.data?.messages ?? [])].reverse().find((m) => m.direction === 'in');
+        const local = await localDraft(db, {
+          name: c.name || '', lastMessage: (lastIn?.transcript || lastIn?.body || '').trim(), instruction,
+        }).catch(() => null);
+        if (!local) throw e;
+        r = { text: local, source: 'ai', note: bn ? 'ইন্টারনেট ছিল না — ফোনের ছোট AI লিখেছে, পাঠানোর আগে দেখে নিন' : 'Offline — drafted by the on-phone small AI' } as Awaited<ReturnType<typeof va.suggest>>;
+      }
       const draft = (r.text ?? r.reply ?? '').trim();
       if (draft) {
         setText(draft);
