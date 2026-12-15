@@ -104,6 +104,8 @@ export type Message = {
   media_id?: string | null; reaction?: string | null; voice_duration_sec?: number | null;
   /** মিডিয়ার মেয়াদ শেষের সময়/ধরন/আকার — পুরনো সংস্করণে নাও থাকতে পারে। */
   media_expires_at?: string | null; media_mime?: string | null; media_size?: number | null;
+  /** একই মানুষের কয়েকটি মাধ্যম জোড়া থাকলে: বার্তাটি কোথা থেকে এসেছে (যেমন "SMS")। */
+  via?: string | null;
 };
 
 /** AI summary on the overview — every field optional; older servers send none of it. */
