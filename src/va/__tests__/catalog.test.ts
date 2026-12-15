@@ -1,3 +1,4 @@
+import { describe, expect, test } from '@jest/globals';
 import { MODEL_CATALOG, STORAGE_HEADROOM_BYTES, marketedRamGb, modelFits, pickBestModel, whyNotFitBn } from '../localLlm/catalog';
 import { isPinnedManifest, manifestBlockers } from '../localLlm/manifest';
 import { cleanLocalOutput, plainPath } from '../localLlm/runtime';

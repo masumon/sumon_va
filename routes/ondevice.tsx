@@ -177,7 +177,7 @@ export default function OnDeviceScreen() {
             />
           </View>
           <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 6 }}>
-            {bn ? 'ওয়াই-ফাইয়ে নামানো ভালো। নামানো শেষে ফাইলটি পুরো মিলিয়ে দেখা হয়, তারপর নিজে থেকেই চালু হয়। মাঝপথে থামলে পরের বার সেখান থেকেই চলবে।' : 'Wi-Fi is best. After download the file is fully checked, then it turns on by itself.'}
+            {bn ? 'ওয়াই-ফাইয়ে নামানো ভালো। নামানো শেষে ফাইলটি পুরো মিলিয়ে দেখা হয়, তারপর নিজে থেকেই চালু হয়। মাঝপথে থামলে আবার চাপ দিন — নতুন করে নামবে, আগের বসানো মডেল নষ্ট হবে না।' : 'Wi-Fi is best. After download the file is fully checked, then it turns on by itself.'}
           </Text>
         </Card>
       ) : null}
