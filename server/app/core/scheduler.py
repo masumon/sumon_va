@@ -18,7 +18,11 @@ _tg_heal_last: dict[str, float] = {"at": 0.0}  # 0 = check on the first tick aft
 _imap_last: dict[str, float] = {"at": 0.0}
 
 
+LAST_TICK: dict[str, float] = {"at": 0.0}  # epoch seconds of the last tick start (shown by /health)
+
+
 async def tick() -> None:
+    LAST_TICK["at"] = time.time()
     from app.assistant import wa_flow as flow
     from app.core.database import AsyncSessionLocal
     from app.core.service_health import mark_cron

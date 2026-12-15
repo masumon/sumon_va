@@ -41,7 +41,14 @@ async def lifespan(app: FastAPI):
     await ensure_wa_tables(_engine)
     from app.core import scheduler
 
-    job = scheduler.start() if settings.APP_ENV == "production" else None  # tests never start it
+    # Restoration 2026-12-15: the minute scheduler (delayed replies, lost-message sweep, digests, reminders, e-mail,
+    # Telegram self-repair) must run on the live server even when APP_ENV was never set to "production" in the Render
+    # dashboard (the default is "development"). Render sets RENDER=true on every service. Tests never start it.
+    import os as _os
+
+    live = settings.APP_ENV == "production" or (_os.environ.get("RENDER", "").lower() == "true" and settings.APP_ENV != "test")
+    job = scheduler.start() if live else None
+    logger.info("minute scheduler %s (APP_ENV=%s)", "started" if job else "NOT started", settings.APP_ENV)
     yield
     if job:
         job.cancel()

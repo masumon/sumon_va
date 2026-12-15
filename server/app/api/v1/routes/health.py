@@ -16,7 +16,17 @@ async def health_check():
         "service": "Sumon VA API",
         "version": "1.0.2",
         "commit": commit,
+        # 2026-12-15: whether the minute scheduler is alive (no secrets, just a yes/no and how long ago it ticked)
+        "scheduler": _scheduler_state(),
     }
+
+
+def _scheduler_state() -> dict:
+    from app.core import scheduler
+
+    last = scheduler.LAST_TICK.get("at")
+    ago = int(datetime.now(timezone.utc).timestamp() - last) if last else None
+    return {"running": bool(last) and ago is not None and ago < 300, "last_tick_seconds_ago": ago}
 
 
 @router.get("/health/db")
