@@ -657,16 +657,80 @@ async def save_config(db: AsyncSession, patch: dict[str, Any], scope: str | None
     return merged
 
 
+async def save_config_all(db: AsyncSession, patch: dict[str, Any]) -> dict[str, Any]:
+    """Restoration 2026-12-15 (F-03): one owner, one set of choices. Every owner change (app, F0, Telegram) is written
+    to BOTH scopes, so WhatsApp Business (web) and every other channel (app) never drift apart again.
+    Returns the app scope's result (what the phone shows)."""
+    await save_config(db, patch, scope="web")
+    return await save_config(db, patch, scope="app")
+
+
 async def reset_section(db: AsyncSession, section: str) -> dict[str, Any]:
     if section not in DEFAULT_CONFIG:
         raise KeyError(section)
-    sc = _scope.get()
-    current = await load_config(db, force=True, scope=sc)
-    current[section] = copy.deepcopy(DEFAULT_CONFIG[section])
-    await _put(db, SCOPES[sc], json.dumps(current, ensure_ascii=False), False)
+    out: dict[str, Any] = {}
+    for sc in ("web", "app"):  # F-03: a reset is the owner's choice for every channel
+        current = await load_config(db, force=True, scope=sc)
+        current[section] = copy.deepcopy(DEFAULT_CONFIG[section])
+        await _put(db, SCOPES[sc], json.dumps(current, ensure_ascii=False), False)
+        await db.commit()
+        _cache.pop(sc, None)
+        out = current
+    return out
+
+
+# Keys that are per-scope bookkeeping, never owner choices: they are allowed to differ between web and app.
+_SCOPE_LOCAL_KEYS = frozenset({"_presence"})
+
+
+async def scope_differences(db: AsyncSession) -> list[dict[str, Any]]:
+    """Read-only (F-03, task 10): which owner settings differ between WhatsApp Business (web) and the rest (app).
+    Top-level keys only, values shown as they are stored (settings hold no secrets; those live in SECRETS_KEY)."""
+    web = await load_config(db, force=True, scope="web")
+    app = await load_config(db, force=True, scope="app")
+    return [{"key": k, "whatsapp_business": web.get(k), "app": app.get(k)}
+            for k in sorted(set(web) | set(app)) if k not in _SCOPE_LOCAL_KEYS and web.get(k) != app.get(k)]
+
+
+async def align_scopes(db: AsyncSession, keys: list[str], source: str = "app") -> list[str]:
+    """Copy the chosen keys from one scope to the other (owner decision 4: he picks after seeing the list)."""
+    src = "app" if source == "app" else "web"
+    dst = "web" if src == "app" else "app"
+    have = await load_config(db, force=True, scope=src)
+    patch = {k: copy.deepcopy(have[k]) for k in keys if k in have and k in DEFAULT_CONFIG}
+    if not patch:
+        return []
+    target = await load_config(db, force=True, scope=dst)
+    target.update(patch)  # whole-key copy (not a merge), so the two really become equal
+    await _put(db, SCOPES[dst], json.dumps(target, ensure_ascii=False), False)
     await db.commit()
-    _cache.pop(sc, None)
-    return current
+    _cache.pop(dst, None)
+    return sorted(patch)
+
+
+AUTOMATION_STATES = ("running", "drafts", "stopped")
+
+
+async def set_automation(db: AsyncSession, state: str) -> dict[str, Any]:
+    """Restoration 2026-12-15 (F-11): ONE meaning for every stop/resume button (app kill switch, emergency stop,
+    Telegram /stop /resume, F0 "auto on/off"), applied to both scopes:
+      running → assistant on, replies by itself, emergency stop lifted
+      drafts  → assistant on, drafts only (nobody gets an automatic reply), emergency stop lifted
+      stopped → everything stopped (emergency stop); only a real emergency still alerts the owner."""
+    if state not in AUTOMATION_STATES:
+        raise ValueError(state)
+    patch = {
+        "running": {"enabled": True, "mode": "auto", "master_plan": {"emergency_stop": False}},
+        "drafts": {"enabled": True, "mode": "shadow", "master_plan": {"emergency_stop": False}},
+        "stopped": {"enabled": False, "mode": "shadow", "master_plan": {"emergency_stop": True}},
+    }[state]
+    return await save_config_all(db, patch)
+
+
+def automation_state(cfg: dict[str, Any]) -> str:
+    if not is_active(cfg):
+        return "stopped"
+    return "running" if cfg.get("mode") == "auto" else "drafts"
 
 
 def invalidate() -> None:

@@ -365,13 +365,12 @@ async def _owner_command(db: AsyncSession, text: str) -> tuple[str, dict[str, An
     cmd = text.split()[0].split("@")[0].lower()
     if cmd in ("/start", "/help"):
         return HELP, None
-    if cmd == "/stop":
-        for sc in ("app", "web"):
-            await wcfg.save_config(db, {"mode": "shadow"}, scope=sc)
+    if cmd == "/stop":  # F-11: same meaning as the app's button and F0
+        st = wcfg.automation_state(await wcfg.load_config(db, force=True, scope="app"))
+        await wcfg.set_automation(db, "stopped" if st == "stopped" else "drafts")
         return "সব নিজে উত্তর বন্ধ। এখন শুধু খসড়া হবে। আবার চালু করতে /resume", None
-    if cmd == "/resume":
-        for sc in ("app", "web"):
-            await wcfg.save_config(db, {"mode": "auto"}, scope=sc)
+    if cmd == "/resume":  # lifts the emergency stop too: "চালু হয়েছে" is now always true
+        await wcfg.set_automation(db, "running")
         return "নিজে উত্তর চালু হয়েছে।", None
     if cmd == "/status":
         cfg = await _effective_cfg(db)
@@ -742,14 +741,14 @@ async def handle_callback(db: AsyncSession, cb: dict[str, Any]) -> None:
         return
     if kind == "s" and arg.isdigit() and int(arg) < len(cfg.get("statuses") or []):
         s = cfg["statuses"][int(arg)]
-        await wcfg.save_config(db, {"status": {"key": str(s.get("key") or "free"), "until": None, "custom": ""}})
+        await wcfg.save_config_all(db, {"status": {"key": str(s.get("key") or "free"), "until": None, "custom": ""}})  # F-03: WhatsApp Business too
         note = f"অবস্থা: {s.get('label')}"
     elif kind == "d" and arg.isdigit() and int(arg) in {m for m, _ in DURATIONS}:
         cur = cfg.get("status") or {}
         if cur.get("key", "free") == "free":
             note = "আগে একটি অবস্থা বেছে নিন"
         else:
-            await wcfg.save_config(db, {"status": {"key": cur["key"], "until": (now + timedelta(minutes=int(arg))).isoformat(timespec="minutes"), "custom": cur.get("custom") or ""}})
+            await wcfg.save_config_all(db, {"status": {"key": cur["key"], "until": (now + timedelta(minutes=int(arg))).isoformat(timespec="minutes"), "custom": cur.get("custom") or ""}})
             note = "সময় ঠিক করা হলো"
     else:
         return await answer_callback(str(cb.get("id") or ""), "বোঝা গেল না")

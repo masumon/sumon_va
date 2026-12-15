@@ -1238,10 +1238,9 @@ class KillIn(BaseModel):
 
 @router.post("/admin/inbox/kill-switch", response_model=ApiResponse)
 async def kill_switch(body: KillIn, db: AsyncSession = Depends(get_db), admin_id: str = Depends(owner_or_device(OWNER))):
-    patch = {"mode": "shadow" if body.on else "auto"}
-    await wcfg.save_config(db, patch)
-    if wcfg.current_scope() == "app":
-        await wcfg.save_config(db, patch, scope="web")
+    # F-11: the same meaning as Telegram /stop /resume, F0 and the emergency stop (wa_config.set_automation).
+    now_state = wcfg.automation_state(await wcfg.load_config(db, force=True, scope="app"))
+    await wcfg.set_automation(db, ("stopped" if now_state == "stopped" else "drafts") if body.on else "running")
     _audit(db, admin_id, "inbox_kill_switch", values={"on": body.on})
     await db.commit()
     return ApiResponse(data={"kill_switch_on": body.on}, message="সব নিজে উত্তর বন্ধ — শুধু খসড়া" if body.on else "নিজে উত্তর চালু")

@@ -210,10 +210,8 @@ async def put_config(body: ConfigIn, db: AsyncSession = Depends(get_db), admin_i
     problem = wcfg.readiness_problem(preview)
     if problem:
         raise HTTPException(status_code=400, detail=problem)
-    cfg = await wcfg.save_config(db, body.config)
-    if wcfg.current_scope() == "app":
-        # Unified single-owner server: keep WhatsApp Coexistence (`web`) in sync with phone app (`app`) settings.
-        await wcfg.save_config(db, body.config, scope="web")
+    # Unified single-owner server (F-03): every saved choice applies to WhatsApp Business (web) and the app alike.
+    cfg = await wcfg.save_config_all(db, body.config)
     changed = [k for k in cfg if cfg[k] != before.get(k)]
     _audit(db, admin_id, "wa_config", values={"changed": changed})
     await db.commit()
@@ -229,6 +227,28 @@ async def reset_config(section: str = Query(max_length=40), db: AsyncSession = D
     _audit(db, admin_id, "wa_config_reset", values={"section": section})
     await db.commit()
     return ApiResponse(data={"config": cfg}, message="আগের ডিফল্টে ফেরানো হয়েছে")
+
+
+class AlignIn(BaseModel):
+    keys: list[str] = Field(min_length=1, max_length=60)
+    source: str = Field(default="app", pattern="^(app|web)$")
+
+
+@router.get("/admin/wa/config/scope-diff", response_model=ApiResponse)
+async def config_scope_diff(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """F-03 / task 10 (read-only): which settings differ between WhatsApp Business and the rest of the app."""
+    diff = await wcfg.scope_differences(db)
+    return ApiResponse(data={"count": len(diff), "items": diff},
+                       message="সব সেটিংস মিলে আছে" if not diff else f"{len(diff)}টি সেটিং দুই জায়গায় আলাদা")
+
+
+@router.post("/admin/wa/config/align", response_model=ApiResponse)
+async def config_align(body: AlignIn, db: AsyncSession = Depends(get_db), admin_id: str = Depends(owner_or_device(OWNER))):
+    """F-03 / task 10: copy the settings the owner picked from one side to the other (owner decision 4)."""
+    done = await wcfg.align_scopes(db, [k[:40] for k in body.keys], body.source)
+    _audit(db, admin_id, "wa_config_align", values={"keys": done, "source": body.source})
+    await db.commit()
+    return ApiResponse(data={"aligned": done}, message=f"{len(done)}টি সেটিং দুই জায়গায় এক করা হলো" if done else "কিছু বদলানোর দরকার হয়নি")
 
 
 # WhatsApp Cloud API removed (owner decision 2026-11-07): setup route deleted

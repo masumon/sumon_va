@@ -449,7 +449,7 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
     intent = p["intent"]
     if intent == "set_owner_wa":
         num = p["msg"]
-        await wcfg.save_config(db, {"owner_whatsapp": num}, scope="app")
+        await wcfg.save_config_all(db, {"owner_whatsapp": num})  # F-03: one owner number for every channel
         return _reply("set_owner_wa", f"আপনার দ্বিতীয় WhatsApp খবর নম্বর ({num}) সেভ করা হয়েছে। এখন থেকে গুরুত্বপূর্ণ খবর ও সারাংশ এই নম্বরেও যাবে।")
     if intent == "unknown":
         clean_q = _ID.sub("", text or "").strip()
@@ -717,21 +717,15 @@ async def _overview_intents(db: AsyncSession, intent: str, p: dict[str, Any], no
         ids = wcfg.active_role_ids(cfg)
         if hit["id"] not in ids:
             ids = [*ids, hit["id"]]
-        await wcfg.save_config(db, {"active_roles": ids}, scope="app")
+        await wcfg.save_config_all(db, {"active_roles": ids})  # F-03: the role applies to WhatsApp Business too
         names = " + ".join(str(r.get("name") or r["id"]) for r in wcfg.active_role_objs({**cfg, "active_roles": ids}))
         return _reply("switch_role", f"ভূমিকা চালু হয়েছে: {hit['name']}। এখন চালু আছে: {names} (আগেরগুলোও চালু থাকল)")
     if intent == "toggle_auto":
         on = p.get("msg") == "on"
-        for sc in ("app", "web"):
-            sc_cfg = await wcfg.load_config(db, scope=sc)
-            # Turning auto-replies back on must also lift the emergency stop:
-            # otherwise the owner hears "চালু হয়েছে ✓" while is_active() still
-            # stops every reply (the stop outlives a plain `enabled` flip).
-            patch: dict[str, Any] = {"enabled": True if on else sc_cfg.get("enabled"),
-                                      "mode": "auto" if on else "shadow"}
-            if on:
-                patch["master_plan"] = {"emergency_stop": False}
-            await wcfg.save_config(db, patch, scope=sc)
+        # F-11: the same meaning as the app button and Telegram. "On" lifts the emergency stop (so "চালু হয়েছে ✓"
+        # is true); "off" means drafts only, and an assistant that was fully stopped stays stopped.
+        st = wcfg.automation_state(await wcfg.load_config(db, force=True, scope="app"))
+        await wcfg.set_automation(db, "running" if on else ("stopped" if st == "stopped" else "drafts"))
         return _reply("toggle_auto", "নিজে উত্তর চালু করা হয়েছে ✓" if on else "নিজে উত্তর বন্ধ করা হয়েছে (এখন শুধু খসড়া হবে)")
     if intent == "sync_catalog":
         from app.assistant import abo_store_sync

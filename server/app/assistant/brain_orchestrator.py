@@ -277,13 +277,8 @@ async def brain_status(db: AsyncSession) -> dict[str, Any]:
 
 async def set_emergency_stop(db: AsyncSession, stop: bool) -> dict[str, Any]:
     """Owner's 1-tap Emergency Stop / Pause Automation switch."""
-    patch = {
-        "enabled": not stop,
-        "mode": "shadow",
-        "master_plan": {"emergency_stop": bool(stop)},
-    }
-    for scope in ("app", "web"):
-        await wcfg.save_config(db, patch, scope=scope)
+    # F-11: one shared meaning (wa_config.set_automation); releasing the stop resumes safely in drafts-only mode.
+    await wcfg.set_automation(db, "stopped" if stop else "drafts")
     return {
         "emergency_stop": bool(stop),
         "enabled": not stop,

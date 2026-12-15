@@ -731,7 +731,7 @@ async def get_abo_cache(db: AsyncSession = Depends(get_db), _a: str = Depends(ow
 async def sync_abo_cache(body: AboSyncIn | None = None, db: AsyncSession = Depends(get_db), admin_id: str = Depends(owner_or_device(OWNER))):
     api_url = (body.api_base_url or "").strip() if body else ""
     if api_url:
-        await wcfg.save_config(db, {"abo": {"api_base_url": abo_store_sync.normalize_api_base(api_url)}})
+        await wcfg.save_config_all(db, {"abo": {"api_base_url": abo_store_sync.normalize_api_base(api_url)}})  # F-03
     res = await abo_store_sync.sync_abo_store(db, api_base_url=api_url or None)
     _audit(db, admin_id, "wa_abo_cache_sync", None, {"ok": res.get("ok"), "counts": res.get("counts")})
     await db.commit()

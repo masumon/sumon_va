@@ -1273,7 +1273,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         except Exception:  # noqa: BLE001
             _skipped.append("payment_check")  # F-23: a silently skipped step is named in the trace
             pass
-        if not private and wcfg.scope_for_channel(contact.channel) == "app":  # what a business contact says about themselves, kept as an INFERRED fact
+        if not private:  # what a contact says about themselves, kept as an INFERRED fact — WhatsApp Business too (task 12, 2026-12-15)
             try:
                 for line in extract_mod.extract(text_in):
                     prof, fact, _why = memory.add(contact.profile, line, "ai", f"msg:{msg.id}", "low", now)
