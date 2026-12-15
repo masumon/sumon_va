@@ -51,6 +51,8 @@ logger = logging.getLogger(__name__)
 MAX_BYTES = 1_000_000
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O/1/I: the owner types it from a screen
 ALERT_TTL = timedelta(hours=1)
+URGENT_ALERT_TTL = timedelta(hours=24)  # F-26 (restoration 2026-12-15)
+URGENT_TARGETS = ("p1", "p2")
 
 
 def _now() -> datetime:
@@ -413,8 +415,9 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
     cfg = await wcfg.load_config(db)
     # Only the owner's "phone channel off" switch stops intake. "Assistant off" used to drop every message the phone caught,
     # so nothing reached the inbox; now they are kept and simply not acted on (process_inbound checks "enabled" itself).
-    if not (cfg.get("channels", {}).get("device") or {}).get("enabled", True):
-        return {"stored": 0, "paused": True}
+    # F-28 (restoration 2026-12-15): while the owner pauses the phone channel, messages are still KEPT (he can read them
+    # later) but not acted on — no reply, no alert. They used to be thrown away without a trace.
+    paused = not (cfg.get("channels", {}).get("device") or {}).get("enabled", True)
     ids: list[uuid.UUID] = []
     dropped = 0
     skipped = 0
@@ -525,12 +528,17 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
             logger.warning("device ingest: item skipped (%s)", type(exc).__name__)
     if dropped:
         await email_filter.count_dropped(db, dropped)
+    if paused and ids:
+        for m in (await db.execute(select(WaMessage).where(WaMessage.id.in_(ids)))).scalars().all():
+            m.meta = {**(m.meta or {}), "paused": True}  # kept, never processed (wa_flow.HANDLED)
     try:
         await db.commit()
     except IntegrityError:
         await db.rollback()
         return {"stored": 0, "records": 0, "filtered": dropped, "skipped": skipped}
     wake.notify()
+    if paused:
+        return {"stored": len(ids), "records": records, "filtered": dropped, "skipped": skipped, "paused": True}
     for mid in ids:
         background.add_task(flow.process_inbound, mid)
     return {"stored": len(ids), "records": records, "filtered": dropped, "skipped": skipped}
@@ -563,7 +571,9 @@ async def device_poll(wait: int = Query(default=0, ge=0, le=25), dev: InboxDevic
     async def pending():
         return (await db.execute(select(InboxCommand).where(
             InboxCommand.status == "pending", (InboxCommand.device_id == dev.id) | (InboxCommand.device_id.is_(None)),
-            InboxCommand.created_at >= _now() - ALERT_TTL,
+            # F-26: an urgent alarm (p1/p2) waits up to a day for a phone that was offline; everything else 1 hour
+            (InboxCommand.created_at >= _now() - ALERT_TTL)
+            | ((InboxCommand.kind == "alert") & InboxCommand.target.in_(URGENT_TARGETS) & (InboxCommand.created_at >= _now() - URGENT_ALERT_TTL)),
             # a command whose message already failed/was cancelled must never reach the phone (alerts have no msg_id and stay)
             (InboxCommand.kind == "alert") | InboxCommand.msg_id.is_(None) | InboxCommand.msg_id.in_(select(WaMessage.id).where(WaMessage.status.in_(("sending", "queued"))))).order_by(InboxCommand.created_at).limit(30))).scalars().all()
 

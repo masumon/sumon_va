@@ -267,6 +267,9 @@ async def alert(db: AsyncSession, key: str, title: str, body: str, hours: float 
         return
     await flow._set_val(db, f"wa_alert_{key}", _now().isoformat(timespec="seconds"))
     await create_notification(db, type="wa_connection", severity=severity, title=title, body=body, link=SETUP_LINK)
+    from app.assistant.channels import alerts as _alerts  # local: alerts imports flow, which imports this module
+
+    await _alerts.owner_notice(db, f"🔌 {title}\n{body}"[:1200], target="p2" if severity == "warning" else "p3", open_path="channels")  # F-08
 
 
 def account_update_identifiers_ok(val: Any, expected: dict[str, Any] | None = None) -> bool:

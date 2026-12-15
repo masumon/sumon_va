@@ -842,6 +842,27 @@ async def send_app_digest(db: AsyncSession) -> bool:
     return True
 
 
+async def owner_notice(db: AsyncSession, text: str, *, target: str = "p3", open_path: str = "alerts") -> bool:
+    """Restoration phase 4 (F-08): a system notice the owner must SEE — WhatsApp key broken, messages held after an
+    outage, connection changes, the WhatsApp morning summary. These used to go only to the website-era bell
+    (`notifications`), which no screen reads. Now: phone alert (lands in the app's alert list) + Telegram."""
+    try:
+        await telegram.ensure_loaded(db)
+        if telegram.configured() and telegram.owner_id():
+            try:
+                await telegram.send_text(telegram.owner_id(), text[:3800])
+            except Exception:  # noqa: BLE001 — Telegram failing must not stop the phone alert
+                logger.warning("owner notice telegram failed", exc_info=True)
+        db.add(InboxCommand(device_id=None, kind="alert", target=target, body=with_open_marker(text, valid_open_path(open_path) or "alerts")))
+        await db.commit()
+        wake.notify()
+        return True
+    except Exception:  # noqa: BLE001 — a notice must never break the caller
+        logger.exception("owner notice failed")
+        await db.rollback()
+        return False
+
+
 async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, d: "brain.Decision", label: str | None = None, open_path: str | None = None) -> bool:
     """Send the alert if the limits allow. Returns True when something was sent.
     P4/P5 (non-family) never ring the phone: held for the morning digest."""

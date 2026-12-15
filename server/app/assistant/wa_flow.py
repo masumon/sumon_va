@@ -696,6 +696,8 @@ async def _alert_token(db: AsyncSession) -> None:
     await create_notification(db, type="wa_token", severity="warning", title="WhatsApp উত্তর যাচ্ছে না — চাবি বদলাতে হবে",
                               body="Meta চাবিটি নিচ্ছে না। System user-এর স্থায়ী চাবি বানিয়ে সংযোগ ট্যাবে বসান; আটকে থাকা উত্তর নিজেই আবার যাবে।",
                               link="/sumon/whatsapp?tab=setup")
+    await alerts.owner_notice(db, "⚠ WhatsApp Business-এর উত্তর যাচ্ছে না — Meta চাবিটি আর নিচ্ছে না। অ্যাপের সংযোগ পাতায় নতুন "
+                                  "স্থায়ী চাবি বসান; আটকে থাকা উত্তরগুলো নিজেই আবার যাবে।", target="p2", open_path="channels")  # F-08
 
 
 async def _later(msg_id: uuid.UUID, seconds: float) -> None:
@@ -1032,7 +1034,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         return
     if msg.status in ("imported", "discarded") or (msg.meta or {}).get("merged_into"):
         return  # history or merged listener twin: no draft, no alert, no auto-send
-    if "priority" in (msg.meta or {}) or (msg.meta or {}).get("grouped"):
+    if "priority" in (msg.meta or {}) or (msg.meta or {}).get("grouped") or (msg.meta or {}).get("paused"):
         return  # handled guard: already decided once (or answered through the burst's newest) — never twice
     try:
         await identity.auto_link(db, contact)  # same phone number on another channel = same human (high confidence only; logged, reversible)
@@ -1579,7 +1581,7 @@ async def _telegram_card(db: AsyncSession, contact: WaContact, msg: WaMessage, t
         pass
 
 
-HANDLED = ("priority", "grouped", "swept")  # meta keys that mean "the flow already looked at this message"
+HANDLED = ("priority", "grouped", "swept", "paused")  # "paused": kept while the phone channel was off (F-28)  # meta keys that mean "the flow already looked at this message"
 
 
 async def sweep_unprocessed(db: AsyncSession, now: datetime) -> int:
@@ -1626,6 +1628,8 @@ async def sweep_unprocessed(db: AsyncSession, now: datetime) -> int:
             await db.commit()
             await create_notification(db, type="wa_stale", severity="warning", title="অনেকক্ষণ বন্ধ ছিল — জমে থাকা বার্তা থামানো হয়েছে",
                                       body=f"{len(lost)}টি পুরোনো বার্তা একসাথে নিজে উত্তর না পাঠিয়ে আপনার দেখার জন্য রাখা হলো।", link="/sumon/whatsapp")
+            await alerts.owner_notice(db, f"⏸ সহকারী কিছুক্ষণ বন্ধ ছিল। জমে থাকা {brain.bn_digits(len(lost))}টি বার্তায় একসাথে নিজে "
+                                          "উত্তর পাঠানো হয়নি — অ্যাপের ইনবক্সে দেখে উত্তর দিন।", target="p2", open_path="inbox?view=waiting")  # F-08
             return 0
     except Exception:  # noqa: BLE001
         pass
@@ -1815,7 +1819,10 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
             await db.execute(update(InboxCommand).where(InboxCommand.msg_id.in_(stuck_ids), InboxCommand.status == "pending")
                              .values(status="cancelled", done_at=now, error="বার্তাটি ব্যর্থ হয়েছে — বাতিল"))
         # commands the phone never fetched within the alert window are retired so they do not pile up
-        await db.execute(update(InboxCommand).where(InboxCommand.status == "pending", InboxCommand.created_at < now - timedelta(hours=1))
+        await db.execute(update(InboxCommand).where(
+            InboxCommand.status == "pending", InboxCommand.created_at < now - timedelta(hours=1),
+            # F-26: urgent alarms (p1/p2) wait a full day for an offline phone instead of expiring after an hour
+            ~((InboxCommand.kind == "alert") & InboxCommand.target.in_(("p1", "p2")) & (InboxCommand.created_at >= now - timedelta(hours=24))))
                          .values(status="cancelled", done_at=now, error="মেয়াদ শেষ"))
         out["released"] = (await db.execute(update(WaContact).where(WaContact.state == "owner", WaContact.hold_until <= now)
                                             .values(state="assistant", hold_until=None))).rowcount or 0
@@ -2004,4 +2011,6 @@ async def send_digest(db: AsyncSession, cfg: dict[str, Any]) -> bool:
         pass
     note = await create_notification(db, type="wa_digest", severity="info", title="সকালের WhatsApp সারাংশ",
                                      body="\n".join(lines), link="/sumon/whatsapp")
-    return note is not None  # the write itself failing = nothing went out
+    # F-08: the owner actually receives it now (phone alert list + Telegram), not only the unread bell table.
+    sent = await alerts.owner_notice(db, "☀ সকালের WhatsApp Business সারাংশ\n" + "\n".join(lines)[:3500], target="p3", open_path="digest")
+    return sent or note is not None

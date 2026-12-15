@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 
 logger = logging.getLogger(__name__)
 INTERVAL_S = 60
+IMAP_EVERY_S = 300
+_imap_last: dict[str, float] = {"at": 0.0}
 
 
 async def tick() -> None:
@@ -23,7 +26,33 @@ async def tick() -> None:
             await mark_cron(db, "wa")
         except Exception:  # noqa: BLE001 — bookkeeping must never block the work
             await db.rollback()
+        try:  # F-10 (restoration 2026-12-15): the bot saved from the app is loaded within a minute of every restart,
+            # so owner alerts that read the mirrored settings never silently skip Telegram.
+            from app.assistant.channels import telegram as _tg
+
+            await _tg.ensure_loaded(db)
+        except Exception:  # noqa: BLE001
+            logger.exception("telegram secrets load failed")
         await flow.run_cron(db)
+        try:  # F-29: e-mail is read by the server itself (owner decision 6-ক), at most every 5 minutes
+            from app.assistant.channels import imap_mail as _imap
+
+            if _imap.configured() and time.monotonic() - _imap_last["at"] >= IMAP_EVERY_S:
+                _imap_last["at"] = time.monotonic()
+                from app.assistant import wa_config as _wcfg
+
+                _wcfg.use_scope("app")  # e-mail belongs to the phone app's inbox and settings (same as /email/cron)
+                mail_cfg = await _wcfg.load_config(db, scope="app")
+                if mail_cfg.get("enabled") and (mail_cfg.get("channels", {}).get("email") or {}).get("enabled"):
+                    res = await _imap.run(db)
+                    from app.assistant.channels import wake as _wake
+
+                    _wake.notify()
+                    for mid in res.get("ids") or []:  # same as /email/cron: each new mail goes through the brain
+                        asyncio.create_task(flow.process_inbound(mid))
+        except Exception:  # noqa: BLE001 — mail must never break the tick
+            logger.exception("imap check failed")
+            await db.rollback()
         # Phase 10a: phone offline >3 days → alert the owner (Telegram + notification row).
         # Cloud-API WhatsApp replies keep working in-window while the phone is off.
         try:
