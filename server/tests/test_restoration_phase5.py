@@ -68,9 +68,11 @@ async def test_yesterday_s_words_of_a_family_member_are_answered(db):
                         mode="inherit", state="assistant", is_vip=False, is_family=True, is_blocked=False, unread=0)
     db.add(brother)
     await db.flush()
-    y = datetime.now(timezone.utc) - timedelta(days=1)
+    # "Yesterday" is the owner's (Dhaka, UTC+6) yesterday: noon there, so the test holds at any hour of the day.
+    dhaka = timezone(timedelta(hours=6))
+    y_noon = (datetime.now(dhaka) - timedelta(days=1)).replace(hour=12, minute=0, second=0, microsecond=0)
     db.add(WaMessage(contact_id=brother.id, direction="in", channel="sms", kind="text", body=privacy.seal("ভাই, বাজারর লাগি টেকা লাগবো"),
-                     status="received", created_at=y.replace(hour=6)))
+                     status="received", created_at=y_noon.astimezone(timezone.utc)))
     await db.commit()
     res = await f0.run(db, "ছোট ভাই গতকাল কী বলেছে?")
     assert res["intent"] == "search", res

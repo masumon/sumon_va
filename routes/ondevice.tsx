@@ -9,7 +9,7 @@ import { Page } from '../src/va/Page';
 import { deviceMemory, isLlamaAvailable, thermalStatus } from '../modules/va-bridge';
 import { PREF_ONDEVICE_ENABLED, writeBoolPref } from '../src/va/localPrefs';
 import { HEAT_THERMAL_STOP, downloadProgressBn } from '../src/va/onDevice';
-import { MODEL_CATALOG, findModel, modelFits, pickBestModel, sizeLabel, whyNotFitBn, type CatalogModel } from '../src/va/localLlm/catalog';
+import { MODEL_CATALOG, findModel, modelFits, pickBestModel, sizeLabel, slowNoteBn, whyNotFitBn, type CatalogModel } from '../src/va/localLlm/catalog';
 import { downloadAndInstall, removeModel, selectedModelId, setSelectedModelId, verifiedModel } from '../src/va/localLlm/installer';
 import { askLocal, closeModel } from '../src/va/localLlm/runtime';
 
@@ -71,7 +71,7 @@ export default function OnDeviceScreen() {
         showSnackbar(installFailBn(res.code), 'danger');
       }
     } catch {
-      showSnackbar(bn ? 'নামানো যায়নি — ইন্টারনেট দেখে আবার চাপুন। যতটুকু নেমেছে, পরের বার সেখান থেকেই চলবে।' : 'Download failed — check internet and tap again.', 'danger');
+      showSnackbar(bn ? 'নামানো যায়নি — ইন্টারনেট দেখে আবার চাপুন। আগের বসানো মডেল যেমন ছিল তেমনই আছে।' : 'Download failed — check internet and tap again.', 'danger');
     } finally {
       setBusy(false);
       setStep('idle');
@@ -93,12 +93,15 @@ export default function OnDeviceScreen() {
     }
     setThinking(true);
     setAnswer('');
+    const started = Date.now();
     try {
       const text = await askLocal(installed.model, installed.uri, device?.cores ?? 4, {
         system: 'তুমি সুমন ভাইয়ের সহকারী। ছোট, ভদ্র, সহজ বাংলায় উত্তর দাও। জানা না থাকলে বানিয়ে বলবে না।',
         user: askText.trim(),
       });
-      setAnswer(text || (bn ? '(কোনো উত্তর আসেনি — আবার চেষ্টা করুন)' : '(no answer — try again)'));
+      const secs = Math.max(1, Math.round((Date.now() - started) / 1000));
+      const took = bn ? `\n\n(সময় লেগেছে ${bnNum(String(secs))} সেকেন্ড)` : `\n\n(took ${secs} s)`;
+      setAnswer((text || (bn ? '(কোনো উত্তর আসেনি — আবার চেষ্টা করুন)' : '(no answer — try again)')) + took);
     } catch {
       setAnswer(bn ? 'ছোট AI এই মুহূর্তে উত্তর দিতে পারেনি — আবার চেষ্টা করুন।' : 'The small AI could not answer right now — try again.');
     } finally {
@@ -119,7 +122,7 @@ export default function OnDeviceScreen() {
   const freeGb = device ? bnNum((device.freeStorage / GB).toFixed(1)) : null;
 
   return (
-    <Page title={bn ? 'ফোনের ছোট AI' : 'On-phone small AI'} subtitle={bn ? 'ইন্টারনেট ছাড়াও ফোনের ভেতরে চলে' : 'Runs inside the phone, even offline'} back="/more">
+    <Page title={bn ? 'ফোনের ছোট AI' : 'On-phone small AI'} subtitle={bn ? 'ইন্টারনেট ছাড়াও ফোনের ভেতরে চলে' : 'Runs inside the phone, even offline'} back={bn ? 'আরও' : 'More'}>
       {!llama ? (
         <Card icon="information-outline" title={bn ? 'নতুন অ্যাপ লাগবে' : 'New app needed'}>
           <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textPrimary }}>
@@ -206,6 +209,7 @@ export default function OnDeviceScreen() {
               </View>
               <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textSecondary, marginTop: 2 }}>{bn ? m.goodForBn : m.goodForEn}</Text>
               {!fit.fits ? <Text style={{ fontSize: 12, color: colors.warning, marginTop: 2 }}>{whyNotFitBn(m, device)}</Text> : null}
+              {bn && slowNoteBn(m, device) ? <Text style={{ fontSize: 12, color: colors.warning, marginTop: 2 }}>{slowNoteBn(m, device)}</Text> : null}
               {fit.fits && !isChosen && !isInstalled ? (
                 <View style={{ marginTop: 6, alignSelf: 'flex-start' }}>
                   <AppButton variant="secondary" icon="check" label={bn ? 'এটা বেছে নিন' : 'Choose this'} disabled={busy} onPress={() => void choose(m)} />

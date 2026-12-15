@@ -16,6 +16,8 @@ export type CatalogModel = PinnedModelManifest & {
   family: 'qwen3' | 'gemma3';
   /** এই মডেল ঠিকঠাক চালাতে ফোনের মোট RAM অন্তত কত GB হতে হবে (Android যা দেখায়)। */
   minTotalRamGb: number;
+  /** দ্রুত গতিতে চলতে কয়টা "দ্রুত কোর" (≥ ২.০ GHz) লাগে — কম হলে নিজে থেকে বাছা হয় না (হাতে বাছা যায়, সতর্কতাসহ)। */
+  minFastCores: number;
   /** বাংলায় কতটা ভালো, ১–৫ (বাছাইয়ের প্রথম মাপকাঠি)। */
   bnScore: number;
   /** সাধারণ বুদ্ধি/গোছানো লেখা, ১–৫। */
@@ -48,6 +50,7 @@ export const MODEL_CATALOG: CatalogModel[] = [
     blockedReason: null,
     family: 'gemma3',
     minTotalRamGb: 7,
+    minFastCores: 4,
     bnScore: 5,
     smartScore: 4,
     goodForBn: 'বাংলা সবচেয়ে ভালো বোঝে ও লেখে — খসড়া উত্তর, সারাংশ, কে কী চাইছে বোঝা। ৮ GB বা বেশি RAM-এর ফোনে।',
@@ -70,6 +73,7 @@ export const MODEL_CATALOG: CatalogModel[] = [
     blockedReason: null,
     family: 'qwen3',
     minTotalRamGb: 7,
+    minFastCores: 4,
     bnScore: 3,
     smartScore: 5,
     goodForBn: 'হিসাব, তারিখ ও টাকার অঙ্ক বের করা, গুছিয়ে লেখায় সবচেয়ে ভালো; বাংলা মাঝারি। ৮ GB বা বেশি RAM-এর ফোনে।',
@@ -92,6 +96,7 @@ export const MODEL_CATALOG: CatalogModel[] = [
     blockedReason: null,
     family: 'qwen3',
     minTotalRamGb: 5,
+    minFastCores: 2,
     bnScore: 2,
     smartScore: 3,
     goodForBn: 'দ্রুত; ইংরেজি বা মিশ্র লেখা, বিষয় বাছাই আর ছোট সারাংশে ভালো। ৬ GB RAM-এর ফোনে।',
@@ -114,6 +119,7 @@ export const MODEL_CATALOG: CatalogModel[] = [
     blockedReason: null,
     family: 'gemma3',
     minTotalRamGb: 3.5,
+    minFastCores: 0,
     bnScore: 3,
     smartScore: 2,
     goodForBn: 'মাঝারি ফোনে বাংলার জন্য সবচেয়ে ভালো — ছোট খসড়া, সারাংশ, বিষয় বাছাই। ৪ GB RAM-এর ফোনে।',
@@ -136,6 +142,7 @@ export const MODEL_CATALOG: CatalogModel[] = [
     blockedReason: null,
     family: 'qwen3',
     minTotalRamGb: 2.5,
+    minFastCores: 0,
     bnScore: 1,
     smartScore: 1,
     goodForBn: 'সবচেয়ে ছোট ও দ্রুত; শুধু সহজ কাজ — বিষয় বাছাই। বাংলা দুর্বল। পুরোনো বা কম RAM-এর ফোনে।',
@@ -149,20 +156,31 @@ const GB = 1024 * 1024 * 1024;
 /** নামানোর পরেও ফোনে এতটা জায়গা খালি থাকা চাই (ফোন যেন আটকে না যায়)। */
 export const STORAGE_HEADROOM_BYTES = 1024 * 1024 * 1024;
 
-export type DeviceFit = { totalRam: number; freeStorage: number };
+/** fastCores: ≥ ২.০ GHz কোরের সংখ্যা; অজানা হলে বাদ বা -১ (তখন গতি দেখা হয় না)। */
+export type DeviceFit = { totalRam: number; freeStorage: number; fastCores?: number };
 
-export type FitResult = { fits: boolean; ramOk: boolean; storageOk: boolean };
+export type FitResult = { fits: boolean; ramOk: boolean; storageOk: boolean; speedOk: boolean };
 
 export function modelFits(m: CatalogModel, d: DeviceFit | null): FitResult {
-  if (!d) return { fits: m.minTotalRamGb <= 2.5, ramOk: m.minTotalRamGb <= 2.5, storageOk: true };
+  if (!d) return { fits: m.minTotalRamGb <= 2.5, ramOk: m.minTotalRamGb <= 2.5, storageOk: true, speedOk: true };
   const ramOk = d.totalRam / GB >= m.minTotalRamGb;
   const storageOk = d.freeStorage >= (m.exactBytes ?? Infinity) + STORAGE_HEADROOM_BYTES;
-  return { fits: ramOk && storageOk, ramOk, storageOk };
+  const known = typeof d.fastCores === 'number' && d.fastCores >= 0;
+  const speedOk = !known || (d.fastCores as number) >= m.minFastCores;
+  return { fits: ramOk && storageOk, ramOk, storageOk, speedOk };
 }
 
-/** ফোনে যেগুলো ধরে, তার মধ্যে সেরা — বাংলা আগে, তারপর বুদ্ধি। কিছু না ধরলে null। */
+/** ধরে, কিন্তু এই প্রসেসরে ধীর চলবে — হাতে বাছলে এই সতর্কতা দেখানো হয়। */
+export function slowNoteBn(m: CatalogModel, d: DeviceFit | null): string | null {
+  const f = modelFits(m, d);
+  return f.fits && !f.speedOk ? 'এই ফোনের প্রসেসরে এটা ধীর চলবে — একটা উত্তর লিখতে এক মিনিটের বেশি লাগতে পারে' : null;
+}
+
+/** ফোনে যেগুলো ধরে আর দ্রুত চলে, তার মধ্যে সেরা — বাংলা আগে, তারপর বুদ্ধি। কিছু না ধরলে null। */
 export function pickBestModel(d: DeviceFit | null, catalog: CatalogModel[] = MODEL_CATALOG): CatalogModel | null {
-  const fitting = catalog.filter((m) => modelFits(m, d).fits);
+  const fits = catalog.filter((m) => modelFits(m, d).fits);
+  const quick = fits.filter((m) => modelFits(m, d).speedOk);
+  const fitting = quick.length > 0 ? quick : fits;
   if (fitting.length === 0) return null;
   return [...fitting].sort((a, b) => b.bnScore - a.bnScore || b.smartScore - a.smartScore || (b.exactBytes ?? 0) - (a.exactBytes ?? 0))[0] ?? null;
 }

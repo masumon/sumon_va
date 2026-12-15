@@ -709,7 +709,15 @@ class VaBridgeModule : Module() {
       val mi = android.app.ActivityManager.MemoryInfo()
       try { (c.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager).getMemoryInfo(mi) } catch (_: Exception) {}
       val free = try { c.filesDir.usableSpace.toDouble() } catch (_: Exception) { 0.0 }
+      // Max clock of each core (kHz) — "fast cores" (>= 2.0 GHz) decide whether a big model is quick enough.
+      val n = Runtime.getRuntime().availableProcessors()
+      val freqs = (0 until n).mapNotNull { i ->
+        try { java.io.File("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq").readText().trim().toLongOrNull() } catch (_: Exception) { null }
+      }
+      val fastCores = if (freqs.isEmpty()) -1 else freqs.count { it >= 2_000_000L }
+      val maxMhz = if (freqs.isEmpty()) -1 else (freqs.maxOrNull()!! / 1000L).toInt()
       mapOf(
+        "fastCores" to fastCores, "maxMhz" to maxMhz,
         "totalRam" to mi.totalMem.toDouble(), "availRam" to mi.availMem.toDouble(), "lowRam" to mi.lowMemory,
         "freeStorage" to free, "cores" to Runtime.getRuntime().availableProcessors(),
         "abi" to (android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: ""),

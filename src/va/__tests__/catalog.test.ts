@@ -1,5 +1,5 @@
 import { describe, expect, test } from '@jest/globals';
-import { MODEL_CATALOG, STORAGE_HEADROOM_BYTES, marketedRamGb, modelFits, pickBestModel, whyNotFitBn } from '../localLlm/catalog';
+import { MODEL_CATALOG, STORAGE_HEADROOM_BYTES, marketedRamGb, modelFits, pickBestModel, slowNoteBn, whyNotFitBn } from '../localLlm/catalog';
 import { isPinnedManifest, manifestBlockers } from '../localLlm/manifest';
 import { cleanLocalOutput, plainPath } from '../localLlm/runtime';
 
@@ -47,5 +47,23 @@ describe('ফোনের ছোট AI — মডেলের তালিকা
     expect(cleanLocalOutput('<think>হিসাব</think>\nজি ভাই, কাল আসবে।<|im_end|>')).toBe('জি ভাই, কাল আসবে।');
     expect(cleanLocalOutput('ঠিক আছে<end_of_turn>')).toBe('ঠিক আছে');
     expect(plainPath('file:///data/user/0/x/files/models/a.gguf')).toBe('/data/user/0/x/files/models/a.gguf');
+  });
+});
+
+describe('speed-aware pick (Snapdragon 695 class: 2 fast cores)', () => {
+  const sd695 = { totalRam: 7.27 * GB, freeStorage: 50 * GB, fastCores: 2 };
+  test('8 GB phone with only 2 fast cores gets the quick Bangla model, not the slow 4B', () => {
+    expect(pickBestModel(sd695)?.id).toBe('gemma-3-1b-it-q4_k_m');
+  });
+  test('same RAM with 4 fast cores still gets the 4B model', () => {
+    expect(pickBestModel({ ...sd695, fastCores: 4 })?.id).toBe('gemma-3-4b-it-q4_k_m');
+  });
+  test('unknown core speed falls back to RAM only', () => {
+    expect(pickBestModel({ ...sd695, fastCores: -1 })?.id).toBe('gemma-3-4b-it-q4_k_m');
+  });
+  test('a slow model can still be chosen by hand, with a warning', () => {
+    const big = MODEL_CATALOG.find((m) => m.id === 'gemma-3-4b-it-q4_k_m')!;
+    expect(modelFits(big, sd695).fits).toBe(true);
+    expect(slowNoteBn(big, sd695)).toContain('ধীর');
   });
 });

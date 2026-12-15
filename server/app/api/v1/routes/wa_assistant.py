@@ -897,7 +897,30 @@ async def feedback(mid: uuid.UUID, body: FeedbackIn, db: AsyncSession = Depends(
     m = await db.get(WaMessage, mid)
     if not m:
         raise HTTPException(status_code=404, detail="বার্তা পাওয়া যায়নি")
-    m.feedback = 1 if body.good else -1
+    new = 1 if body.good else -1
+    changed = m.feedback != new
+    m.feedback = new
+    # The owner's 👍/👎 on an assistant reply teaches the brain the same way a Telegram approve/reject does:
+    # 👍 stores (their message → this reply) as a good example, 👎 as a rejected one (never repeated as a model reply).
+    # Only once per verdict; privacy tiers are applied inside record_owner_correction (tier 0 is never stored).
+    if changed and m.direction == "out":
+        try:
+            c = await db.get(WaContact, m.contact_id)
+            reply = privacy.unseal(m.body) or ""
+            if c and reply:
+                cfg = await wcfg.load_config(db)
+                inb = (await db.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.direction == "in",
+                                                                WaMessage.created_at <= m.created_at)
+                                        .order_by(WaMessage.created_at.desc()).limit(1))).scalar_one_or_none()
+                inb_txt = privacy.unseal(inb.transcript or inb.body) if inb else ""
+                if inb_txt:
+                    async with db.begin_nested():
+                        await flow.record_owner_correction(
+                            db, c, inb_txt, reply, reply, "owner_approved" if body.good else "telegram_reject",
+                            category=c.category or "", family_ai=bool((cfg.get("ai") or {}).get("family_ai")),
+                        )
+        except Exception:  # noqa: BLE001 - the verdict itself is always saved
+            pass
     await db.commit()
     return ApiResponse(data={"feedback": m.feedback})
 

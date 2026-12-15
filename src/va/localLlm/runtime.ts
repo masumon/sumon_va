@@ -9,7 +9,7 @@
 import type { CatalogModel } from './catalog';
 
 type LlamaContextLike = {
-  completion: (params: Record<string, unknown>) => Promise<{ text?: string; content?: string }>;
+  completion: (params: Record<string, unknown>, onToken?: (data: { token?: string }) => void) => Promise<{ text?: string; content?: string }>;
   stopCompletion: () => Promise<void>;
   release: () => Promise<void>;
 };
@@ -60,33 +60,44 @@ export async function closeModel(): Promise<void> {
 
 export type LocalAsk = { system: string; user: string; maxTokens?: number; timeoutMs?: number };
 
-/** একটা ছোট প্রশ্ন চালায়; সময় পেরোলে থামিয়ে যতটুকু হয়েছে তা দেয় না — ফাঁকা ফল (সৎ)। */
+/**
+ * একটা ছোট প্রশ্ন চালায়। সময় পেরোলে লেখা থামিয়ে দেয় — যতটুকু লেখা হয়েছে সেটাই ফেরত দেয়
+ * (একেবারে কিছু না হলে 'local-timeout' ত্রুটি)।
+ */
 export async function askLocal(model: CatalogModel, fileUri: string, threads: number, q: LocalAsk): Promise<string> {
   const ctx = await openModel(model, fileUri, threads);
-  const timeoutMs = q.timeoutMs ?? 45_000;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => {
-      void ctx.stopCompletion().catch(() => undefined);
-      resolve(null);
-    }, timeoutMs);
-  });
+  const timeoutMs = q.timeoutMs ?? 60_000;
+  let partial = '';
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    void ctx.stopCompletion().catch(() => undefined);
+  }, timeoutMs);
   try {
-    const run = ctx.completion({
-      messages: [
-        { role: 'system', content: q.system },
-        { role: 'user', content: q.user },
-      ],
-      n_predict: q.maxTokens ?? 220,
-      temperature: 0.4,
-      top_p: 0.9,
-      ...(model.disableThinking ? { enable_thinking: false } : {}),
-    });
-    const r = await Promise.race([run, timeout]);
-    if (!r) throw new Error('local-timeout');
-    return cleanLocalOutput(r.content ?? r.text ?? '');
+    const r = await ctx.completion(
+      {
+        messages: [
+          { role: 'system', content: q.system },
+          { role: 'user', content: q.user },
+        ],
+        n_predict: q.maxTokens ?? 220,
+        temperature: 0.4,
+        top_p: 0.9,
+        ...(model.disableThinking ? { enable_thinking: false } : {}),
+      },
+      (data: { token?: string }) => {
+        if (data?.token) partial += data.token;
+      },
+    );
+    const text = cleanLocalOutput(r?.content ?? r?.text ?? partial);
+    if (!text && timedOut) throw new Error('local-timeout');
+    return text;
+  } catch (e) {
+    const got = cleanLocalOutput(partial);
+    if (timedOut && got) return got;
+    throw e;
   } finally {
-    if (timer) clearTimeout(timer);
+    clearTimeout(timer);
   }
 }
 

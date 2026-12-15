@@ -29,6 +29,6 @@ export async function localDraft(db: PrefDb, input: LocalDraftInput): Promise<st
   if (thermalStatus() >= HEAT_THERMAL_STOP) return null;
   const v = await verifiedModel(db);
   if (!v) return null;
-  const text = await askLocal(v.model, v.uri, deviceMemory()?.cores ?? 4, { ...localDraftPrompt(input), maxTokens: 160, timeoutMs: 40_000 });
+  const text = await askLocal(v.model, v.uri, deviceMemory()?.cores ?? 4, { ...localDraftPrompt(input), maxTokens: 160, timeoutMs: 50_000 });
   return text.replace(/^উত্তর:\s*/, '').replace(/^"|"$/g, '').trim() || null;
 }

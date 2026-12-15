@@ -1,4 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useSQLiteContext } from 'expo-sqlite';
+import { readJsonPref, writeJsonPref } from './localPrefs';
 import { Pressable, View } from 'react-native';
 import { AppText as Text } from '../ui/AppText';
 import { AppBadge, AppButton } from '../ui/AppSurface';
@@ -212,5 +214,68 @@ export function ContactMemory({ contactId }: { contactId: string }) {
       <Facts contactId={contactId} />
       <Relationship contactId={contactId} />
     </>
+  );
+}
+
+/**
+ * চ্যাটের ওপরে স্পষ্ট প্রশ্ন: "এই নামে আরেকটা চ্যাট আছে — একই মানুষ?"
+ * নাম মিললেই সহকারী নিজে জোড়ে না (একই নামের দুজন আলাদা মানুষ হতে পারে) — মালিক চাপলে তবেই জোড়ে,
+ * পরে "একই ব্যক্তি?" অংশ থেকে আবার আলাদা করা যায়।
+ */
+/** মালিক যাদের "আলাদা মানুষ" বলেছেন — আর জিজ্ঞেস করা হবে না (এই ফোনে মনে থাকে)। */
+const PREF_NOT_SAME = 'pref:identity_not_same';
+
+export function SamePersonBanner({ contactId }: { contactId: string }) {
+  const { bn, colors } = useKit();
+  const { showSnackbar } = useAppFeedback();
+  const sugg = useLoad(() => va.identitySuggestions(), `identity-sugg:${contactId}`);
+  const [link, setLink] = useState<IdentitySuggestion | null>(null);
+  const [busy, setBusy] = useState(false);
+  const db = useSQLiteContext();
+  const [hidden, setHidden] = useState<string[]>([]);
+  useEffect(() => { void readJsonPref<string[]>(db, PREF_NOT_SAME).then((v) => { if (Array.isArray(v)) setHidden(v); }).catch(() => undefined); }, [db]);
+  const notSame = (key: string) => {
+    const next = [...hidden.filter((k) => k !== key), key].slice(-300);
+    setHidden(next);
+    void writeJsonPref(db, PREF_NOT_SAME, next).catch(() => undefined);
+  };
+  const mine = (sugg.data ?? []).filter((x) => (x.a.id === contactId || x.b.id === contactId) && !hidden.includes(`${x.a.id}-${x.b.id}`));
+  const first = mine[0];
+  if (!first) return null;
+  const other = first.a.id === contactId ? first.b : first.a;
+  const where = (CHANNEL as Record<string, { bn: string; en: string }>)[other.channel]?.[bn ? 'bn' : 'en'] ?? other.channel;
+  const doLink = async (x: IdentitySuggestion) => {
+    setBusy(true);
+    try {
+      await va.identityLink([x.a.id, x.b.id]);
+      await sugg.reload();
+      showSnackbar(bn ? 'এক মানুষ হিসেবে যুক্ত হয়েছে — এখন সব কথা এক চ্যাটে' : 'Linked as one person', 'success');
+    } catch (e) {
+      showSnackbar(e instanceof Error ? e.message : '', errTone(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <View style={{ marginBottom: spacing.sm, padding: spacing.md, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: spacing.xs }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+        <AppIcon name="account-multiple-outline" size={20} color={colors.textPrimary} />
+        <Text style={{ flex: 1, fontWeight: '700', color: colors.textPrimary }}>
+          {bn ? `এই নামে আরেকটা চ্যাট আছে (${where}) — একই মানুষ?` : `Another chat with this name (${where}) — same person?`}
+        </Text>
+      </View>
+      <Text style={{ fontSize: 12.5, color: colors.textSecondary }}>
+        {bn ? 'যুক্ত করলে দুই জায়গার সব কথা এক চ্যাটে দেখাবে। ভুল হলে পরে আলাদা করা যাবে।' : 'Linking shows both in one chat. You can separate them later.'}
+      </Text>
+      <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
+        <AppButton label={bn ? 'হ্যাঁ, যুক্ত করুন' : 'Yes, link'} icon="link-variant" disabled={busy} onPress={() => setLink(first)} />
+        <AppButton variant="secondary" label={bn ? 'না, আলাদা মানুষ' : 'No, different'} disabled={busy} onPress={() => notSame(`${first.a.id}-${first.b.id}`)} />
+      </View>
+      <AppConfirmDialog visible={!!link} icon="link-variant" title={bn ? 'একই মানুষ হিসেবে যুক্ত করবেন?' : 'Link as one person?'}
+        description={bn ? `${other.name || other.key} (${where}) এই চ্যাটের সঙ্গে যুক্ত হবে।` : `${other.name || other.key} (${where}) will be linked to this chat.`}
+        confirmLabel={bn ? 'যুক্ত করুন' : 'Link'} cancelLabel={bn ? 'না' : 'No'}
+        onCancel={() => setLink(null)}
+        onConfirm={() => { const x = link; setLink(null); if (x) void doLink(x); }} />
+    </View>
   );
 }

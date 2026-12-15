@@ -106,6 +106,8 @@ export type Message = {
   media_expires_at?: string | null; media_mime?: string | null; media_size?: number | null;
   /** একই মানুষের কয়েকটি মাধ্যম জোড়া থাকলে: বার্তাটি কোথা থেকে এসেছে (যেমন "SMS")। */
   via?: string | null;
+  /** মালিকের রায়: ১ = 👍, -১ = 👎 (সহকারীর উত্তরে)। */
+  feedback?: number | null;
   /** "private" = পরিবারের/ব্যক্তিগত ভয়েস ইচ্ছা করে লেখা হয়নি (গোপন রাখা)। */
   transcribe_skipped?: string | null;
 };
@@ -433,6 +435,7 @@ export const va = {
   discard: (mid: string) => call<unknown>('POST', `/admin/wa/messages/${mid}/discard`),
   confirmTask: (id: string) => call<unknown>('POST', `/admin/wa/tasks/${id}/confirm`, {}),
   taskProgress: (id: string, d: { status?: string; progress?: string; blocker?: string }) => call<unknown>('POST', `/admin/wa/tasks/${id}/progress`, d),
+  messageFeedback: (id: string, good: boolean) => call<{ feedback: number }>('POST', `/admin/wa/messages/${id}/feedback`, { good }),
   identitySuggestions: () => call<IdentitySuggestion[]>('GET', '/admin/wa/identity/suggestions'),
   identityLink: (contact_ids: string[]) => call<unknown>('POST', '/admin/wa/identity/link', { contact_ids }),
   identityUnlink: (contactId: string) => call<unknown>('POST', `/admin/wa/identity/unlink/${contactId}`, {}),

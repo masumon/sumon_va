@@ -264,3 +264,37 @@ async def test_family_voice_kept_private_says_why_in_the_thread(Session, monkeyp
         assert (m.meta or {}).get("transcribe_skipped") == "private"
         from app.api.v1.routes.wa_assistant import _message
         assert _message(m)["transcribe_skipped"] == "private"
+
+
+@pytest.mark.asyncio
+async def test_owner_thumbs_teach_the_brain_once_per_verdict(Session, monkeypatch):
+    """👍 on an assistant reply stores it as a good example, 👎 as a rejected one; the same verdict twice learns once."""
+    from app.api.v1.routes import wa_assistant as wa_routes
+
+    cfg = _cfg()
+
+    async def fake_cfg(db, force=False, scope=None):
+        return copy.deepcopy(cfg)
+
+    seen: list[str] = []
+
+    async def fake_record(db, contact, inbound_text, draft_text, final_text, source, **kw):
+        seen.append(f"{source}|{inbound_text}|{final_text}")
+        return {"stored": True}
+
+    monkeypatch.setattr(wa_routes.wcfg, "load_config", fake_cfg)
+    monkeypatch.setattr(wa_routes.flow, "record_owner_correction", fake_record)
+    async with Session() as s:
+        c = await _contact(s, phone="+8801711000077", channel="whatsapp")
+        t0 = datetime.now(timezone.utc) - timedelta(minutes=5)
+        s.add(WaMessage(contact_id=c.id, direction="in", channel="whatsapp", kind="text", body="দাম কত?", status="received", created_at=t0))
+        out = WaMessage(contact_id=c.id, direction="out", channel="whatsapp", kind="text", body="৫০০ টাকা ভাই", status="sent",
+                        reason="ai", created_at=t0 + timedelta(minutes=1))
+        s.add(out)
+        await s.commit()
+        await wa_routes.feedback(out.id, wa_routes.FeedbackIn(good=True), db=s, _a="owner")
+        await wa_routes.feedback(out.id, wa_routes.FeedbackIn(good=True), db=s, _a="owner")
+        await wa_routes.feedback(out.id, wa_routes.FeedbackIn(good=False), db=s, _a="owner")
+        await s.refresh(out)
+    assert out.feedback == -1
+    assert seen == ["owner_approved|দাম কত?|৫০০ টাকা ভাই", "telegram_reject|দাম কত?|৫০০ টাকা ভাই"]

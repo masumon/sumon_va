@@ -20,7 +20,7 @@ import { BrandLogo, brandFor, brandName } from '../src/va/BrandLogo';
 import { TagEditor } from '../src/va/TagEditor';
 import { ChatTransfer } from '../src/va/ChatTransfer';
 import { HistoryImport } from '../src/va/HistoryImport';
-import { ContactMemory } from '../src/va/ContactMemory';
+import { ContactMemory, SamePersonBanner } from '../src/va/ContactMemory';
 import { ChatMenuButton } from '../src/va/ChatMenu';
 import { AppIcon } from '../src/ui/AppIcon';
 import { CATEGORY, CATEGORY_KEYS, categoryMeta, CHANNEL, MESSAGE_STATUS, MODE, PRIORITY, displayName, initialOf, type PriorityMeta } from '../src/va/labels';
@@ -166,6 +166,44 @@ function Ticks({ m }: { m: Message }) {
 }
 
 type LoadedMedia = { mime: string; data_b64: string; size: number };
+
+/** সহকারীর পাঠানো উত্তরে 👍/👎 — ব্রেইন এ থেকে শেখে (👍 ভালো উদাহরণ, 👎 আর এভাবে লিখবে না)। */
+function Verdict({ m }: { m: Message }) {
+  const { bn, colors } = useKit();
+  const { showSnackbar } = useAppFeedback();
+  const [v, setV] = useState<number | null>(m.feedback ?? null);
+  const [busy, setBusy] = useState(false);
+  const give = async (good: boolean) => {
+    if (busy || v === (good ? 1 : -1)) return;
+    setBusy(true);
+    try {
+      const r = await va.messageFeedback(m.id, good);
+      setV(r.feedback);
+      showSnackbar(bn ? (good ? 'ধন্যবাদ — এভাবেই লিখবে' : 'বুঝেছি — এভাবে আর লিখবে না') : (good ? 'Thanks — noted' : 'Got it — will avoid this'), 'success');
+    } catch (e) {
+      showSnackbar(e instanceof Error ? e.message : '', errTone(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const chip = (good: boolean) => {
+    const on = v === (good ? 1 : -1);
+    return (
+      <Pressable accessibilityRole="button" accessibilityLabel={bn ? (good ? 'ভালো উত্তর' : 'ভালো হয়নি') : (good ? 'Good reply' : 'Bad reply')}
+        onPress={() => void give(good)} hitSlop={8}
+        style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary + '22' : 'transparent', opacity: busy ? 0.5 : 1 }}>
+        <AppIcon name={good ? (on ? 'thumb-up' : 'thumb-up-outline') : (on ? 'thumb-down' : 'thumb-down-outline')} size={14} color={on ? colors.primary : colors.textMuted} />
+      </Pressable>
+    );
+  };
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 6, marginTop: 4 }}>
+      <Text style={{ fontSize: 10.5, color: colors.textMuted }}>{bn ? 'সহকারীর উত্তর কেমন?' : 'How was this reply?'}</Text>
+      {chip(true)}
+      {chip(false)}
+    </View>
+  );
+}
 
 function Bubble({
   m,
@@ -759,6 +797,8 @@ function Bubble({
             <Ticks m={m} />
           </View>
         ) : null}
+
+        {mine && m.status === 'sent' && m.reason && m.reason !== 'owner' && m.delivery !== 'manual' ? <Verdict m={m} /> : null}
 
         {mine && m.status === 'failed' ? (
           <View style={{ marginTop: 4, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 16, backgroundColor: colors.danger + '18', borderWidth: 1, borderColor: colors.danger + '55' }}>
@@ -1847,6 +1887,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
             }}
             ListHeaderComponent={(
               <>
+          <SamePersonBanner contactId={c.id} />
           {/* In-Chat Search Bar — হেডারের 🔍 আইকনে খোলে; খুঁজুন/অ্যাপে-খুলুন চিপ আর এখানে নেই। */}
           {searchOpen ? (
             <Field label="" value={chatSearch} onChangeText={setChatSearch} placeholder={bn ? 'বার্তা খুঁজুন…' : 'Search messages…'} />

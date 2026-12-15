@@ -151,7 +151,7 @@ type Native = {
 };
 
 /** RAM + free space of this phone (bytes), used to pick an on-phone model that fits. */
-export type DeviceMemory = { totalRam: number; availRam: number; lowRam: boolean; freeStorage: number; cores: number; abi: string };
+export type DeviceMemory = { totalRam: number; availRam: number; lowRam: boolean; freeStorage: number; cores: number; abi: string; fastCores?: number; maxMhz?: number };
 
 // Optional, like device-state: null in tests and in any build without the native side.
 const native = requireOptionalNativeModule<Native>('VaBridge');
