@@ -77,3 +77,29 @@ def test_the_reply_cache_never_replays_someone_else_s_answer():
     assert ai_hub.semantic_cache_lookup(store, "দাম কত ভাই", person="p1", strict_person=True) is None
     ai_hub.semantic_cache_put(store, "দাম কত ভাই", "এই মানুষের উত্তর", person="p1", topic=None)
     assert ai_hub.semantic_cache_lookup(store, "দাম কত ভাই", person="p1", strict_person=True) == "এই মানুষের উত্তর"
+
+
+@pytest.mark.parametrize("q, name, note", [
+    ("রহিমের জন্য নোট: সোমবার মাল আসবে", "রহিম", "সোমবার মাল আসবে"),
+    ("রাজুর জন্য নোট: কাল দোকান বন্ধ", "রাজু", "কাল দোকান বন্ধ"),
+    ("করিমকে বলার নোট: টাকা বৃহস্পতিবার", "করিম", "টাকা বৃহস্পতিবার"),
+])
+def test_f0_understands_a_note_for_a_person(q, name, note):
+    from app.assistant import f0
+
+    p = f0.parse(q)
+    assert p["intent"] == "note" and p["name"] == name and p["msg"] == note
+
+
+@pytest.mark.asyncio
+async def test_a_note_from_f0_is_saved_for_that_person(db):
+    from app.assistant import f0
+
+    c = WaContact(phone="8801711000080", channel="whatsapp", name="রহিম", category="business", priority=5, mode="inherit",
+                  state="assistant", is_vip=False, is_family=False, is_blocked=False, unread=0)
+    db.add(c)
+    await db.commit()
+    res = await f0.run(db, "রহিমের জন্য নোট: সোমবার মাল আসবে")
+    assert res["intent"] == "note" and "সোমবার" in res["answer"]
+    notes = (await db.execute(select(WaNote).where(WaNote.contact_id == c.id))).scalars().all()
+    assert [n.text for n in notes] == ["সোমবার মাল আসবে"]

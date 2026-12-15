@@ -73,6 +73,8 @@ _BANGLISH_REPLY = re.compile(
     r"^\s*(?P<name>[a-zA-Z][a-zA-Z0-9._-]*(?:\s+[a-zA-Z][a-zA-Z0-9._-]*)?)\s*-?ke\s+(?:bolo|bol|bolun|janao|janiye\s*dao|likho|likhe\s*dao|pathao)\s+(?P<msg>.+)$",
     re.I | re.S,
 )
+# "রহিমের জন্য নোট: সোমবার মাল আসবে" / "রহিমকে বলার নোট: ..." — the assistant may tell this person exactly these words.
+_NOTE = re.compile(r"^\s*(?P<name>.+?)(?:-?এর|ের|-?র|-?কে)?\s*(?:জন্য|বলার)\s*নোট\s*[:：]\s*(?P<text>.{2,500})$")
 _REMEMBER = re.compile(
     r"^\s*(?P<name>\S+(?:\s\S+)?)\s*(?:সম্পর্কে|বিষয়ে|ব্যাপারে)\s*(?:মনে\s*রাখো|মনে\s*রাখুন|নোট\s*করো|নোট\s*রাখো|সেভ\s*করো)\s*[:：\-]?\s*(?P<fact>.+)$"
     r"|^\s*(?:remember|note|save)\s+(?:about|for)\s+(?P<name2>[a-zA-Z0-9._-]+(?:\s+[a-zA-Z0-9._-]+)?)\s*(?:that|:|-)?\s+(?P<fact2>.+)$",
@@ -166,6 +168,9 @@ def parse(text: str) -> dict[str, Any]:
     pr = _PARTIAL_REPLY.match(t)
     if pr:
         return {"intent": "partial_reply", "name": pr.group("name").strip().rstrip("-"), "msg": "", "contact_id": cid}
+    nt = _NOTE.match(t)
+    if nt:  # restoration (owner decision 5-ক): a note the assistant may quote to this person
+        return {"intent": "note", "name": nt.group("name").strip().rstrip("-"), "msg": nt.group("text").strip(), "contact_id": cid}
     rm = _REMEMBER.match(t)
     if rm:
         return {"intent": "remember", "name": (rm.group("name") or rm.group("name2")).strip(), "msg": (rm.group("fact") or rm.group("fact2")).strip(), "contact_id": cid}
@@ -570,6 +575,15 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
     if intent == "reply":
         res = await _reply_draft(db, contacts, p["msg"], now)
         return await _auto_send(db, res) if await auto_send_on(db) else res
+    if intent == "note":
+        from app.models.wa import WaNote
+
+        target = _best_channel(contacts)
+        note_text = p["msg"].strip()[:500]
+        db.add(WaNote(contact_id=target.id, text=note_text, is_active=True))
+        await db.commit()
+        return _reply("note", f"{who}-এর জন্য নোট রাখা হলো। তিনি জানতে চাইলে সহকারী এই কথাটাই জানাবে: “{note_text}”",
+                      [{"title": note_text, "subtitle": "নোট · সহকারী এটাই জানাবে", "contact_id": str(target.id)}])
     if intent == "remember":
         target = contacts[0]
         fact_text = p["msg"].strip()[:300]

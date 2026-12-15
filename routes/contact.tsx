@@ -1182,7 +1182,15 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
               <View style={{ marginTop: 10 }}>
                 <ChipGroup<string>
                   label={bn ? 'সম্পর্ক' : 'Relationship'}
-                  options={['স্ত্রী', 'পরিবার', 'বন্ধু', 'গুরুজন', 'ক্লায়েন্ট', 'অফিস', 'অচেনা']}
+                  options={[
+                    // Restoration phase 3 (ABO good era, 2026-12-03): the assistant addresses each person by this relation
+                    // ("ভাবি", "আম্মা", "চাচা", "তুমি" to a younger brother) and tells the owner who it is.
+                    'স্ত্রী', 'আম্মা', 'আব্বা', 'ছোট ভাই', 'ছোট বোন', 'বড় ভাই', 'বড় বোন',
+                    'চাচা', 'চাচি', 'ফুফু', 'মামা', 'মামি', 'খালা', 'খালু', 'নানা', 'নানি', 'দাদা', 'দাদি',
+                    'শ্বশুর', 'শাশুড়ি', 'শালা', 'দুলাভাই', 'চাচাতো ভাই', 'মামাতো ভাই', 'খালাতো ভাই', 'ভাতিজা', 'ভাগ্নে',
+                    'বন্ধু', 'প্রতিবেশী', 'হুজুর', 'অংশীদার', 'কর্মচারী', 'ড্রাইভার', 'ভাড়াটিয়া',
+                    'পরিবার', 'গুরুজন', 'ক্লায়েন্ট', 'অফিস', 'অচেনা',
+                  ]}
                   value={c.relation ?? ''}
                   labelOf={(r) => r}
                   onChange={(r) => { if (r) void act(() => va.patchContact(c.id, { relation: r }), bn ? `সম্পর্ক সংরক্ষণ হয়েছে: ${r}` : 'Relationship saved'); }}
