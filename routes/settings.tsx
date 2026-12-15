@@ -290,6 +290,10 @@ export default function SettingsScreen() {
 
         <Card icon="cellphone" title={bn ? 'এই ফোন ও সংস্করণ' : 'This phone and version'}>
           <AppButton variant="danger" icon="link-off" label={bn ? 'এই ফোনের সংযোগ বিচ্ছিন্ন করুন' : 'Unpair this phone'} onPress={() => setConfirm(true)} />
+          <Text style={{ marginTop: 10, fontSize: 13.5, lineHeight: 20, opacity: 0.85 }}>
+            {bn ? 'অন্য কোনো ফোন হারিয়ে গেলে: নিজের Telegram বটে /phones লিখুন, সেই ফোনের পাশে “বাতিল করুন” চাপুন। সেটি সঙ্গে সঙ্গে আর কিছু দেখতে বা পাঠাতে পারবে না।'
+              : 'Lost another phone? Send /phones to your own Telegram bot and tap “revoke” next to it — it is cut off at once.'}
+          </Text>
           <Text style={{ marginTop: 10, opacity: 0.7, fontSize: 13 }}>{bn ? 'সংস্করণ' : 'Version'} {num(APP_VERSION, bn)}</Text>
         </Card>
       </MoreBox>

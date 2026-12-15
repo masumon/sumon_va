@@ -323,6 +323,11 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                                 pending_media.append((media, msg.id, False))
                             if (_now() - ts) <= flow.WINDOW and not is_self:
                                 pending_new.append(msg.id)
+                            elif not is_self and ts_valid and (_now() - ts) <= timedelta(days=7):
+                                # F-28 (restoration 2026-12-15): delivered more than a day late (webhook outage) — the owner
+                                # still hears about it and its tasks are kept; no automatic reply (the 24-hour window is closed).
+                                msg.meta = {**(msg.meta or {}), "late_delivery": True}
+                                pending_new.append(msg.id)
                     except Exception:  # noqa: BLE001 — poison-item isolation (incl. IntegrityError)
                         continue
                     media_tasks.extend(pending_media)

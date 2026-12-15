@@ -207,3 +207,28 @@ async def test_voice_only_reply_that_could_not_be_voiced_is_never_marked_sent(Se
         assert await wa_flow.deliver(s, out.id) is False
         await s.refresh(out)
         assert out.status != "sent" and "কণ্ঠ" in (out.error or "")
+
+
+@pytest.mark.asyncio
+async def test_a_day_late_whatsapp_message_reaches_the_owner_but_gets_no_stale_reply(Session, monkeypatch):
+    told = []
+
+    async def fake_cfg(db, force=False, scope=None):
+        return _cfg()
+
+    async def push(*a, **k):
+        told.append(1)
+        return True
+
+    monkeypatch.setattr(wa_flow.wcfg, "load_config", fake_cfg)
+    monkeypatch.setattr(alerts, "push_owner", push)
+    async with Session() as s:
+        c = await _contact(s, phone="8801711000091", channel="whatsapp")
+        m = WaMessage(contact_id=c.id, direction="in", channel="whatsapp", kind="text", body="ভাই কাজটা কবে হবে?",
+                      status="received", meta={"late_delivery": True})
+        s.add(m)
+        await s.commit()
+        await wa_flow._process(s, m.id)
+        outs = (await s.execute(select(WaMessage).where(WaMessage.direction == "out", WaMessage.contact_id == c.id))).scalars().all()
+        await s.refresh(m)
+        assert outs == [] and told and "দেরিতে" in ((m.meta or {}).get("note") or "")

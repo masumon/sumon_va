@@ -76,6 +76,54 @@ function OwnerProfile() {
   );
 }
 
+/** মালিকের নোট (পুনরুদ্ধার ২০২৬-১২-১৫, সিদ্ধান্ত ৫-ক): এই মানুষটি জানতে চাইলে সহকারী ঠিক এই কথাটাই জানাবে। */
+function NotesCard({ contactId }: { contactId: string }) {
+  const { bn, colors } = useKit();
+  const { showSnackbar } = useAppFeedback();
+  const [draft, setDraft] = useState('');
+  const [busy, setBusy] = useState(false);
+  const notes = useLoad(() => va.contact(contactId).then((d) => d.notes ?? []), `notes:${contactId}`, 60000);
+  const hint = { fontSize: 13.5, lineHeight: 20, color: colors.textMuted } as const;
+  const run = async (job: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    try {
+      await job();
+      await notes.reload();
+      showSnackbar(ok, 'success');
+    } catch (e) {
+      showSnackbar(e instanceof Error ? e.message : (bn ? 'হয়নি। আবার চেষ্টা করুন।' : 'Did not work. Please try again.'), errTone(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card icon="note-text-outline" title={bn ? 'নোট (সহকারী এটাই জানাবে)' : 'Notes (the assistant will say this)'}>
+      <Text style={hint}>{bn ? 'যেমন: “সোমবার মাল আসবে”। এই মানুষটি জানতে চাইলে সহকারী ঠিক এই কথাটা জানাবে।' : 'e.g. "Goods arrive Monday". When this person asks, the assistant tells exactly this.'}</Text>
+      {(notes.data ?? []).length === 0 ? (
+        <EmptyNote icon="note-outline" text={bn ? 'এখনো কোনো নোট নেই।' : 'No notes yet.'} />
+      ) : (
+        (notes.data ?? []).map((n) => (
+          <View key={n.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
+            <Text style={{ flex: 1, fontSize: 14.5, lineHeight: 21, color: colors.textPrimary }}>{n.text}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'মুছুন' : 'Delete'} disabled={busy}
+              onPress={() => void run(() => va.removeNote(n.id), bn ? 'নোট মুছে ফেলা হয়েছে' : 'Note deleted')}
+              style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, backgroundColor: colors.surfaceMuted }}>
+              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.danger }}>{bn ? 'মুছুন' : 'Delete'}</Text>
+            </Pressable>
+          </View>
+        ))
+      )}
+      <Field label="" value={draft} onChangeText={setDraft} placeholder={bn ? 'নতুন নোট লিখুন' : 'Write a new note'} />
+      <AppButton variant="secondary" icon="note-plus-outline" label={bn ? 'নোট যোগ করুন' : 'Add note'} loading={busy}
+        onPress={() => {
+          const text = draft.trim();
+          if (text.length < 2) { showSnackbar(bn ? 'নোটটা একটু লিখুন' : 'Please write the note', 'danger'); return; }
+          void run(() => va.addNote(contactId, text), bn ? 'নোট রাখা হয়েছে' : 'Note saved').then(() => setDraft(''));
+        }} />
+    </Card>
+  );
+}
+
 /** লোড হওয়া কন্ট্যাক্ট থেকে ফর্মের শুরুর মান নেওয়া হয় — পরে মালিকের বদলই চলে। */
 function ProfileBody({ contact: c, onSaved }: { contact: Contact; onSaved: () => Promise<unknown> }) {
   const { bn, colors, accents } = useKit();
@@ -185,6 +233,7 @@ function ProfileBody({ contact: c, onSaved }: { contact: Contact; onSaved: () =>
             );
           })}
         </Card>
+        <NotesCard contactId={c.id} />
         <Card icon="lightbulb-outline" title={bn ? 'সহকারী কী শিখেছে' : 'What the assistant learned'}>
           {facts.loading && !facts.data ? (
             <Text style={hint}>{bn ? 'দেখছি…' : 'Checking…'}</Text>

@@ -1313,6 +1313,9 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     plain = msg_plain or transcript or ""  # before sealing: the owner's own Telegram card shows the words
     via_tg = getattr(contact, "mode", None) == "telegram" or engine == "telegram"
 
+    if (msg.meta or {}).get("late_delivery") and d.reply:  # F-28: arrived a day late — the owner hears it, nobody gets a stale reply
+        d.reply, d.notify = None, True
+        d.note = (d.note + " · " if d.note else "") + "বার্তাটি এক দিনেরও বেশি দেরিতে এসেছে — নিজে উত্তর দেওয়া হয়নি, আপনি দেখে উত্তর দিন"
     if (msg.meta or {}).get("group"):  # a group chat: you read it, you answer in the group yourself
         d.reply, d.notify, d.reason, d.note = None, False, "group", "গ্রুপের বার্তা — সহকারী উত্তর লেখে না, আপনি নিজে গ্রুপে উত্তর দেবেন"
     contact.priority, contact.lang = d.priority, d.lang

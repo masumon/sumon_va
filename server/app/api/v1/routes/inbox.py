@@ -112,7 +112,7 @@ async def telegram_webhook(request: Request, background: BackgroundTasks, db: As
     if await _tg_seen(db, uid):  # a retry of something already handled: never send an owner reply twice
         return {"ok": True}
     cb = update.get("callback_query") if isinstance(update, dict) else None
-    if isinstance(cb, dict) and str(cb.get("data") or "").startswith("l:"):
+    if isinstance(cb, dict) and str(cb.get("data") or "").startswith(("l:", "v:", "vy:", "vn:")):  # login approval / phone revoke
         # The owner answers "may this phone sign in?". This must work even while the assistant itself is still switched off
         # (a fresh server has everything off, and without this the very first sign-in could never be approved).
         await telegram.handle_callback(db, cb)

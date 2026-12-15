@@ -53,7 +53,7 @@ def greeting(now: datetime | None = None) -> str:
 
 
 GREETING = greeting()  # kept for old imports; the live reply uses greeting() so it follows the hour
-HELP = "\n".join(['সুমন ভাইয়ের ভার্চুয়াল সহকারী','','যা ইচ্ছা সাধারণ কথায় লিখুন, যেমন: “রহিমকে বলো কাল আসব”, “আজ কে কে ফোন করেছিল”, “করিমের টাকার কী হলো”।','','/status — এখনকার অবস্থা দেখুন ও বদলান','/today — আজকের সারসংক্ষেপ','/baki — কার উত্তর বাকি','/places — সংরক্ষিত জায়গা','/stop — সব অটো-উত্তর বন্ধ (শুধু খসড়া)','/resume — অটো-উত্তর আবার চালু','/id — আপনার Telegram আইডি'])
+HELP = "\n".join(['সুমন ভাইয়ের ভার্চুয়াল সহকারী','','যা ইচ্ছা সাধারণ কথায় লিখুন, যেমন: “রহিমকে বলো কাল আসব”, “আজ কে কে ফোন করেছিল”, “করিমের টাকার কী হলো”।','','/status — এখনকার অবস্থা দেখুন ও বদলান','/today — আজকের সারসংক্ষেপ','/baki — কার উত্তর বাকি','/places — সংরক্ষিত জায়গা','/stop — সব অটো-উত্তর বন্ধ (শুধু খসড়া)','/resume — অটো-উত্তর আবার চালু','/phones — যুক্ত ফোন দেখুন ও হারানো ফোন বাতিল করুন','/id — আপনার Telegram আইডি'])
 SOURCE_BN = {"manual": "আপনি নিজে বেছেছেন", "schedule": "আপনার সাপ্তাহিক রুটিন অনুযায়ী", "place": "সংরক্ষিত জায়গার সঙ্গে ফোনের অবস্থান মিলেছে",
              "presence": "ফোন দেখে স্বয়ংক্রিয়", "default": "কোনো অবস্থা সেট করা নেই"}
 DURATIONS = [(30, "৩০ মিনিট"), (60, "১ ঘণ্টা"), (120, "২ ঘণ্টা")]
@@ -372,6 +372,8 @@ async def _owner_command(db: AsyncSession, text: str) -> tuple[str, dict[str, An
     if cmd == "/resume":  # lifts the emergency stop too: "চালু হয়েছে" is now always true
         await wcfg.set_automation(db, "running")
         return "নিজে উত্তর চালু হয়েছে।", None
+    if cmd in ("/phones", "/phone", "/fon"):  # F-14: list and revoke signed-in phones (there is no website any more)
+        return await phones_text(db)
     if cmd == "/status":
         cfg = await _effective_cfg(db)
         return status_text(cfg), status_keyboard(cfg)
@@ -649,6 +651,45 @@ async def _approve_from_telegram(db: AsyncSession, draft_id: str, send: bool) ->
     return ("✅ পাঠানো হয়েছে" if m.status == "sent" else "⏳ ফোন থেকে যাচ্ছে") if ok else f"❌ যায়নি: {m.error or ''}"[:190]
 
 
+async def phones_text(db: AsyncSession) -> tuple[str, dict[str, Any] | None]:
+    """F-14: every phone signed in to the assistant, newest first, each with a revoke button (the owner's own bot only)."""
+    from app.models.wa import InboxDevice
+
+    rows = (await db.execute(select(InboxDevice).where(InboxDevice.revoked_at.is_(None))
+                             .order_by(InboxDevice.last_seen_at.desc().nullslast()))).scalars().all()
+    if not rows:
+        return "কোনো ফোন যুক্ত নেই।", None
+    lines, buttons = ["📱 যুক্ত ফোন (বাতিল করলে সেই ফোন আর কিছু দেখতে বা পাঠাতে পারবে না):"], []
+    for i, d in enumerate(rows[:10], 1):
+        seen = d.last_seen_at.astimezone(brain.DHAKA).strftime("%d/%m %H:%M") if d.last_seen_at else "কখনো না"
+        lines.append(f"{brain.bn_digits(i)}. {d.name or 'ফোন'} · শেষ দেখা {brain.bn_digits(seen)}")
+        buttons.append([{"text": f"❌ {brain.bn_digits(i)}. {(d.name or 'ফোন')[:20]} বাতিল করুন", "callback_data": f"v:{d.id.hex}"}])
+    return "\n".join(lines), {"inline_keyboard": buttons}
+
+
+async def _device_callback(db: AsyncSession, kind: str, arg: str) -> str:
+    """v = ask "sure?", vy = revoke, vn = keep. Revoking is immediate: the phone's token stops working at once."""
+    import uuid as _uuid
+
+    from app.models.wa import InboxDevice
+
+    try:
+        did = _uuid.UUID(hex=arg)
+    except ValueError:
+        return "ফোনটি চেনা গেল না"
+    dev = await db.get(InboxDevice, did)
+    if dev is None or dev.revoked_at is not None:
+        return "এই ফোন আগেই বাতিল হয়েছে বা নেই"
+    if kind == "vn":
+        return "ঠিক আছে, ফোনটি যেমন ছিল তেমনই থাকল"
+    if kind == "v":
+        return f"নিশ্চিত? “{dev.name or 'ফোন'}” বাতিল করলে সেটি আর সহকারীতে ঢুকতে পারবে না (আবার লগইন করতে হবে)।"
+    dev.revoked_at = datetime.now(brain.DHAKA)
+    await db.commit()
+    logger.info("phone revoked from the owner's Telegram: %s", dev.id)
+    return f"✅ “{dev.name or 'ফোন'}” বাতিল করা হলো — এখন থেকে সেটি কিছু দেখতে বা পাঠাতে পারবে না"
+
+
 async def handle_callback(db: AsyncSession, cb: dict[str, Any]) -> None:
     """A button press. Only the owner is obeyed; anybody else is ignored without even an answer."""
     frm, msg = cb.get("from") or {}, cb.get("message") or {}
@@ -659,6 +700,22 @@ async def handle_callback(db: AsyncSession, cb: dict[str, Any]) -> None:
     note = ""
     now = datetime.now(brain.DHAKA)
     kind, _, arg = data.partition(":")
+    if kind in ("v", "vy", "vn"):  # F-14 (restoration 2026-12-15): the owner revokes a lost/old phone from his own bot
+        note = await _device_callback(db, kind, arg)
+        try:
+            await answer_callback(str(cb.get("id") or ""), note[:190])
+        except SendError:
+            pass
+        if chat_id is not None and mid is not None:
+            try:
+                markup = None
+                if kind == "v" and note.startswith("নিশ্চিত"):
+                    markup = {"inline_keyboard": [[{"text": "✅ হ্যাঁ, বাতিল করুন", "callback_data": f"vy:{arg}"},
+                                                   {"text": "❌ না", "callback_data": f"vn:{arg}"}]]}
+                await edit_text(chat_id, mid, (msg.get("text") or "")[:3500] + chr(10) * 2 + note, markup)
+            except SendError:
+                pass
+        return
     if kind == "l":  # the owner answers "may this phone sign in?"
         yes, _, short = arg.partition(":")
         decided = phone_login.decide(short, yes == "y")

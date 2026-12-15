@@ -83,6 +83,31 @@ _SETTING_BN = {  # the owner reads Bangla names, never setting codes
     "owner_whatsapp": "আপনার দ্বিতীয় WhatsApp", "master_plan": "বিশেষ সুইচগুলো", "abo": "দোকানের তথ্য", "clone_dna": "আপনার লেখার ধরন",
     "places": "সংরক্ষিত জায়গা", "schedule": "সাপ্তাহিক রুটিন", "hold_hours": "আপনি ধরলে কতক্ষণ সহকারী চুপ",
 }
+_ME = r"^\s*(?:আমি\s*)?(?:এখন\s*)?(?:একটু\s*|খুব\s*)?"
+_END = r"\s*(?:আছি|যাচ্ছি)?\s*[।.!]*\s*$"
+_OWNER_STATES = (  # (status key, the WHOLE short sentence the owner says about himself) — first match wins
+    ("free", _ME + r"(?:ফ্রি|ফাঁকা)\s*(?:আছি|হলাম|হয়েছি)?\s*[।.!]*\s*$|^\s*(?:মিটিং|নামাজ|কাজ)\s*শেষ(?:\s*হয়েছে)?\s*[।.!]*\s*$|^\s*i'?m\s+free\s*[.!]*$"),
+    ("meeting", _ME + r"মিটিং(?:য়ে|এ|ে)?(?:\s*ঢুকছি)?" + _END + r"|^\s*(?:i'?m\s+)?in\s+a\s+meeting\s*[.!]*$"),
+    ("prayer", _ME + r"(?:নামাজে|মসজিদে|নামাজ\s*পড়তে)" + _END),
+    ("sleeping", _ME + r"(?:ঘুমাতে\s*যাচ্ছি|ঘুমাচ্ছি|ঘুমাবো|ঘুমাব|শুয়ে\s*পড়ছি|বিশ্রামে)" + _END + r"|^\s*going\s+to\s+sleep\s*[.!]*$"),
+    ("driving", _ME + r"(?:গাড়ি\s*চালাচ্ছি|গাড়িতে|পথে|রাস্তায়)" + _END + r"|^\s*(?:i'?m\s+)?driving\s*[.!]*$"),
+    ("busy", _ME + r"ব্যস্ত" + _END + r"|^\s*i'?m\s+busy\s*[.!]*$"),
+    ("holiday", _ME + r"ছুটিতে" + _END + r"|^\s*on\s+holiday\s*[.!]*$"),
+)
+
+
+def owner_state_from_words(text: str) -> str:
+    """The owner telling his own state in plain words → a status key ('' when it is not such a sentence).
+    Only short first-person sentences count, so "রহিমকে বলো আমি মিটিংয়ে আছি" stays a reply command."""
+    t = (text or "").strip()
+    if not t or len(t) > 60 or re.search(r"কে\s+(?:বলো|বলুন|জানাও|লিখো)|\bke\s+bolo\b", t):
+        return ""
+    for key, pat in _OWNER_STATES:
+        if re.search(pat, t, re.I):
+            return key
+    return ""
+
+
 _SCOPE_DIFF = re.compile(r"সেটিং(?:স|গুলো)?\s*(?:অমিল|মিলিয়ে\s*দেখ|পার্থক্য|আলাদা\s*কী)")
 _SCOPE_ALIGN = re.compile(r"সেটিং(?:স|গুলো)?\s*(?:এক\s*কর|মিলিয়ে\s*দাও|সমান\s*কর)")
 # "রহিমের জন্য নোট: সোমবার মাল আসবে" / "রহিমকে বলার নোট: ..." — the assistant may tell this person exactly these words.
@@ -180,6 +205,9 @@ def parse(text: str) -> dict[str, Any]:
     pr = _PARTIAL_REPLY.match(t)
     if pr:
         return {"intent": "partial_reply", "name": pr.group("name").strip().rstrip("-"), "msg": "", "contact_id": cid}
+    st = owner_state_from_words(t)
+    if st:  # owner wish চ-১০: "আমি এখন মিটিংয়ে" — the assistant knows his state and tells people accordingly
+        return {"intent": "owner_state", "name": "", "msg": st, "contact_id": cid}
     if _SCOPE_DIFF.search(t):  # owner decision 4: see which settings differ between WhatsApp Business and the app
         return {"intent": "scope_diff", "name": "", "msg": "", "contact_id": cid}
     if _SCOPE_ALIGN.search(t):  # ...and make them one (the app's choices win, as he decided after seeing the list)
@@ -484,6 +512,12 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
             ai["contact_id"] = p["contact_id"]
             p = ai
     intent = p["intent"]
+    if intent == "owner_state":
+        key = p["msg"]
+        await wcfg.save_config_all(db, {"status": {"key": key, "until": None, "custom": ""}})  # WhatsApp Business too (F-03)
+        label = next((s.get("label") for s in (await wcfg.load_config(db, scope="app")).get("statuses") or [] if s.get("key") == key), key)
+        return _reply("owner_state", f"ঠিক আছে, এখন আপনার অবস্থা: {label}। কেউ লিখলে সহকারী সেভাবেই জানাবে।" if key != "free"
+                      else "ঠিক আছে, আপনি এখন ফ্রি — সহকারী আর ব্যস্ততার কথা বলবে না।")
     if intent in ("scope_diff", "scope_align"):
         diff = await wcfg.scope_differences(db)
         if intent == "scope_align" and diff:
