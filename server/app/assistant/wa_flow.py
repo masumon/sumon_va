@@ -279,6 +279,16 @@ def _ai_may_hear(cfg: dict[str, Any], contact: WaContact) -> bool:
 _VOICE_BYTES: dict[str, tuple[str, bytes, float]] = {}
 
 
+def stash_media(msg_id: Any, mime: str, data: bytes, name: str = "") -> None:
+    """Any file the phone found for a notification (voice, photo, a frame of a video, a small document)."""
+    stash_voice(msg_id, mime, data)
+    if name:
+        _MEDIA_NAMES[str(msg_id)] = name[:120]
+
+
+_MEDIA_NAMES: dict[str, str] = {}
+
+
 def stash_voice(msg_id: Any, mime: str, data: bytes) -> None:
     import time as _t
     now = _t.time()
@@ -962,6 +972,31 @@ async def _extract_document(db: AsyncSession, cfg: dict[str, Any], media_id: str
         return None
 
 
+_MEDIA_LABEL_RE = __import__("re").compile(r"^(?:.{1,60}:\s*)?(?:🎤|📷|🎥|📄|🎵|🖼|📹|\[)")
+
+
+async def _describe_bytes(db: AsyncSession, cfg: dict[str, Any], mime: str, data: bytes, kind: str, caption: str = "") -> str | None:
+    """A photo / a frame of a video / a scanned file the PHONE found (WhatsApp's own folder or the notification picture):
+    the same short Bangla understanding the WhatsApp and Telegram paths give."""
+    if not ((cfg.get("ai") or {}).get("enabled") and data):
+        return None
+    try:
+        from app.assistant import ai_hub
+
+        what = {"video": "a still frame from a video", "doc": "a document page"}.get(kind, "an image")
+        prompt = (
+            f"This is {what} sent to Sumon Bhai on his phone. Describe in 2-3 short natural Bangla sentences what is inside "
+            "(any visible text, receipt/payment amount, screenshot details, product, or scene) and what action or reply is needed. "
+            "Never repeat full card/NID/account numbers or codes."
+        )
+        cap = (caption or "").split(" · ", 1)[1] if " · " in (caption or "") else ""
+        out = await ai_hub.run(db, "vision", prompt, f"Caption: {cap[:200]}" if cap else "Analyze.", images=[(mime, data)], max_tokens=450)
+        return out.strip()[:1500] or None
+    except Exception as exc:  # noqa: BLE001 - never block the flow
+        logger.info("phone media describe skipped: %s", type(exc).__name__)
+        return None
+
+
 async def _describe_media_telegram(db: AsyncSession, cfg: dict[str, Any], file_id: str, kind: str, caption: str = "") -> str | None:
     if not (cfg.get("ai", {}).get("enabled") and file_id):
         return None
@@ -1169,7 +1204,9 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         if not _mode_on:
             contact.state, contact.hold_until = "assistant", None
     transcript = msg.transcript
-    phone_voice = _VOICE_BYTES.pop(str(msg.id), None) if msg.kind == "audio" else None
+    phone_file = _VOICE_BYTES.pop(str(msg.id), None)
+    phone_name = _MEDIA_NAMES.pop(str(msg.id), "")
+    phone_voice = phone_file if msg.kind == "audio" else None
     if msg.kind == "audio" and not transcript and _ai_may_hear(cfg, contact):
         # family/personal voice is heard only with the owner's private_voice switch (default on, owner 2026-12-16)
         if (contact.channel or "whatsapp") == "whatsapp":
@@ -1188,14 +1225,26 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         # Kept private on purpose (family/personal, family_ai off): say so in the thread instead of a bare "not found".
         msg.meta = {**(msg.meta or {}), "transcribe_skipped": "private"}
     msg_plain = privacy.unseal(msg.body) or ""
-    if msg.kind in ("image", "video") and not transcript and _ai_may_read(cfg, contact):
+    # Owner wish 2026-12-16: photos, videos and files are understood too — for family/personal as well (same
+    # private_voice switch: understand, never auto-reply without family_ai). The text is masked and sealed for private chats.
+    seen_media: str | None = None
+    if msg.kind in ("image", "video") and not transcript and _ai_may_hear(cfg, contact):
         if (contact.channel or "whatsapp") == "whatsapp" and (msg.meta or {}).get("media_id"):
-            transcript = msg.transcript = await _describe_media_wa(db, cfg, (msg.meta or {}).get("media_id", ""), msg.kind, msg_plain)
-        if contact.channel == "telegram" and (msg.meta or {}).get("file_id"):
-            transcript = msg.transcript = await _describe_media_telegram(db, cfg, (msg.meta or {}).get("file_id", ""), msg.kind, msg_plain)
-    elif msg.kind == "doc" and not transcript and _ai_may_read(cfg, contact):
+            seen_media = await _describe_media_wa(db, cfg, (msg.meta or {}).get("media_id", ""), msg.kind, msg_plain)
+        elif contact.channel == "telegram" and (msg.meta or {}).get("file_id"):
+            seen_media = await _describe_media_telegram(db, cfg, (msg.meta or {}).get("file_id", ""), msg.kind, msg_plain)
+        elif phone_file:
+            seen_media = await _describe_bytes(db, cfg, phone_file[0], phone_file[1], msg.kind, msg_plain)
+    elif msg.kind == "doc" and not transcript and _ai_may_hear(cfg, contact):
         if (contact.channel or "whatsapp") == "whatsapp" and (msg.meta or {}).get("media_id"):
-            transcript = msg.transcript = await _extract_document(db, cfg, (msg.meta or {}).get("media_id", ""), msg_plain)
+            seen_media = await _extract_document(db, cfg, (msg.meta or {}).get("media_id", ""), msg_plain)
+        elif phone_file and (cfg.get("ai") or {}).get("enabled"):
+            seen_media = ((extract_doc_text(phone_file[0], phone_file[1], phone_name) or "").strip()[:4000] or None)
+            if not seen_media and phone_file[0] in ("application/pdf",) or (not seen_media and phone_file[0].startswith("image/")):
+                seen_media = await _describe_bytes(db, cfg, phone_file[0], phone_file[1], "doc", msg_plain)
+    if seen_media:
+        transcript = privacy.mask_sensitive(seen_media)
+        msg.transcript = privacy.seal(transcript) if privacy.is_private(contact) else transcript
     recent = [m for m in await recent_messages(db, contact.id) if m["id"] != msg.id]
     notes = await active_notes(db, contact.id) + await abo_order_facts(db, cfg, contact, msg_plain or transcript or "")
     is_missed_call = msg.direction == "in" and call_ctx.is_call({"meta": msg.meta, "body": msg_plain})
@@ -1205,9 +1254,19 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         except Exception:  # noqa: BLE001
             pass
     raw_body = msg_plain.strip()
-    media_placeholder = raw_body in ("", "[ছবি]", "[ভিডিও]", "[ভয়েস]", "[অডিও]", "📷 Photo", "🎥 Video", "🎤 Voice")
+    is_media = msg.kind in ("audio", "image", "video", "doc")
+    # Notification-path labels ("🎤 ভয়েস বার্তা (০:০৫)", "📷 ছবি", "রহিম: 📄 নথি") are placeholders too: without this the
+    # brain read the LABEL instead of what was heard/seen (fixed 2026-12-16).
+    media_placeholder = raw_body in ("", "[ছবি]", "[ভিডিও]", "[ভয়েস]", "[অডিও]", "📷 Photo", "🎥 Video", "🎤 Voice") or (
+        is_media and " · " not in raw_body and bool(_MEDIA_LABEL_RE.match(raw_body)))
     if is_missed_call or (msg.meta or {}).get("group") or transcript:
-        text_in, burst_n = (transcript if (transcript and media_placeholder) else msg_plain), 1
+        if transcript and media_placeholder:
+            text_in = transcript
+        elif transcript and is_media:
+            text_in = f"{msg_plain}\n({transcript})"  # caption + what was heard/seen
+        else:
+            text_in = msg_plain
+        burst_n = 1
     else:
         text_in, burst_n = ts.grouped_text(recent, msg_plain, msg.created_at, ts.settings_grouping(cfg))
     privacy.NAMES.set(tuple(n for n in (contact.name, *((contact.profile or {}).get("aliases") or [])) if n))  # masked before any AI call

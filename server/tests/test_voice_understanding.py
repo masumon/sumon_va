@@ -88,3 +88,36 @@ def test_sms_gist_reads_bank_and_mobile_money_lines_locally():
     assert "কোড" in otp and "••" not in otp.replace("(লুকানো)", "")
     assert sms_gist.gist("GP", "Get 10GB internet offer at 99 Tk!") == "GP: অফার/বিজ্ঞাপন — জরুরি নয়"
     assert sms_gist.gist("x", "hello") == ""
+
+
+@pytest.mark.asyncio
+async def test_phone_photo_is_seen_and_the_brain_reads_what_was_seen_not_the_label(Session, monkeypatch):  # noqa: F811
+    cfg = _cfg()
+    cfg.setdefault("ai", {}).update(enabled=True, voice=True, private_voice=True)
+
+    async def fake_cfg(db, force=False, scope=None):
+        return copy.deepcopy(cfg)
+
+    async def fake_seen(db, c, mime, data, kind, caption=""):
+        assert mime == "image/jpeg" and data == b"JPEG" and kind == "image"
+        return "বিকাশে ৫০০০ টাকা পাঠানোর রসিদ, কার্ড 4111 1111 1111 1111"
+
+    async def no_push(*a, **k):
+        return False
+
+    monkeypatch.setattr(wa_flow.wcfg, "load_config", fake_cfg)
+    monkeypatch.setattr(wa_flow, "_describe_bytes", fake_seen)
+    monkeypatch.setattr(alerts, "push_owner", no_push)
+    async with Session() as s:
+        c = await _contact(s, phone="notif:রহিম", channel="notif", mode="inherit")
+        c.category = "business"
+        m = WaMessage(contact_id=c.id, direction="in", channel="notif", kind="image", body="📷 ছবি", status="received",
+                      meta={"media_kind": "image", "phone_file": True})
+        s.add(m)
+        await s.commit()
+        wa_flow.stash_media(m.id, "image/jpeg", b"JPEG", "IMG-1.jpg")
+        await wa_flow._process(s, m.id)
+        await s.refresh(m)
+    shown = privacy.unseal(m.transcript)
+    assert "৫০০০ টাকা" in shown and "4111 1111 1111 1111" not in shown
+    assert wa_flow._MEDIA_LABEL_RE.match("📷 ছবি") and wa_flow._MEDIA_LABEL_RE.match("রহিম: 🎤 ভয়েস বার্তা (০:০৫)")

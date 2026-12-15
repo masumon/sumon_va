@@ -199,6 +199,24 @@ class VaNotificationListener : NotificationListenerService() {
           }
           continue
         }
+        // A photo / video / document: the picture inside the notification (any app), or WhatsApp's own saved file.
+        val mKind = VoiceNotes.mediaKind(body) ?: if (text == "📷 Photo") "image" else null
+        if (mKind != null) {
+          val pic = if (mKind == "image") VoiceNotes.notificationPicture(ctx, extras) else null
+          if (pic != null) {
+            VoiceNotes.putMedia(msgItem, mKind, pic)
+          } else if ((sbn.packageName == "com.whatsapp" || sbn.packageName == "com.whatsapp.w4b") && VoiceNotes.allowed()) {
+            VoiceNotes.attachMediaThenQueue(ctx, sbn.packageName, mKind, at, msgItem) { ready ->
+              persistExec.execute {
+                try {
+                  Outbox.add(ctx, ready)
+                  flushExec.execute { Awake.hold(ctx, 30_000, "notif") { Outbox.flush(ctx) } }
+                } catch (_: Exception) {}
+              }
+            }
+            continue
+          }
+        }
         toAdd.add(msgItem)
       }
       // Storing and uploading can wait for the disk/network: do it on one ordered background thread so this callback returns at once.

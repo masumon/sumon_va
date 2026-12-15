@@ -194,6 +194,10 @@ class IngestItem(BaseModel):
     # at most ~2 MB of audio. Only turned into text in memory; the audio is never stored.
     audio_b64: str | None = Field(default=None, max_length=2_900_000)
     audio_mime: str | None = Field(default=None, max_length=40)
+    # the same for a photo (or one frame of a video, or a small document) — "media_name" is the file name for documents
+    media_b64: str | None = Field(default=None, max_length=2_900_000)
+    media_mime: str | None = Field(default=None, max_length=80)
+    media_name: str | None = Field(default=None, max_length=120)
 
 
 class IngestIn(BaseModel):
@@ -535,20 +539,22 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
                     kind = {"photo": "image", "voice": "audio", "document": "doc"}.get(it.kind, it.kind)
                     extra_meta = {"media_kind": it.kind}
                 voice_audio: bytes | None = None
-                if kind == "audio" and it.audio_b64:
+                raw_b64 = it.audio_b64 if kind == "audio" else it.media_b64 if kind in ("image", "video", "doc") else None
+                if raw_b64:
                     try:
-                        voice_audio = base64.b64decode(it.audio_b64, validate=True)
+                        voice_audio = base64.b64decode(raw_b64, validate=True)
                     except (ValueError, binascii.Error):
                         voice_audio = None
                     if voice_audio:
-                        extra_meta = {**extra_meta, "voice_file": True}
+                        extra_meta = {**extra_meta, "voice_file" if kind == "audio" else "phone_file": True}
                 mid = await ingest(db, channel=it.channel, key=key, name=(name or sender), body=text, ext_id=ext, kind=kind,
                                    meta={"app": app_, "call": False, "talked": False, "device": str(dev.id),
                                          **({"group": True} if it.group else {}), **extra_meta}, at=at)
                 if mid:
                     ids.append(mid)
                     if voice_audio:
-                        flow.stash_voice(mid, (it.audio_mime or "audio/ogg")[:40], voice_audio)
+                        mime = (it.audio_mime or "audio/ogg") if kind == "audio" else (it.media_mime or "image/jpeg")
+                        flow.stash_media(mid, mime[:80], voice_audio, _clean(it.media_name) or "")
         except IntegrityError:  # the same ext_id arrived twice at once: already stored, nothing to do
             continue
         except Exception as exc:  # noqa: BLE001 - keep the other items
