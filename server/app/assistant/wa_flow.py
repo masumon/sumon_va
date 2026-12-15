@@ -2015,6 +2015,33 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
     if cfg.get("enabled") and await _get_val(db, "wa_token_check_last") != today:
         await _set_val(db, "wa_token_check_last", today)
         await _check_token(db)
+    # Roadmap phase 4 (2026-12-16): daily health alerts (AI all down / DB near 500 MB / WhatsApp Business unopened 10 days)
+    # and the weekly backup file to the owner's Telegram (OFF until the owner switches it on). Each once a day at most;
+    # a failure here never breaks the minute tick.
+    if local.hour >= 10 and await _get_val(db, "va_watch_last") != today:
+        await _set_val(db, "va_watch_last", today)
+        try:
+            from app.assistant import watchdog
+            out["health_alerts"] = await watchdog.run(db)
+        except Exception:  # noqa: BLE001
+            logger.exception("health alerts failed")
+            await db.rollback()
+    if local.hour >= 2 and await _get_val(db, "va_backup_on") == "1" and await _get_val(db, "va_backup_try") != today:
+        last = await _get_val(db, "va_backup_last")
+        if not last or (local.date() - datetime.fromisoformat(last).date()).days >= 7:
+            await _set_val(db, "va_backup_try", today)  # one try a day; a failed week tries again tomorrow
+            await db.commit()
+            try:
+                from app.assistant import backup
+                res = await backup.run(db)
+            except Exception:  # noqa: BLE001
+                logger.exception("weekly backup failed")
+                await db.rollback()
+                res = {"ok": False, "why": "error"}
+            await _set_val(db, "va_backup_result", json.dumps({**res, "at": now.isoformat(timespec="seconds")}, ensure_ascii=False))
+            if res.get("ok"):
+                await _set_val(db, "va_backup_last", today)
+            out["backup"] = bool(res.get("ok"))
     # B-4 (2026-12-16): a draft nobody looked at for 48 h is out of context — approving it days later would answer a
     # conversation that has moved on. It is set aside as "discarded" with stale=True (kept in the thread, never deleted).
     n_stale = await set_aside_stale_drafts(db, now)

@@ -1074,6 +1074,49 @@ class CleanMachineIn(BaseModel):
 MACHINE_CLEANUP_KEY = "task_machine_cleanup"
 
 
+class BackupSwitchIn(BaseModel):
+    on: bool
+
+
+async def _backup_state(db: AsyncSession) -> dict[str, Any]:
+    from app.assistant.channels import telegram as tg
+    await tg.ensure_loaded(db)
+    raw = await flow._get_val(db, "va_backup_result")
+    try:
+        result = json.loads(raw) if raw else None
+    except ValueError:
+        result = None
+    return {"on": await flow._get_val(db, "va_backup_on") == "1", "last_ok_day": await flow._get_val(db, "va_backup_last") or None,
+            "last": result, "telegram_ready": bool(tg.configured() and tg.owner_id())}
+
+
+@router.get("/admin/wa/backup", response_model=ApiResponse)
+async def backup_status(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """Roadmap phase 4: weekly backup file to the owner's own Telegram — is it on, when did it last succeed."""
+    return ApiResponse(data=await _backup_state(db))
+
+
+@router.post("/admin/wa/backup/switch", response_model=ApiResponse)
+async def backup_switch(body: BackupSwitchIn, db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    await flow._set_val(db, "va_backup_on", "1" if body.on else "0")
+    await db.commit()
+    return ApiResponse(data=await _backup_state(db), message="সাপ্তাহিক ব্যাকআপ চালু হয়েছে" if body.on else "সাপ্তাহিক ব্যাকআপ বন্ধ হয়েছে")
+
+
+@router.post("/admin/wa/backup/now", response_model=ApiResponse)
+async def backup_now(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
+    """Make, check and send the backup file right now (works even while the weekly switch is off)."""
+    from app.assistant import backup
+    res = await backup.run(db)
+    await flow._set_val(db, "va_backup_result", json.dumps({**res, "at": datetime.now(timezone.utc).isoformat(timespec="seconds")}, ensure_ascii=False))
+    if res.get("ok"):
+        await flow._set_val(db, "va_backup_last", brain.now_dhaka().date().isoformat())
+    await db.commit()
+    msg = {"telegram-not-connected": "টেলিগ্রাম যুক্ত নেই — আগে টেলিগ্রাম যুক্ত করুন",
+           "verify-failed": "ফাইল যাচাইয়ে মেলেনি — পাঠানো হয়নি", "send-failed": "টেলিগ্রামে পাঠানো যায়নি — পরে আবার চেষ্টা করুন"}
+    return ApiResponse(data=await _backup_state(db), message="ব্যাকআপ টেলিগ্রামে পাঠানো হয়েছে ✓" if res.get("ok") else msg.get(res.get("why", ""), "ব্যাকআপ হয়নি"))
+
+
 @router.post("/admin/wa/tasks/clean-machine", response_model=ApiResponse)
 async def clean_machine_tasks(body: CleanMachineIn, db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
     """B-2 (2026-12-16): open tasks the ASSISTANT made from a one-way sender (bank/OTP/notifier SMS) are closed as

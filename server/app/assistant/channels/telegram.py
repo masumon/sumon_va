@@ -209,6 +209,22 @@ async def send_text(chat_id: str | int, text: str, business_connection_id: str |
     return str((data.get("result") or {}).get("message_id") or "") or None
 
 
+async def send_document(chat_id: str | int, filename: str, data: bytes, caption: str = "") -> bool:
+    """Send one file (e.g. the weekly backup) to a chat. Bots may send up to 50 MB; bigger files are refused here."""
+    token = bot_token()
+    if not token or not data or len(data) > 49 * 1024 * 1024:
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=60) as client:
+            r = await client.post(f"https://api.telegram.org/bot{token}/sendDocument",
+                                  data={"chat_id": str(chat_id), "caption": caption[:1000]},
+                                  files={"document": (filename, data, "application/gzip")})
+        return bool(r.json().get("ok"))
+    except (httpx.HTTPError, ValueError):
+        logger.warning("telegram sendDocument failed")
+        return False
+
+
 async def answer_callback(callback_id: str, text: str = "") -> None:
     await _call("answerCallbackQuery", {"callback_query_id": callback_id, "text": text[:180]})
 

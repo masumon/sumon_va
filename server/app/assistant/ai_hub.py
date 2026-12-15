@@ -1250,6 +1250,16 @@ async def daily_check(db: AsyncSession) -> dict[str, Any]:
 _KEEPALIVE_KEY = "ai_hub_keepalive_at"
 
 
+async def usable_summary(db: AsyncSession) -> dict[str, int]:
+    """For the daily health alert (roadmap phase 4): how many switched-on connections can answer right now
+    (status ok and not resting on a rate/quota limit). Reads state only — never probes, never spends quota."""
+    await _load(db)
+    now_ts = time.time()
+    on = [c for c in (_state["conns"] or []) if c.get("enabled")]
+    usable = [c for c in on if c.get("status") == "ok" and float((_quota.get(c["id"]) or {}).get("rest_until") or 0) <= now_ts]
+    return {"total": len(on), "usable": len(usable)}
+
+
 async def keep_alive(db: AsyncSession, every_minutes: int = 20) -> dict[str, Any]:
     """Periodic background keep-alive. It must NOT burn quota: healthy
     connections are never probed here (the daily check covers them), and

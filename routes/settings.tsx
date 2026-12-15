@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { SmsHistoryCard } from '../src/va/SmsHistoryCard';
+import { BackupCard } from '../src/va/BackupCard';
 import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
@@ -265,6 +266,8 @@ export default function SettingsScreen() {
           </>
         ) : null}
       </Card>
+
+      <BackupCard />
 
       <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (অ্যালার্ম, লগইন, SMS ও ফোন)' : 'Show more details (alarms, sign-in, SMS & phone)'}>
         <SmsHistoryCard />

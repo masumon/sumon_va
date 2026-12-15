@@ -289,6 +289,13 @@ export type ScheduledCallJob = { id: string; name: string; phone: string; channe
 export type AuditChainReport = { verified: boolean; total: number; entries: { seq: number; event: string; detail: string; hash: string }[] };
 export type MissionSession = { token: string; expires: number };
 
+export type BackupState = {
+  on: boolean;
+  last_ok_day: string | null;
+  telegram_ready: boolean;
+  last: { ok: boolean; why?: string; at?: string; bytes?: number; counts?: Record<string, number> } | null;
+};
+
 export type TrustRow = { category: string; label_bn: string; as_is: number; edited: number; rejected: number; auto: number; waiting: number; stale: number; decided: number; as_is_pct: number | null; ready: boolean; auto_on: boolean };
 export type TrustReport = { by_category: TrustRow[]; overall: { as_is: number; edited: number; rejected: number; auto: number; waiting: number; stale: number; decided: number; as_is_pct: number | null }; min_decided: number; ready_pct: number; days: number; assistant_on: boolean; mode: string };
 export type LearnedExample = { contact_id: string; name: string; id: string; status: string; source: string; at: string | null; input: string; output: string; private: boolean };
@@ -444,6 +451,9 @@ export const va = {
   cleanMachineTasks: (dry_run: boolean) => call<{ count: number }>('POST', '/admin/wa/tasks/clean-machine', { dry_run }),
   undoCleanMachineTasks: () => call<{ count: number }>('POST', '/admin/wa/tasks/clean-machine/undo', {}),
   trust: (days = 7) => call<TrustReport>('GET', `/admin/wa/trust?days=${days}`),
+  backupStatus: () => call<BackupState>('GET', '/admin/wa/backup'),
+  backupSwitch: (on: boolean) => call<BackupState>('POST', '/admin/wa/backup/switch', { on }),
+  backupNow: () => call<BackupState>('POST', '/admin/wa/backup/now', {}),
   trustStart: (category: string) => call<{ auto_categories: string[] }>('POST', '/admin/wa/trust/start', { category }),
   learned: () => call<LearnedExample[]>('GET', '/admin/wa/learned'),
   forgetExample: (contact_id: string, example_id: string) => call<{ ok: boolean }>('POST', '/admin/wa/learned/forget', { contact_id, example_id }),
