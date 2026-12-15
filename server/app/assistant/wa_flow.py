@@ -1136,6 +1136,9 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             transcript = _store_transcript(msg, *await _transcribe(db, cfg, (msg.meta or {}).get("media_id", "")))
         elif contact.channel == "telegram":
             transcript = _store_transcript(msg, *await _transcribe_telegram(db, cfg, (msg.meta or {}).get("file_id", "")))
+    elif msg.kind == "audio" and not transcript:
+        # Kept private on purpose (family/personal, family_ai off): say so in the thread instead of a bare "not found".
+        msg.meta = {**(msg.meta or {}), "transcribe_skipped": "private"}
     msg_plain = privacy.unseal(msg.body) or ""
     if msg.kind in ("image", "video") and not transcript and _ai_may_read(cfg, contact):
         if (contact.channel or "whatsapp") == "whatsapp" and (msg.meta or {}).get("media_id"):

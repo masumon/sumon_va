@@ -260,7 +260,9 @@ function Bubble({
       ].filter(Boolean).join(' / ')
     : '';
   const audioTranscriptState = m.kind === 'audio' && !m.transcript?.trim()
-    ? (bn ? 'কথাটা লেখা আকারে পাওয়া যায়নি — শুনে দেখুন।' : 'No written version — please listen.')
+    ? (m.transcribe_skipped === 'private'
+      ? (bn ? 'পরিবারের কথা গোপন রাখা হয়েছে, তাই লেখা হয়নি — শুনে দেখুন। লেখা চাইলে নিয়ম পাতায় “পরিবারের চ্যাটেও AI” চালু করুন।' : 'Kept private (family), so not written — please listen.')
+      : (bn ? 'কথাটা লেখা আকারে পাওয়া যায়নি — শুনে দেখুন।' : 'No written version — please listen.'))
     : '';
 
   // মিডিয়ার সৎ অবস্থা: আছে/নেই/মেয়াদ শেষ/আনা যায়নি — যা সত্যি শুধু তাই দেখানো হয়।

@@ -194,7 +194,8 @@ def _message(m: WaMessage) -> dict[str, Any]:
             # A file kept on Cloudinary never runs out: no expiry, so the app still offers to play it.
             "media_expires_at": None if meta.get("media_archive") else meta.get("media_expires_at"),
             "media_mime": meta.get("media_mime"), "media_size": meta.get("media_size"),
-            "voice_duration_sec": meta.get("voice_duration_sec")}
+            "voice_duration_sec": meta.get("voice_duration_sec"),
+            "transcribe_skipped": meta.get("transcribe_skipped")}
 
 
 async def _get_contact(db: AsyncSession, cid: uuid.UUID) -> WaContact:

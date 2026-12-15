@@ -232,3 +232,35 @@ async def test_a_day_late_whatsapp_message_reaches_the_owner_but_gets_no_stale_r
         outs = (await s.execute(select(WaMessage).where(WaMessage.direction == "out", WaMessage.contact_id == c.id))).scalars().all()
         await s.refresh(m)
         assert outs == [] and told and "দেরিতে" in ((m.meta or {}).get("note") or "")
+
+
+@pytest.mark.asyncio
+async def test_family_voice_kept_private_says_why_in_the_thread(Session, monkeypatch):
+    """A family voice note with family_ai off is never sent to a transcriber, and the thread says it was kept private."""
+    cfg = _cfg()
+
+    async def fake_cfg(db, force=False, scope=None):
+        return copy.deepcopy(cfg)
+
+    async def must_not_run(*a, **k):
+        raise AssertionError("family voice must not be transcribed while family_ai is off")
+
+    async def no_push(*a, **k):
+        return False
+
+    monkeypatch.setattr(wa_flow.wcfg, "load_config", fake_cfg)
+    monkeypatch.setattr(wa_flow, "_transcribe", must_not_run)
+    monkeypatch.setattr(alerts, "push_owner", no_push)
+    async with Session() as s:
+        c = await _contact(s, phone="+8801711000099", channel="whatsapp", mode="inherit")
+        c.is_family, c.category = True, "family"
+        m = WaMessage(contact_id=c.id, direction="in", channel="whatsapp", kind="audio", body="[voice]", status="received",
+                      meta={"media_id": "m_fam"})
+        s.add(m)
+        await s.commit()
+        await wa_flow._process(s, m.id)
+        await s.refresh(m)
+        assert not m.transcript
+        assert (m.meta or {}).get("transcribe_skipped") == "private"
+        from app.api.v1.routes.wa_assistant import _message
+        assert _message(m)["transcribe_skipped"] == "private"

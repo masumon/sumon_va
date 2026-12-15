@@ -106,6 +106,8 @@ export type Message = {
   media_expires_at?: string | null; media_mime?: string | null; media_size?: number | null;
   /** একই মানুষের কয়েকটি মাধ্যম জোড়া থাকলে: বার্তাটি কোথা থেকে এসেছে (যেমন "SMS")। */
   via?: string | null;
+  /** "private" = পরিবারের/ব্যক্তিগত ভয়েস ইচ্ছা করে লেখা হয়নি (গোপন রাখা)। */
+  transcribe_skipped?: string | null;
 };
 
 /** AI summary on the overview — every field optional; older servers send none of it. */
