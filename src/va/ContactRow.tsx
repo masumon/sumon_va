@@ -57,6 +57,20 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
       setSendingDraft(false);
     }
   };
+  const discardDraftInline = async () => {
+    if (!contact.draft_id || sendingDraft) return;
+    setSendingDraft(true);
+    try {
+      await va.discard(contact.draft_id);  // the brain learns from it (rejected example); the person gets nothing
+      refreshAll();
+      onChanged?.();
+      showSnackbar(bn ? 'খসড়া বাদ দেওয়া হয়েছে' : 'Draft discarded', 'success');
+    } catch (e) {
+      showSnackbar(e instanceof Error ? e.message : '', errTone(e));
+    } finally {
+      setSendingDraft(false);
+    }
+  };
   const accentLeft = contact.is_family ? colors.success : contact.is_vip ? colors.warning : urgent ? colors.danger : design.cardBorder;
   const brand = brandFor(contact.channel, contact.phone);
   const finishPane = () => (
@@ -137,6 +151,16 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
               <Text style={[styles.draftBtnText, { color: colors.onPrimary }]}>
                 {sendingDraft ? (bn ? 'পাঠানো হচ্ছে…' : 'Sending…') : (bn ? 'খসড়া পাঠান' : 'Send draft')}
               </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={bn ? 'খসড়া বাদ দিন' : 'Discard draft'}
+              disabled={sendingDraft}
+              hitSlop={6}
+              onPress={() => { void discardDraftInline(); }}
+              style={[styles.draftBtn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border, opacity: sendingDraft ? 0.6 : 1 }]}
+            >
+              <Text style={[styles.draftBtnText, { color: colors.textSecondary }]}>{bn ? 'বাদ দিন' : 'Discard'}</Text>
             </Pressable>
           </View>
         ) : null}

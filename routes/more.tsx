@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
@@ -15,6 +15,7 @@ import { isInstalled } from '../modules/va-bridge';
 /** Everything in the app as big tappable cards — the same list the side menu shows. */
 export default function MoreScreen() {
   const { bn, colors } = useKit();
+  const [openFolds, setOpenFolds] = useState<Record<string, boolean>>({});
   const active = useAppActive(); // asked again every time the app comes back, so installing/removing an app shows at once
   const missing = useMemo(() => (active ? notOnPhone(MODULES, isInstalled) : new Set<string>()), [active]);
   return (
@@ -79,8 +80,17 @@ export default function MoreScreen() {
       {MENU.map((section) => (
 
         <View key={section.key} style={{ gap: 10 }}>
-          <Text style={{ fontWeight: '800', fontSize: 17, color: colors.textPrimary, marginTop: 6 }}>{bn ? section.bn : section.en}</Text>
-          {section.items.map((item) => (
+          {section.folded ? (
+            <Pressable accessibilityRole="button" onPress={() => setOpenFolds((o) => ({ ...o, [section.key]: !o[section.key] }))}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 6, minHeight: 44 }}>
+              <Text style={{ flex: 1, fontWeight: '800', fontSize: 17, color: colors.textPrimary }}>{bn ? section.bn : section.en}</Text>
+              <Text style={{ color: colors.textMuted, fontSize: 12.5 }}>{bn ? `${section.items.length}টি` : `${section.items.length}`}</Text>
+              <AppIcon name={openFolds[section.key] ? 'chevron-up' : 'chevron-down'} size={22} color={colors.textMuted} />
+            </Pressable>
+          ) : (
+            <Text style={{ fontWeight: '800', fontSize: 17, color: colors.textPrimary, marginTop: 6 }}>{bn ? section.bn : section.en}</Text>
+          )}
+          {(section.folded && !openFolds[section.key] ? [] : section.items).map((item) => (
             <Pressable key={item.href} accessibilityRole="button" onPress={() => router.push(item.href as never)} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 26, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.92 }]}>
               <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}><AppIcon name={item.icon} size={24} color={colors.primary} /></View>
               <View style={{ flex: 1 }}>

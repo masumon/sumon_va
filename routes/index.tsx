@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { NowTop3 } from '../src/va/NowTop3';
 import { Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -422,6 +423,7 @@ export default function DashboardScreen() {
       ) : null}
 
       {/* 2. Calm 1-glance status explainer + Quick Actions */}
+      <NowTop3 />
       <Card icon="compass-outline" title={bn ? 'সহকারী এখন কী করছে?' : 'What the assistant is doing'}>
         {[
           {

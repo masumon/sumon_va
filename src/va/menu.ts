@@ -10,7 +10,8 @@ import { MODULES, allModules } from './modules';
  * is hidden: the drawer may skip a disconnected module, but "More" and Channels still show it.
  */
 export type MenuItem = { href: string; icon: IconName; bn: string; en: string; hintBn: string; hintEn: string };
-export type MenuSection = { key: string; bn: string; en: string; items: MenuItem[] };
+/** folded: shown closed on the "More" page (one tap opens it) — fewer buttons for a busy day, nothing removed. */
+export type MenuSection = { key: string; bn: string; en: string; items: MenuItem[]; folded?: boolean };
 
 const moduleItems = (): MenuItem[] =>
   allModules().map((m) => ({ href: `/m/${m.key}`, icon: m.icon, bn: m.bn, en: m.en, hintBn: m.hintBn, hintEn: m.hintEn }));
@@ -42,10 +43,6 @@ export const MENU: MenuSection[] = [
       { href: '/alerts', icon: 'bell-outline', bn: 'বিজ্ঞপ্তি', en: 'Alerts', hintBn: 'জরুরি খবর সবার আগে', hintEn: 'Urgent news first' },
       { href: '/tasks', icon: 'checkbox-marked-circle-outline', bn: 'কাজ', en: 'Tasks', hintBn: 'আজকের তালিকা', hintEn: "Today's list" },
       { href: '/pending', icon: 'clipboard-list-outline', bn: 'বাকি কাজ', en: 'Pending', hintBn: 'যা যা বাকি, এক জায়গায়', hintEn: 'Everything still waiting, in one place' },
-      { href: '/tracking', icon: 'clipboard-check-outline', bn: 'কাজের হিসাব', en: 'Work tracking', hintBn: 'শেষ, বাকি, দেরি, আটকে', hintEn: 'Done, pending, late, stuck' },
-      { href: '/followup', icon: 'brain', bn: 'মনে রাখা ও বাকি কাজ', en: 'Memory & follow-up', hintBn: 'কী শেষ, কী বাকি', hintEn: 'Done and pending' },
-      { href: '/memory', icon: 'brain', bn: 'স্মৃতি', en: 'Memory', hintBn: 'প্রতি মানুষের কথা মনে রাখা', hintEn: 'What to remember per person' },
-      { href: '/digest', icon: 'newspaper-variant-outline', bn: 'সকালের সারাংশ', en: 'Morning summary', hintBn: 'আজকের দিন এক নজরে', hintEn: 'Today at a glance' },
       { href: '/coex', icon: 'storefront-outline', bn: 'দোকান ও পেমেন্ট', en: 'Shop & payments', hintBn: 'হিসাব ও পণ্য', hintEn: 'Accounts and products' },
       { href: '/rules', icon: 'robot-outline', bn: 'নিয়ম ও অবস্থা', en: 'Rules & status', hintBn: 'সব চালু/বন্ধ সুইচ ও মোড', hintEn: 'All on/off switch and modes' },
     ],
@@ -59,14 +56,28 @@ export const MENU: MenuSection[] = [
       { href: '/health', icon: 'heart-pulse', bn: 'কিছু ঠিক নেই?', en: 'Something wrong?', hintBn: 'সমস্যা ঠিক করা', hintEn: 'Find and fix problems' },
       { href: '/setup', icon: 'shield-check-outline', bn: 'অনুমতি', en: 'Permissions', hintBn: 'ফোনের অনুমতি', hintEn: 'Phone permissions' },
       { href: '/vivo-setup', icon: 'cellphone-cog', bn: 'ফোনের সাজানো (Vivo)', en: 'Phone setup (Vivo)', hintBn: 'অ্যাপ যাতে বন্ধ না হয়', hintEn: 'So the app keeps running' },
-      { href: '/routine', icon: 'calendar-clock', bn: 'সময়সূচি ও জায়গা', en: 'Routine & places', hintBn: 'কখন কোন মোড চলবে', hintEn: 'Which mode runs when' },
       { href: '/report', icon: 'chart-box-outline', bn: 'রিপোর্ট', en: 'Report', hintBn: 'সপ্তাহের হিসাব', hintEn: 'The week in numbers' },
+      { href: '/scripts', icon: 'text-box-edit-outline', bn: 'তৈরি উত্তর', en: 'Ready answers', hintBn: 'বারবার লাগে এমন উত্তর', hintEn: 'Answers used again and again' },
+    ],
+  },
+  {
+    key: 'records', bn: 'হিসাব ও স্মৃতি', en: 'Records & memory', folded: true,
+    items: [
+      { href: '/tracking', icon: 'clipboard-check-outline', bn: 'কাজের হিসাব', en: 'Work tracking', hintBn: 'শেষ, বাকি, দেরি, আটকে', hintEn: 'Done, pending, late, stuck' },
+      { href: '/followup', icon: 'brain', bn: 'মনে রাখা ও বাকি কাজ', en: 'Memory & follow-up', hintBn: 'কী শেষ, কী বাকি', hintEn: 'Done and pending' },
+      { href: '/memory', icon: 'brain', bn: 'স্মৃতি', en: 'Memory', hintBn: 'প্রতি মানুষের কথা মনে রাখা', hintEn: 'What to remember per person' },
+      { href: '/digest', icon: 'newspaper-variant-outline', bn: 'সকালের সারাংশ', en: 'Morning summary', hintBn: 'আজকের দিন এক নজরে', hintEn: 'Today at a glance' },
       { href: '/sent-audit', icon: 'send-check', bn: 'যা পাঠানো হয়েছে', en: 'What was sent', hintBn: 'সহকারীর পাঠানো বার্তা', hintEn: 'Messages the assistant sent' },
       { href: '/call-log', icon: 'phone-missed', bn: 'কলের হিসাব', en: 'Call records', hintBn: 'আসা, যাওয়া ও মিসড কল', hintEn: 'Incoming, outgoing and missed calls' },
-      { href: '/scripts', icon: 'text-box-edit-outline', bn: 'তৈরি উত্তর', en: 'Ready answers', hintBn: 'বারবার লাগে এমন উত্তর', hintEn: 'Answers used again and again' },
-      { href: '/simulate', icon: 'flask-outline', bn: 'উত্তর পরীক্ষা', en: 'Test a reply', hintBn: 'পাঠানোর আগে দেখে নিন', hintEn: 'See it before anything is sent' },
       { href: '/ai-audit', icon: 'shield-lock-outline', bn: 'সহকারী কী করেছে', en: 'What the assistant did', hintBn: 'সিদ্ধান্ত ও গোপনীয়তার হিসাব', hintEn: 'Decisions and privacy counts' },
       { href: '/master-plan', icon: 'clipboard-check-outline', bn: 'সব ব্যবস্থা এক নজরে', en: 'Everything at a glance', hintBn: 'বার্তা, কল, কাজ — সব এক জায়গায়', hintEn: 'Messages, calls and work in one place' },
+    ],
+  },
+  {
+    key: 'advanced', bn: 'আরও সেটিং ও পরিচিতি', en: 'More settings & intro', folded: true,
+    items: [
+      { href: '/routine', icon: 'calendar-clock', bn: 'সময়সূচি ও জায়গা', en: 'Routine & places', hintBn: 'কখন কোন মোড চলবে', hintEn: 'Which mode runs when' },
+      { href: '/simulate', icon: 'flask-outline', bn: 'উত্তর পরীক্ষা', en: 'Test a reply', hintBn: 'পাঠানোর আগে দেখে নিন', hintEn: 'See it before anything is sent' },
       { href: '/lock-setup', icon: 'cellphone-lock', bn: 'অ্যাপের তালা', en: 'App lock', hintBn: 'PIN দিয়ে সুরক্ষা', hintEn: 'Protected with a PIN' },
       { href: '/login', icon: 'login', bn: 'লগইন', en: 'Sign in', hintBn: 'অ্যাকাউন্টে ঢুকুন', hintEn: 'Sign in to your account' },
       { href: '/pair', icon: 'link-variant', bn: 'কোড দিয়ে যুক্ত করুন', en: 'Pair with a code', hintBn: 'নতুন ফোন যুক্ত করুন', hintEn: 'Connect a new phone' },
@@ -86,6 +97,8 @@ export const ALL_ITEMS: MenuItem[] = [
   channelsItem,
   ...MODULES.map((m) => ({ href: `/m/${m.key}`, icon: m.icon, bn: m.bn, en: m.en, hintBn: m.hintBn, hintEn: m.hintEn })),
   ...MENU[2]!.items,
+  ...MENU[3]!.items,
+  ...MENU[4]!.items,
 ];
 
 /** Title for the header bar from the current path. */
