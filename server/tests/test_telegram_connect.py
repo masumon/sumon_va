@@ -167,6 +167,9 @@ def connect(db, body, monkeypatch, me=None, webhook_error=None):
     monkeypatch.setattr(telegram, "get_me", fake_get_me)
     monkeypatch.setattr(telegram, "set_webhook", fake_set_webhook)
     monkeypatch.setenv("BACKUP_API_URL", "https://va.example.test")
+    # restoration 2026-12-15: the Telegram hook follows PUBLIC_API_URL (this server), never FRONTEND_URL/BACKUP_API_URL
+    from app.core.config import settings as _s
+    monkeypatch.setattr(_s, "PUBLIC_API_URL", "https://va.example.test")
     res = run(inbox.telegram_connect(body, db, str(uuid.uuid4())))
     return res, calls
 

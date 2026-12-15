@@ -13,6 +13,8 @@ import time
 logger = logging.getLogger(__name__)
 INTERVAL_S = 60
 IMAP_EVERY_S = 300
+TG_HEAL_EVERY_S = 600
+_tg_heal_last: dict[str, float] = {"at": 0.0}  # 0 = check on the first tick after every start/deploy
 _imap_last: dict[str, float] = {"at": 0.0}
 
 
@@ -31,6 +33,16 @@ async def tick() -> None:
             from app.assistant.channels import telegram as _tg
 
             await _tg.ensure_loaded(db)
+            # Every 10 minutes: is Telegram delivering button presses and messages to THIS server? If the address is
+            # wrong or delivery keeps failing, register the right one again and tell the owner once.
+            if time.monotonic() - _tg_heal_last["at"] >= TG_HEAL_EVERY_S:
+                _tg_heal_last["at"] = time.monotonic()
+                healed = await _tg.heal_webhook(db)
+                if healed.get("changed"):
+                    from app.assistant.channels import alerts as _alerts
+
+                    await _alerts.owner_notice(db, "🔧 Telegram বটের বার্তা আসার পথ আটকে ছিল — সহকারী নিজেই ঠিক করেছে। "
+                                                   "এখন বটের বোতাম ও নির্দেশ (/status, /phones…) আবার কাজ করবে।", target="p3", open_path="channels")
         except Exception:  # noqa: BLE001
             logger.exception("telegram secrets load failed")
         await flow.run_cron(db)

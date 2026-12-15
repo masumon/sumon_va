@@ -247,6 +247,50 @@ async def fetch_file(file_id: str) -> tuple[str, bytes]:
     return mime, r.content
 
 
+def expected_webhook_url() -> str:
+    """Where Telegram must deliver messages and button presses: this server's own public address, never the website's."""
+    base = (settings.PUBLIC_API_URL or "https://va-api.aboenterprise.com").strip().rstrip("/")
+    return f"{base}/api/v1/telegram/webhook"
+
+
+# The bot's "/" menu (Telegram shows it as a list the owner can tap).
+BOT_COMMANDS = [
+    ("status", "এখনকার অবস্থা দেখুন ও বদলান"), ("today", "আজকের সারসংক্ষেপ"), ("baki", "কার উত্তর বাকি"),
+    ("stop", "নিজে উত্তর বন্ধ (শুধু খসড়া)"), ("resume", "নিজে উত্তর আবার চালু"), ("phones", "যুক্ত ফোন দেখুন ও হারানো ফোন বাতিল"),
+    ("places", "সংরক্ষিত জায়গা"), ("id", "আপনার Telegram আইডি"), ("help", "সব নির্দেশ"),
+]
+_HEAL_STATE: dict[str, Any] = {"commands_set": False}
+
+
+async def heal_webhook(db: AsyncSession, *, force: bool = False) -> dict[str, Any]:
+    """Restoration 2026-12-15: keep the bot's incoming path healthy without the owner doing anything.
+    Telegram is asked where it delivers and whether delivery is failing; a wrong address, a missing hook or recent
+    delivery errors are repaired by registering the right address again (same secret). Never raises.
+    Returns {ok, changed, url, last_error}."""
+    out: dict[str, Any] = {"ok": False, "changed": False, "url": "", "last_error": ""}
+    try:
+        await ensure_loaded(db)
+        if not configured():
+            return out
+        await ensure_webhook_secret(db)
+        hook = (await _call("getWebhookInfo", {})).get("result") or {}
+        want = expected_webhook_url()
+        url, err = str(hook.get("url") or ""), str(hook.get("last_error_message") or "")
+        recent_err = bool(err) and (time.time() - int(hook.get("last_error_date") or 0) < 900)
+        out.update(url=url, last_error=err)
+        if force or url != want or recent_err:
+            await set_webhook(want)
+            out.update(changed=True, url=want)
+            _INFO_CACHE.update(at=0.0, value=None)
+        if not _HEAL_STATE["commands_set"]:
+            await _call("setMyCommands", {"commands": [{"command": c, "description": d} for c, d in BOT_COMMANDS]})
+            _HEAL_STATE["commands_set"] = True
+        out["ok"] = True
+    except Exception as exc:  # noqa: BLE001 — the health check must never break its caller; type only (no secrets)
+        logger.warning("telegram heal failed: %s", type(exc).__name__)
+    return out
+
+
 async def set_webhook(url: str) -> str:
     """Register our URL with Telegram (also asks for Business updates). Returns Telegram's own answer."""
     data = await _call("setWebhook", {

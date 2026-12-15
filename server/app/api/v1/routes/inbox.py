@@ -1247,6 +1247,10 @@ async def channels(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
         tg["hint_bn"] = "বটের চাবি দিয়ে Telegram-এ ঢোকা যাচ্ছে না — চাবি ভুল বা বাতিল হয়ে থাকতে পারে। @BotFather থেকে নতুন চাবি নিয়ে আবার বসান।"
     elif not tg.get("url"):
         tg["hint_bn"] = "বট পাওয়া গেছে, কিন্তু বার্তা আসার পথ চালু হয়নি। “সংযোগ করুন” বোতামে চাপুন।"
+    elif tg.get("url") != telegram.expected_webhook_url():
+        # restoration 2026-12-15: the hook points somewhere else (e.g. the old website) — buttons spin, commands vanish
+        tg["hint_bn"] = "বটের বার্তা ভুল ঠিকানায় যাচ্ছে, তাই বোতাম ও নির্দেশ কাজ করছে না। “সংযোগ করুন” চাপুন — সহকারী নিজেও ১০ মিনিটের মধ্যে ঠিক করে নেবে।"
+        tg["wrong_url"] = True
     elif not tg["owner_set"]:
         tg["hint_bn"] = "বট চালু আছে। এখন বটকে /start, তারপর /id লিখুন; যে সংখ্যাটা আসবে সেটা নিচের ঘরে বসিয়ে আবার “সংযোগ করুন” চাপুন — না হলে নির্দেশ ও জরুরি খবর আপনার কাছে যাবে না।"
     elif tg.get("last_error"):
@@ -1330,7 +1334,7 @@ async def telegram_connect(body: TelegramConnectIn | None = None, db: AsyncSessi
     if patch:
         await telegram.save_secrets(db, patch)  # encrypted; cache refreshed inside
     await telegram.ensure_webhook_secret(db)  # auto-generated when neither app nor env has one
-    url = f"{_api_base()}/api/v1/telegram/webhook"
+    url = telegram.expected_webhook_url()  # this server's own address — never FRONTEND_URL (the old website address)
     try:
         await telegram.set_webhook(url)
     except SendError as exc:

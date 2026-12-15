@@ -125,6 +125,9 @@ class Settings(BaseSettings):
 
     # Frontend URL for payment callbacks
     FRONTEND_URL: str = "https://va-api.aboenterprise.com"
+    # Restoration 2026-12-15: THIS server's own public address, used for the Telegram webhook. Kept apart from
+    # FRONTEND_URL, which the ABO fork used for the website (a stale value there sent Telegram's button presses away).
+    PUBLIC_API_URL: str = "https://va-api.aboenterprise.com"
 
     # The phone app's own passkey (fingerprint / face). Bound to the API host because the website's apex redirects
     # (Android's Digital Asset Links check forbids redirects). Origins are the app's signing-key hashes.
