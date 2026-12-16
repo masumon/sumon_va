@@ -34,6 +34,7 @@ _MEM_TTL_SEC = 300.0
 _ERROR_COOLDOWN_SEC = 120.0
 _MISSING_SYNC_COOLDOWN_SEC = 300.0
 _ORDER_CACHE_TTL_SEC = 600.0
+ASK_FRESH_MINUTES = 10  # spec 2026-12-16: catalog fetched when a customer asks, cached 10 minutes
 _MAX_ORDER_CACHE = 200
 
 _MEM_CACHE: dict[str, Any] = {"expires": 0.0, "data": None}
@@ -102,6 +103,11 @@ def _parse_iso(ts: str | None) -> datetime | None:
         return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
     except ValueError:
         return None
+
+
+def _older_than(cache: dict[str, Any], minutes: int) -> bool:
+    dt = _parse_iso(cache.get("synced_at"))
+    return dt is None or (datetime.now(timezone.utc) - dt).total_seconds() > minutes * 60
 
 
 def is_cache_stale(cache: dict[str, Any] | None, interval_minutes: int = 360) -> bool:
@@ -469,7 +475,8 @@ async def search_catalog_facts(
     if not q:
         return []
     cache = await get_cached_store(db)
-    if allow_auto_refresh and not cache.get("synced_at"):
+    # Owner spec 2026-12-16: never poll ABO on a timer — fetch at the moment a customer asks, kept 10 minutes.
+    if allow_auto_refresh and (not cache.get("synced_at") or _older_than(cache, ASK_FRESH_MINUTES)):
         await sync_on_missing_if_allowed(db, cfg, transport=transport)
         cache = await get_cached_store(db)
     products = cache.get("products") or []

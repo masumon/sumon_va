@@ -44,14 +44,14 @@ export default function DigestScreen() {
       <Hero icon="weather-sunny" title={bn ? 'সকালের সারাংশ' : 'Morning summary'} subtitle={bn ? 'কী করবেন? আগে আজকের বাকি কাজ দেখুন, তারপর খরচের হিসাব।' : 'See what is left today, then the cost.'}>
         {d ? (
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <HeroStat value={formatBangladeshNumber(d.freeRemaining, language)} label={bn ? 'ফ্রি উত্তর বাকি' : 'Free replies left'} />
-            <HeroStat value={formatBangladeshNumber(d.sent30, language)} label={bn ? '৩০ দিনে উত্তর' : 'Replies in 30 days'} />
+            <HeroStat value={formatBangladeshNumber(d.freeRemaining, language)} label={bn ? 'ফ্রি উত্তর বাকি' : 'Free replies left'} onPress={() => router.push('/sent-audit' as never)} />
+            <HeroStat value={formatBangladeshNumber(d.sent30, language)} label={bn ? '৩০ দিনে উত্তর' : 'Replies in 30 days'} onPress={() => router.push('/sent-audit' as never)} />
           </View>
         ) : null}
       </Hero>
       <Status loading={loading} error={error} onRetry={() => { void rep.reload(); void sent.reload(); void latest.reload(); }} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {serverDigest ? (
-        <Card title={bn ? 'সহকারীর সিস্টেমের সকালের সারাংশ' : 'Morning summary from the assistant system'}>
+        <Card title={bn ? 'সহকারীর পাঠানো সকালের সারাংশ' : 'Morning summary from the assistant system'} onPress={() => router.push('/pending' as never)}>
           {serverLines.map((l, i) => (
             <Text key={i} style={{ fontSize: 14, lineHeight: 22, color: colors.textPrimary, marginBottom: 4 }}>• {l}</Text>
           ))}
@@ -60,17 +60,17 @@ export default function DigestScreen() {
           ) : null}
         </Card>
       ) : d ? (
-        <Card title={bn ? 'আজকের সারাংশ' : "Today's summary"}>
+        <Card title={bn ? 'আজকের সারাংশ' : "Today's summary"} onPress={() => router.push('/pending' as never)}>
           {d.lines.map((l, i) => (
             <Text key={i} style={{ fontSize: 14, lineHeight: 22, color: colors.textPrimary, marginBottom: 4 }}>• {l}</Text>
           ))}
           <Text style={{ fontSize: 12, lineHeight: 18, color: colors.textMuted, marginTop: 6 }}>
-            {bn ? 'সহকারীর সিস্টেমের সকালের সারাংশ এখনো আসেনি — অ্যাপ নিজে হিসাব করে দেখাচ্ছে, সংখ্যাগুলো আনুমানিক।' : 'The assistant system morning summary has not arrived yet — the app computed this itself, so the numbers are estimates.'}
+            {bn ? 'সহকারীর পাঠানো সকালের সারাংশ এখনো আসেনি — অ্যাপ নিজে হিসাব করে দেখাচ্ছে, সংখ্যাগুলো আনুমানিক।' : 'The assistant system morning summary has not arrived yet — the app computed this itself, so the numbers are estimates.'}
           </Text>
         </Card>
       ) : null}
       {pendingItems.length > 0 ? (
-        <Card title={bn ? 'আজ বাকি' : 'Still left today'}>
+        <Card title={bn ? 'আজ বাকি' : 'Still left today'} onPress={() => router.push('/pending' as never)}>
           {pendingItems.map((it, i) => (
             <Text key={i} style={{ fontSize: 14, lineHeight: 22, color: colors.textPrimary, marginBottom: 4 }}>
               • {it.title}{it.detail ? ` — ${it.detail}` : ''}
@@ -86,9 +86,9 @@ export default function DigestScreen() {
           <Text style={{ fontSize: 14, lineHeight: 22, color: colors.textPrimary }}>{costLineBn(d)}</Text>
           <View style={{ marginTop: 12 }}>
             <TileGrid>
-              <StatTile icon="send-check-outline" label={bn ? 'গত ৩০ দিনে উত্তর' : 'Replies in 30 days'} value={formatBangladeshNumber(d.sent30, language)} />
-              <StatTile icon="gift-outline" label={bn ? 'ফ্রি বাকি (আনুমানিক)' : 'Free left (estimate)'} value={formatBangladeshNumber(d.freeRemaining, language)} />
-              <StatTile icon="cash" label={bn ? 'মোট খরচ' : 'Total cost'} value={`৳${num(d.costTaka30.toFixed(2), bn)}`} />
+              <StatTile icon="send-check-outline" label={bn ? 'গত ৩০ দিনে উত্তর' : 'Replies in 30 days'} value={formatBangladeshNumber(d.sent30, language)} onPress={() => router.push('/sent-audit' as never)} />
+              <StatTile icon="gift-outline" label={bn ? 'ফ্রি বাকি (আনুমানিক)' : 'Free left (estimate)'} value={formatBangladeshNumber(d.freeRemaining, language)} onPress={() => router.push('/sent-audit' as never)} />
+              <StatTile icon="cash" label={bn ? 'মোট খরচ' : 'Total cost'} value={`৳${num(d.costTaka30.toFixed(2), bn)}`} onPress={() => router.push('/sent-audit' as never)} />
             </TileGrid>
           </View>
           <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 8 }}>

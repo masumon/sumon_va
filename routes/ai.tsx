@@ -51,11 +51,11 @@ const STATUS: Record<HubConn['status'], { bn: string; en: string; tone: 'success
 
 function humanizeAiError(raw: string, bn: boolean): string {
   if (!bn || !raw) return raw;
-  if (/402|insufficient\s*balance|credit|billing/i.test(raw)) return 'এই AI-এর জমা টাকা শেষ হয়েছে (নতুন চাবি বা টাকা জমা লাগবে)।';
+  if (/402|insufficient\s*balance|credit|billing/i.test(raw)) return 'এই বুদ্ধির চাবির জমা টাকা শেষ হয়েছে (নতুন চাবি বা টাকা জমা লাগবে)।';
   if (/429|rate\s*limit|quota|resource_exhausted|too many/i.test(raw)) return 'এই মুহূর্তে ফ্রি সীমা শেষ — কিছুক্ষণ বিশ্রাম শেষে নিজেই আবার চালু হবে।';
-  if (/401|403|invalid.*key|unauthorized|forbidden/i.test(raw)) return 'AI চাবিটি সঠিক নয় বা মেয়াদ শেষ — নতুন চাবি বসান।';
-  if (/timeout|timed out|network|connect/i.test(raw)) return 'বাইরের AI সেবায় পৌঁছাতে দেরি হয়েছে — একটু পর আবার চেষ্টা হবে।';
-  if (/provider returned error/i.test(raw)) return 'বাইরের AI সেবায় সাময়িক ব্যস্ততা চলছে — অন্য AI দিয়ে কাজ চলছে।';
+  if (/401|403|invalid.*key|unauthorized|forbidden/i.test(raw)) return 'বুদ্ধির চাবিটি সঠিক নয় বা মেয়াদ শেষ — নতুন চাবি বসান।';
+  if (/timeout|timed out|network|connect/i.test(raw)) return 'বাইরের বুদ্ধির কাছে পৌঁছাতে দেরি হয়েছে — একটু পর আবার চেষ্টা হবে।';
+  if (/provider returned error/i.test(raw)) return 'বাইরের বুদ্ধি সাময়িক ব্যস্ত — অন্য চাবি দিয়ে কাজ চলছে।';
   return raw;
 }
 
@@ -85,7 +85,7 @@ export default function AiScreen() {
   const downCount = hubConns ? hubConns.filter((c) => !c.enabled || c.status === 'bad' || c.status === 'error').length : 0;
   const aiStatusLine = h && hubConns && workingCount !== null
     ? (bn
-      ? `AI অবস্থা: ${num(workingCount, true)}টি চলছে${limitCount > 0 ? ` · ${num(limitCount, true)}টি বিশ্রামে` : ''} · মোট ${num(hubConns.length, true)}টি${typeof h.today?.count === 'number' ? ` · আজ ${num(h.today.count, true)}বার` : ''}`
+      ? `বুদ্ধির অবস্থা: ${num(workingCount, true)}টি চলছে${limitCount > 0 ? ` · ${num(limitCount, true)}টি বিশ্রামে` : ''} · মোট ${num(hubConns.length, true)}টি${typeof h.today?.count === 'number' ? ` · আজ ${num(h.today.count, true)}বার` : ''}`
       : `AI status: ${workingCount} working${limitCount > 0 ? ` · ${limitCount} resting` : ''} · ${hubConns.length} total${typeof h.today?.count === 'number' ? ` · ${h.today.count} uses today` : ''}`)
     : null;
   const guide = provider === 'auto' ? undefined : guideOf(provider);
@@ -109,15 +109,15 @@ export default function AiScreen() {
   };
 
   return (
-    <Page title={bn ? 'AI সংযোগ (চাবি)' : 'AI connection (keys)'} subtitle={bn ? 'সহকারীর বুদ্ধির সংযোগ — চাবি লুকানো থাকে' : 'The assistant’s brain — keys stay hidden'} back={bn ? 'আরও সেটিং' : 'More settings'} onRefresh={hub.reload} refreshing={hub.loading && !!h}>
+    <Page title={bn ? 'সহকারীর বুদ্ধি (চাবি)' : 'AI connection (keys)'} subtitle={bn ? 'সহকারীর বুদ্ধির সংযোগ — চাবি লুকানো থাকে' : 'The assistant’s brain — keys stay hidden'} back={bn ? 'আরও সেটিং' : 'More settings'} onRefresh={hub.reload} refreshing={hub.loading && !!h}>
       <Status loading={hub.loading && !h} error={h ? null : hub.error} onRetry={hub.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {busy && slow ? <Text style={{ opacity: 0.8, textAlign: 'center' }}>{bn ? 'সময় লাগছে, একটু অপেক্ষা করুন…' : 'Taking a while, please wait…'}</Text> : null}
       {h ? (
         <>
-          <Hero icon="brain" eyebrow={bn ? 'AI সংযোগ' : 'AI connection'} title={workingCount ? (bn ? `${num(workingCount, true)}টি AI সচল আছে` : `${workingCount} AI working`) : workingCount === 0 ? (bn ? 'কোনো AI চলছে না' : 'No AI working') : (bn ? 'AI অবস্থা জানা যায়নি' : 'AI status unknown')} subtitle={bn ? 'একটা ব্যস্ত হলে সহকারী নিজে অন্যটায় চলে যাবে। চাবি এখানে দেখানো হয় না।' : 'If one is busy, the assistant moves to the next by itself. Keys are never shown here.'}>
+          <Hero icon="brain" eyebrow={bn ? 'সহকারীর বুদ্ধি' : 'AI connection'} title={workingCount ? (bn ? `${num(workingCount, true)}টি বুদ্ধির চাবি সচল আছে` : `${workingCount} AI working`) : workingCount === 0 ? (bn ? 'সহকারীর বুদ্ধি চলছে না' : 'No AI working') : (bn ? 'বুদ্ধির অবস্থা জানা যায়নি' : 'AI status unknown')} subtitle={bn ? 'একটা ব্যস্ত হলে সহকারী নিজে অন্যটায় চলে যাবে। চাবি এখানে দেখানো হয় না।' : 'If one is busy, the assistant moves to the next by itself. Keys are never shown here.'}>
             <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
-              <HeroStat value={formatBangladeshNumber(h.today?.count ?? 0, language)} label={bn ? 'আজকের ব্যবহার' : 'Used today'} />
-              <HeroStat value={formatBangladeshNumber(h.today?.paid ?? 0, language)} label={bn ? 'টাকা দিয়ে ব্যবহার' : 'Paid use'} />
+              <HeroStat value={formatBangladeshNumber(h.today?.count ?? 0, language)} label={bn ? 'আজকের ব্যবহার' : 'Used today'} onPress={() => router.push('/ai-audit' as never)} />
+              <HeroStat value={formatBangladeshNumber(h.today?.paid ?? 0, language)} label={bn ? 'টাকা দিয়ে ব্যবহার' : 'Paid use'} onPress={() => router.push('/ai-audit' as never)} />
               <HeroStat value={formatBangladeshNumber(hubConns?.length ?? 0, language)} label={bn ? 'সংযোগ' : 'Connections'} />
             </View>
           </Hero>
@@ -130,14 +130,14 @@ export default function AiScreen() {
           ) : null}
           {aiStatusLine ? <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }}>{aiStatusLine}</Text> : null}
           <Card icon="hand-pointing-right" title={bn ? 'কী করবেন' : 'What to do'}>
-            <Text style={{ color: colors.textSecondary, fontSize: 14.5, lineHeight: 22 }}>{bn ? 'নিচে প্রতিটি সংযোগের অবস্থা দেখুন। নতুন চাবি যোগ করতে হলে সবার নিচের “নতুন AI চাবি যোগ করুন” অংশে যান — ধাপে ধাপে বলা আছে।' : 'See each connection below. To add a new key, use “Add a new AI key” at the bottom — every step is explained.'}</Text>
+            <Text style={{ color: colors.textSecondary, fontSize: 14.5, lineHeight: 22 }}>{bn ? 'নিচে প্রতিটি সংযোগের অবস্থা দেখুন। নতুন চাবি যোগ করতে হলে সবার নিচের “নতুন বুদ্ধির চাবি যোগ করুন” অংশে যান — ধাপে ধাপে বলা আছে।' : 'See each connection below. To add a new key, use “Add a new AI key” at the bottom — every step is explained.'}</Text>
           </Card>
-          {h.last_error?.text ? <Card icon="alert-circle-outline" title={bn ? 'শেষ সমস্যা' : 'Last problem'}><Text style={{ opacity: 0.85 }}>{humanizeAiError(h.last_error.text, bn)}</Text></Card> : null}
+          {h.last_error?.text ? <Card icon="alert-circle-outline" title={bn ? 'শেষ সমস্যা' : 'Last problem'} onPress={() => router.push('/health' as never)}><Text style={{ opacity: 0.85 }}>{humanizeAiError(h.last_error.text, bn)}</Text></Card> : null}
 
           {hubConns && hubConns.length > 0 && h.best ? (
-            <Card icon="auto-fix" title={bn ? 'কোন কাজে কোন AI এখন সেরা' : 'Best AI for each job'}>
+            <Card icon="auto-fix" title={bn ? 'কোন কাজে কোন চাবি এখন সেরা' : 'Best AI for each job'}>
               <Text style={{ fontSize: 12.5, color: colors.textSecondary, marginBottom: 6 }}>
-                {bn ? 'একটি AI-এর সীমা শেষ হলে বা বন্ধ থাকলে সঙ্গে সঙ্গে পরের AI কাজ করবে। প্রতি ২০ মিনিটে নিজে থেকেই পরীক্ষা হয়।' : 'If one AI hits a limit or fails, the next takes over automatically. It is checked every 20 minutes.'}
+                {bn ? 'একটি চাবির সীমা শেষ হলে বা বন্ধ থাকলে সঙ্গে সঙ্গে পরের চাবি কাজ করবে। প্রতি ২০ মিনিটে নিজে থেকেই পরীক্ষা হয়।' : 'If one AI hits a limit or fails, the next takes over automatically. It is checked every 20 minutes.'}
               </Text>
               {([
                 ['chat', bn ? 'দ্রুত উত্তর ও চ্যাট' : '💬 Fast chat'],
@@ -154,7 +154,7 @@ export default function AiScreen() {
             </Card>
           ) : null}
 
-          {(hubConns?.length ?? 0) === 0 ? <EmptyNote icon="key-outline" text={bn ? 'এখনও কোনো AI চাবি নেই। নিচে যোগ করুন। Gemini বা Groq-এর ফ্রি চাবি দিয়ে শুরু করতে পারেন।' : 'No AI key yet. Add one below — a free Gemini or Groq key is a good start.'} /> : null}
+          {(hubConns?.length ?? 0) === 0 ? <EmptyNote icon="key-outline" text={bn ? 'এখনও কোনো বুদ্ধির চাবি নেই। নিচে যোগ করুন। বিনা খরচের চাবি দিয়ে শুরু করতে পারেন।' : 'No AI key yet. Add one below — a free Gemini or Groq key is a good start.'} /> : null}
           {(hubConns?.length ?? 0) > 1 ? <Text style={{ opacity: 0.75, fontSize: 12 }}>{bn ? 'ওপরে তুললে আগে ব্যবহার হবে, নিচে নামালে পরে।' : 'Move up to use it earlier, down to use it later.'}</Text> : null}
           {(hubConns ?? []).map((c, i) => {
             const st = STATUS[c.status];
@@ -181,12 +181,12 @@ export default function AiScreen() {
           })}
           {(hubConns?.length ?? 0) > 0 ? <AppButton variant="secondary" icon="flash" label={bn ? 'সবগুলো একসাথে পরীক্ষা করুন' : 'Test all together'} loading={busy === 'all'} onPress={() => void act('all', () => va.aiTestAll(), bn ? 'সব পরীক্ষা হয়েছে' : 'All tested')} /> : null}
 
-          <Card icon="key-plus" title={bn ? 'নতুন AI চাবি যোগ করুন' : 'Add a new AI key'}>
+          <Card icon="key-plus" title={bn ? 'নতুন বুদ্ধির চাবি যোগ করুন' : 'Add a new AI key'}>
             <Text style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary, marginBottom: 8 }}>
               {bn ? 'সহজ ৩ ধাপ: ১. নিচে ফ্রি সেবা বেছে নিন → ২. লিংকে গিয়ে চাবি কপি করুন → ৩. “পেস্ট করে চালু করুন” চাপুন।' : '3 easy steps: Pick a free service → copy a key → tap “Paste & Connect”.'}
             </Text>
             <ChipGroup<ProviderKey> label={bn ? 'প্রধান ফ্রি সেবা (না জানলে প্রথমটাই রাখুন)' : 'Main free services (keep the first if unsure)'} options={PRIMARY_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={(p) => { if (p) setProvider(p); }} />
-            <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (অন্যান্য ফ্রি ও টাকার AI)' : 'Show more services (other free & paid AI)'}>
+            <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (অন্যান্য ফ্রি ও টাকার চাবি)' : 'Show more services (other free & paid AI)'}>
               <ChipGroup<ProviderKey> label={bn ? 'অন্যান্য ও টাকার সেবা' : 'Other & paid services'} options={EXTRA_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={(p) => { if (p) setProvider(p); }} />
             </MoreBox>
             {guide ? (
@@ -197,9 +197,9 @@ export default function AiScreen() {
                 {guide.keyHint ? <Text style={{ fontSize: 13, opacity: 0.85 }}>{bn ? 'চাবি চেনার উপায়: ' : 'How to recognise the key: '}{guide.keyHint}</Text> : null}
                 <AppButton variant="secondary" icon="open-in-new" label={guide.linkLabel} onPress={() => void Linking.openURL(guide.link).catch(() => showSnackbar(bn ? 'লিংক খোলা গেল না' : 'Could not open the link', 'danger'))} />
               </View>
-            ) : provider === 'auto' ? <Text style={{ marginTop: 8, fontSize: 13, opacity: 0.85 }}>{bn ? 'কী করবেন: ওপরে সেবার নাম বাছুন, তাহলে চাবি পাওয়ার ধাপ ও লিংক দেখাবে। ফ্রি-র জন্য Gemini বা Groq সবচেয়ে সহজ।' : 'Pick a service above to see the steps and the link. Gemini or Groq are the easiest free ones.'}</Text> : null}
-            <Text style={{ marginTop: 8, marginBottom: 4, fontSize: 12, color: colors.textSecondary }}>{bn ? 'গোপন AI চাবি (লেখার সময় দেখা যাবে না)' : 'Secret AI key (hidden while you type)'}</Text>
-            <AppTextInput value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="AIza… / gsk_… / csk-… / hf_…" accessibilityLabel={bn ? 'গোপন AI চাবি' : 'Secret AI key'} style={{ minHeight: 56, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted, color: colors.textPrimary, borderRadius: 18, paddingHorizontal: 14, marginBottom: 8, fontSize: 15 }} />
+            ) : provider === 'auto' ? <Text style={{ marginTop: 8, fontSize: 13, opacity: 0.85 }}>{bn ? 'কী করবেন: ওপরে সেবার নাম বাছুন, তাহলে চাবি পাওয়ার ধাপ ও লিংক দেখাবে। তালিকার বিনা খরচের চাবিগুলো সবচেয়ে সহজ।' : 'Pick a service above to see the steps and the link. Gemini or Groq are the easiest free ones.'}</Text> : null}
+            <Text style={{ marginTop: 8, marginBottom: 4, fontSize: 12, color: colors.textSecondary }}>{bn ? 'গোপন বুদ্ধির চাবি (লেখার সময় দেখা যাবে না)' : 'Secret AI key (hidden while you type)'}</Text>
+            <AppTextInput value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="AIza… / gsk_… / csk-… / hf_…" accessibilityLabel={bn ? 'গোপন বুদ্ধির চাবি' : 'Secret AI key'} style={{ minHeight: 56, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted, color: colors.textPrimary, borderRadius: 18, paddingHorizontal: 14, marginBottom: 8, fontSize: 15 }} />
             <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
               <View style={{ flex: 1 }}>
                 <AppButton variant="secondary" icon="content-paste" label={bn ? 'শুধু পেস্ট করুন' : 'Paste only'} onPress={() => void Clipboard.getStringAsync().then((v) => setKey(v.trim())).catch(() => {})} />
@@ -222,7 +222,7 @@ export default function AiScreen() {
                           await va.aiAdd({ key: pasted, provider, label: label.trim() });
                           setKey('');
                           setLabel('');
-                        }, bn ? 'নতুন AI চাবি যুক্ত হয়েছে ও পরীক্ষা শেষ' : 'New AI key added and tested');
+                        }, bn ? 'নতুন বুদ্ধির চাবি যুক্ত হয়েছে ও পরীক্ষা শেষ' : 'New AI key added and tested');
                       }).catch(() => {});
                     }}
                   />
@@ -236,9 +236,9 @@ export default function AiScreen() {
           </Card>
 
           <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (টাকার নিয়ম, ফোনের ছোট বুদ্ধি ও পরীক্ষা)' : 'Show more details (paid rule, on-phone small brain & test)'}>
-            <Card icon="wallet-outline" title={bn ? 'টাকা লাগে এমন AI-এর নিয়ম' : 'Paid AI rule'}>
-              <ToggleRow label={bn ? 'ফ্রি শেষ হলে টাকার AI ব্যবহার করবে' : 'Use paid AI when free runs out'} hint={bn ? 'বন্ধ থাকলে শুধু ফ্রি AI চলবে, টাকা লাগবে না।' : 'Off means free AI only.'} value={h.prefs?.allow_paid ?? false} onChange={(v) => void act('prefs', () => va.aiPrefs({ allow_paid: v }))} />
-              {h.prefs?.allow_paid ? <ChipGroup<(typeof CAPS)[number]> label={bn ? 'দিনে সর্বোচ্চ কতবার টাকার AI চলবে' : 'Paid use per day, at most'} options={CAPS} value={String(h.prefs?.paid_daily_cap ?? 0) as (typeof CAPS)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void act('prefs', () => va.aiPrefs({ paid_daily_cap: Number(c) })); }} /> : null}
+            <Card icon="wallet-outline" title={bn ? 'টাকা লাগে এমন চাবির নিয়ম' : 'Paid AI rule'}>
+              <ToggleRow label={bn ? 'ফ্রি শেষ হলে টাকার চাবি ব্যবহার করবে' : 'Use paid AI when free runs out'} hint={bn ? 'বন্ধ থাকলে শুধু ফ্রি চাবি চলবে, টাকা লাগবে না।' : 'Off means free AI only.'} value={h.prefs?.allow_paid ?? false} onChange={(v) => void act('prefs', () => va.aiPrefs({ allow_paid: v }))} />
+              {h.prefs?.allow_paid ? <ChipGroup<(typeof CAPS)[number]> label={bn ? 'দিনে সর্বোচ্চ কতবার টাকার চাবি চলবে' : 'Paid use per day, at most'} options={CAPS} value={String(h.prefs?.paid_daily_cap ?? 0) as (typeof CAPS)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void act('prefs', () => va.aiPrefs({ paid_daily_cap: Number(c) })); }} /> : null}
             </Card>
 
             <OnDeviceCard />
@@ -261,12 +261,12 @@ export default function AiScreen() {
 function OnDeviceCard() {
   const { bn, colors } = useKit();
   return (
-    <Card icon="cellphone" title={bn ? 'ফোনের ছোট AI' : 'On-phone small AI'}>
+    <Card icon="cellphone" title={bn ? 'ফোনের নিজের সহকারী' : 'On-phone small AI'}>
       <Text style={{ fontSize: 13, lineHeight: 20, color: colors.textPrimary }}>
-        {bn ? 'ইন্টারনেট ছাড়াও ফোনের ভেতরে চলে। ফোনের RAM ও জায়গা দেখে নিজেই সেরা মডেল বেছে দেয়।' : 'Runs inside the phone, even offline. Picks the best model for this phone by itself.'}
+        {bn ? 'ইন্টারনেট ছাড়াও ফোনের ভেতরে চলে। ফোনের RAM ও জায়গা দেখে নিজেই সেরা ধরন বেছে দেয়।' : 'Runs inside the phone, even offline. Picks the best model for this phone by itself.'}
       </Text>
       <View style={{ marginTop: 8 }}>
-        <AppButton icon="download" label={bn ? 'ছোট AI-এর পাতা খুলুন' : 'Open the small AI page'} onPress={() => router.push('/ondevice' as never)} />
+        <AppButton icon="download" label={bn ? 'ফোনের নিজের সহকারীর পাতা খুলুন' : 'Open the small AI page'} onPress={() => router.push('/ondevice' as never)} />
       </View>
     </Card>
   );

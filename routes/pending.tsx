@@ -54,16 +54,16 @@ export default function PendingScreen() {
       <Hero icon="clipboard-list-outline" title={bn ? 'বাকি কাজ' : 'Pending work'} subtitle={bn ? 'আগে জরুরি ও আটকে থাকাগুলো দেখুন, তারপর বাকিগুলো।' : 'Waiting and urgent first, then the rest.'}>
         {data?.total !== null && data?.total !== undefined ? (
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <HeroStat value={formatBangladeshNumber(data.total, language)} label={bn ? 'সব মিলিয়ে (বার্তা + কাজ)' : 'All (messages + tasks)'} />
-            <HeroStat value={formatBangladeshNumber(data.sections.held.count ?? 0, language)} label={bn ? 'আটকে থাকা' : 'Held'} />
-            <HeroStat value={formatBangladeshNumber(data.sections.tasks.count ?? 0, language)} label={bn ? 'খোলা কাজ' : 'Open tasks'} />
+            <HeroStat value={formatBangladeshNumber(data.total, language)} label={bn ? 'সব মিলিয়ে (বার্তা + কাজ)' : 'All (messages + tasks)'} onPress={() => router.push({ pathname: '/inbox', params: { view: 'all' } } as never)} />
+            <HeroStat value={formatBangladeshNumber(data.sections.held.count ?? 0, language)} label={bn ? 'আটকে থাকা' : 'Held'} onPress={() => router.push({ pathname: '/inbox', params: { view: 'held' } } as never)} />
+            <HeroStat value={formatBangladeshNumber(data.sections.tasks.count ?? 0, language)} label={bn ? 'খোলা কাজ' : 'Open tasks'} onPress={() => router.push('/tasks' as never)} />
           </View>
         ) : null}
       </Hero>
       {data?.source === 'fallback' ? (
         <Text style={{ fontSize: 12.5, lineHeight: 19, color: colors.textMuted, paddingHorizontal: 4 }}>
           {bn
-            ? 'সহকারীর সিস্টেমের একক বাকি তালিকা এখনো আসেনি — তাই আলাদা তালিকা (কাজ, বার্তার বাক্স, আটকে থাকা) থেকে দেখানো হচ্ছে। সংখ্যা আলাদা উৎসের, তবু সত্যি।'
+            ? 'সহকারীর কাছ থেকে একসাথে বাকি তালিকা এখনো আসেনি — তাই আলাদা তালিকা (কাজ, বার্তার বাক্স, আটকে থাকা) থেকে দেখানো হচ্ছে। সংখ্যা আলাদা উৎসের, তবু সত্যি।'
             : 'The assistant system’s single pending list has not arrived yet — this is combined from the separate lists (tasks, messages, waiting). The numbers are from those sources.'}
         </Text>
       ) : null}
@@ -81,10 +81,10 @@ export default function PendingScreen() {
         const link = SECTION_LINK[key];
         const shown = section.items.slice(0, MAX_ITEMS);
         return (
-          <Card key={key} title={`${pendingSectionLabel(key, bn)}${section.count !== null ? ` (${num(section.count, bn)})` : ''}`}>
+          <Card key={key} title={`${pendingSectionLabel(key, bn)}${section.count !== null ? ` (${num(section.count, bn)})` : ''}`} onPress={() => router.push((link.params ? { pathname: link.href, params: link.params } : link.href) as never)}>
             {section.unavailable ? (
               <Text style={{ fontSize: 14, lineHeight: 22, color: colors.textSecondary }}>
-                {bn ? 'এই অংশটা এখন দেখা যাচ্ছে না — সহকারীর সিস্টেম থেকে আনা যায়নি। একটু পরে আবার দেখুন।' : 'This part cannot be shown right now — it could not be loaded from the assistant system. Try again later.'}
+                {bn ? 'এই অংশটা এখন দেখা যাচ্ছে না — সহকারীর কাছ থেকে আনা যায়নি। একটু পরে আবার দেখুন।' : 'This part cannot be shown right now — it could not be loaded from the assistant system. Try again later.'}
               </Text>
             ) : section.count === 0 ? (
               <Text style={{ fontSize: 14, lineHeight: 22, color: colors.textSecondary }}>

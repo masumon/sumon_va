@@ -26,6 +26,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.routes.wa_assistant import OWNER, _api_base, _audit
+from app.assistant import abo_link
 from app.assistant import channels as ch
 from app.assistant import privacy
 from app.assistant import wa_config as wcfg
@@ -122,7 +123,16 @@ async def telegram_webhook(request: Request, background: BackgroundTasks, db: As
         return {"ok": True}
     cfg = await wcfg.load_config(db)
     if not (cfg.get("enabled") and (cfg.get("channels", {}).get("telegram") or {}).get("enabled")):
-        return {"ok": True}  # switched off: Telegram still gets a 200 so it does not retry, nothing is stored
+        # Audit 2026-12-16: the OWNER's own direct chat with the bot is the control room — it keeps working while the
+        # assistant is off, otherwise "▶️ সহকারী চালু করো" could never switch it back on from Telegram.
+        own = update.get("message") if isinstance(update, dict) else None
+        own_cb = isinstance(cb, dict) and telegram.is_owner((cb.get("from") or {}).get("id"))
+        if (isinstance(own, dict) and telegram.is_owner((own.get("from") or {}).get("id"))
+                and (own.get("chat") or {}).get("type", "private") == "private") or own_cb:
+            await telegram.handle_update(db, update)
+            await db.commit()
+            await _tg_mark(db, uid)
+        return {"ok": True}  # switched off: Telegram still gets a 200 so it does not retry; strangers' messages are not stored
     ids = await telegram.handle_update(db, update)
     try:
         await db.commit()
@@ -438,6 +448,7 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
     except (ValueError, TypeError):
         cloud_live = False
     ids: list[uuid.UUID] = []
+    fwd: list[dict[str, str]] = []
     dropped = 0
     skipped = 0
     records = 0
@@ -552,6 +563,10 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
                                          **({"group": True} if it.group else {}), **extra_meta}, at=at)
                 if mid:
                     ids.append(mid)
+                    if it.channel == "sms" and it.direction != "out" and abo_link.should_forward(sender, text_in):
+                        # owner spec 2026-12-16 ch. 5: a money SMS goes to ABO word for word (never a code/PIN SMS)
+                        fwd.append({"sender": sender, "text": text_in, "device_id": str(dev.id),
+                                    "received_at": (at or _now()).isoformat()})
                     if voice_audio:
                         mime = (it.audio_mime or "audio/ogg") if kind == "audio" else (it.media_mime or "image/jpeg")
                         flow.stash_media(mid, mime[:80], voice_audio, _clean(it.media_name) or "")
@@ -571,6 +586,8 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
         await db.rollback()
         return {"stored": 0, "records": 0, "filtered": dropped, "skipped": skipped}
     wake.notify()
+    if fwd:
+        background.add_task(abo_link.forward_many, fwd)
     if paused:
         return {"stored": len(ids), "records": records, "filtered": dropped, "skipped": skipped, "paused": True}
     for mid in ids:

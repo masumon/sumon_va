@@ -288,32 +288,59 @@ export function Bar({ pct, tone }: { pct: number; tone: AccentRole }) {
   );
 }
 
-/** One label/value line — the workhorse of every summary screen. */
-export function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: AccentRole }) {
-  const { s } = useKit();
-  return (
+/** One label/value line — the workhorse of every summary screen. With `onPress` the whole line opens the matching page. */
+export function Stat({ label, value, hint, tone, onPress }: { label: string; value: string; hint?: string; tone?: AccentRole; onPress?: () => void }) {
+  const { s, colors } = useKit();
+  const body = (
     <View style={s.statRow}>
       <View style={s.grow}>
         <Text style={s.statLabel}>{label}</Text>
         {hint ? <Text style={s.statHint}>{hint}</Text> : null}
       </View>
       <Text numberOfLines={1} style={[s.statValue, tone ? { color: tone.on } : null]}>{value}</Text>
+      {onPress ? <AppIcon name="chevron-right" size={18} color={colors.textMuted} /> : null}
     </View>
+  );
+  if (!onPress) return body;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${value}`} onPress={() => { tapLight(); onPress(); }} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}>
+      {body}
+    </Pressable>
   );
 }
 
-export function Card({ title, icon, children, style }: { title?: string; icon?: IconName; children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const { s } = useKit();
-  return (
-    <View style={[s.card, style]}>
-      {title && icon ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <SoftIcon name={icon} size={40} />
-          <Text numberOfLines={2} style={[s.cardTitle, { flex: 1 }]}>{title}</Text>
-        </View>
-      ) : title ? <Text numberOfLines={2} style={s.cardTitle}>{title}</Text> : null}
-      {children}
+/** A titled box. With `onPress` the whole box opens the matching page (a small arrow shows it can be tapped). */
+export function Card({ title, icon, children, style, onPress }: { title?: string; icon?: IconName; children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
+  const { s, colors } = useKit();
+  const chevron = onPress ? <AppIcon name="chevron-right" size={20} color={colors.textMuted} /> : null;
+  const head = title && icon ? (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <SoftIcon name={icon} size={40} />
+      <Text numberOfLines={2} style={[s.cardTitle, { flex: 1 }]}>{title}</Text>
+      {chevron}
     </View>
+  ) : title ? (
+    onPress ? (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Text numberOfLines={2} style={[s.cardTitle, { flex: 1 }]}>{title}</Text>
+        {chevron}
+      </View>
+    ) : <Text numberOfLines={2} style={s.cardTitle}>{title}</Text>
+  ) : null;
+  if (!onPress) {
+    return (
+      <View style={[s.card, style]}>
+        {head}
+        {children}
+      </View>
+    );
+  }
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={() => { tapLight(); onPress(); }} style={({ pressed }) => [s.card, style, pressed && { opacity: 0.85 }]}>
+      {head}
+      {children}
+      {!title ? <View style={{ position: 'absolute', top: 12, right: 12 }}>{chevron}</View> : null}
+    </Pressable>
   );
 }
 

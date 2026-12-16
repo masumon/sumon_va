@@ -5,7 +5,8 @@
  * নিচে "কী শিখল" — ভুল শেখা হলে "ভুলে যান" (মোছে না, আর ব্যবহার হয় না)।
  */
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
@@ -53,7 +54,7 @@ export default function TrustScreen() {
       onRefresh={() => { void rep.reload(); void learned.reload(); }} refreshing={rep.loading && !!rep.data}>
       <Status loading={rep.loading && !rep.data} error={rep.data ? null : rep.error} onRetry={rep.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
       {d ? (
-        <Card icon="shield-check-outline" title={bn ? 'মোট হিসাব' : 'Overall'}>
+        <Card icon="shield-check-outline" title={bn ? 'মোট হিসাব' : 'Overall'} onPress={() => router.push({ pathname: '/inbox', params: { view: 'drafts' } } as never)}>
           <Text style={{ fontSize: 28, fontWeight: '800', color: colors.textPrimary }}>{pct(d.overall.as_is_pct)}</Text>
           <Text style={{ color: colors.textSecondary }}>
             {bn
@@ -77,7 +78,7 @@ export default function TrustScreen() {
           {d.by_category.map((r) => {
             const need = Math.max(0, d.min_decided - r.decided);
             return (
-              <View key={r.category} style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border, gap: 4 }}>
+              <Pressable key={r.category} accessibilityRole="button" accessibilityLabel={r.label_bn} onPress={() => router.push({ pathname: '/inbox', params: { view: r.category } } as never)} style={({ pressed }) => [{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border, gap: 4 }, pressed && { opacity: 0.7 }]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <Text style={{ fontWeight: '700', color: colors.textPrimary }}>{r.label_bn}</Text>
                   <Text style={{ color: colors.textSecondary }}>{pct(r.as_is_pct)}</Text>
@@ -93,7 +94,7 @@ export default function TrustScreen() {
                     <AppButton icon="robot-outline" label={bn ? 'এই ধরনে নিজে উত্তর চালু করুন' : 'Turn on for this kind'} disabled={busy} onPress={() => setAsk(r)} />
                   </View>
                 ) : null}
-              </View>
+              </Pressable>
             );
           })}
         </Card>
@@ -102,7 +103,7 @@ export default function TrustScreen() {
       <Card icon="school-outline" title={bn ? 'সহকারী কী শিখেছে' : 'What it learned'}>
         <Text style={{ color: colors.textMuted, fontSize: 12.5 }}>{bn ? 'আপনার অনুমোদন, সংশোধন আর 👍/👎 থেকে। ভুল শেখা হলে “ভুলে যান” চাপুন।' : ''}</Text>
         {(learned.data ?? []).filter((x) => x.status !== 'forgotten').slice(0, 30).map((x) => (
-          <View key={`${x.contact_id}-${x.id}`} style={{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border, gap: 2 }}>
+          <Pressable key={`${x.contact_id}-${x.id}`} accessibilityRole="button" accessibilityLabel={x.name} onPress={() => router.push({ pathname: '/contact', params: { id: x.contact_id } } as never)} style={({ pressed }) => [{ paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border, gap: 2 }, pressed && { opacity: 0.7 }]}>
             <Text style={{ fontWeight: '700', color: colors.textPrimary }}>
               {x.name}{x.status === 'rejected' ? (bn ? ' · এভাবে লিখবে না' : ' · avoid') : (bn ? ' · এভাবে লিখবে' : ' · good')}
             </Text>
@@ -115,7 +116,7 @@ export default function TrustScreen() {
             <View style={{ alignSelf: 'flex-start', marginTop: 4 }}>
               <AppButton variant="secondary" label={bn ? 'ভুলে যান' : 'Forget'} onPress={() => void forget(x.contact_id, x.id)} />
             </View>
-          </View>
+          </Pressable>
         ))}
         {learned.data && learned.data.filter((x) => x.status !== 'forgotten').length === 0 ? <Text style={{ color: colors.textSecondary }}>{bn ? 'এখনো কিছু শেখা হয়নি।' : 'Nothing learned yet.'}</Text> : null}
       </Card>

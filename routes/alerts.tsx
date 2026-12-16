@@ -67,12 +67,23 @@ export default function AlertsScreen() {
   return (
     <Page title={bn ? 'বিজ্ঞপ্তি' : 'Notifications'} subtitle={bn ? 'জরুরি খবর আগে, তারপর অপেক্ষমাণ ও সাধারণ' : 'Urgent first, then waiting and general'} onRefresh={() => { reload(); load(); }}>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        {groups.map((g) => (
-          <View key={g.key} style={{ flex: 1, minHeight: 68, justifyContent: 'center', alignItems: 'center', padding: 10, borderRadius: 20, backgroundColor: g.key === 'urgent' && g.items.length ? colors.surfaceMuted : colors.surface, borderWidth: 1, borderColor: g.key === 'urgent' && g.items.length ? colors.danger : colors.border }}>
-            <Text style={{ fontSize: 22, fontWeight: '800', color: g.key === 'urgent' && g.items.length ? colors.danger : colors.textPrimary }}>{num(g.items.length, bn)}</Text>
-            <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textSecondary }}>{bn ? g.bn : g.en}</Text>
-          </View>
-        ))}
+        {groups.map((g) => {
+          const box = { flex: 1, minHeight: 68, justifyContent: 'center', alignItems: 'center', padding: 10, borderRadius: 20, backgroundColor: g.key === 'urgent' && g.items.length ? colors.surfaceMuted : colors.surface, borderWidth: 1, borderColor: g.key === 'urgent' && g.items.length ? colors.danger : colors.border } as const;
+          const inner = (
+            <>
+              <Text style={{ fontSize: 22, fontWeight: '800', color: g.key === 'urgent' && g.items.length ? colors.danger : colors.textPrimary }}>{num(g.items.length, bn)}</Text>
+              <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textSecondary }}>{bn ? g.bn : g.en}</Text>
+            </>
+          );
+          // জরুরি / অপেক্ষমাণ বাক্সে চাপলে বার্তার বাক্সের সেই তালিকা খোলে।
+          return g.key === 'urgent' || g.key === 'waiting' ? (
+            <Pressable key={g.key} accessibilityRole="button" accessibilityLabel={`${bn ? g.bn : g.en} ${num(g.items.length, bn)}`} onPress={() => router.push({ pathname: '/inbox', params: { view: g.key } } as never)} style={({ pressed }) => [box, pressed && { opacity: 0.75 }]}>
+              {inner}
+            </Pressable>
+          ) : (
+            <View key={g.key} style={box}>{inner}</View>
+          );
+        })}
       </View>
       <Text style={{ fontWeight: '800', fontSize: 17, color: colors.textPrimary }}>{bn ? 'এখনকার সমস্যা' : 'Problems right now'}</Text>
       {issues.length === 0 ? <EmptyNote icon="check-circle-outline" text={bn ? 'এখন কোনো সমস্যা নেই ✓' : 'No problems right now ✓'} /> : null}

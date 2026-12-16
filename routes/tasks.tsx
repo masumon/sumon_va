@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, type TextInput as RNTextInput, View } from 'react-native';
+import { router } from 'expo-router';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { AppIcon } from '../src/ui/AppIcon';
@@ -95,9 +96,9 @@ export default function TasksScreen() {
         subtitle={late ? (bn ? `${num(late, true)}টি কাজের সময় পার হয়ে গেছে` : `${late} overdue`) : (bn ? 'আজ আগে যা করবেন, এখানে সাজানো আছে' : 'What to do first today')}
       >
         <View style={{ flexDirection: 'row', gap: 12 }}>
-          <HeroStat value={formatBangladeshNumber(confirmedOpen.length, language)} label={bn ? 'খোলা কাজ' : 'Open'} />
-          <HeroStat value={formatBangladeshNumber(proposedOpen.length, language)} label={bn ? 'অপেক্ষমাণ' : 'Waiting'} />
-          <HeroStat value={formatBangladeshNumber(late || lateRows.length, language)} label={bn ? 'দেরি' : 'Late'} />
+          <HeroStat value={formatBangladeshNumber(confirmedOpen.length, language)} label={bn ? 'খোলা কাজ' : 'Open'} onPress={() => setTab('today')} />
+          <HeroStat value={formatBangladeshNumber(proposedOpen.length, language)} label={bn ? 'অপেক্ষমাণ' : 'Waiting'} onPress={() => setTab('proposed')} />
+          <HeroStat value={formatBangladeshNumber(late || lateRows.length, language)} label={bn ? 'দেরি' : 'Late'} onPress={() => setTab('late')} />
         </View>
         <View style={{ marginTop: 10, gap: 5 }}>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -200,11 +201,11 @@ export default function TasksScreen() {
         })}
       </View>
 
-      <MoreBox title={bn ? 'আরও কাজ সাজানো (AI ও পুরোনো কাজ)' : 'More task tools (AI organize & cleanup)'}>
+      <MoreBox title={bn ? 'আরও কাজ সাজানো (সহকারী ও পুরোনো কাজ)' : 'More task tools (AI organize & cleanup)'}>
         <AppButton
           variant="secondary"
           icon="auto-fix"
-          label={bn ? 'AI দিয়ে কাজ সাজান' : 'Organize tasks with AI'}
+          label={bn ? 'সহকারী দিয়ে কাজ সাজান' : 'Organize tasks with AI'}
           disabled={busy}
           onPress={() => void act(async () => {
             const r = await va.smartOrganizeTasks();
@@ -260,7 +261,17 @@ export default function TasksScreen() {
             >
               <AppIcon name={t.is_done ? 'check-circle' : 'circle-outline'} size={26} color={t.is_done ? colors.success : colors.primary} />
             </Pressable>
-            <View style={{ flex: 1 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t.title}
+              onPress={() => {
+                // The person this task is for, when the server knows them; otherwise open the task's own progress box.
+                const cid = (t as typeof t & { contact_id?: string | null }).contact_id;
+                if (cid) router.push({ pathname: '/contact', params: { id: cid } } as never);
+                else if (!t.is_done) { setEditId(editId === t.id ? null : t.id); setState(null); setProgress(''); setBlocker(''); }
+              }}
+              style={({ pressed }) => [{ flex: 1 }, pressed && { opacity: 0.7 }]}
+            >
               {t.contact_name || t.contact_phone ? (
                 <Text numberOfLines={1} style={{ fontWeight: '800', fontSize: 13.5, color: colors.primary, opacity: t.is_done ? 0.6 : 1 }}>
                   {t.contact_name || t.contact_phone}
@@ -268,7 +279,7 @@ export default function TasksScreen() {
               ) : null}
               {t.proposed ? (
                 <View style={{ alignSelf: 'flex-start', marginVertical: 2 }}>
-                  <AppBadge label={bn ? 'প্রস্তাবিত (AI/দাপ্তরিক)' : 'Proposed'} tone="warning" />
+                  <AppBadge label={bn ? 'প্রস্তাবিত (সহকারী/দাপ্তরিক)' : 'Proposed'} tone="warning" />
                 </View>
               ) : null}
               {!t.is_done && isOverdue(t.due_at) ? (
@@ -282,7 +293,7 @@ export default function TasksScreen() {
               <Text style={{ opacity: 0.65, fontSize: 11.5, marginTop: 2 }}>
                 {[t.due_at ? formatBangladeshDateTime(t.due_at, language) : null, t.source === 'ai' ? (bn ? 'সহকারী লিখেছে' : 'written by assistant') : null].filter(Boolean).join(' · ')}
               </Text>
-            </View>
+            </Pressable>
           </View>
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
             {t.proposed && !t.is_done ? (

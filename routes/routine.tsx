@@ -119,7 +119,7 @@ export default function RoutineScreen() {
   );
 
   return (
-    <Page title={bn ? 'সময়সূচি ও জায়গা' : 'Routine & places'} subtitle={bn ? 'কখন কোন মোড চলবে' : 'Which mode runs when'} onRefresh={cfg.reload} refreshing={cfg.loading && !!c}>
+    <Page title={bn ? 'সময়সূচি ও জায়গা' : 'Routine & places'} subtitle={bn ? 'কখন কোন অবস্থা চলবে' : 'Which mode runs when'} onRefresh={cfg.reload} refreshing={cfg.loading && !!c}>
       <Status loading={cfg.loading && !c} error={c ? null : cfg.error} onRetry={cfg.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {c ? (
         <>
@@ -145,7 +145,7 @@ export default function RoutineScreen() {
             ) : <AppButton variant="secondary" icon="plus" label={bn ? 'নতুন অবস্থা যোগ করুন' : 'Add a status'} onPress={() => setSt({ id: null, label: '', say: '' })} />}
           </Card>
 
-          <Card icon="calendar-clock" title={bn ? 'সময় অনুযায়ী মোড' : 'Mode by time'}>
+          <Card icon="calendar-clock" title={bn ? 'সময় অনুযায়ী অবস্থা' : 'Mode by time'}>
             <InfoHint text={bn ? 'নির্দিষ্ট দিন ও সময়ে অবস্থা নিজে থেকে বদলাবে। যেমন প্রতিদিন রাত ১০টা থেকে ভোর ৬টা ঘুম।' : 'On chosen days and times the status changes by itself, for example sleeping every night 22:00 to 06:00.'} />
             {schedule.map((b, i) => row('calendar-clock', b.days.map((d) => (bn ? DAYS_BN : DAYS_EN)[d] ?? '').join(' '), `${num(b.from, bn)} - ${num(b.to, bn)}, ${labelOf(b.status)}`,
               <AppIconButton icon="delete-outline" variant="danger" label={bn ? 'মুছুন' : 'Delete'} onPress={() => setDrop({ name: b.days.map((d) => (bn ? DAYS_BN : DAYS_EN)[d] ?? '').join(' ') + ` ${b.from}-${b.to}`, run: () => void save({ schedule: schedule.filter((_, j) => j !== i) }) })} />, `${i}-${b.from}`))}
@@ -168,7 +168,7 @@ export default function RoutineScreen() {
             ) : <AppButton variant="secondary" icon="plus" label={bn ? 'নতুন সময় যোগ করুন' : 'Add a time'} onPress={() => setBlk({ days: [], from: '22:00', to: '06:00', status: statuses.find((x) => x.key === 'sleeping')?.key ?? statuses[0]?.key ?? 'free' })} />}
           </Card>
 
-          <Card icon="map-marker-outline" title={bn ? 'জায়গা অনুযায়ী মোড' : 'Mode by place'}>
+          <Card icon="map-marker-outline" title={bn ? 'জায়গা অনুযায়ী অবস্থা' : 'Mode by place'}>
             <InfoHint text={bn ? 'আপনি কোনো সংরক্ষিত জায়গার কাছে থাকলে তবেই সহকারী বলবে আপনি কোথায়। অন্য সময় কখনও জায়গা বলা হয় না।' : 'The assistant only says where you are when you are at a saved place. Otherwise your location is never shared.'} />
             {places.map((x) => row('map-marker-outline', x.label, `${say(x)} (${num(x.radius_m >= 1000 ? `${x.radius_m / 1000} km` : `${x.radius_m} m`, bn)})`,
               <AppIconButton icon="delete-outline" variant="danger" label={bn ? 'মুছুন' : 'Delete'} onPress={() => setDrop({ name: x.label, run: () => void save({ places: places.filter((y) => y.key !== x.key) }) })} />, x.key))}

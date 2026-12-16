@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { Card, ChipGroup, EmptyNote, Field, Stat, ToggleRow, useKit } from '../src/ui/AppKit';
@@ -132,7 +133,7 @@ export default function ShopAndPaymentsScreen() {
                 <Stat
                   label={bn ? 'সর্বশেষ হালনাগাদ' : 'Last updated'}
                   value={abo.data?.synced_at ? formatBangladeshDateTime(/[zZ]|[+-]\d\d:?\d\d$/.test(abo.data.synced_at) ? abo.data.synced_at : `${abo.data.synced_at}Z`, language) : (bn ? 'এখনো আনা হয়নি' : 'Not updated yet')}
-                  hint={abo.data?.last_error ? `${bn ? 'সমস্যা: ' : 'Error: '}${abo.data.last_error}` : undefined}
+                  hint={abo.data?.last_error ? (bn ? 'সংযোগে সমস্যা হয়েছে — একটু পরে আবার চেষ্টা হবে' : 'Could not connect — it will try again shortly') : undefined}
                 />
 
                 <AppButton
@@ -252,15 +253,19 @@ export default function ShopAndPaymentsScreen() {
                     {(payments.data?.items ?? []).map((p: PaymentRecord) => {
                       const b = paymentBadge(p.state, bn);
                       return (
-                        <View
+                        <Pressable
                           key={p.id}
-                          style={[
+                          accessibilityRole="button"
+                          disabled={!p.contact_id}
+                          onPress={() => { if (p.contact_id) router.push({ pathname: '/contact', params: { id: p.contact_id } } as never); }}
+                          style={({ pressed }) => [
                             styles.payCard,
                             {
                               borderColor: colors.border,
                               backgroundColor: colors.surface,
                               borderRadius: 24,
                             },
+                            pressed && { opacity: 0.85 },
                           ]}
                         >
                           <View style={styles.payTop}>
@@ -287,7 +292,7 @@ export default function ShopAndPaymentsScreen() {
                               </>
                             ) : null}
                           </View>
-                        </View>
+                        </Pressable>
                       );
                     })}
                   </View>

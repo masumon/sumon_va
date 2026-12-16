@@ -431,7 +431,7 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                             if fresh_echo or contact.last_message_at is None or ts >= coexist.aware_dt(contact.last_message_at):
                                 contact.unread = 0
                                 contact.state = "owner"
-                                contact.hold_until = _now() + timedelta(hours=max(0.1, hold_hrs))
+                                contact.hold_until = _now() + timedelta(hours=coexist.takeover_hours(contact, cfg, hold_hrs))
                             if contact.last_outbound_at is None or ts > coexist.aware_dt(contact.last_outbound_at):
                                 contact.last_outbound_at = ts
                             if contact.last_message_at is None or ts > coexist.aware_dt(contact.last_message_at):

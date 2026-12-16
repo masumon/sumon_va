@@ -182,7 +182,7 @@ export default function LoginScreen() {
         fail(json.detail || json.message);
       }
     } catch {
-      fail(bn ? 'সহকারীর সিস্টেমে সংযোগ হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন' : 'Could not reach the assistant system');
+      fail(bn ? 'সহকারীর সাথে যোগাযোগ হয়নি। ইন্টারনেট দেখে আবার চেষ্টা করুন' : 'Could not reach the assistant system');
     } finally {
       setBusy(false);
     }
@@ -206,7 +206,7 @@ export default function LoginScreen() {
         fail(json.detail || json.message);
       }
     } catch {
-      fail(bn ? 'সহকারীর সিস্টেমে সংযোগ হয়নি। আবার চেষ্টা করুন' : 'Could not reach the assistant system');
+      fail(bn ? 'সহকারীর সাথে যোগাযোগ হয়নি। আবার চেষ্টা করুন' : 'Could not reach the assistant system');
     } finally {
       setBusy(false);
     }
@@ -218,7 +218,7 @@ export default function LoginScreen() {
   const emailField = <Field label={bn ? 'ইমেইল বা ফোন নম্বর' : 'E-mail or phone number'} value={email} onChangeText={setEmail} placeholder="you@example.com / 01XXXXXXXXX" autofill="email" />;
 
   return (
-    <Page title={bn ? 'লগইন' : 'Sign in'} subtitle={bn ? 'অ্যাকাউন্টে ঢুকুন' : 'Sign in to your account'} bottomPadding={48}>
+    <Page title={bn ? 'ঢোকা' : 'Sign in'} subtitle={bn ? 'অ্যাকাউন্টে ঢুকুন' : 'Sign in to your account'} bottomPadding={48}>
       <View style={{ alignItems: 'center', gap: 10, paddingTop: 12, paddingHorizontal: 8 }}>
         <BrandMark size={88} />
         <Text accessibilityRole="header" style={{ fontSize: 25, lineHeight: 33, fontWeight: '800', color: colors.textPrimary, textAlign: 'center' }}>

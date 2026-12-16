@@ -112,11 +112,11 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
       const msg = err instanceof Error ? err.message : '';
       const low = msg.toLowerCase();
       if (low.includes('401') || low.includes('unauth') || low.includes('token')) {
-        setNote(bn ? 'লগইনের সময় শেষ হয়েছে — আবার লগইন করে চেষ্টা করুন।' : 'Sign-in time ended. Please sign in again.');
+        setNote(bn ? 'ঢোকার মেয়াদ শেষ হয়েছে — আবার ঢুকে চেষ্টা করুন।' : 'Sign-in time ended. Please sign in again.');
       } else if (low.includes('timeout') || low.includes('abort')) {
-        setNote(bn ? 'সহকারীর সিস্টেম থেকে উত্তর আসতে দেরি হচ্ছে। একটু পরে আবার বলুন।' : 'The assistant system took too long. Please try again.');
+        setNote(bn ? 'সহকারীর কাছ থেকে উত্তর আসতে দেরি হচ্ছে। একটু পরে আবার বলুন।' : 'The assistant system took too long. Please try again.');
       } else if (low.includes('network') || low.includes('fetch') || low.includes('failed')) {
-        setNote(bn ? 'সহকারীর সিস্টেমে সংযোগ পাওয়া যাচ্ছে না। ইন্টারনেট দেখুন।' : 'Cannot reach the assistant system. Check internet connection.');
+        setNote(bn ? 'সহকারীর সাথে যোগাযোগ হচ্ছে না। ইন্টারনেট দেখুন।' : 'Cannot reach the assistant system. Check internet connection.');
       } else {
         setNote(bn ? `উত্তর পাওয়া যায়নি${msg ? `: ${msg.slice(0, 80)}` : '। আবার চেষ্টা করুন।'}` : `No answer${msg ? `: ${msg.slice(0, 80)}` : '. Please try again.'}`);
       }

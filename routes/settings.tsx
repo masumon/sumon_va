@@ -45,7 +45,7 @@ function PasskeyCard() {
   };
   return (
     <Card icon="fingerprint" title={bn ? 'আঙুলের ছাপ বা মুখ দিয়ে ঢোকা' : 'Sign in with fingerprint or face'}>
-      <Text style={{ lineHeight: 22, marginBottom: 8 }}>{bn ? 'কী করবেন: একবার বানিয়ে নিলে লগইনে শুধু আঙুলের ছাপ বা মুখ লাগবে। এটি আপনার Google অ্যাকাউন্টে নিরাপদে থাকে।' : 'Create it once and sign in with just a fingerprint or face. It stays safely in your Google account.'}</Text>
+      <Text style={{ lineHeight: 22, marginBottom: 8 }}>{bn ? 'কী করবেন: একবার বানিয়ে নিলে ঢোকার সময় শুধু আঙুলের ছাপ বা মুখ লাগবে। এটি আপনার Google অ্যাকাউন্টে নিরাপদে থাকে।' : 'Create it once and sign in with just a fingerprint or face. It stays safely in your Google account.'}</Text>
       <AppButton icon="fingerprint" label={bn ? 'এই ফোনে চালু করুন' : 'Create fingerprint sign-in on this phone'} loading={busy} onPress={() => void make()} accessibilityLabel={bn ? 'এই ফোনে চালু করুন' : 'Create fingerprint sign-in on this phone'} />
     </Card>
   );
@@ -69,8 +69,8 @@ function LoginPhone() {
     <Card icon="phone-outline" title={bn ? 'ফোন নম্বর দিয়ে ঢোকা' : 'Sign in with phone number'}>
       <InfoHint text={
         cur.data?.set
-          ? (bn ? `এখন সেট আছে: ${cur.data.masked}। লগইনের সময় ইমেইলের জায়গায় এই নম্বর লিখলেও চলবে। পাসওয়ার্ড তবুও লাগবে।` : `Currently set: ${cur.data.masked}. You can type this number instead of the e-mail when signing in. The password is still needed.`)
-          : (bn ? 'নম্বর সেট করলে লগইনের সময় ইমেইলের জায়গায় নম্বর লিখলেও চলবে। পাসওয়ার্ড তবুও লাগবে।' : 'Set a number to use it instead of the e-mail when signing in. The password is still needed.')} />
+          ? (bn ? `এখন সেট আছে: ${cur.data.masked}। ঢোকার সময় ইমেইলের জায়গায় এই নম্বর লিখলেও চলবে। পাসওয়ার্ড তবুও লাগবে।` : `Currently set: ${cur.data.masked}. You can type this number instead of the e-mail when signing in. The password is still needed.`)
+          : (bn ? 'নম্বর সেট করলে ঢোকার সময় ইমেইলের জায়গায় নম্বর লিখলেও চলবে। পাসওয়ার্ড তবুও লাগবে।' : 'Set a number to use it instead of the e-mail when signing in. The password is still needed.')} />
       {cur.data?.set ? <Text style={{ marginBottom: 6, fontWeight: '700' }}>{bn ? `সেট আছে: ${cur.data.masked}` : `Set: ${cur.data.masked}`}</Text> : null}
       <Field label={bn ? 'মোবাইল নম্বর' : 'Mobile number'} value={phone} onChangeText={(v) => setPhone(v.replace(/[^0-9+]/g, '').slice(0, 15))} keyboardType="numeric" placeholder="01XXXXXXXXX" />
       <AppButton label={bn ? 'সংরক্ষণ করুন' : 'Save'} icon="content-save-outline" loading={busy} disabled={!ok} onPress={() => void save()} />
@@ -144,7 +144,7 @@ export default function SettingsScreen() {
       <Hero icon="cog-outline" eyebrow={bn ? 'সেটিং ও হিসাব' : 'Settings'} title={bn ? 'সব পছন্দ এক জায়গায়' : 'Everything in one place'} subtitle={bn ? 'কী করবেন: দরকারি সুইচ বদলালেই সঙ্গে সঙ্গে সংরক্ষণ হয়ে যাবে।' : 'Change a switch and it saves right away.'} />
       <Card icon="rocket-launch-outline" title={bn ? 'মালিকের দ্রুত সাজানো' : 'Owner quick setup'}>
         {[
-          { icon: 'brain' as const, title: bn ? 'AI চাবি যোগ করুন' : 'Add AI keys', sub: bn ? 'ফ্রি Gemini বা OpenRouter চাবি বসালে সহকারী সবসময় সচল থাকবে' : 'Keep multiple free AI keys active', href: '/ai' },
+          { icon: 'brain' as const, title: bn ? 'বুদ্ধির চাবি যোগ করুন' : 'Add AI keys', sub: bn ? 'বিনা খরচের চাবি বসালে সহকারী সবসময় সচল থাকবে' : 'Keep multiple free AI keys active', href: '/ai' },
           { icon: 'send-circle-outline' as const, title: bn ? 'Telegram বট সংযোগ করুন' : 'Connect Telegram bot', sub: bn ? 'এক ট্যাপে বটের বার্তা আসার পথ চালু করুন' : 'Turn on the Telegram connection in 1 tap', href: '/m/telegram' },
           { icon: 'battery-charging' as const, title: bn ? 'Vivo ব্যাটারি সাজানো' : 'Vivo battery setup', sub: bn ? 'অ্যাপ না খুললেও ২–৩ দিন পেছনে চলবে' : 'Keep running for days in background', href: '/vivo-setup' },
           { icon: 'robot-outline' as const, title: bn ? 'সব চালু/বন্ধ সুইচ ও নিয়ম' : 'All on/off switch & rules', sub: bn ? 'সহকারী চালু/খসড়া এবং পরিবার ও ব্যবসার নিয়ম' : 'Assistant on/drafts and chat rules', href: '/rules' },
@@ -269,7 +269,7 @@ export default function SettingsScreen() {
 
       <BackupCard />
 
-      <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (অ্যালার্ম, লগইন, SMS ও ফোন)' : 'Show more details (alarms, sign-in, SMS & phone)'}>
+      <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (অ্যালার্ম, ঢোকা, SMS ও ফোন)' : 'Show more details (alarms, sign-in, SMS & phone)'}>
         <SmsHistoryCard />
         <AlertStrength />
 

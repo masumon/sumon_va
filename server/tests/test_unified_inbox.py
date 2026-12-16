@@ -139,7 +139,7 @@ class RecordingDB:
 def run_update(update, monkeypatch, owner="999"):
     sent = []
 
-    async def fake_send(chat_id, text, bc=None):
+    async def fake_send(chat_id, text, bc=None, **_kw):  # reply_markup: the Bangla button menu (2026-12-16)
         sent.append((str(chat_id), text))
         return "1"
 
@@ -167,7 +167,7 @@ def test_a_customers_start_gets_an_honest_greeting(monkeypatch):
 
 def test_owner_chat_with_the_bot_is_never_a_customer_thread(monkeypatch):
     ids, sent = run_update({"message": {"chat": {"id": 999}, "from": {"id": 999}, "text": "/help", "message_id": 3, "date": 1}}, monkeypatch)
-    assert ids == [] and sent and "/stop" in sent[0][1]
+    assert ids == [] and sent and "বোতাম" in sent[0][1]  # 2026-12-16: a Bangla button menu, no slash words
 
 
 def test_prompt_injection_text_is_only_text():

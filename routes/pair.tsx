@@ -44,7 +44,7 @@ export default function PairScreen() {
 
   if (paired) {
     return (
-      <Page title={bn ? 'কোড দিয়ে যুক্ত করুন' : 'Pair with a code'} subtitle={bn ? 'নতুন ফোন যুক্ত করুন' : 'Connect a new phone'} back={bn ? 'লগইন' : 'Sign in'} bottomPadding={48}>
+      <Page title={bn ? 'কোড দিয়ে যুক্ত করুন' : 'Pair with a code'} subtitle={bn ? 'নতুন ফোন যুক্ত করুন' : 'Connect a new phone'} back={bn ? 'ঢোকা' : 'Sign in'} bottomPadding={48}>
         <Hero icon="link-variant" eyebrow={bn ? 'এই ফোন যুক্ত আছে' : 'This phone is connected'} title={bn ? 'নতুন ফোনের জন্য কোড বানান' : 'Make a code for a new phone'} subtitle={bn ? 'নতুন ফোনে এই একই পাতা খুলে নিচের কোডটি লিখুন।' : 'On the new phone, open this same page and type the code below.'} />
         <Card icon="key-outline" title={bn ? 'নতুন ফোনের কোড' : 'Code for the new phone'}>
           <Text style={{ lineHeight: 24 }}>
@@ -60,7 +60,7 @@ export default function PairScreen() {
   }
 
   return (
-    <Page title={bn ? 'কোড দিয়ে যুক্ত করুন' : 'Pair with a code'} subtitle={bn ? 'নতুন ফোন যুক্ত করুন' : 'Connect a new phone'} back={bn ? 'লগইন' : 'Sign in'} bottomPadding={48}>
+    <Page title={bn ? 'কোড দিয়ে যুক্ত করুন' : 'Pair with a code'} subtitle={bn ? 'নতুন ফোন যুক্ত করুন' : 'Connect a new phone'} back={bn ? 'ঢোকা' : 'Sign in'} bottomPadding={48}>
       <Hero icon="link-variant" eyebrow={bn ? 'নতুন ফোন' : 'New phone'} title={bn ? 'কোড দিয়ে এই ফোন যুক্ত করুন' : 'Connect this phone with a code'} subtitle={bn ? 'কী করবেন: নিচের ধাপে কোড এনে এখানে লিখুন, তারপর “যুক্ত করুন” চাপুন।' : 'Get the code as below, type it here, then press Connect.'} />
       <Card icon="key-outline" title={bn ? 'কীভাবে কোড পাবেন' : 'How to get the code'}>
         <Text style={{ lineHeight: 24 }}>

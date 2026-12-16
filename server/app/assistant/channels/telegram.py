@@ -53,7 +53,30 @@ def greeting(now: datetime | None = None) -> str:
 
 
 GREETING = greeting()  # kept for old imports; the live reply uses greeting() so it follows the hour
-HELP = "\n".join(['সুমন ভাইয়ের ভার্চুয়াল সহকারী','','যা ইচ্ছা সাধারণ কথায় লিখুন, যেমন: “রহিমকে বলো কাল আসব”, “আজ কে কে ফোন করেছিল”, “করিমের টাকার কী হলো”।','','/status — এখনকার অবস্থা দেখুন ও বদলান','/today — আজকের সারসংক্ষেপ','/baki — কার উত্তর বাকি','/places — সংরক্ষিত জায়গা','/stop — সব অটো-উত্তর বন্ধ (শুধু খসড়া)','/resume — অটো-উত্তর আবার চালু','/phones — যুক্ত ফোন দেখুন ও হারানো ফোন বাতিল করুন','/id — আপনার Telegram আইডি'])
+HELP = "\n".join([
+    "সুমন ভাইয়ের ভার্চুয়াল সহকারী", "",
+    "নিচের বোতামগুলো চাপলেই হবে — কিছু টাইপ করতে হবে না।", "",
+    "অথবা যা ইচ্ছা সাধারণ কথায় লিখুন বা ভয়েস পাঠান, যেমন: “রহিমকে বলো কাল আসব”, “আজ কে কে ফোন করেছিল”, “করিমের টাকার কী হলো”।",
+])
+# Owner request 2026-12-16: a Bangla button menu instead of slash commands. Each button maps to a command.
+MENU_BUTTONS: list[list[tuple[str, str]]] = [
+    [("⏳ কার উত্তর বাকি", "/baki"), ("📋 আজকের হিসাব", "/today")],
+    [("🔴 জরুরি", "/urgent"), ("📝 খসড়াগুলো", "/drafts")],
+    [("⏸ সহকারী থামাও", "/stop"), ("▶️ সহকারী চালু করো", "/resume")],
+    [("🛒 দোকানের খবর", "/abo"), ("💾 এখনই কপি রাখো", "/backup")],
+    [("📶 আমার অবস্থা", "/status"), ("📱 যুক্ত ফোন", "/phones")],
+]
+MENU_TEXT: dict[str, str] = {label: cmd for row in MENU_BUTTONS for label, cmd in row}
+MENU_TEXT.update({"❓ সাহায্য": "/help", "সাহায্য": "/help", "মেনু": "/help"})
+
+
+def menu_keyboard() -> dict[str, Any]:
+    rows = [[{"text": label} for label, _c in row] for row in MENU_BUTTONS] + [[{"text": "❓ সাহায্য"}]]
+    return {"keyboard": rows, "resize_keyboard": True, "is_persistent": True}
+
+
+CHANNEL_BN = {"whatsapp": "WhatsApp", "sms": "SMS", "notif": "ফোনের অ্যাপ", "telegram": "Telegram", "email": "ই-মেইল",
+              "device": "ফোন", "messenger": "Messenger", "imo": "imo"}
 SOURCE_BN = {"manual": "আপনি নিজে বেছেছেন", "schedule": "আপনার সাপ্তাহিক রুটিন অনুযায়ী", "place": "সংরক্ষিত জায়গার সঙ্গে ফোনের অবস্থান মিলেছে",
              "presence": "ফোন দেখে স্বয়ংক্রিয়", "default": "কোনো অবস্থা সেট করা নেই"}
 DURATIONS = [(30, "৩০ মিনিট"), (60, "১ ঘণ্টা"), (120, "২ ঘণ্টা")]
@@ -192,10 +215,12 @@ async def _call(method: str, payload: dict[str, Any], token: str | None = None) 
         async with httpx.AsyncClient(timeout=15) as client:
             r = await client.post(f"{API}/bot{tok}/{method}", json=payload)
     except httpx.HTTPError as exc:
-        raise SendError(f"Telegram-এ পৌঁছানো যায়নি: {type(exc).__name__}") from exc
+        logger.warning("telegram %s unreachable: %s", method, type(exc).__name__)
+        raise SendError("টেলিগ্রামে এই মুহূর্তে পৌঁছানো যায়নি — একটু পরে আবার চেষ্টা হবে") from exc
     data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
     if not data.get("ok"):
-        raise SendError(f"Telegram: {str(data.get('description') or r.status_code)[:200]}")
+        logger.warning("telegram %s refused: %s", method, str(data.get("description") or r.status_code)[:200])
+        raise SendError("টেলিগ্রাম বার্তাটা নেয়নি — একটু পরে আবার চেষ্টা করুন")
     return data
 
 
@@ -271,9 +296,10 @@ def expected_webhook_url() -> str:
 
 # The bot's "/" menu (Telegram shows it as a list the owner can tap).
 BOT_COMMANDS = [
-    ("status", "এখনকার অবস্থা দেখুন ও বদলান"), ("today", "আজকের সারসংক্ষেপ"), ("baki", "কার উত্তর বাকি"),
-    ("stop", "নিজে উত্তর বন্ধ (শুধু খসড়া)"), ("resume", "নিজে উত্তর আবার চালু"), ("phones", "যুক্ত ফোন দেখুন ও হারানো ফোন বাতিল"),
-    ("places", "সংরক্ষিত জায়গা"), ("id", "আপনার Telegram আইডি"), ("help", "সব নির্দেশ"),
+    ("help", "বোতামের মেনু দেখান"), ("baki", "কার উত্তর বাকি"), ("today", "আজকের হিসাব"), ("urgent", "জরুরি"),
+    ("drafts", "খসড়াগুলো"), ("stop", "সহকারী থামাও (শুধু খসড়া)"), ("resume", "সহকারী চালু করো"),
+    ("abo", "দোকানের খবর"), ("backup", "এখনই কপি রাখো"), ("status", "আমার অবস্থা"), ("phones", "যুক্ত ফোন"),
+    ("places", "সংরক্ষিত জায়গা"),
 ]
 _HEAL_STATE: dict[str, Any] = {"commands_set": False}
 
@@ -409,7 +435,7 @@ async def _today_text(db: AsyncSession) -> str:
     nxt = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned", WaTask.due_at.isnot(None)).order_by(WaTask.due_at.asc()).limit(1))).scalar_one_or_none()  # noqa: E712
     lines = ["আজকের সারসংক্ষেপ", f"জরুরি: {bn(urgent)}টি", f"উত্তরের অপেক্ষায়: {bn(waiting)} জন", f"বাকি কাজ: {bn(open_tasks)}টি"]
     if nxt:
-        lines.append(f"পরের প্রতিশ্রুত কাজ: {nxt.title[:80]} ({nxt.due_at.astimezone(brain.DHAKA):%d/%m %H:%M})")
+        lines.append(f"পরের প্রতিশ্রুত কাজ: {nxt.title[:80]} ({bn(nxt.due_at.astimezone(brain.DHAKA).strftime('%d/%m %H:%M'))})")
     return "\n".join(lines)
 
 
@@ -424,7 +450,7 @@ async def _owner_command(db: AsyncSession, text: str) -> tuple[str, dict[str, An
     """(reply text, optional inline keyboard)."""
     cmd = text.split()[0].split("@")[0].lower()
     if cmd in ("/start", "/help"):
-        return HELP, None
+        return HELP, menu_keyboard()
     if cmd == "/stop":  # F-11: same meaning as the app's button and F0
         st = wcfg.automation_state(await wcfg.load_config(db, force=True, scope="app"))
         await wcfg.set_automation(db, "stopped" if st == "stopped" else "drafts")
@@ -446,8 +472,58 @@ async def _owner_command(db: AsyncSession, text: str) -> tuple[str, dict[str, An
                                  .order_by(WaContact.priority, WaContact.last_message_at.desc()).limit(10))).scalars().all()
         if not rows:
             return "কারও উত্তর বাকি নেই।", None
-        return "উত্তর বাকি:\n" + "\n".join(f"• {c.name or c.phone} — {c.unread}টি ({c.channel})" for c in rows), None
-    return HELP, None
+        return "উত্তর বাকি:\n" + "\n".join(
+            f"• {c.name or c.phone} — {timectx.bn_num(c.unread)}টি ({CHANNEL_BN.get(c.channel or 'whatsapp', 'অন্য মাধ্যম')})"
+            for c in rows), None
+    if cmd == "/urgent":
+        rows = (await db.execute(select(WaContact).where(WaContact.unread > 0, WaContact.state != "done", WaContact.priority <= 2)
+                                 .order_by(WaContact.priority, WaContact.last_message_at.desc()).limit(10))).scalars().all()
+        if not rows:
+            return "এখন জরুরি কিছু নেই। 🙂", None
+        return "🔴 জরুরি:\n" + "\n".join(
+            f"• {c.name or c.phone} — {('🔒 ব্যক্তিগত — অ্যাপে দেখুন' if privacy.is_private(c) else (c.need or c.summary or 'দেখে নিন'))[:80]}"
+            for c in rows), None
+    if cmd == "/drafts":
+        drafts = (await db.execute(select(WaMessage, WaContact).join(WaContact, WaContact.id == WaMessage.contact_id)
+                                   .where(WaMessage.direction == "out", WaMessage.status == "draft")
+                                   .order_by(WaMessage.created_at.desc()).limit(8))).all()
+        if not drafts:
+            return "অনুমোদনের অপেক্ষায় কোনো খসড়া নেই।", None
+        lines = [f"📝 অপেক্ষায় থাকা খসড়া ({timectx.bn_num(len(drafts))}টি):"]
+        for m, c in drafts:
+            body = "🔒 ব্যক্তিগত — অ্যাপে দেখুন" if privacy.is_private(c) else (m.body or "")[:90]
+            lines.append(f"• {c.name or c.phone}: {body}")
+        lines.append("\nসব একসাথে পাঠাতে লিখুন “সব খসড়া পাঠাও”, অথবা অ্যাপে একটা একটা দেখে পাঠান।")
+        return "\n".join(lines), None
+    if cmd == "/abo":
+        return await _abo_text(db), None
+    if cmd == "/backup":
+        ok = False
+        try:
+            from app.assistant import backup as _backup
+            res = await _backup.run(db)
+            ok = bool((res or {}).get("ok"))
+        except Exception:  # noqa: BLE001
+            logger.exception("backup from telegram failed")
+        return ("💾 কপি তৈরি করে এখানে পাঠানো হয়েছে।" if ok else "কপি এখন রাখা গেল না — একটু পরে আবার চাপুন।"), None
+    return HELP, menu_keyboard()
+
+
+async def _abo_text(db: AsyncSession) -> str:
+    """The latest ABO website news (orders, bookings, payment problems) and whether the shop automation is on."""
+    from app.assistant import abo_link
+    from app.models.models import Notification
+    rows = (await db.execute(select(Notification).where(Notification.type.in_(("abo_alert", "abo_lead", "abo_event")),
+                                                        Notification.is_deleted == False)  # noqa: E712
+                             .order_by(Notification.created_at.desc()).limit(6))).scalars().all()
+    dot = {"red": "🔴", "yellow": "🟡", "green": "🟢"}
+    lines = ["🛒 দোকানের খবর",
+             "⏸ দোকানের অটোমেশন এখন বন্ধ রাখা আছে।" if await abo_link.is_stopped(db) else "✅ দোকানের অটোমেশন চালু।"]
+    if not rows:
+        lines.append("এখনো কোনো খবর আসেনি।")
+    for n in rows:
+        lines.append(f"{dot.get((n.meta or {}).get('color'), '•')} {n.title}")
+    return "\n".join(lines)
 
 
 async def _reply(chat_id: Any, text: str, markup: dict[str, Any] | None) -> None:
@@ -945,6 +1021,8 @@ async def handle_update(db: AsyncSession, update: dict[str, Any]) -> list[uuid.U
             await send_text(chat_id, f"আপনার Telegram আইডি: {uid}")
             return []
         if is_owner(uid):
+            if text in MENU_TEXT:  # a tap on the Bangla button menu
+                text = MENU_TEXT[text]
             if text.startswith("/"):
                 reply, markup = await _owner_command(db, text)
                 await _reply(chat_id, reply, markup)
@@ -977,12 +1055,39 @@ async def handle_update(db: AsyncSession, update: dict[str, Any]) -> list[uuid.U
     kind, body, meta = _content(msg)
     if not (body or kind == "audio") or chat_id is None:
         return []
+    if business is not None and not await business_connection_is_owners(db, bc):
+        return []  # someone else's Telegram Business account linked to this bot: never stored, never answered
     if bc:
         meta = {**meta, "bc": bc}
     at = datetime.fromtimestamp(int(msg.get("date") or datetime.now(timezone.utc).timestamp()), tz=timezone.utc)
     mid = await ingest(db, channel="telegram", key=f"{KEY}{chat_id}", name=_name(frm, chat), body=body,
                        ext_id=f"{chat_id}:{msg.get('message_id')}", kind=kind, meta=meta, at=at)
     return [mid] if mid else []
+
+
+_BC_OK: dict[str, bool] = {}  # business_connection_id → belongs to the owner (asked once per id, then remembered)
+
+
+async def business_connection_is_owners(db: AsyncSession, bc: str | None) -> bool:
+    """Security (audit 2026-12-16): any Telegram Premium user could link their OWN Business account to this bot. Only the
+    owner's connection is served: Telegram is asked once who owns the connection id, and the answer is remembered."""
+    if not bc:
+        return False
+    if bc in _BC_OK:
+        return _BC_OK[bc]
+    known = await flow._get_val(db, "tg_bc_owner_ids")
+    if bc in (known or "").split(","):
+        _BC_OK[bc] = True
+        return True
+    try:
+        res = (await _call("getBusinessConnection", {"business_connection_id": bc})).get("result") or {}
+        ok = is_owner(((res.get("user") or {}).get("id")))
+    except Exception:  # noqa: BLE001 — cannot ask now: do not serve it this time, ask again next time
+        return False
+    _BC_OK[bc] = ok
+    if ok:
+        await flow._set_val(db, "tg_bc_owner_ids", ",".join([x for x in (known or "").split(",") if x][-9:] + [bc]))
+    return ok
 
 
 async def business_id_for(db: AsyncSession, contact: WaContact) -> str | None:

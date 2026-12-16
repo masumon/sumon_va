@@ -2080,13 +2080,14 @@ async def run_cron(db: AsyncSession) -> dict[str, Any]:
         out["ai_keepalive"] = await ai_hub.keep_alive(db, every_minutes=20)
     except Exception:  # noqa: BLE001 - AI keep-alive must never block cron
         pass
+    # Owner spec 2026-12-16 (red line): VA never polls ABO on a timer. The catalog is fetched only when a customer
+    # asks (abo_store_sync.search_catalog_facts, 10-minute cache) or when the owner taps "sync". The tick only pushes
+    # OUR waiting payment SMS (if any) to ABO.
     try:
-        from app.assistant import abo_store_sync
-        sync_res = await abo_store_sync.sync_if_stale(db, app_cfg)
-        if sync_res is not None:
-            out["abo_synced"] = bool(sync_res.get("ok"))
+        from app.assistant import abo_link
+        out["abo_sms_retried"] = await abo_link.retry_queue(db)
     except Exception:  # noqa: BLE001
-        pass
+        await db.rollback()
     if (app_cfg.get("automation") or {}).get("auto_spam_clean", True):
         try:
             cutoff = now - timedelta(days=3)

@@ -67,7 +67,7 @@ export default function VivoSetupScreen() {
     }
     setFcmOn(on);
     await writeBoolPref(db, PREF_FCM_WAKE, on);
-    showSnackbar(on ? (bn ? 'সহকারীর সিস্টেম থেকে জাগানো চালু হয়েছে' : 'Wake from the assistant system enabled') : (bn ? 'সহকারীর সিস্টেম থেকে জাগানো বন্ধ হয়েছে' : 'Wake from the assistant system disabled'), 'success');
+    showSnackbar(on ? (bn ? 'সহকারীর কাছ থেকে জাগানো চালু হয়েছে' : 'Wake from the assistant system enabled') : (bn ? 'সহকারীর কাছ থেকে জাগানো বন্ধ হয়েছে' : 'Wake from the assistant system disabled'), 'success');
   };
 
   const doneCount = VIVO_STEPS.filter((s) => {
@@ -117,8 +117,8 @@ export default function VivoSetupScreen() {
                   if (!openVivoBackgroundPowerSettings()) showSnackbar(bn ? 'Vivo-র সঠিক পাতা সরাসরি খোলা যায়নি — ব্যাটারি ব্যবহারের পাতা খুলেছে, সেখান থেকে ফিরে সেটিংস → ব্যাটারি → Background power consumption management খুঁজুন' : 'The exact Vivo page could not be opened directly — the battery usage page opened instead', 'info');
                 }} />
               ) : s.open === 'autostart' ? (
-                <AppButton variant="secondary" icon="cog-outline" label={bn ? 'অটোস্টার্ট পাতা খুলুন' : 'Open autostart page'} onPress={() => {
-                  if (!openAutostartSettings()) showSnackbar(bn ? 'অটোস্টার্ট পাতা সরাসরি খোলা যায়নি — অ্যাপের তথ্য খুলেছে, সেখান থেকে ফিরে সেটিংসে “Autostart” খুঁজুন' : 'The autostart page could not be opened directly — app info opened instead', 'info');
+                <AppButton variant="secondary" icon="cog-outline" label={bn ? 'নিজে চালু হওয়ার পাতা খুলুন' : 'Open autostart page'} onPress={() => {
+                  if (!openAutostartSettings()) showSnackbar(bn ? 'নিজে চালু হওয়ার পাতা সরাসরি খোলা যায়নি — অ্যাপের তথ্য খুলেছে, সেখান থেকে ফিরে সেটিংসে “Autostart” খুঁজুন' : 'The autostart page could not be opened directly — app info opened instead', 'info');
                 }} />
               ) : s.open === 'batteryUsage' ? (
                 <AppButton variant="secondary" icon="battery-charging" label={bn ? 'ব্যাটারি ব্যবহার খুলুন' : 'Open battery usage'} onPress={() => { if (!openBatteryUsageSettings()) showSnackbar(bn ? 'ব্যাটারি ব্যবহারের পাতা খোলা যায়নি' : 'Could not open the battery usage page', 'danger'); }} />
@@ -141,10 +141,10 @@ export default function VivoSetupScreen() {
           </Card>
         );
       })}
-      <Card icon="bell-ring-outline" title={bn ? 'সহকারীর সিস্টেম থেকে ফোন জাগানো' : 'Wake the phone from the assistant system'}>
+      <Card icon="bell-ring-outline" title={bn ? 'সহকারীর কাছ থেকে ফোন জাগানো' : 'Wake the phone from the assistant system'}>
         {firebaseHere ? (
           <ToggleRow
-            label={bn ? 'সহকারীর সিস্টেম থেকে জাগানো চালু' : 'Wake from the assistant system'}
+            label={bn ? 'সহকারীর কাছ থেকে জাগানো চালু' : 'Wake from the assistant system'}
             hint={fcmNoteBn({ switchOn: fcmOn, firebaseConfigured: firebaseHere })}
             value={fcmOn}
             onChange={(v) => void toggleFcm(v)}

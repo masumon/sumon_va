@@ -35,7 +35,7 @@ export default function SimulateScreen() {
       <Card icon="message-text-outline" title={bn ? 'বার্তাটি লিখুন' : 'Write the message'}>
         <Field label={bn ? 'কে পাঠিয়েছেন (নাম, না লিখলেও চলবে)' : 'Who sent it (name, optional)'} value={name} onChangeText={setName} />
         <Field label={bn ? 'বার্তা' : 'Message'} hint={bn ? 'যেমন কেউ দাম জানতে চাইলে যেভাবে লিখতেন।' : 'As someone would write it.'} value={text} onChangeText={setText} multiline placeholder={bn ? 'যেমন: ভাই, একটা ওয়েবসাইট বানাতে কত খরচ পড়বে?' : 'e.g. How much for a website?'} />
-        <ToggleRow icon="brain" label={bn ? 'AI দিয়ে বুঝে নেওয়া' : 'Understand with AI'} hint={bn ? 'বন্ধ থাকলে শুধু নিয়ম দিয়ে সিদ্ধান্ত নেবে।' : 'Off means rules only.'} value={ai} onChange={setAi} />
+        <ToggleRow icon="brain" label={bn ? 'সহকারীর বুদ্ধি দিয়ে বুঝে নেওয়া' : 'Understand with AI'} hint={bn ? 'বন্ধ থাকলে শুধু নিয়ম দিয়ে সিদ্ধান্ত নেবে।' : 'Off means rules only.'} value={ai} onChange={setAi} />
         <View style={{ marginTop: 8 }}><AppButton label={bn ? 'সহকারীর উত্তর দেখুন' : 'Show the assistant’s reply'} icon="play" loading={busy} disabled={!text.trim()} onPress={() => void run()} /></View>
       </Card>
       {r && pr ? (

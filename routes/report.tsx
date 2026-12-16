@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
 import { Card, ChipGroup, useKit } from '../src/ui/AppKit';
@@ -53,19 +53,19 @@ export default function ReportScreen() {
           </TileGrid>
           <Card icon="calendar-outline" title={bn ? 'দিন অনুযায়ী' : 'Day by day'}>
             {d.per_day.length === 0 ? <Text style={{ opacity: 0.7 }}>{bn ? 'এখনো কোনো তথ্য নেই। বার্তা এলে এখানে দেখাবে।' : 'No data yet. It will appear here as messages arrive.'}</Text> : d.per_day.map((x) => (
-              <View key={x.day} style={{ marginBottom: 8 }}>
+              <Pressable key={x.day} accessibilityRole="button" onPress={() => router.push('/sent-audit' as never)} style={({ pressed }) => [{ marginBottom: 8 }, pressed && { opacity: 0.7 }]}>
                 <Text style={{ fontSize: 12, opacity: 0.7 }}>{formatDayKey(x.day, language)} · {bn ? `${n(x.in)} এসেছে, ${n(x.out)} গেছে` : `${x.in} in, ${x.out} out`}</Text>
                 <View style={{ height: 10, borderRadius: 999, backgroundColor: colors.surfaceMuted, overflow: 'hidden', flexDirection: 'row' }}>
                   {/* Each bar is a share of that day's own total, so the two together never overflow the row. */}
                   <View style={{ width: `${(x.in + x.out) > 0 ? (x.in / (x.in + x.out)) * 100 : 0}%`, backgroundColor: colors.primary }} />
                   <View style={{ width: `${(x.in + x.out) > 0 ? (x.out / (x.in + x.out)) * 100 : 0}%`, backgroundColor: colors.success }} />
                 </View>
-              </View>
+              </Pressable>
             ))}
           </Card>
           <Card icon="format-list-bulleted" title={bn ? 'কী কারণে উত্তর গেছে' : 'Why replies were made'}>
             {Object.keys(d.by_reason).length === 0 ? <Text style={{ opacity: 0.7 }}>{bn ? 'এখনো নেই।' : 'None yet.'}</Text> : Object.entries(d.by_reason).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
-              <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}><Text>{bn ? (REASON_BN[k] ?? k) : k}</Text><Text style={{ fontWeight: '700' }}>{n(v)}</Text></View>
+              <Pressable key={k} accessibilityRole="button" onPress={() => router.push('/rules' as never)} style={({ pressed }) => [{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }, pressed && { opacity: 0.7 }]}><Text>{bn ? (REASON_BN[k] ?? k) : k}</Text><Text style={{ fontWeight: '700' }}>{n(v)}</Text></Pressable>
             ))}
           </Card>
         </>

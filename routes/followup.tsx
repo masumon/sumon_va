@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
+import { router } from 'expo-router';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import { AppBadge, AppButton, AppIconButton } from '../src/ui/AppSurface';
 import { AppIcon } from '../src/ui/AppIcon';
@@ -78,16 +79,16 @@ export default function FollowUpScreen() {
       <Hero icon="brain" title={bn ? 'সহকারী মনে রাখে' : 'The assistant remembers'} subtitle={bn ? 'আপনি ভুলে গেলেও সহকারী ভুলবে না — বাকি কাজ সময়মতো মনে করিয়ে দেবে।' : 'Even if you forget, the assistant will not.'}>
         {d ? (
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <HeroStat value={`${num(d.percent, bn)}%`} label={bn ? 'কাজ শেষ' : 'Work done'} />
-            <HeroStat value={num(d.pending, bn)} label={bn ? 'বাকি' : 'Pending'} />
-            <HeroStat value={num(d.blocked, bn)} label={bn ? 'আটকে আছে' : 'Blocked'} />
+            <HeroStat value={`${num(d.percent, bn)}%`} label={bn ? 'কাজ শেষ' : 'Work done'} onPress={() => router.push('/tracking' as never)} />
+            <HeroStat value={num(d.pending, bn)} label={bn ? 'বাকি' : 'Pending'} onPress={() => router.push('/tracking' as never)} />
+            <HeroStat value={num(d.blocked, bn)} label={bn ? 'আটকে আছে' : 'Blocked'} onPress={() => router.push('/tracking' as never)} />
           </View>
         ) : null}
       </Hero>
       <Status loading={fu.loading && !d} error={fu.error ?? null} onRetry={reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {d ? (
         <>
-          <Card title={bn ? 'আজকের হিসাব' : "Today's account"}>
+          <Card title={bn ? 'আজকের হিসাব' : "Today's account"} onPress={() => router.push('/tracking' as never)}>
             <Text style={{ fontSize: 15, lineHeight: 23, color: colors.textPrimary }}>{d.summary}</Text>
             <Text style={{ fontSize: 14, lineHeight: 22, color: colors.textSecondary, marginTop: 6 }}>
               {d.reminders_on
@@ -96,7 +97,7 @@ export default function FollowUpScreen() {
             </Text>
           </Card>
           {d.next.length ? (
-            <Card title={bn ? 'এরপর যা করতে হবে' : 'What comes next'}>
+            <Card title={bn ? 'এরপর যা করতে হবে' : 'What comes next'} onPress={() => router.push('/tasks' as never)}>
               {d.next.map((t) => (
                 <Text key={t.id} style={{ fontSize: 15, lineHeight: 23, color: colors.textPrimary, marginBottom: 4 }}>
                   • {t.title}{t.late ? (bn ? ' (দেরি হচ্ছে)' : ' (late)') : ''}

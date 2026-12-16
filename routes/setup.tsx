@@ -112,7 +112,7 @@ export default function SetupScreen() {
             const ok = def.ok(s);
             const reason = reasonFor(def, s, last[def.key], bn);
             return (
-              <Card key={def.key}>
+              <Card key={def.key} onPress={!ok ? () => void grant(def) : undefined}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
                     <AppIcon name={ok ? 'check-circle' : def.grade === 'optional' ? 'minus-circle-outline' : def.grade === 'good' ? 'alert-circle' : 'close-circle'} size={26} color={ok ? colors.success : def.grade === 'optional' ? colors.textMuted : def.grade === 'good' ? colors.warning : colors.danger} />
@@ -151,7 +151,7 @@ export default function SetupScreen() {
         <Text>{bn ? 'পেছনে চলা সংযোগ: ' : 'Updating in background: '}{s.serviceAlive ? (bn ? 'চালু ✓' : 'running ✓') : (bn ? 'বন্ধ' : 'stopped')}</Text>
         <Text>{bn ? 'শেষবার সংযোগ হয়েছে: ' : 'Last updated: '}{s.lastOk ? formatBangladeshDateTime(new Date(s.lastOk), language) : (bn ? 'এখনও হয়নি' : 'not yet')}</Text>
         <Text>{bn ? 'পাঠাতে বাকি (ইন্টারনেট ছাড়া): ' : 'Waiting to send (no internet): '}{formatBangladeshNumber(s.queued, language)}</Text>
-        {s.lastError ? <Text style={{ color: colors.danger }}>{s.lastError}</Text> : null}
+        {s.lastError ? <Text style={{ color: colors.danger }}>{bn ? 'সংযোগে সমস্যা হয়েছে — একটু পরে আবার চেষ্টা হবে' : 'Could not connect — it will try again shortly'}</Text> : null}
         <View style={{ gap: 8, marginTop: 10 }}>
           <AppButton variant="secondary" icon="sync" label={bn ? 'সংযোগ আবার চালু করুন' : 'Start updating again'} onPress={() => { startService(); void status.reload(); }} />
           <AppButton variant="secondary" icon="bell-ring-outline" label={bn ? 'জরুরি অ্যালার্ম পরীক্ষা (ফোন সাইলেন্টে রেখে চাপুন)' : 'Test urgent alarm (press while on silent)'} onPress={() => { testAlert(); showSnackbar(bn ? 'অ্যালার্ম বাজানো হয়েছে' : 'Alarm sent', 'info'); }} />

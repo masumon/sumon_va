@@ -37,7 +37,7 @@ export function ChatTransfer({ contactId, isPrivate, onLearned }: { contactId: s
   const running = useRef(false);
   const fail = (e: unknown) => {
     // A timeout on the free server does not mean it failed: it may still be reading. Say so, so the owner does not press again at once.
-    if (errTone(e) === 'info') { showSnackbar(bn ? 'সহকারীর সিস্টেম এখনও কাজ করতে পারে। একটু অপেক্ষা করুন, তারপর কিছুক্ষণ বাদে দেখুন। সঙ্গে সঙ্গে আবার চাপবেন না' : 'The assistant system may still be working. Wait a bit and check again later; do not press again right away', 'info'); return; }
+    if (errTone(e) === 'info') { showSnackbar(bn ? 'সহকারী এখনও কাজ করতে পারে। একটু অপেক্ষা করুন, তারপর কিছুক্ষণ বাদে দেখুন। সঙ্গে সঙ্গে আবার চাপবেন না' : 'The assistant system may still be working. Wait a bit and check again later; do not press again right away', 'info'); return; }
     showSnackbar(e instanceof Error ? e.message : (bn ? 'কাজটি হয়নি' : 'That did not work'), errTone(e));
   };
 

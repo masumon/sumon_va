@@ -59,14 +59,14 @@ const MODES: Contact['mode'][] = ['inherit', 'auto', 'telegram', 'draft', 'notif
 const ENGINES: Engine[] = ['combined', 'ai', 'rules', 'brain', 'telegram'];
 const ENGINE_HINT: Record<Engine, { bn: string; en: string }> = {
   combined: { bn: 'সব উপায় মিলিয়ে সবচেয়ে ভালো উত্তরটি দেবে।', en: 'Uses every method together for the best reply.' },
-  ai: { bn: 'শুধু AI উত্তর দেবে, না পারলে সৎভাবে জানাবে।', en: 'Only AI answers; if it cannot, it says so honestly.' },
+  ai: { bn: 'শুধু সহকারী উত্তর দেবে, না পারলে সৎভাবে জানাবে।', en: 'Only AI answers; if it cannot, it says so honestly.' },
   rules: { bn: 'শুধু আপনার লেখা নিয়মে উত্তর দেবে।', en: 'Only your written rules.' },
   brain: { bn: 'সহকারীর ভেতরে তৈরি সাধারণ উত্তরগুলোই দেবে।', en: 'Only the built-in everyday answers.' },
   telegram: { bn: 'বার্তা আপনার Telegram বটে যাবে, সেখানেই সিদ্ধান্ত নেবেন।', en: 'The message goes to your Telegram bot for your decision.' },
 };
 const ENGINE_LABEL: Record<Engine, { bn: string; en: string }> = {
   combined: { bn: 'সব মিলিয়ে', en: 'Combined' },
-  ai: { bn: 'শুধু AI', en: 'AI only' },
+  ai: { bn: 'শুধু সহকারী', en: 'AI only' },
   rules: { bn: 'শুধু আমার নিয়ম', en: 'My rules only' },
   brain: { bn: 'সহকারীর তৈরি উত্তর', en: 'Built-in answers' },
   telegram: { bn: 'টেলিগ্রাম বটে পাঠান', en: 'Send to Telegram bot' },
@@ -300,7 +300,7 @@ function Bubble({
     : '';
   const audioTranscriptState = m.kind === 'audio' && !m.transcript?.trim()
     ? (m.transcribe_skipped === 'private'
-      ? (bn ? 'পরিবারের কথা গোপন রাখা হয়েছে, তাই লেখা হয়নি — শুনে দেখুন। লেখা চাইলে নিয়ম পাতায় “পরিবারের চ্যাটেও AI” চালু করুন।' : 'Kept private (family), so not written — please listen.')
+      ? (bn ? 'পরিবারের কথা গোপন রাখা হয়েছে, তাই লেখা হয়নি — শুনে দেখুন। লেখা চাইলে নিয়ম পাতায় “পরিবারের চ্যাটেও সহকারী” চালু করুন।' : 'Kept private (family), so not written — please listen.')
       : (bn ? 'কথাটা লেখা আকারে পাওয়া যায়নি — শুনে দেখুন।' : 'No written version — please listen.'))
     : '';
 
@@ -826,7 +826,7 @@ function Bubble({
           <View style={{ marginTop: 4, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 16, backgroundColor: colors.danger + '18', borderWidth: 1, borderColor: colors.danger + '55' }}>
             <Text style={{ color: colors.danger, fontSize: 13, fontWeight: '600', lineHeight: 19 }}>
               {bn
-                ? `বার্তাটি পাঠানো যায়নি। কারণ: ${m.error?.trim() || 'উত্তর দেওয়ার জায়গাটি পাওয়া যায়নি, অথবা ইন্টারনেট ছিল না।'}`
+                ? `বার্তাটি পাঠানো যায়নি। কারণ: ${m.error?.trim() && /[\u0980-\u09FF]/.test(m.error) ? m.error.trim() : 'উত্তর দেওয়ার জায়গাটি পাওয়া যায়নি, অথবা ইন্টারনেট ছিল না।'}`
                 : `This message could not be sent. Reason: ${m.error?.trim() || 'the reply box was unavailable, or there was no internet.'}`}
             </Text>
           </View>
@@ -1060,7 +1060,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
           name: c.name || '', lastMessage: (lastIn?.transcript || lastIn?.body || '').trim(), instruction,
         }).catch(() => null);
         if (!local) throw e;
-        r = { text: local, source: 'ai', note: bn ? 'ইন্টারনেট ছিল না — ফোনের ছোট AI লিখেছে, পাঠানোর আগে দেখে নিন' : 'Offline — drafted by the on-phone small AI' } as Awaited<ReturnType<typeof va.suggest>>;
+        r = { text: local, source: 'ai', note: bn ? 'ইন্টারনেট ছিল না — ফোনের নিজের সহকারী লিখেছে, পাঠানোর আগে দেখে নিন' : 'Offline — drafted by the on-phone small AI' } as Awaited<ReturnType<typeof va.suggest>>;
       }
       const draft = (r.text ?? r.reply ?? '').trim();
       if (draft) {
@@ -1322,7 +1322,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 </View>
                 {fallbacks.includes('auto') && !a11yOn ? (
                   <View style={{ marginTop: 4 }}>
-                    <AppButton variant="secondary" icon="cog-outline" label={bn ? 'এই অ্যাপের সুইচের পাতা খুলুন (Accessibility)' : 'Open this app’s switch page (Accessibility)'} onPress={() => { if (!openAccessibilitySettings()) showSnackbar(bn ? 'সুইচের পাতা খোলা যায়নি — ফোনের সেটিংস → Accessibility-তে গিয়ে “সুমনের সহকারী (অটো-পাঠানো)” চালু করুন' : 'Could not open the switch page — go to Settings → Accessibility and turn on this app', 'danger'); }} />
+                    <AppButton variant="secondary" icon="cog-outline" label={bn ? 'এই অ্যাপের নিজে উত্তর পাঠানোর সুইচের পাতা খুলুন' : 'Open this app’s switch page (Accessibility)'} onPress={() => { if (!openAccessibilitySettings()) showSnackbar(bn ? 'সুইচের পাতা খোলা যায়নি — ফোনের সেটিংস → “Accessibility” লেখা জায়গায় গিয়ে “সুমনের সহকারী (অটো-পাঠানো)” চালু করুন' : 'Could not open the switch page — go to Settings → Accessibility and turn on this app', 'danger'); }} />
                   </View>
                 ) : null}
               </View>
@@ -1497,7 +1497,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
               },
               {
                 key: 'ai', icon: draftMeta ? 'refresh' as const : 'auto-fix' as const,
-                label: draftMeta ? (bn ? 'আরেকটি লিখুন' : 'Write another') : (bn ? 'AI লেখক' : 'AI writer'),
+                label: draftMeta ? (bn ? 'আরেকটি লিখুন' : 'Write another') : (bn ? 'সহকারী লেখক' : 'AI writer'),
                 active: false, filled: false,
                 onPress: () => writeDraft(draftMeta ? { another: true } : undefined),
               },
@@ -1566,7 +1566,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 {([
                   ['tpl', bn ? 'তৈরি উত্তর' : 'Ready replies'],
-                  ['ai', bn ? 'AI লেখক' : 'AI Writer'],
+                  ['ai', bn ? 'সহকারী লেখক' : 'AI Writer'],
                   ...(!c.is_family ? [['pro', bn ? 'পণ্যের দাম' : 'Prices']] : []),
                 ] as [ToolTab, string][]).map(([k, lbl]) => {
                   const active = toolTab === k;
@@ -1659,7 +1659,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 4, alignItems: 'center' }}>
                   {draftMeta.pattern ? <AppBadge label={bn ? `ধরন: ${draftMeta.pattern}` : draftMeta.pattern} tone="primary" /> : null}
-                  <AppBadge label={draftMeta.source === 'ai' ? (bn ? 'AI লিখেছে' : 'Written by AI') : (bn ? 'আমার নিয়মে লেখা' : 'Written by my rules')} tone="neutral" />
+                  <AppBadge label={draftMeta.source === 'ai' ? (bn ? 'সহকারী লিখেছে' : 'Written by AI') : (bn ? 'আমার নিয়মে লেখা' : 'Written by my rules')} tone="neutral" />
                   {DRAFT_TONES.map((t) => (
                     <Pressable
                       key={t.key}

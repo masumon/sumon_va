@@ -29,12 +29,12 @@ export function computeIssues({ bridge, overview, overviewError, channels, hub, 
   const revoked = !!bridge.lastError && bridge.lastError.includes('বাতিল');
 
   if (revoked || (overviewError && overviewError.includes('বাতিল'))) {
-    out.push({ key: 'revoked', severity: 'critical', bn: 'এই ফোনের লগইন শেষ হয়ে গেছে', en: 'This phone is signed out', whyBn: 'এই ফোনের অনুমতি বাতিল হয়েছে বা মেয়াদ শেষ। তাই নতুন বার্তা আসছে না। “আবার ঢুকুন” চেপে লগইন করুন।', whyEn: 'The phone’s access was revoked or expired. Messages are not arriving.', fix: { route: '/login', bn: 'আবার ঢুকুন', en: 'Sign in again' } });
+    out.push({ key: 'revoked', severity: 'critical', bn: 'এই ফোনে ঢোকার মেয়াদ শেষ হয়ে গেছে', en: 'This phone is signed out', whyBn: 'এই ফোনের অনুমতি বাতিল হয়েছে বা মেয়াদ শেষ। তাই নতুন বার্তা আসছে না। “আবার ঢুকুন” চাপুন।', whyEn: 'The phone’s access was revoked or expired. Messages are not arriving.', fix: { route: '/login', bn: 'আবার ঢুকুন', en: 'Sign in again' } });
   } else if (overviewError && overviewError.includes('সময় লাগছে')) {
     // Only slow, not down: a calm note, never a red alarm.
-    out.push({ key: 'slow', severity: 'info', bn: 'সহকারীর সিস্টেম একটু ধীরে সাড়া দিচ্ছে', en: 'The assistant system is answering slowly', whyBn: 'ফ্রি সহকারীর সিস্টেম মাঝে মাঝে ঘুম থেকে উঠতে সময় নেয়। অপেক্ষা করলেই ঠিক হয়ে যায়।', whyEn: 'The free assistant system sometimes needs a moment to wake. It sorts itself out.', fix: { action: 'retry', bn: 'আবার দেখুন', en: 'Check again' } });
+    out.push({ key: 'slow', severity: 'info', bn: 'সহকারী একটু ধীরে সাড়া দিচ্ছে', en: 'The assistant system is answering slowly', whyBn: 'বিনা খরচের সহকারী মাঝে মাঝে ঘুম থেকে উঠতে সময় নেয়। অপেক্ষা করলেই ঠিক হয়ে যায়।', whyEn: 'The free assistant system sometimes needs a moment to wake. It sorts itself out.', fix: { action: 'retry', bn: 'আবার দেখুন', en: 'Check again' } });
   } else if (overviewError) {
-    out.push({ key: 'offline', severity: 'critical', bn: 'সহকারীর সিস্টেমের সাথে যোগ হচ্ছে না', en: 'Cannot reach the assistant system', whyBn: `${bd(overviewError)}। হয় ইন্টারনেট বন্ধ, নয়তো সহকারীর সিস্টেম ঘুমিয়ে আছে (ফ্রি সহকারীর সিস্টেম মাঝে মাঝে ঘুমায়, আধ মিনিটের মধ্যে জেগে ওঠে)। ইন্টারনেট দেখে নিন, তারপর “আবার চেষ্টা” চাপুন।`, whyEn: `${overviewError} — the internet is off, or the (free) assistant system is waking up; it takes about half a minute.`, fix: { action: 'retry', bn: 'আবার চেষ্টা', en: 'Try again' } });
+    out.push({ key: 'offline', severity: 'critical', bn: 'সহকারীর সাথে যোগাযোগ হচ্ছে না', en: 'Cannot reach the assistant system', whyBn: `${bd(overviewError)}। হয় ইন্টারনেট বন্ধ, নয়তো সহকারী ঘুমিয়ে আছে (বিনা খরচের সহকারী মাঝে মাঝে ঘুমায়, আধ মিনিটের মধ্যে জেগে ওঠে)। ইন্টারনেট দেখে নিন, তারপর “আবার চেষ্টা” চাপুন।`, whyEn: `${overviewError} — the internet is off, or the (free) assistant system is waking up; it takes about half a minute.`, fix: { action: 'retry', bn: 'আবার চেষ্টা', en: 'Try again' } });
   }
 
   if (!bridge.serviceAlive) {
@@ -65,20 +65,20 @@ export function computeIssues({ bridge, overview, overviewError, channels, hub, 
   // When the phone cannot reach the server at all, the AI list is old news; blaming the AI would send the owner to the wrong place.
   if (hub && !overviewError) {
     if (hub.connections.length === 0 || hub.working === 0) {
-      out.push({ key: 'ai-down', severity: 'critical', bn: 'কোনো AI চলছে না', en: 'No AI is working', whyBn: `সহকারী বার্তা ভালো করে বুঝতে পারছে না, শুধু সাধারণ নিয়মে চলছে। তাই উত্তরের মান কমে যাবে। “AI ঠিক করুন” চেপে চাবি বা সংযোগ দেখুন।${hub.last_error?.text && /[\u0980-\u09FF]/.test(hub.last_error.text) ? bd(' শেষ সমস্যা: ' + hub.last_error.text) : ''}`, whyEn: `The assistant cannot understand messages and falls back to plain rules.${hub.last_error?.text ? ' Last problem: ' + hub.last_error.text : ''}`, fix: { route: '/ai', bn: 'AI ঠিক করুন', en: 'Fix AI' } });
+      out.push({ key: 'ai-down', severity: 'critical', bn: 'সহকারীর বুদ্ধি চলছে না', en: 'No AI is working', whyBn: `সহকারী বার্তা ভালো করে বুঝতে পারছে না, শুধু সাধারণ নিয়মে চলছে। তাই উত্তরের মান কমে যাবে। “বুদ্ধি ঠিক করুন” চেপে চাবি বা সংযোগ দেখুন।${hub.last_error?.text && /[\u0980-\u09FF]/.test(hub.last_error.text) ? bd(' শেষ সমস্যা: ' + hub.last_error.text) : ''}`, whyEn: `The assistant cannot understand messages and falls back to plain rules.${hub.last_error?.text ? ' Last problem: ' + hub.last_error.text : ''}`, fix: { route: '/ai', bn: 'বুদ্ধি ঠিক করুন', en: 'Fix AI' } });
     } else if (hub.connections.some((c) => c.enabled && (c.status === 'limit' || c.status === 'bad' || c.status === 'error'))) {
       const troubled = hub.connections.filter((c) => c.enabled && (c.status === 'limit' || c.status === 'bad' || c.status === 'error'));
       // A "limit" (credits/quota spent) is not a bad key: say which is which, so the owner is not sent to replace a good key.
       const parts = troubled.map((c) => `${c.label || c.provider}: ${c.status === 'limit' ? 'আজকের সীমা শেষ' : 'চাবি কাজ করছে না'}`);
       const partsEn = troubled.map((c) => `${c.label || c.provider}: ${c.status === 'limit' ? 'limit reached' : 'key not working'}`);
-      out.push({ key: 'ai-partial', severity: 'warn', bn: 'কিছু AI সংযোগে সমস্যা আছে', en: 'Some AI connections have problems', whyBn: `${bd(parts.join(' · '))}। বাকিগুলো চলছে।`, whyEn: `${partsEn.join(' · ')}. Others still run.`, fix: { route: '/ai', bn: 'দেখুন', en: 'Review' } });
+      out.push({ key: 'ai-partial', severity: 'warn', bn: 'বুদ্ধির কিছু চাবিতে সমস্যা আছে', en: 'Some AI connections have problems', whyBn: `${bd(parts.join(' · '))}। বাকিগুলো চলছে।`, whyEn: `${partsEn.join(' · ')}. Others still run.`, fix: { route: '/ai', bn: 'দেখুন', en: 'Review' } });
     }
   }
 
   if (channels && !overviewError) {
     const tg = channels.telegram;
     if (channels.settings.telegram.enabled && !tg.configured) {
-      out.push({ key: 'tg-missing', severity: 'warn', bn: 'Telegram চালু আছে, কিন্তু বট নেই', en: 'Telegram is on but no bot', whyBn: 'বটের গোপন চাবি এখনো সহকারীর সিস্টেমে বসানো হয়নি। “দেখুন” চেপে ধাপগুলো অনুসরণ করুন।', whyEn: 'TELEGRAM_BOT_TOKEN is not set.', fix: { route: '/m/telegram', bn: 'দেখুন', en: 'Review' } });
+      out.push({ key: 'tg-missing', severity: 'warn', bn: 'Telegram চালু আছে, কিন্তু বট নেই', en: 'Telegram is on but no bot', whyBn: 'বটের গোপন চাবি এখনো সহকারীর কাছে বসানো হয়নি। “দেখুন” চেপে ধাপগুলো অনুসরণ করুন।', whyEn: 'TELEGRAM_BOT_TOKEN is not set.', fix: { route: '/m/telegram', bn: 'দেখুন', en: 'Review' } });
     } else if (tg.configured && (tg.error || tg.last_error)) {
       out.push({ key: 'tg-error', severity: 'warn', bn: 'Telegram সংযোগে সমস্যা আছে', en: 'Telegram problem', whyBn: tg.error || tg.last_error || '', whyEn: tg.error || tg.last_error || '', fix: { route: '/m/telegram', bn: 'দেখুন', en: 'Review' } });
     }

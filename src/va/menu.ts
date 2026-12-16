@@ -44,7 +44,7 @@ export const MENU: MenuSection[] = [
       { href: '/tasks', icon: 'checkbox-marked-circle-outline', bn: 'কাজ', en: 'Tasks', hintBn: 'আজকের তালিকা', hintEn: "Today's list" },
       { href: '/pending', icon: 'clipboard-list-outline', bn: 'বাকি কাজ', en: 'Pending', hintBn: 'যা যা বাকি, এক জায়গায়', hintEn: 'Everything still waiting, in one place' },
       { href: '/coex', icon: 'storefront-outline', bn: 'দোকান ও পেমেন্ট', en: 'Shop & payments', hintBn: 'হিসাব ও পণ্য', hintEn: 'Accounts and products' },
-      { href: '/rules', icon: 'robot-outline', bn: 'নিয়ম ও অবস্থা', en: 'Rules & status', hintBn: 'সব চালু/বন্ধ সুইচ ও মোড', hintEn: 'All on/off switch and modes' },
+      { href: '/rules', icon: 'robot-outline', bn: 'নিয়ম ও অবস্থা', en: 'Rules & status', hintBn: 'সব চালু/বন্ধ সুইচ ও ধরন', hintEn: 'All on/off switch and modes' },
     ],
   },
   modulesSection,
@@ -52,7 +52,7 @@ export const MENU: MenuSection[] = [
     key: 'settings', bn: 'সেটিং ও হিসাব', en: 'Settings & records',
     items: [
       { href: '/settings', icon: 'cog-outline', bn: 'সেটিংস', en: 'Settings', hintBn: 'পছন্দ ও সুরক্ষা', hintEn: 'Preferences and safety' },
-      { href: '/ai', icon: 'brain', bn: 'AI সংযোগ (চাবি)', en: 'AI connection (keys)', hintBn: 'বুদ্ধির সংযোগ', hintEn: 'The assistant’s brain' },
+      { href: '/ai', icon: 'brain', bn: 'সহকারীর বুদ্ধি (চাবি)', en: 'AI connection (keys)', hintBn: 'বুদ্ধির সংযোগ', hintEn: 'The assistant’s brain' },
       { href: '/health', icon: 'heart-pulse', bn: 'কিছু ঠিক নেই?', en: 'Something wrong?', hintBn: 'সমস্যা ঠিক করা', hintEn: 'Find and fix problems' },
       { href: '/setup', icon: 'shield-check-outline', bn: 'অনুমতি', en: 'Permissions', hintBn: 'ফোনের অনুমতি', hintEn: 'Phone permissions' },
       { href: '/vivo-setup', icon: 'cellphone-cog', bn: 'ফোনের সাজানো (Vivo)', en: 'Phone setup (Vivo)', hintBn: 'অ্যাপ যাতে বন্ধ না হয়', hintEn: 'So the app keeps running' },
@@ -76,10 +76,10 @@ export const MENU: MenuSection[] = [
   {
     key: 'advanced', bn: 'আরও সেটিং ও পরিচিতি', en: 'More settings & intro', folded: true,
     items: [
-      { href: '/routine', icon: 'calendar-clock', bn: 'সময়সূচি ও জায়গা', en: 'Routine & places', hintBn: 'কখন কোন মোড চলবে', hintEn: 'Which mode runs when' },
+      { href: '/routine', icon: 'calendar-clock', bn: 'সময়সূচি ও জায়গা', en: 'Routine & places', hintBn: 'কখন কোন অবস্থা চলবে', hintEn: 'Which mode runs when' },
       { href: '/simulate', icon: 'flask-outline', bn: 'উত্তর পরীক্ষা', en: 'Test a reply', hintBn: 'পাঠানোর আগে দেখে নিন', hintEn: 'See it before anything is sent' },
       { href: '/lock-setup', icon: 'cellphone-lock', bn: 'অ্যাপের তালা', en: 'App lock', hintBn: 'PIN দিয়ে সুরক্ষা', hintEn: 'Protected with a PIN' },
-      { href: '/login', icon: 'login', bn: 'লগইন', en: 'Sign in', hintBn: 'অ্যাকাউন্টে ঢুকুন', hintEn: 'Sign in to your account' },
+      { href: '/login', icon: 'login', bn: 'ঢোকা', en: 'Sign in', hintBn: 'অ্যাকাউন্টে ঢুকুন', hintEn: 'Sign in to your account' },
       { href: '/pair', icon: 'link-variant', bn: 'কোড দিয়ে যুক্ত করুন', en: 'Pair with a code', hintBn: 'নতুন ফোন যুক্ত করুন', hintEn: 'Connect a new phone' },
       { href: '/tour', icon: 'school-outline', bn: 'এক নজরে দেখুন', en: 'Quick tour', hintBn: 'ছোট্ট পরিচিতি', hintEn: 'A short introduction' },
       { href: '/about', icon: 'information-outline', bn: 'অ্যাপ সম্পর্কে', en: 'About', hintBn: 'তথ্য ও সংস্করণ', hintEn: 'Information and version' },

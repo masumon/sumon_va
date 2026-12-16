@@ -110,6 +110,121 @@ def lead_text(payload: dict) -> tuple[str, str]:
     return title[:255], "\n".join(lines)
 
 
+EVENT_TYPE = "abo_event"
+REALERT_AFTER = timedelta(hours=6)
+
+# Owner spec 2026-12-16 (chapter 3): every ABO event kind → (icon, Bangla name, badge colour, alert priority,
+# payload fields that identify it for de-duplication). Colours: red = needs you now (payment), yellow = look
+# when free, green = good news (order/booking). Priorities follow alerts.push_owner: 1 = urgent … 4 = quiet.
+EVENT_KINDS: dict[str, tuple[str, str, str, int, tuple[str, ...]]] = {
+    "order": ("🛒", "নতুন অর্ডার", "green", 4, ("order_no", "order_id")),
+    "pre_booking": ("📦", "নতুন প্রি-বুকিং", "green", 4, ("pre_booking_no", "booking_no", "order_no", "id")),
+    "booking": ("📅", "নতুন সেবা-বুকিং", "green", 4, ("booking_no", "booking_id", "id")),
+    "payment_match_needed": ("🔴", "টাকা এসেছে কিন্তু অর্ডারের সাথে মেলেনি — দেখে দিন", "red", 1,
+                             ("trx_id", "transaction_id", "order_no", "sms_id", "id")),
+    "low_stock": ("⚠️", "মজুত কমে গেছে", "yellow", 3, ("product_id", "slug", "sku", "product")),
+}
+UNKNOWN_KIND = ("ℹ️", "ABO থেকে নতুন খবর", "yellow", 4, ("id",))
+# Shown in plain Bangla on the phone; anything else in the payload is listed after these, never crashing.
+FIELD_NAMES: dict[str, str] = {
+    "order_no": "অর্ডার নম্বর", "pre_booking_no": "প্রি-বুকিং নম্বর", "booking_no": "বুকিং নম্বর",
+    "customer_name": "ক্রেতা", "name": "নাম", "phone": "ফোন", "customer_phone": "ফোন", "product": "পণ্য",
+    "product_name": "পণ্য", "service": "সেবা", "service_name": "সেবা", "quantity": "পরিমাণ", "qty": "পরিমাণ",
+    "total": "মোট", "amount": "টাকা", "advance": "অগ্রিম", "method": "মাধ্যম", "provider": "মাধ্যম",
+    "trx_id": "লেনদেন নম্বর", "transaction_id": "লেনদেন নম্বর", "sender": "পাঠিয়েছে", "stock": "বাকি মজুত",
+    "stock_quantity": "বাকি মজুত", "threshold": "সীমা", "date": "তারিখ", "time": "সময়", "address": "ঠিকানা",
+    "area": "এলাকা", "zone": "এলাকা", "status": "অবস্থা", "note": "নোট", "reason_bn": "কেন", "action_bn": "করণীয়",
+    "summary_bn": "সারাংশ", "message_bn": "খবর", "at": "সময়",
+}
+_SKIP_FIELDS = {"type", "token", "secret", "code", "otp", "password", "pin"}
+
+
+def utcnow_aware():
+    from datetime import datetime as _dt
+    return _dt.now(timezone.utc)
+
+
+def _when(value: object):
+    from datetime import datetime as _dt
+    try:
+        t = _dt.fromisoformat(str(value))
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def _color_of_alert(severity: str) -> str:
+    return "red" if severity == "critical" else "yellow"
+
+
+def event_kind(payload: dict) -> tuple[str, tuple[str, str, str, int, tuple[str, ...]]]:
+    kind = _s(payload.get("type"), 40).lower()
+    return kind, EVENT_KINDS.get(kind, UNKNOWN_KIND)
+
+
+def event_key(payload: dict) -> str:
+    """The identity of one event for de-duplication: the first known id field, else a hash of the payload."""
+    import hashlib
+    kind, (_i, _n, _c, _p, fields) = event_kind(payload)
+    for f in fields:
+        v = _s(payload.get(f), 120)
+        if v:
+            return f"{kind}:{f}:{v}"
+    raw = json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str)
+    return f"{kind}:hash:{hashlib.sha256(raw.encode()).hexdigest()[:24]}"
+
+
+def event_text(payload: dict) -> tuple[str, str]:
+    """(title, body) in plain Bangla for any ABO event; unknown fields are listed, never a crash."""
+    _kind, (icon, name, _c, _p, _f) = event_kind(payload)
+    who = _s(payload.get("customer_name") or payload.get("name"), 80)
+    what = _s(payload.get("product_name") or payload.get("product") or payload.get("service_name")
+              or payload.get("service"), 120)
+    head = " — ".join(x for x in (who, what) if x)
+    title = f"{icon} {name}" + (f" — {head}" if head else "")
+    lines = []
+    for k, v in payload.items():
+        if k in _SKIP_FIELDS or v in (None, "", [], {}):
+            continue
+        if isinstance(v, (dict, list)):
+            v = json.dumps(v, ensure_ascii=False, default=str)
+        lines.append(f"{FIELD_NAMES.get(k, k)}: {_s(v, 200)}")
+    return title[:255], "\n".join(lines[:14])
+
+
+async def _store_kind_event(db: AsyncSession, payload: dict) -> tuple[Notification, bool]:
+    """order / pre_booking / booking / payment_match_needed / low_stock / anything new ABO adds later.
+    The same event (same order/booking/transaction number) is never stored or told twice; a repeat refreshes
+    the row and is told again only after 6 hours (e.g. stock still low)."""
+    kind, (_i, _n, color, _p, _f) = event_kind(payload)
+    key = event_key(payload)
+    title, body = event_text(payload)
+    severity = {"red": "critical", "yellow": "warning"}.get(color, "info")
+    rows = (await db.execute(select(Notification).where(Notification.type == EVENT_TYPE,
+                                                        Notification.is_deleted == False))).scalars().all()  # noqa: E712
+    for row in rows:
+        meta = row.meta or {}
+        if meta.get("key") == key:
+            told = _when(meta.get("notified_at"))
+            again = told is None or utcnow_aware() - told >= REALERT_AFTER
+            if again or kind == "low_stock":
+                row.title, row.body = title, body or None
+                row.is_read, row.read_at = False, None
+                row.created_at = utcnow()
+            row.meta = {**meta, "payload": payload, "repeats": int(meta.get("repeats") or 1) + 1,
+                        **({"notified_at": utcnow_aware().isoformat()} if again else {})}
+            await db.commit()
+            await db.refresh(row)
+            return row, again
+    row = Notification(type=EVENT_TYPE, severity=severity, title=title, body=body or None,
+                       meta={"source": "abo", "kind": kind or "unknown", "key": key, "color": color, "repeats": 1,
+                             "payload": payload, "notified_at": utcnow_aware().isoformat()})
+    db.add(row)
+    await db.commit()
+    await db.refresh(row)
+    return row, True
+
+
 async def _store_event(db: AsyncSession, payload: dict) -> tuple[Notification | None, bool]:
     """Store one event in the notifications table with dedup. Returns (row, created_new).
 
@@ -126,7 +241,7 @@ async def _store_event(db: AsyncSession, payload: dict) -> tuple[Notification | 
                 return row, False
         title, body = lead_text(payload)
         row = Notification(type=LEAD_TYPE, severity="warning", title=title, body=body or None,
-                           meta={"source": "abo", "lead_id": lead_id, "payload": payload})
+                           meta={"source": "abo", "lead_id": lead_id, "payload": payload, "color": "yellow", "kind": "lead"})
         db.add(row)
         await db.commit()
         await db.refresh(row)
@@ -140,17 +255,25 @@ async def _store_event(db: AsyncSession, payload: dict) -> tuple[Notification | 
                              .order_by(Notification.created_at.desc()))).scalars().all()
     for row in rows:
         meta = row.meta or {}
-        if meta.get("automation") == key and meta.get("severity") == severity:
+        if meta.get("automation") == key:
+            # Owner spec 2026-12-16: one alert per automation, told again at most once in 6 hours; a warning that
+            # turns critical updates the same row (and, being worse, is told right away).
+            worse = severity == "critical" and meta.get("severity") != "critical"
             row.title, row.body = title, body or None
             row.severity = severity
             row.is_read, row.read_at = False, None
             row.created_at = utcnow()  # resurface: a persisting problem climbs back to the top
-            row.meta = {**meta, "payload": payload, "repeats": int(meta.get("repeats") or 1) + 1}
+            told = _when(meta.get("notified_at"))
+            again = worse or told is None or utcnow_aware() - told >= REALERT_AFTER
+            row.meta = {**meta, "severity": severity, "color": _color_of_alert(severity), "payload": payload,
+                        "repeats": int(meta.get("repeats") or 1) + 1,
+                        **({"notified_at": utcnow_aware().isoformat()} if again else {})}
             await db.commit()
             await db.refresh(row)
-            return row, False
+            return row, again
     row = Notification(type=ALERT_TYPE, severity=severity, title=title, body=body or None,
-                       meta={"source": "abo", "automation": key, "severity": severity, "repeats": 1, "payload": payload})
+                       meta={"source": "abo", "automation": key, "severity": severity, "repeats": 1, "payload": payload,
+                             "color": _color_of_alert(severity), "notified_at": utcnow_aware().isoformat()})
     db.add(row)
     await db.commit()
     await db.refresh(row)
@@ -263,8 +386,19 @@ async def abo_webhook(token: str, request: Request, background: BackgroundTasks,
         if not _s(payload.get("automation"), 80):
             return JSONResponse(status_code=400, content={"detail": "automation missing"})
         priority = PRIO_CRITICAL if payload.get("severity") == "critical" else PRIO_WARNING
+    elif payload.get("type") == "customer_otp":
+        # Chapter 7: the code goes straight to the customer's WhatsApp; it is never stored or logged.
+        from app.assistant import abo_link
+        result = await abo_link.deliver(db, payload)
+        return JSONResponse(status_code=200 if result.get("sent") else result.get("status", 502),
+                            content={"ok": bool(result.get("sent")), **{k: v for k, v in result.items() if k != "status"}})
     else:
-        return JSONResponse(status_code=400, content={"detail": "unknown event type"})
+        row, created = await _store_kind_event(db, payload)
+        if created:
+            _k, (_i, _n, _c, prio, _f) = event_kind(payload)
+            text = row.title + (f"\n{row.body}" if row.body else "")
+            background.add_task(_notify_owner_bg, text, prio)
+        return JSONResponse(status_code=200, content={"ok": True})
 
     row, created = await _store_event(db, payload)
     if created and row is not None:
@@ -284,7 +418,7 @@ async def abo_integration_status(_a: str = Depends(owner_or_device("wa.manage"))
     place it is ever shown), plus how much ABO has sent so far. The first call generates the token."""
     token = await wcfg.ensure_abo_webhook_token(db)
     base = settings.FRONTEND_URL.rstrip("/")
-    types = (ALERT_TYPE, LEAD_TYPE)
+    types = (ALERT_TYPE, LEAD_TYPE, EVENT_TYPE)
     total = (await db.execute(select(func.count()).select_from(Notification)
                               .where(Notification.type.in_(types), Notification.is_deleted == False))).scalar_one()  # noqa: E712
     unread = (await db.execute(select(func.count()).select_from(Notification)
@@ -301,3 +435,91 @@ async def abo_integration_status(_a: str = Depends(owner_or_device("wa.manage"))
         "unread": int(unread),
         "last_received_at": last.isoformat() if last else None,
     })
+
+
+# ── Owner spec 2026-12-16: the "ABO বিজ্ঞপ্তি" inbox, the kill switch, the keys, actions and connection state ──
+# All under /admin/wa/ (the phone bridge's allow-list) and owner/device-only. Tokens are never returned.
+
+_ALL_TYPES = (ALERT_TYPE, LEAD_TYPE, EVENT_TYPE)
+
+
+def _event_out(n: Notification) -> dict:
+    meta = n.meta or {}
+    color = meta.get("color") or ("red" if n.severity == "critical" else "yellow")
+    created = n.created_at.replace(tzinfo=timezone.utc) if n.created_at and n.created_at.tzinfo is None else n.created_at
+    return {"id": str(n.id), "kind": meta.get("kind") or ("lead" if n.type == LEAD_TYPE else "alert"),
+            "color": color, "title": n.title, "body": n.body or "", "read": bool(n.is_read),
+            "repeats": int(meta.get("repeats") or 1), "at": created.isoformat() if created else None}
+
+
+@router.get("/admin/wa/integrations/abo/events", response_model=ApiResponse)
+async def abo_events(limit: int = 60, _a: str = Depends(owner_or_device("wa.manage")),
+                     db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(Notification).where(Notification.type.in_(_ALL_TYPES),
+                                                        Notification.is_deleted == False)  # noqa: E712
+                             .order_by(Notification.created_at.desc()).limit(max(1, min(limit, 200))))).scalars().all()
+    return ApiResponse(data={"items": [_event_out(n) for n in rows]})
+
+
+@router.post("/admin/wa/integrations/abo/events/read", response_model=ApiResponse)
+async def abo_events_read(_a: str = Depends(owner_or_device("wa.manage")), db: AsyncSession = Depends(get_db)):
+    rows = (await db.execute(select(Notification).where(Notification.type.in_(_ALL_TYPES),
+                                                        Notification.is_read == False))).scalars().all()  # noqa: E712
+    for n in rows:
+        n.is_read, n.read_at = True, utcnow()
+    await db.commit()
+    return ApiResponse(data={"read": len(rows)})
+
+
+@router.get("/admin/wa/integrations/abo/link", response_model=ApiResponse)
+async def abo_link_status(check: bool = False, _a: str = Depends(owner_or_device("wa.manage")),
+                          db: AsyncSession = Depends(get_db)):
+    """Connection state for the page. `check=1` (sent once when the owner opens the page) adds ONE look at ABO."""
+    from app.assistant import abo_link
+    st = await abo_link.state(db)
+    keys = await wcfg.get_abo_secrets(db)
+    last_event = (await db.execute(select(func.max(Notification.created_at))
+                                   .where(Notification.type.in_(_ALL_TYPES)))).scalar_one()
+    if last_event is not None and last_event.tzinfo is None:
+        last_event = last_event.replace(tzinfo=timezone.utc)
+    sms_status = st.get("last_sms_status") or ""
+    act_res = st.get("last_action_result") or ""
+    return ApiResponse(data={
+        "stopped": await abo_link.is_stopped(db),
+        "keys": {"sms": bool(settings.ABO_SMS_TOKEN or keys.get("sms_token")),
+                 "actions": bool(settings.ABO_VA_ACTIONS_TOKEN or keys.get("actions_token"))},
+        "last_event_at": last_event.isoformat() if last_event else None,
+        "last_sms_at": st.get("last_sms_at"),
+        "last_sms_text": abo_link.SMS_STATUS_BN.get(sms_status, ""),
+        "sms_counts": st.get("sms_counts") or {},
+        "waiting_sms": len(await abo_link._queue(db)),
+        "last_action_at": st.get("last_action_at"),
+        "last_action_text": abo_link.ACTION_RESULT_BN.get(act_res, ""),
+        "last_otp_at": st.get("last_otp_at"),
+        "last_otp_ok": st.get("last_otp_ok"),
+        "reachable": (await abo_link.reachable(db)) if check else None,
+        "audit": list(reversed((st.get("audit") or [])[-30:])),
+    })
+
+
+@router.post("/admin/wa/integrations/abo/stop", response_model=ApiResponse)
+async def abo_link_stop(body: dict, _a: str = Depends(owner_or_device("wa.manage")), db: AsyncSession = Depends(get_db)):
+    from app.assistant import abo_link
+    await abo_link.set_stopped(db, bool(body.get("stopped")))
+    return ApiResponse(data={"stopped": await abo_link.is_stopped(db)})
+
+
+@router.post("/admin/wa/integrations/abo/keys", response_model=ApiResponse)
+async def abo_link_keys(body: dict, _a: str = Depends(owner_or_device("wa.manage")), db: AsyncSession = Depends(get_db)):
+    """Save the SMS / actions keys (encrypted). Only "is set" comes back — the key itself is never shown again."""
+    patch = {k: _s(body.get(k), 600) for k in ("sms_token", "actions_token") if _s(body.get(k), 600)}
+    data = await wcfg.save_abo_secrets(db, patch) if patch else await wcfg.get_abo_secrets(db)
+    return ApiResponse(data={"sms": bool(data.get("sms_token")), "actions": bool(data.get("actions_token"))})
+
+
+@router.post("/admin/wa/integrations/abo/action", response_model=ApiResponse)
+async def abo_link_action(body: dict, _a: str = Depends(owner_or_device("wa.manage")), db: AsyncSession = Depends(get_db)):
+    from app.assistant import abo_link
+    action = _s(body.get("action"), 40)
+    data = body.get("data") if isinstance(body.get("data"), dict) else {}
+    return ApiResponse(data=await abo_link.act(db, action, data))

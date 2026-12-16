@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     # ABO integration (read-only, off unless both are set): see docs/TRANSFER.md
     ABO_API_BASE: str = ""
     ABO_INTEGRATION_TOKEN: str = ""
+    ABO_SMS_TOKEN: str = ""  # X-ABO-SMS-Token for /payment-sms/forward (owner spec 2026-12-16 ch. 5)
+    ABO_VA_ACTIONS_TOKEN: str = ""  # Bearer for /va/actions (ch. 4)
     VA_INTEGRATION_TOKEN: str = ""  # token the ABO admin tab uses to call THIS server
     ADMIN_PASSWORD: str = ""
 

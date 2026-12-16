@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { router } from 'expo-router';
 import { AppText as Text, AppTextInput } from '../src/ui/AppText';
 import { AppBadge } from '../src/ui/AppSurface';
 import { AppIcon } from '../src/ui/AppIcon';
@@ -69,7 +70,7 @@ export default function CallLogScreen() {
                   try { if (it.at) when = formatBangladeshDateTime(it.at, language); } catch { /* keep raw */ }
                   const ch = bn ? (CH_BN[it.channel] ?? 'অন্য মাধ্যম') : it.channel;
                   return (
-                    <View key={`${it.at}-${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                    <Pressable key={`${it.at}-${i}`} accessibilityRole="button" accessibilityLabel={it.name} onPress={() => router.push({ pathname: '/inbox', params: { view: 'all' } } as never)} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12 }, pressed && { opacity: 0.7 }]}>
                       <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
                         <AppIcon name={it.missed ? 'phone-missed' : 'phone-outline'} size={24} color={it.missed ? colors.danger : colors.primary} />
                       </View>
@@ -80,7 +81,7 @@ export default function CallLogScreen() {
                         </Text>
                       </View>
                       <AppBadge tone={it.missed ? 'danger' : 'success'} label={it.missed ? (bn ? 'মিসড' : 'Missed') : (bn ? 'কথা হয়েছে' : 'Answered')} />
-                    </View>
+                    </Pressable>
                   );
                 })}
               </View>

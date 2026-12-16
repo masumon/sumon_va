@@ -173,7 +173,7 @@ export default function InboxScreen() {
           style={({ pressed }) => [{ ...chip(false), backgroundColor: colors.primaryTint, borderColor: colors.primary, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
         >
           <AppIcon name="auto-fix" size={14} color={colors.primary} />
-          <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>{bn ? 'AI দিয়ে সাজান' : 'AI Organize'}</Text>
+          <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>{bn ? 'সহকারী দিয়ে সাজান' : 'AI Organize'}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"

@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import * as Clipboard from 'expo-clipboard';
 import { Pressable, View } from 'react-native';
+import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { Card, Field, FormBar, MoreBox, ToggleRow, useKit } from '../src/ui/AppKit';
@@ -52,7 +53,7 @@ function CallSettingsForm({ bn, line, cl, onSaved }: { bn: boolean; line: CallLi
     try {
       const r = await va.connectCallLine();
       onSaved();
-      showSnackbar(r.ok ? (bn ? 'লাইন সহকারীর সিস্টেমে যুক্ত হয়েছে' : 'Line connected') : (r.note || (bn ? 'লাইন যুক্ত হয়নি' : 'Not connected')), r.ok ? 'success' : 'info');
+      showSnackbar(r.ok ? (bn ? 'লাইন সহকারীর সাথে যুক্ত হয়েছে' : 'Line connected') : (r.note || (bn ? 'লাইন যুক্ত হয়নি' : 'Not connected')), r.ok ? 'success' : 'info');
     } catch (e) {
       showSnackbar(e instanceof Error ? e.message : '', errTone(e));
     }
@@ -62,19 +63,19 @@ function CallSettingsForm({ bn, line, cl, onSaved }: { bn: boolean; line: CallLi
     <>
       <View style={{ gap: 10, marginTop: 8 }}>
         <Field label={bn ? 'নম্বর' : 'Number'} value={number} onChangeText={setNumber} keyboardType="phone-pad" />
-        <Field label={bn ? 'Brilliant লাইনের ঠিকানা (SIP)' : 'Brilliant line address (SIP)'} value={sipServer} onChangeText={setSipServer} placeholder="sip.brilliant.com.bd" />
-        <Field label={bn ? 'Brilliant লাইনের নাম (SIP ব্যবহারকারীর নাম)' : 'Brilliant line name (SIP username)'} value={sipUser} onChangeText={setSipUser} />
-        <Field label={bn ? 'Brilliant লাইনের পাসওয়ার্ড (SIP)' : 'Brilliant line password (SIP)'} value={sipPass} onChangeText={setSipPass} secure autofill="password" hint={cl?.sip_set ? (bn ? 'আগে দেওয়া আছে — বদলাতে চাইলে নতুনটা লিখুন' : 'Already saved — type a new one only to change it') : undefined} />
-        <Field label={bn ? 'কল চালানোর ঠিকানা (LiveKit)' : 'Call service address (LiveKit)'} value={lkUrl} onChangeText={setLkUrl} placeholder="wss://…" />
-        <Field label={bn ? 'কল চালানোর চাবি (LiveKit)' : 'Call service key (LiveKit)'} value={lkKey} onChangeText={setLkKey} secure hint={bn ? 'চাবি লেখার সময় দেখা যাবে না।' : 'The key stays hidden while you type.'} />
-        <Field label={bn ? 'কল চালানোর গোপন চাবি (LiveKit)' : 'Call service secret (LiveKit)'} value={lkSecret} onChangeText={setLkSecret} secure autofill="password" hint={cl?.livekit_set ? (bn ? 'আগে দেওয়া আছে — বদলাতে চাইলে নতুনটা লিখুন' : 'Already saved — type a new one only to change it') : undefined} />
+        <Field label={bn ? 'লাইনের ঠিকানা' : 'Brilliant line address (SIP)'} value={sipServer} onChangeText={setSipServer} placeholder="sip.brilliant.com.bd" />
+        <Field label={bn ? 'লাইনের নাম' : 'Brilliant line name (SIP username)'} value={sipUser} onChangeText={setSipUser} />
+        <Field label={bn ? 'লাইনের পাসওয়ার্ড' : 'Brilliant line password (SIP)'} value={sipPass} onChangeText={setSipPass} secure autofill="password" hint={cl?.sip_set ? (bn ? 'আগে দেওয়া আছে — বদলাতে চাইলে নতুনটা লিখুন' : 'Already saved — type a new one only to change it') : undefined} />
+        <Field label={bn ? 'কল চালানোর ঠিকানা' : 'Call service address (LiveKit)'} value={lkUrl} onChangeText={setLkUrl} placeholder="wss://…" />
+        <Field label={bn ? 'কল চালানোর চাবি' : 'Call service key (LiveKit)'} value={lkKey} onChangeText={setLkKey} secure hint={bn ? 'চাবি লেখার সময় দেখা যাবে না।' : 'The key stays hidden while you type.'} />
+        <Field label={bn ? 'কল চালানোর গোপন চাবি' : 'Call service secret (LiveKit)'} value={lkSecret} onChangeText={setLkSecret} secure autofill="password" hint={cl?.livekit_set ? (bn ? 'আগে দেওয়া আছে — বদলাতে চাইলে নতুনটা লিখুন' : 'Already saved — type a new one only to change it') : undefined} />
       </View>
       <FormBar onCancel={onSaved} onSave={saveCall} saving={savingCall} saveLabel={bn ? 'কল সেটিং রাখুন' : 'Save call settings'} cancelLabel={bn ? 'বাতিল' : 'Cancel'} />
       {cl ? (
         <View style={{ gap: 4, marginTop: 6 }}>
           <Text style={{ lineHeight: 22 }}>{cl.sip_set ? '✓' : '○'} {bn ? 'Brilliant লাইনের তথ্য দেওয়া হয়েছে' : 'Brilliant line details saved'}</Text>
           <Text style={{ lineHeight: 22 }}>{cl.livekit_set ? '✓' : '○'} {bn ? 'কল চালানোর তথ্য দেওয়া হয়েছে' : 'Call service details saved'}</Text>
-          <Text style={{ lineHeight: 22 }}>{cl.trunk_connected ? '✓' : '○'} {bn ? 'লাইন সহকারীর সিস্টেমে যুক্ত' : 'Line connected'}</Text>
+          <Text style={{ lineHeight: 22 }}>{cl.trunk_connected ? '✓' : '○'} {bn ? 'লাইন সহকারীর সাথে যুক্ত' : 'Line connected'}</Text>
           {cl.missing.length ? <Text style={{ lineHeight: 22, opacity: 0.8 }}>{bn ? 'কিছু তথ্য এখনো বাকি আছে — ওপরের ঘরগুলো পূরণ করুন।' : 'Some details are still missing — fill in the boxes above.'}</Text> : null}
         </View>
       ) : null}
@@ -192,9 +193,9 @@ export default function MasterPlanScreen() {
           </Card>
 
           {b ? (
-            <Card icon="brain" title={bn ? `সহকারীর মূল বুদ্ধি (${num(b.agents_count, true)}টি সহায়ক)` : `Central brain (${b.agents_count} helpers)`}>
+            <Card icon="brain" title={bn ? `সহকারীর মূল বুদ্ধি (${num(b.agents_count, true)}টি সহায়ক)` : `Central brain (${b.agents_count} helpers)`} onPress={() => router.push('/rules' as never)}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-                <AppBadge label={b.emergency_stop ? (bn ? 'জরুরি বন্ধ চালু আছে' : 'Emergency stop is on') : (b.enabled ? (bn ? 'সহকারী সচল আছে' : 'Assistant is active') : (bn ? 'নিরাপদ মোডে আছে' : 'Safe mode'))} tone={b.emergency_stop ? 'danger' : b.enabled ? 'success' : 'warning'} />
+                <AppBadge label={b.emergency_stop ? (bn ? 'জরুরি বন্ধ চালু আছে' : 'Emergency stop is on') : (b.enabled ? (bn ? 'সহকারী সচল আছে' : 'Assistant is active') : (bn ? 'নিরাপদে চলছে' : 'Safe mode'))} tone={b.emergency_stop ? 'danger' : b.enabled ? 'success' : 'warning'} />
                 <AppBadge label={bn ? `চালু সুইচ ${num(b.switches_on, true)}/${num(b.switches_total, true)}` : `Switches ${b.switches_on}/${b.switches_total}`} tone="primary" />
                 <AppBadge label={bn ? 'পরিবার সবার আগে' : 'Family first'} tone="neutral" />
               </View>
@@ -239,7 +240,7 @@ export default function MasterPlanScreen() {
             </Card>
           ) : null}
 
-          <Card icon="forum-outline" title={bn ? 'মাধ্যমে নিজে উত্তর' : 'Automatic replies by way'}>
+          <Card icon="forum-outline" title={bn ? 'মাধ্যমে নিজে উত্তর' : 'Automatic replies by way'} onPress={() => router.push('/channels' as never)}>
             <ToggleRow icon="send-outline" label={bn ? 'Telegram-এ নিজে উত্তর' : 'Telegram: replies by itself'} hint={bn ? 'চালু: Telegram বার্তার উত্তর সহকারী নিজে পাঠাবে। বন্ধ: শুধু আপনাকে জানাবে।' : 'When on, the assistant answers Telegram messages itself.'} value={tgAuto} onChange={(v) => void savePatch({ channels: { telegram: { enabled: true, auto: v } } })} />
             <ToggleRow icon="message-text-outline" label={bn ? 'SMS-এ নিজে উত্তর' : 'SMS: replies by itself'} hint={bn ? 'চালু: সাধারণ SMS-এর উত্তর নিজে পাঠাবে (ব্যাংক/OTP SMS-এ কখনো নয়)। বন্ধ: শুধু জমা রাখবে।' : 'When on, the assistant answers ordinary SMS itself (never bank/OTP SMS).'} value={smsAuto} onChange={(v) => void savePatch({ channels: { device: { enabled: true, auto_sms: v } } })} />
             <Text style={{ fontSize: 12.5, lineHeight: 19, color: colors.textSecondary, marginTop: 4 }}>
@@ -249,12 +250,12 @@ export default function MasterPlanScreen() {
             </Text>
           </Card>
 
-          <Card icon="phone-outline" title={bn ? 'কলের ব্যবস্থা (Brilliant লাইন)' : 'Call setup (Brilliant line)'}>
+          <Card icon="phone-outline" title={bn ? 'কলের লাইন' : 'Call setup (Brilliant line)'}>
             <ToggleRow icon="phone-outline" label={bn ? 'সরাসরি কল চালু' : 'Live calls on'} hint={bn ? 'এই সুইচ চালু না থাকলে কোনো কল হবে না — সব তথ্য দেওয়া থাকলেও।' : 'No call happens while this switch is off, even with every detail saved.'} value={liveCallOn} onChange={(v) => void savePatch({ master_plan: { live_call: v } })} />
-            <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (কলের লাইন ও সহকারীর সিস্টেম সেটিং)' : 'Show more details (call line & assistant setup)'}>
+            <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (কলের লাইন ও সহকারীর সেটিং)' : 'Show more details (call line & assistant setup)'}>
               <Text style={{ lineHeight: 22, opacity: 0.85 }}>
                 {bn
-                  ? 'কী করবেন: Brilliant থেকে পাওয়া তথ্য নিচে বসান। এই লাইন সহকারীর সিস্টেমে থাকে — Brilliant অ্যাপ বন্ধ থাকলেও, ফোন বন্ধ থাকলেও এই নম্বরে কল এলে সহকারী ধরবে ও কথা বলবে।'
+                  ? 'কী করবেন: Brilliant থেকে পাওয়া তথ্য নিচে বসান। এই লাইন সহকারীর কাছেই থাকে — Brilliant অ্যাপ বন্ধ থাকলেও, ফোন বন্ধ থাকলেও এই নম্বরে কল এলে সহকারী ধরবে ও কথা বলবে।'
                   : 'This line lives in the assistant system — even with the Brilliant app closed and the phone off, calls to this number are answered by the secretary. Paste the SIP details from Brilliant below.'}
               </Text>
               {c ? <CallSettingsForm key={`${c.call_line?.number ?? ''}|${c.call_line?.sip_server ?? ''}|${cl?.trunk_id ?? ''}`} bn={bn} line={c.call_line ?? {}} cl={cl} onSaved={reloadAll} /> : null}
@@ -279,28 +280,28 @@ export default function MasterPlanScreen() {
             <>
               <AboIntegrationCard bn={bn} />
 
-              <Card icon="check-circle-outline" title={bn ? `চালু আছে (${num(on.length, true)}টি)` : `On (${on.length})`}>
+              <Card icon="check-circle-outline" title={bn ? `চালু আছে (${num(on.length, true)}টি)` : `On (${on.length})`} onPress={() => router.push('/rules' as never)}>
                 <View style={{ gap: 8 }}>
                   {on.map((s) => (
                     <Text key={s.name} style={{ lineHeight: 22 }}>✓ {s.note}</Text>
                   ))}
                 </View>
               </Card>
-              <Card icon="pause-circle-outline" title={bn ? 'তৈরি, কিন্তু বন্ধ (আপনি চালু করলে চলবে)' : 'Ready but off (you switch these on)'}>
+              <Card icon="pause-circle-outline" title={bn ? 'তৈরি, কিন্তু বন্ধ (আপনি চালু করলে চলবে)' : 'Ready but off (you switch these on)'} onPress={() => router.push('/rules' as never)}>
                 <View style={{ gap: 8 }}>
                   {off.map((s) => (
                     <Text key={s.name} style={{ lineHeight: 22, opacity: 0.85 }}>○ {s.note}</Text>
                   ))}
                   <Text style={{ opacity: 0.7, lineHeight: 22 }}>
                     {bn
-                      ? `সরাসরি কল: সুইচ ${d.live_call.switch_on ? 'চালু' : 'বন্ধ'} · সহকারীর সিস্টেমের তথ্য ${d.live_call.env_ready ? 'ঠিক আছে' : 'এখনো বাকি আছে'}`
-                      : `Live calls: switch ${d.live_call.switch_on ? 'on' : 'off'} · assistant details ${d.live_call.env_ready ? 'ready' : `missing: ${d.live_call.missing_env.join(', ')}`}`}
+                      ? `সরাসরি কল: সুইচ ${d.live_call.switch_on ? 'চালু' : 'বন্ধ'} · সহকারীর দিকের তথ্য ${d.live_call.env_ready ? 'ঠিক আছে' : 'এখনো বাকি আছে'}`
+                      : `Live calls: switch ${d.live_call.switch_on ? 'on' : 'off'} · assistant details ${d.live_call.env_ready ? 'ready' : 'still missing'}`}
                   </Text>
                 </View>
               </Card>
             </>
           ) : null}
-          <Card icon="mosque" title={bn ? 'আজকের নামাজের সময়' : "Today's prayer times"}>
+          <Card icon="mosque" title={bn ? 'আজকের নামাজের সময়' : "Today's prayer times"} onPress={() => router.push('/routine' as never)}>
             <View style={{ gap: 6 }}>
               {Object.entries(d.prayer_today.times).map(([k, v]) => (
                 <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 2 }}>
@@ -345,7 +346,7 @@ export default function MasterPlanScreen() {
                 {audit.data?.verified ? '✓' : '⚠'} {bn ? `বদলানো যায় না এমন হিসাবের খাতা (${num(audit.data?.total ?? 0, true)}টি লেখা)` : `Tamper-proof record (${audit.data?.total ?? 0} entries)`}
               </Text>
               <Pressable onPress={() => void va.mintMissionSession().then((r) => setMcToken(r.token)).catch((e) => showSnackbar(e instanceof Error ? e.message : '', errTone(e)))} style={({ pressed }) => [{ marginTop: 6, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 999, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.borderStrong }, pressed && { opacity: 0.85 }]}>
-                <Text style={{ fontWeight: '600' }}>{bn ? '১৫ মিনিটের ওয়েব লগইন কোড নিন' : 'Get a 15-minute web sign-in code'}</Text>
+                <Text style={{ fontWeight: '600' }}>{bn ? '১৫ মিনিটের ওয়েবে ঢোকার কোড নিন' : 'Get a 15-minute web sign-in code'}</Text>
               </Pressable>
               {mcToken ? <Text selectable style={{ fontSize: 12, opacity: 0.85 }}>{mcToken}</Text> : null}
               <Pressable onPress={() => void speakBriefing(`${d.identity}। চালু আছে ${on.length}টি সুবিধা। আজকের নামাজ ${d.prayer_today.in_prayer ? (PRAYER_BN[d.prayer_today.in_prayer] ?? d.prayer_today.in_prayer) : 'স্বাভাবিক সময়'}।`, true)} style={({ pressed }) => [{ marginTop: 4, minHeight: 48, justifyContent: 'center', alignItems: 'center', borderRadius: 999, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.borderStrong }, pressed && { opacity: 0.85 }]}>

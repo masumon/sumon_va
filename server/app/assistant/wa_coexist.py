@@ -35,6 +35,22 @@ OWNER_TAKEOVER_HOLD_HOURS = 12.0  # ONE "owner took over" semantic — webhook e
 MEDIA_STORAGE_ENABLED_DEFAULT = False  # Supabase Storage upload stays OFF until the owner sets up a bucket
 
 
+CUSTOMER_HOLD_HOURS = 24.0 * 3650  # "until the owner taps 'give back to the assistant'" (owner spec 2026-12-16, ch. 6)
+
+
+def takeover_hours(contact: Any, cfg: dict[str, Any] | None, default_hours: float) -> float:
+    """How long the assistant stays quiet after the owner answered a chat himself.
+
+    Owner spec 2026-12-16 (human takeover): in a CUSTOMER chat the assistant stays off until the owner turns it back on
+    ("আবার সহকারীকে দিন" on the chat page); every other chat keeps the timed hold (12 h by default). Switch:
+    cfg["coex"]["customer_hold_until_resume"] (default on)."""
+    on = bool(((cfg or {}).get("coex") or {}).get("customer_hold_until_resume", True))
+    customer = (getattr(contact, "category", None) or "") in ("business", "customer") and not getattr(contact, "is_family", False)
+    if on and customer:
+        return CUSTOMER_HOLD_HOURS
+    return max(0.1, float(default_hours or OWNER_TAKEOVER_HOLD_HOURS))
+
+
 def media_storage_enabled(cfg: dict[str, Any] | None) -> bool:
     """Local-default switch (read via the existing settings accessor; wa_config.py untouched):
     True only when the owner explicitly turned media storage on in cfg["coex"]["media_storage"]."""

@@ -71,7 +71,7 @@ export default function OnDeviceScreen() {
         showSnackbar(installFailBn(res.code), 'danger');
       }
     } catch {
-      showSnackbar(bn ? 'নামানো যায়নি — ইন্টারনেট দেখে আবার চাপুন। আগের বসানো মডেল যেমন ছিল তেমনই আছে।' : 'Download failed — check internet and tap again.', 'danger');
+      showSnackbar(bn ? 'নামানো যায়নি — ইন্টারনেট দেখে আবার চাপুন। আগের বসানো ধরন যেমন ছিল তেমনই আছে।' : 'Download failed — check internet and tap again.', 'danger');
     } finally {
       setBusy(false);
       setStep('idle');
@@ -103,7 +103,7 @@ export default function OnDeviceScreen() {
       const took = bn ? `\n\n(সময় লেগেছে ${bnNum(String(secs))} সেকেন্ড)` : `\n\n(took ${secs} s)`;
       setAnswer((text || (bn ? '(কোনো উত্তর আসেনি — আবার চেষ্টা করুন)' : '(no answer — try again)')) + took);
     } catch {
-      setAnswer(bn ? 'ছোট AI এই মুহূর্তে উত্তর দিতে পারেনি — আবার চেষ্টা করুন।' : 'The small AI could not answer right now — try again.');
+      setAnswer(bn ? 'ফোনের নিজের সহকারী এই মুহূর্তে উত্তর দিতে পারেনি — আবার চেষ্টা করুন।' : 'The small AI could not answer right now — try again.');
     } finally {
       setThinking(false);
     }
@@ -114,7 +114,7 @@ export default function OnDeviceScreen() {
     await closeModel();
     await removeModel(db);
     await writeBoolPref(db, PREF_ONDEVICE_ENABLED, false);
-    showSnackbar(bn ? 'ছোট AI মুছে জায়গা খালি করা হয়েছে' : 'Small AI removed', 'success');
+    showSnackbar(bn ? 'ফোনের নিজের সহকারী মুছে জায়গা খালি করা হয়েছে' : 'Small AI removed', 'success');
     await refresh();
   };
 
@@ -122,11 +122,11 @@ export default function OnDeviceScreen() {
   const freeGb = device ? bnNum((device.freeStorage / GB).toFixed(1)) : null;
 
   return (
-    <Page title={bn ? 'ফোনের ছোট AI' : 'On-phone small AI'} subtitle={bn ? 'ইন্টারনেট ছাড়াও ফোনের ভেতরে চলে' : 'Runs inside the phone, even offline'} back={bn ? 'আরও' : 'More'}>
+    <Page title={bn ? 'ফোনের নিজের সহকারী' : 'On-phone small AI'} subtitle={bn ? 'ইন্টারনেট ছাড়াও ফোনের ভেতরে চলে' : 'Runs inside the phone, even offline'} back={bn ? 'আরও' : 'More'}>
       {!llama ? (
         <Card icon="information-outline" title={bn ? 'নতুন অ্যাপ লাগবে' : 'New app needed'}>
           <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textPrimary }}>
-            {bn ? 'এই অ্যাপে ছোট AI চালানোর অংশ নেই। নতুন অ্যাপটি বসালে এখান থেকেই এক চাপে নামানো যাবে।' : 'This app version cannot run the small AI. Install the new app, then download it here with one tap.'}
+            {bn ? 'এই অ্যাপে ফোনের নিজের সহকারী চালানোর অংশ নেই। নতুন অ্যাপটি বসালে এখান থেকেই এক চাপে নামানো যাবে।' : 'This app version cannot run the small AI. Install the new app, then download it here with one tap.'}
           </Text>
         </Card>
       ) : null}
@@ -156,7 +156,7 @@ export default function OnDeviceScreen() {
           </View>
           {answer ? <Text style={{ fontSize: 14, lineHeight: 22, marginTop: 10, color: colors.textPrimary }}>{answer}</Text> : null}
           <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 8 }}>
-            {bn ? 'ছোট AI-এর লেখা শুধু খসড়া — কাউকে নিজে থেকে পাঠায় না। ইন্টারনেট না থাকলে চ্যাটের "AI লেখক" এটা দিয়েই খসড়া বানাবে।' : 'The small AI only drafts — it never sends by itself. Offline, the chat "AI writer" drafts with it.'}
+            {bn ? 'ফোনের নিজের সহকারীর লেখা শুধু খসড়া — কাউকে নিজে থেকে পাঠায় না। ইন্টারনেট না থাকলে চ্যাটের "সহকারী লেখক" এটা দিয়েই খসড়া বানাবে।' : 'The small AI only drafts — it never sends by itself. Offline, the chat "AI writer" drafts with it.'}
           </Text>
           <View style={{ marginTop: 10 }}>
             <AppButton variant="secondary" icon="trash-can-outline" label={bn ? 'মুছে জায়গা খালি করুন' : 'Remove and free space'} onPress={() => setConfirmDelete(true)} />
@@ -180,7 +180,7 @@ export default function OnDeviceScreen() {
             />
           </View>
           <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 6 }}>
-            {bn ? 'ওয়াই-ফাইয়ে নামানো ভালো। নামানো শেষে ফাইলটি পুরো মিলিয়ে দেখা হয়, তারপর নিজে থেকেই চালু হয়। মাঝপথে থামলে আবার চাপ দিন — নতুন করে নামবে, আগের বসানো মডেল নষ্ট হবে না।' : 'Wi-Fi is best. After download the file is fully checked, then it turns on by itself.'}
+            {bn ? 'ওয়াই-ফাইয়ে নামানো ভালো। নামানো শেষে ফাইলটি পুরো মিলিয়ে দেখা হয়, তারপর নিজে থেকেই চালু হয়। মাঝপথে থামলে আবার চাপ দিন — নতুন করে নামবে, আগের বসানো ধরন নষ্ট হবে না।' : 'Wi-Fi is best. After download the file is fully checked, then it turns on by itself.'}
           </Text>
         </Card>
       ) : null}
@@ -188,12 +188,12 @@ export default function OnDeviceScreen() {
       {!best ? (
         <Card icon="alert-circle-outline" title={bn ? 'এই ফোনে জায়গা বা RAM কম' : 'Not enough space or RAM'}>
           <Text style={{ fontSize: 13, lineHeight: 19, color: colors.textPrimary }}>
-            {bn ? 'কোনো মডেলই এখন এই ফোনে ধরবে না। ফোনে কিছু জায়গা খালি করে আবার এই পাতা খুলুন।' : 'No model fits this phone right now. Free some space and open this page again.'}
+            {bn ? 'কোনো ধরনই এখন এই ফোনে ধরবে না। ফোনে কিছু জায়গা খালি করে আবার এই পাতা খুলুন।' : 'No model fits this phone right now. Free some space and open this page again.'}
           </Text>
         </Card>
       ) : null}
 
-      <Card icon="format-list-bulleted" title={bn ? 'সব মডেল — কোনটা কীসের জন্য ভালো' : 'All models — what each is good for'}>
+      <Card icon="format-list-bulleted" title={bn ? 'সব ধরন — কোনটা কীসের জন্য ভালো' : 'All models — what each is good for'}>
         {MODEL_CATALOG.map((m) => {
           const fit = modelFits(m, device);
           const isBest = best?.id === m.id;
@@ -227,7 +227,7 @@ export default function OnDeviceScreen() {
         visible={confirmDelete}
         danger
         icon="trash-can-outline"
-        title={bn ? 'ছোট AI মুছবেন?' : 'Remove the small AI?'}
+        title={bn ? 'ফোনের নিজের সহকারী মুছবেন?' : 'Remove the small AI?'}
         description={bn ? 'পরে আবার এক চাপে নামানো যাবে।' : 'You can download it again later with one tap.'}
         cancelLabel={bn ? 'না' : 'No'}
         confirmLabel={bn ? 'মুছুন' : 'Remove'}

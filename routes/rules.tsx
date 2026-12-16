@@ -84,7 +84,7 @@ export default function RulesScreen() {
             icon="robot-outline"
             eyebrow={bn ? 'আমার অবস্থা ও নিয়ম' : 'My status & rules'}
             title={c.enabled ? (bn ? 'সহকারী সচল আছে' : 'Assistant is on') : (bn ? 'সহকারী বন্ধ আছে' : 'Assistant is off')}
-            subtitle={c.enabled ? (c.mode === 'auto' ? (bn ? 'এখনকার মোড: নিজে উত্তর দেবে' : 'Mode: replies by itself') : (bn ? 'এখনকার মোড: শুধু খসড়া বানাবে' : 'Mode: drafts only')) : (bn ? 'বার্তা শুধু বার্তার বাক্সে জমা হবে' : 'Messages only collect in your messages')}
+            subtitle={c.enabled ? (c.mode === 'auto' ? (bn ? 'এখন সহকারী: নিজে উত্তর দেবে' : 'Mode: replies by itself') : (bn ? 'এখন সহকারী: শুধু খসড়া বানাবে' : 'Mode: drafts only')) : (bn ? 'বার্তা শুধু বার্তার বাক্সে জমা হবে' : 'Messages only collect in your messages')}
           >
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Pressable
@@ -129,13 +129,13 @@ export default function RulesScreen() {
             <>
               <Card icon="toggle-switch-outline" title={bn ? 'কীভাবে উত্তর যাবে' : 'How it replies'}>
                 {!c.enabled ? (
-                  <InfoHint text={bn ? 'সহকারী এখন বন্ধ — তাই নিজে উত্তর, AI ও ভয়েস কোনোটিই কাজ করবে না। তবে আপনার সব বার্তা বার্তার বাক্সে নিরাপদে জমা হতে থাকবে।' : 'Assistant is off — messages still arrive safely.'} />
+                  <InfoHint text={bn ? 'সহকারী এখন বন্ধ — তাই নিজে উত্তর, সহকারীর বুদ্ধি ও ভয়েস কোনোটিই কাজ করবে না। তবে আপনার সব বার্তা বার্তার বাক্সে নিরাপদে জমা হতে থাকবে।' : 'Assistant is off — messages still arrive safely.'} />
                 ) : null}
                 <ToggleRow icon="power" label={bn ? 'সহকারী চালু (সব চালু/বন্ধ সুইচ)' : 'Assistant on (all on/off switch)'} hint={bn ? 'চালু: সহকারী বার্তা বুঝবে ও উত্তর/খসড়া বানাবে। বন্ধ: শুধু বার্তার বাক্সে জমা হবে, কোনো উত্তর যাবে না।' : 'Off: messages still collect.'} value={c.enabled} onChange={(v) => void save({ enabled: v })} />
                 <ToggleRow icon="robot-outline" label={bn ? 'নিজে নিজে উত্তর' : 'Reply by itself'} hint={bn ? 'চালু: সহকারী নিজেই উত্তর পাঠাবে। বন্ধ: শুধু খসড়া বানাবে, আপনি অনুমোদন দিলে যাবে।' : 'Off = drafts, sent when you approve.'} value={c.mode === 'auto'} onChange={(v) => void save({ ...(v && !c.enabled ? { enabled: true } : {}), mode: v ? 'auto' : 'shadow' })} />
-                <ToggleRow icon="brain" label={bn ? 'AI দিয়ে বুঝে নেওয়া' : 'Understand with AI'} hint={bn ? 'চালু: ছবি, লেখা ও অর্থ বুঝে কথা বলবে। বন্ধ: শুধু আপনার বাঁধা নিয়মে চলবে।' : 'Off = rules only.'} value={c.ai.enabled} onChange={(v) => void save({ ai: { enabled: v } })} />
-                <ToggleRow icon="microphone-outline" label={bn ? 'ভয়েস বার্তা লিখে ফেলা' : 'Write down voice notes'} hint={bn ? 'চালু থাকলে বাংলা ও সিলেটি ভয়েস লিখে বোঝে (ওপরের AI চালু থাকতে হবে)।' : 'Requires AI above to be on.'} value={c.ai.voice} onChange={(v) => void save({ ai: { voice: v } })} />
-                <ToggleRow icon="account-group-outline" label={bn ? 'পরিবারের চ্যাটেও AI ও নিজে উত্তর চলবে' : 'AI and replies by itself in family chats too'} hint={bn ? 'চালু: আপনার পরিবারের চ্যাটেও সহকারী নিজে উত্তর দেবে। বন্ধ: পরিবারের বার্তা গোপন থাকবে এবং শুধু আপনাকেই জানাবে।' : 'On = family chats get auto-replies like everyone else. Off = private, you are only notified.'} value={c.ai.family_ai ?? false} onChange={(v) => void save({ ai: { family_ai: v } })} />
+                <ToggleRow icon="brain" label={bn ? 'সহকারীর বুদ্ধি দিয়ে বুঝে নেওয়া' : 'Understand with AI'} hint={bn ? 'চালু: ছবি, লেখা ও অর্থ বুঝে কথা বলবে। বন্ধ: শুধু আপনার বাঁধা নিয়মে চলবে।' : 'Off = rules only.'} value={c.ai.enabled} onChange={(v) => void save({ ai: { enabled: v } })} />
+                <ToggleRow icon="microphone-outline" label={bn ? 'ভয়েস বার্তা লিখে ফেলা' : 'Write down voice notes'} hint={bn ? 'চালু থাকলে বাংলা ও সিলেটি ভয়েস লিখে বোঝে (ওপরের বুদ্ধি চালু থাকতে হবে)।' : 'Requires AI above to be on.'} value={c.ai.voice} onChange={(v) => void save({ ai: { voice: v } })} />
+                <ToggleRow icon="account-group-outline" label={bn ? 'পরিবারের চ্যাটেও সহকারী ও নিজে উত্তর চলবে' : 'AI and replies by itself in family chats too'} hint={bn ? 'চালু: আপনার পরিবারের চ্যাটেও সহকারী নিজে উত্তর দেবে। বন্ধ: পরিবারের বার্তা গোপন থাকবে এবং শুধু আপনাকেই জানাবে।' : 'On = family chats get auto-replies like everyone else. Off = private, you are only notified.'} value={c.ai.family_ai ?? false} onChange={(v) => void save({ ai: { family_ai: v } })} />
                 <ToggleRow icon="phone-ring-outline" label={bn ? 'মিসড কল ও কলের কৌশলী নিজে উত্তর' : 'Tactful reply by itself on missed calls'} hint={bn ? 'মিসড কলে ভদ্র উত্তর দেবে ও কলব্যাকের কাজ বানাবে।' : 'Crafts a polite status-aware reply on missed calls + callback task.'} value={c.call_tactical_reply ?? true} onChange={(v) => void save({ call_tactical_reply: v, calls: { ...(c.calls || { burst_min: 10, escalate_after: 0, reply: v }), reply: v } })} />
                 <ToggleRow icon="cellphone-check" label={bn ? 'ফোন হাতে সচল থাকলে নিজে উত্তরের বদলে খসড়া' : 'Draft instead of replying by itself while holding phone'} hint={bn ? 'ফোন হাতে থাকলে নিজে উত্তরের বদলে খসড়া বানাবে।' : 'Prepares a draft instead of auto-sending while phone is active.'} value={c.presence_draft_when_active ?? true} onChange={(v) => void save({ presence_draft_when_active: v })} />
               </Card>
@@ -260,7 +260,7 @@ export default function RulesScreen() {
                   label={showAllCats ? (bn ? 'কম বিভাগ দেখুন' : 'Show fewer categories') : (bn ? 'আরও ১০টি বিভাগ দেখুন (পরিবার, প্রবাসী, মেডিকেল…)' : 'Show 10 more categories')}
                   onPress={() => setShowAllCats((v) => !v)}
                 />
-                <InfoHint text={c.ai.family_ai ? (bn ? 'পরিবারেও AI নিজে উত্তর চালু আছে — বদলাতে “মূল ও কল” অংশের পরিবারের সুইচ দেখুন। স্প্যাম আলাদা হয়ে যায়।' : 'Family replies by itself are on — change it with the family switch on the Main tab. Spam is still separated.') : (bn ? 'পরিবার সব সময় ব্যক্তিগত, সেখানে সহকারী কখনও নিজে উত্তর দেয় না। স্প্যাম আলাদা হয়ে যায়।' : 'Family never gets unapproved auto-replies.')} />
+                <InfoHint text={c.ai.family_ai ? (bn ? 'পরিবারেও সহকারীর নিজে উত্তর চালু আছে — বদলাতে “মূল ও কল” অংশের পরিবারের সুইচ দেখুন। স্প্যাম আলাদা হয়ে যায়।' : 'Family replies by itself are on — change it with the family switch on the Main tab. Spam is still separated.') : (bn ? 'পরিবার সব সময় ব্যক্তিগত, সেখানে সহকারী কখনও নিজে উত্তর দেয় না। স্প্যাম আলাদা হয়ে যায়।' : 'Family never gets unapproved auto-replies.')} />
               </Card>
 
               <Card icon="account-edit-outline" title={bn ? 'নাম ও কথার ধরন' : 'Names and wording'}>

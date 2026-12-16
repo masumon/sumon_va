@@ -204,7 +204,7 @@ export default function DashboardScreen() {
             {o && (overview.updatedAt || overview.fails > 0) ? (
               <Text accessibilityLiveRegion="polite" style={{ color: overviewStale ? '#FDE68A' : heroSoft, fontSize: 12, fontWeight: '700', marginTop: 4 }}>
                 {overview.fails > 0
-                  ? (bn ? `⚠ সহকারীর সিস্টেমে পৌঁছানো যাচ্ছে না — শেষ হালনাগাদ ${overviewAge}; হিসাব পুরোনো হতে পারে` : `⚠ Cannot reach the assistant system — last updated ${overviewAge}; counts may be old`)
+                  ? (bn ? `⚠ সহকারীর সাথে যোগাযোগ হচ্ছে না — শেষ হালনাগাদ ${overviewAge}; হিসাব পুরোনো হতে পারে` : `⚠ Cannot reach the assistant system — last updated ${overviewAge}; counts may be old`)
                   : (bn ? `শেষ হালনাগাদ: ${overviewAge}` : `Last updated: ${overviewAge}`)}
               </Text>
             ) : null}
@@ -341,7 +341,7 @@ export default function DashboardScreen() {
                   onPress={() => void run(async () => {
                     if (!auto && !o.enabled) await va.saveAssistantConfig({ enabled: true });
                     await va.killSwitch(auto);
-                  }, !auto ? (bn ? '✓ নিজে উত্তর চালু' : '✓ Replies by itself: on') : (bn ? 'শুধু খসড়া মোড চালু' : 'Drafts only'))}
+                  }, !auto ? (bn ? '✓ নিজে উত্তর চালু' : '✓ Replies by itself: on') : (bn ? 'শুধু খসড়া চালু' : 'Drafts only'))}
                   style={{
                     flex: 1,
                     paddingHorizontal: 12,
@@ -354,7 +354,7 @@ export default function DashboardScreen() {
                   }}
                 >
                   <Text style={{ color: auto ? colors.onPrimary : colors.textPrimary, fontSize: 12.5, fontWeight: '800' }}>
-                    {auto ? (bn ? 'অটো-উত্তর' : 'Auto') : (bn ? 'শুধু খসড়া' : 'Drafts')}
+                    {auto ? (bn ? 'নিজে উত্তর' : 'Auto') : (bn ? 'শুধু খসড়া' : 'Drafts')}
                   </Text>
                 </Pressable>
               </View>
@@ -406,10 +406,10 @@ export default function DashboardScreen() {
       </LinearGradient>
 
       {lastKnown ? (
-        <Card icon="history" title={bn ? 'শেষ জানা হিসাব' : 'Last known counts'}>
+        <Card icon="history" title={bn ? 'শেষ জানা হিসাব' : 'Last known counts'} onPress={() => go('/health')}>
           <Text style={{ lineHeight: 21 }}>
             {bn
-              ? `সহকারীর সিস্টেম থেকে নতুন হিসাব এখনো আসেনি। ${snapshotAgeLabel(lastKnown.savedAt, nowMs, bn, n)} হিসাব ছিল: জরুরি ${n(lastKnown.counts.urgent + lastKnown.counts.held)}${lastKnown.counts.held > 0 ? ` (আটকে ${n(lastKnown.counts.held)})` : ''} · উত্তর বাকি ${n(lastKnown.counts.waiting)} · খসড়া ${n(lastKnown.counts.drafts)} · বাকি কাজ ${n(lastKnown.counts.tasks_open)}${lastKnown.counts.sent_today != null ? ` · আজ পাঠানো ${n(lastKnown.counts.sent_today)}` : ''}। এটা আগের হিসাব — এখন বদলে যেতে পারে।`
+              ? `সহকারীর কাছ থেকে নতুন হিসাব এখনো আসেনি। ${snapshotAgeLabel(lastKnown.savedAt, nowMs, bn, n)} হিসাব ছিল: জরুরি ${n(lastKnown.counts.urgent + lastKnown.counts.held)}${lastKnown.counts.held > 0 ? ` (আটকে ${n(lastKnown.counts.held)})` : ''} · উত্তর বাকি ${n(lastKnown.counts.waiting)} · খসড়া ${n(lastKnown.counts.drafts)} · বাকি কাজ ${n(lastKnown.counts.tasks_open)}${lastKnown.counts.sent_today != null ? ` · আজ পাঠানো ${n(lastKnown.counts.sent_today)}` : ''}। এটা আগের হিসাব — এখন বদলে যেতে পারে।`
               : `No fresh counts from the assistant system yet. ${snapshotAgeLabel(lastKnown.savedAt, nowMs, bn, n)}: urgent ${lastKnown.counts.urgent + lastKnown.counts.held}, waiting ${lastKnown.counts.waiting}, drafts ${lastKnown.counts.drafts}, open tasks ${lastKnown.counts.tasks_open}. This may have changed since.`}
           </Text>
         </Card>
@@ -435,7 +435,7 @@ export default function DashboardScreen() {
                 ? (bn ? 'বন্ধ — বার্তা শুধু জমা হচ্ছে। চাপুন: কোথায় নিরাপদে চালু করা যায় দেখুন' : 'Off — messages collected safely')
                 : auto
                   ? (bn ? 'চালু — নিজে উত্তর ও খসড়া দিচ্ছে' : 'On — replying automatically')
-                  : (bn ? 'খসড়া মোড — আপনার অনুমোদনে উত্তর যাবে' : 'Drafts only — needs approval'),
+                  : (bn ? 'শুধু খসড়া — আপনার অনুমোদনে উত্তর যাবে' : 'Drafts only — needs approval'),
             badge: !o ? (bn ? 'অপেক্ষা' : 'Wait') : !o.enabled ? (bn ? 'বন্ধ' : 'Off') : auto ? (bn ? 'চালু ✓' : 'On ✓') : (bn ? 'খসড়া' : 'Drafts'),
             tone: (!o ? 'neutral' : !o.enabled ? 'warning' : auto ? 'success' : 'primary') as 'success' | 'warning' | 'primary' | 'neutral',
             ok: Boolean(o?.enabled),
@@ -454,7 +454,7 @@ export default function DashboardScreen() {
           },
           {
             icon: 'brain' as const,
-            label: bn ? 'AI সংযোগ (বুদ্ধি)' : 'AI brain',
+            label: bn ? 'সহকারীর বুদ্ধি' : 'AI brain',
             value: aiOkCount !== null
               ? (bn
                 ? `${n(aiOkCount)}টি চলছে${aiLimitCount > 0 ? ` · ${n(aiLimitCount)}টি বিশ্রামে` : ''}`
@@ -537,7 +537,7 @@ export default function DashboardScreen() {
         {showAi ? (
           <StatTile
             icon="brain"
-            label={bn ? `AI চলছে${aiTotalCount != null ? ` (মোট ${n(aiTotalCount)}টি সংযোগ)` : ''}` : `AI working${aiTotalCount != null ? ` (of ${aiTotalCount})` : ''}`}
+            label={bn ? `বুদ্ধি চলছে${aiTotalCount != null ? ` (মোট ${n(aiTotalCount)}টি সংযোগ)` : ''}` : `AI working${aiTotalCount != null ? ` (of ${aiTotalCount})` : ''}`}
             value={aiOkCount != null ? n(aiOkCount) : aiStatus?.enabled === false ? (bn ? 'বন্ধ' : 'Off') : (bn ? 'দেখা হচ্ছে…' : 'Checking…')}
             tone={aiStatus?.enabled === false || aiOkCount === 0 ? accents.orange : accents.green}
             onPress={() => go('/ai')}
@@ -564,7 +564,7 @@ export default function DashboardScreen() {
       </View>
 
       {o?.alerts_held && o.alerts_held.count > 0 ? (
-        <Card icon="bell-sleep-outline" title={bn ? 'আটকে থাকা জরুরি জানান' : 'Waiting urgent messages'}>
+        <Card icon="bell-sleep-outline" title={bn ? 'আটকে থাকা জরুরি জানান' : 'Waiting urgent messages'} onPress={() => go('/inbox', { view: 'held' })}>
           <Text>{bn
             ? `${n(o.alerts_held.count)}টি জরুরি জানান আটকে ছিল${heldReason ? ` — কারণ: ${heldReason}` : ''}। ${HELD_P45_BN}`
             : `${o.alerts_held.count} urgent message(s) were waiting${heldReason ? ` — reason: ${heldReason}` : ''}. ${HELD_P45_EN}`}</Text>
@@ -640,10 +640,10 @@ export default function DashboardScreen() {
             <>
               {biz.data?.available ? (
                 <TileGrid>
-                  <StatTile icon="cart-outline" label={bn ? 'বাকি অর্ডার' : 'Orders'} value={n(biz.data?.pending_orders ?? 0)} tone={biz.data?.pending_orders ? accents.orange : undefined} />
-                  <StatTile icon="briefcase-outline" label={bn ? 'বাকি বুকিং' : 'Bookings'} value={n(biz.data?.pending_bookings ?? 0)} tone={biz.data?.pending_bookings ? accents.orange : undefined} />
-                  <StatTile icon="account-star-outline" label={bn ? 'নতুন লিড' : 'New leads'} value={n(biz.data?.new_leads ?? 0)} tone={biz.data?.new_leads ? accents.green : undefined} onPress={() => go('/inbox', { view: 'work' })} />
-                  <StatTile icon="file-account-outline" label={bn ? 'আবেদন' : 'Applications'} value={n(biz.data?.new_applications ?? 0)} />
+                  <StatTile icon="cart-outline" label={bn ? 'বাকি অর্ডার' : 'Orders'} value={n(biz.data?.pending_orders ?? 0)} tone={biz.data?.pending_orders ? accents.orange : undefined} onPress={() => go('/coex')} />
+                  <StatTile icon="briefcase-outline" label={bn ? 'বাকি বুকিং' : 'Bookings'} value={n(biz.data?.pending_bookings ?? 0)} tone={biz.data?.pending_bookings ? accents.orange : undefined} onPress={() => go('/coex')} />
+                  <StatTile icon="account-star-outline" label={bn ? 'নতুন খদ্দের' : 'New leads'} value={n(biz.data?.new_leads ?? 0)} tone={biz.data?.new_leads ? accents.green : undefined} onPress={() => go('/inbox', { view: 'work' })} />
+                  <StatTile icon="file-account-outline" label={bn ? 'আবেদন' : 'Applications'} value={n(biz.data?.new_applications ?? 0)} onPress={() => go('/inbox', { view: 'business' })} />
                 </TileGrid>
               ) : null}
               {(work.data?.items ?? []).length === 0 ? (
@@ -834,7 +834,7 @@ export default function DashboardScreen() {
 
         <TileGrid>
           <StatTile icon="plus-circle-outline" label={bn ? 'যোগ করুন' : 'Add'} value={bn ? 'নতুন কাজ' : 'New task'} onPress={() => go('/tasks')} />
-          <StatTile icon="brain" label={bn ? 'খুলুন' : 'Open'} value={bn ? 'AI সংযোগ' : 'AI setup'} onPress={() => go('/ai')} />
+          <StatTile icon="brain" label={bn ? 'খুলুন' : 'Open'} value={bn ? 'সহকারীর বুদ্ধি' : 'AI setup'} onPress={() => go('/ai')} />
           <StatTile icon="bell-ring-outline" label={bn ? 'বাজিয়ে দেখুন' : 'Try it'} value={bn ? 'অ্যালার্ম' : 'Alarm'} onPress={() => { testAlert(); showSnackbar(bn ? 'অ্যালার্ম বাজানো হয়েছে' : 'Alarm sent', 'info'); }} />
           <StatTile icon="robot-outline" label={bn ? 'দেখুন' : 'View'} value={bn ? 'নিয়ম' : 'Rules'} onPress={() => go('/rules')} />
         </TileGrid>

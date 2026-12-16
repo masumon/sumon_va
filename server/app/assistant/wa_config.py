@@ -805,7 +805,7 @@ async def save_call_secrets(db: AsyncSession, patch: dict[str, str]) -> dict[str
 # in its own row — never part of the plain config JSON. The full URL is handed to the owner only
 # through the authenticated admin status route (api/v1/routes/integrations_abo.py).
 ABO_SECRETS_KEY = "va_abo_secrets_enc"
-ABO_SECRET_FIELDS = ("webhook_token",)
+ABO_SECRET_FIELDS = ("webhook_token", "sms_token", "actions_token")  # sms/actions: owner spec 2026-12-16 ch. 4-5
 
 
 async def get_abo_secrets(db: AsyncSession) -> dict[str, str]:

@@ -139,7 +139,7 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
             onChangeText={(v) => setTgToken(v.trim())}
             placeholder={d.telegram.configured ? (bn ? 'বসানো আছে — বদলাতে চাইলে নতুনটা বসান' : 'Already set — paste a new one only to change it') : '123456789:AA…'}
             secure
-            hint={bn ? 'Telegram-এ @BotFather → /mybots → আপনার বট → API Token থেকে কপি করুন। বসানোর পর এখানে আর দেখা যাবে না, কাউকে দেখাবেন না।' : 'Copy it from @BotFather → /mybots → your bot → API Token. It is never shown here again; do not share it.'}
+            hint={bn ? 'Telegram-এ @BotFather খুলে আপনার বটের গোপন চাবি কপি করুন। বসানোর পর এখানে আর দেখা যাবে না, কাউকে দেখাবেন না।' : 'Copy it from @BotFather → /mybots → your bot → API Token. It is never shown here again; do not share it.'}
           />
           <Field
             label={bn ? 'আপনার Telegram আইডি' : 'Your Telegram id'}
@@ -156,7 +156,7 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
               loading={tgConnecting}
               onPress={() => {
                 if (!d.telegram.configured && !tgToken) {
-                  showSnackbar(bn ? 'আগে বটের গোপন চাবিটা বসান: @BotFather → /mybots → আপনার বট → API Token থেকে কপি করুন।' : 'Paste the bot secret key first: @BotFather → /mybots → your bot → API Token.', 'warning');
+                  showSnackbar(bn ? 'আগে বটের গোপন চাবিটা বসান: Telegram-এ @BotFather খুলে আপনার বটের গোপন চাবি কপি করুন।' : 'Paste the bot secret key first: @BotFather → /mybots → your bot → API Token.', 'warning');
                   return;
                 }
                 setTgConnecting(true);

@@ -57,7 +57,7 @@ export function PhoneSwitchesCard({ onChanged }: { onChanged?: () => void }) {
       </Text>
 
       {row(
-        bn ? '১. নিজে উত্তর পাঠানো (Accessibility)' : '1. Auto-send replies (Accessibility)',
+        bn ? '১. নিজে উত্তর পাঠানোর সুইচ' : '1. Auto-send replies (Accessibility)',
         sw.accessibilityOn,
         bn ? 'চালু থাকলে সহকারী WhatsApp/Messenger-এ নিজে উত্তর পাঠাতে পারে।' : 'Lets the assistant send replies itself in WhatsApp/Messenger.',
         bn ? 'বাঁয়ের বোতাম চাপলে সরাসরি এই অ্যাপের সুইচের পাতা খুলবে, সেখানে চালু করুন। তালিকা এলে “সুমনের সহকারী (অটো-পাঠানো)” চেপে চালু করুন।' : 'The left button opens this app’s own switch page — turn it on there. If a list opens, tap “সুমনের সহকারী (অটো-পাঠানো)” first.',
@@ -75,11 +75,11 @@ export function PhoneSwitchesCard({ onChanged }: { onChanged?: () => void }) {
         <AppButton
           style={{ flex: 1 }}
           icon="cog-outline"
-          label={sw.accessibilityOn ? (bn ? 'Accessibility পাতা' : 'Accessibility page') : (bn ? 'Accessibility চালু করুন' : 'Turn on Accessibility')}
-          accessibilityLabel={bn ? 'এই অ্যাপের Accessibility সুইচের পাতা খুলুন' : 'Open this app’s Accessibility switch page'}
+          label={sw.accessibilityOn ? (bn ? 'সুইচের পাতা' : 'Accessibility page') : (bn ? 'সুইচ চালু করুন' : 'Turn on Accessibility')}
+          accessibilityLabel={bn ? 'এই অ্যাপের নিজে উত্তর পাঠানোর সুইচের পাতা খুলুন' : 'Open this app’s Accessibility switch page'}
           onPress={() => {
             if (!openAccessibilitySettings()) {
-              showSnackbar(bn ? 'সুইচের পাতা খোলা যায়নি — ফোনের সেটিংস → Accessibility-তে গিয়ে “সুমনের সহকারী (অটো-পাঠানো)” চালু করুন' : 'Could not open the switch page — go to Settings → Accessibility and turn on this app', 'danger');
+              showSnackbar(bn ? 'সুইচের পাতা খোলা যায়নি — ফোনের সেটিংস → “Accessibility” লেখা জায়গায় গিয়ে “সুমনের সহকারী (অটো-পাঠানো)” চালু করুন' : 'Could not open the switch page — go to Settings → Accessibility and turn on this app', 'danger');
             }
           }}
         />

@@ -51,7 +51,7 @@ export function BackupCard() {
   return (
     <Card icon="cloud-upload-outline" title={bn ? 'সাপ্তাহিক ব্যাকআপ' : 'Weekly backup'}>
       <Text style={{ color: colors.textSecondary }}>
-        {bn ? 'সব মানুষ, বার্তা, কাজ ও নোট একটা ফাইলে আপনার টেলিগ্রামে যাবে। ফোন বা সার্ভার হারালেও এখান থেকে সব ফেরানো যাবে। কোনো চাবি বা পাসওয়ার্ড এতে থাকে না।'
+        {bn ? 'সব মানুষ, বার্তা, কাজ ও নোট একটা ফাইলে আপনার টেলিগ্রামে যাবে। ফোন বা সহকারীর তথ্য হারালেও এখান থেকে সব ফেরানো যাবে। কোনো চাবি বা পাসওয়ার্ড এতে থাকে না।'
             : 'People, messages, tasks and notes go to your Telegram as one file. No keys or passwords inside.'}
       </Text>
       {d && !d.telegram_ready ? (

@@ -58,7 +58,7 @@ export default function MoreScreen() {
           <AppIcon name="download" size={24} color={colors.primary} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: '800', color: colors.textPrimary }}>{bn ? 'ফোনের ছোট AI নামান' : 'Get the on-phone small AI'}</Text>
+          <Text style={{ fontWeight: '800', color: colors.textPrimary }}>{bn ? 'ফোনের নিজের সহকারী নামান' : 'Get the on-phone small AI'}</Text>
           <Text style={{ color: colors.textSecondary, fontSize: 12 }}>{bn ? 'ফোন দেখে নিজেই সেরাটা বেছে দেয় — এক চাপে নামে ও চালু হয়' : 'Picks the best one for this phone — one tap to download and turn on'}</Text>
         </View>
         <AppIcon name="chevron-right" size={22} color={colors.primary} />

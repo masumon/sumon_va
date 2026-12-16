@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppButton } from '../src/ui/AppSurface';
 import { Card, EmptyNote, useKit } from '../src/ui/AppKit';
@@ -35,29 +36,29 @@ export default function AiAuditScreen() {
   return (
     <Page title={bn ? 'সহকারী কী করেছে' : 'What the assistant did'} subtitle={bn ? 'সিদ্ধান্ত ও গোপনীয়তার হিসাব — আসল লেখা নয়' : 'Decisions and privacy counts — never the words'} back={bn ? 'আরও' : 'More'} onRefresh={() => { void audit.reload(); void sent.reload(); }} refreshing={(audit.loading && !!d) || (sent.loading && !!sent.data)}>
       <Status loading={audit.loading && !d} error={d ? null : (missing ? null : audit.error)} onRetry={audit.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
-      <Hero icon="shield-lock-outline" eyebrow={bn ? 'সহকারীর হিসাব' : 'Assistant log'} title={bn ? 'সহকারী কী করেছে' : 'What the assistant did'} subtitle={bn ? 'কী করবেন: সহকারী কয়টি উত্তর পাঠিয়েছে, কয়টি খসড়া করেছে এবং কোন AI কতবার কাজ করেছে তা এখানে দেখুন। আপনার আসল লেখা এখানে আসে না।' : 'See how many replies were sent, drafted, and which AI worked — never your private words.'} />
+      <Hero icon="shield-lock-outline" eyebrow={bn ? 'সহকারীর হিসাব' : 'Assistant log'} title={bn ? 'সহকারী কী করেছে' : 'What the assistant did'} subtitle={bn ? 'কী করবেন: সহকারী কয়টি উত্তর পাঠিয়েছে, কয়টি খসড়া করেছে এবং কোন বুদ্ধির চাবি কতবার কাজ করেছে তা এখানে দেখুন। আপনার আসল লেখা এখানে আসে না।' : 'See how many replies were sent, drafted, and which AI worked — never your private words.'} />
       {sent.data ? (
         <Card icon="check-decagram-outline" title={bn ? `গত ${num(days, bn)} দিনের সিদ্ধান্তের হিসাব` : `Decisions in last ${days} days`}>
           <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
-            <View style={{ flex: 1 }}>
+            <Pressable accessibilityRole="button" onPress={() => router.push('/sent-audit' as never)} style={({ pressed }) => [{ flex: 1 }, pressed && { opacity: 0.7 }]}>
               <Text style={{ fontSize: 20, fontWeight: '800', color: colors.textPrimary }}>{formatBangladeshNumber(sentTotal, language)}</Text>
               <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'মোট সিদ্ধান্ত' : 'Total decisions'}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/inbox', params: { view: 'drafts' } } as never)} style={({ pressed }) => [{ flex: 1 }, pressed && { opacity: 0.7 }]}>
               <Text style={{ fontSize: 20, fontWeight: '800', color: colors.primary }}>{formatBangladeshNumber(draftCount, language)}</Text>
               <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'খসড়া বানিয়েছে' : 'Drafts made'}</Text>
-            </View>
-            <View style={{ flex: 1 }}>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/inbox', params: { view: 'failed' } } as never)} style={({ pressed }) => [{ flex: 1 }, pressed && { opacity: 0.7 }]}>
               <Text style={{ fontSize: 20, fontWeight: '800', color: failedCount > 0 ? colors.danger : colors.success }}>{formatBangladeshNumber(failedCount, language)}</Text>
               <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'পাঠানো যায়নি' : 'Failed'}</Text>
-            </View>
+            </Pressable>
           </View>
         </Card>
       ) : null}
       {missing ? (
         <Card icon="timer-sand" title={bn ? 'এই হিসাব এখনো তৈরি হয়নি' : 'Not ready yet'}>
           <Text style={{ lineHeight: 22, color: colors.textPrimary }}>
-            {bn ? 'এই হিসাবের খাতা এখনো তৈরি হয়নি — তৈরি হলে এখানে দেখা যাবে কোন AI কখন কাজ করেছে। আপনার বার্তার আসল লেখা এখানে কখনো আসবে না।' : 'The record of AI use is not built yet. When it is ready, this screen will show which service saw what, and when — never your actual words.'}
+            {bn ? 'এই হিসাবের খাতা এখনো তৈরি হয়নি — তৈরি হলে এখানে দেখা যাবে কোন বুদ্ধির চাবি কখন কাজ করেছে। আপনার বার্তার আসল লেখা এখানে কখনো আসবে না।' : 'The record of AI use is not built yet. When it is ready, this screen will show which service saw what, and when — never your actual words.'}
           </Text>
           <View style={{ marginTop: 10 }}>
             <AppButton variant="secondary" label={bn ? 'আবার দেখুন' : 'Check again'} onPress={() => void audit.reload()} />
@@ -70,7 +71,7 @@ export default function AiAuditScreen() {
             <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 20, fontWeight: '800', color: colors.textPrimary }}>{formatBangladeshNumber(s.total, language)}</Text>
-                <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'মোট AI-এর কাছে গেছে' : 'Total sent to AI'}</Text>
+                <Text style={{ fontSize: 12, color: colors.textMuted }}>{bn ? 'মোট বাইরের বুদ্ধির কাছে গেছে' : 'Total sent to AI'}</Text>
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 20, fontWeight: '800', color: colors.success }}>{formatBangladeshNumber(s.masked + s.localOnly, language)}</Text>
@@ -83,12 +84,12 @@ export default function AiAuditScreen() {
             </View>
           </Card>
           {s.byProvider.map((p) => (
-            <Card key={p.provider} title={p.provider}>
+            <Card key={p.provider} title={p.provider} onPress={() => router.push('/ai' as never)}>
               <Text style={{ color: colors.textSecondary }}>{bn ? `${num(p.count, bn)} বার · ${num(p.chars, bn)} অক্ষর` : `${p.count} times · ${p.chars} chars`}</Text>
             </Card>
           ))}
           {items.length === 0 ? (
-            <EmptyNote icon="shield-check-outline" text={bn ? 'এই সময়ে AI-এর কাছে কিছু যায়নি।' : 'Nothing went to AI in this period.'} />
+            <EmptyNote icon="shield-check-outline" text={bn ? 'এই সময়ে বাইরের বুদ্ধির কাছে কিছু যায়নি।' : 'Nothing went to AI in this period.'} />
           ) : (
             <Card icon="format-list-bulleted" title={bn ? 'সবশেষ হিসাব' : 'Latest entries'}>
               {items.slice(0, 20).map((e, i) => (

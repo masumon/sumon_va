@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppIconButton } from '../src/ui/AppSurface';
 import { Card, ChipGroup, EmptyNote, useKit } from '../src/ui/AppKit';
@@ -22,6 +23,8 @@ const TONE: Record<TrackingStatus, 'danger' | 'warning' | 'success' | 'neutral' 
  * সংখ্যা আর তালিকা একই সার্ভার-উত্তর থেকে আসে, তাই কখনো মেলে না এমন হয় না।
  * GET /admin/wa/tracking; শেষ করা/ফেরানো আগের /admin/wa/tasks/{id}/toggle দিয়েই।
  */
+const openContact = (id: string | null) => { if (id) router.push({ pathname: '/contact', params: { id } } as never); };
+
 export default function TrackingScreen() {
   const { bn, language } = useKit();
   const { showSnackbar } = useAppFeedback();
@@ -56,13 +59,13 @@ export default function TrackingScreen() {
         <Card title={bn ? 'আজকের হিসাব' : "Today's count"}>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <AppBadge label={`${bn ? 'মোট' : 'Total'} ${num(counts.total, bn)}`} tone="neutral" />
-            <AppBadge label={`${statusLabel('done', bn)} ${num(counts.done, bn)}`} tone="success" />
-            <AppBadge label={`${statusLabel('open', bn)} ${num(counts.open, bn)}`} tone="neutral" />
-            <AppBadge label={`${statusLabel('due_soon', bn)} ${num(counts.due_soon, bn)}`} tone="primary" />
-            <AppBadge label={`${statusLabel('overdue', bn)} ${num(counts.overdue, bn)}`} tone="warning" />
-            <AppBadge label={`${statusLabel('stuck', bn)} ${num(counts.stuck, bn)}`} tone="danger" />
-            <AppBadge label={`${statusLabel('abandoned', bn)} ${num(counts.abandoned, bn)}`} tone="neutral" />
-            <AppBadge label={`${statusLabel('no_due', bn)} ${num(counts.no_due, bn)}`} tone="neutral" />
+            <Pressable accessibilityRole="button" onPress={() => setTab('done')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('done', bn)} ${num(counts.done, bn)}`} tone="success" /></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setTab('open')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('open', bn)} ${num(counts.open, bn)}`} tone="neutral" /></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setTab('due_soon')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('due_soon', bn)} ${num(counts.due_soon, bn)}`} tone="primary" /></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setTab('overdue')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('overdue', bn)} ${num(counts.overdue, bn)}`} tone="warning" /></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setTab('stuck')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('stuck', bn)} ${num(counts.stuck, bn)}`} tone="danger" /></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setTab('abandoned')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('abandoned', bn)} ${num(counts.abandoned, bn)}`} tone="neutral" /></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setTab('open')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('no_due', bn)} ${num(counts.no_due, bn)}`} tone="neutral" /></Pressable>
           </View>
         </Card>
       ) : null}
@@ -81,7 +84,7 @@ export default function TrackingScreen() {
             />
           ) : (
             shown.map((it) => (
-              <Card key={it.id} title={it.title}>
+              <Card key={it.id} title={it.title} onPress={it.contact_id ? () => openContact(it.contact_id) : undefined}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <AppBadge label={statusLabel(it.status, bn)} tone={TONE[it.status]} />
                   {it.who ? <Text>{it.who}</Text> : null}
@@ -107,7 +110,7 @@ export default function TrackingScreen() {
           {data.by_contact.length > 0 ? (
             <Card title={bn ? 'কার কত বাকি' : 'Pending per person'}>
               {data.by_contact.filter((b) => b.open > 0).slice(0, 10).map((b) => (
-                <Pressable key={b.contact_id ?? b.who ?? 'none'}>
+                <Pressable key={b.contact_id ?? b.who ?? 'none'} accessibilityRole="button" disabled={!b.contact_id} onPress={() => openContact(b.contact_id)} style={({ pressed }) => [{ paddingVertical: 6 }, pressed && { opacity: 0.7 }]}>
                   <Text>
                     {b.who ?? (bn ? 'নাম নেই' : 'Unnamed')}
                     {` — ${bn ? 'বাকি' : 'open'} ${num(b.open, bn)}`}

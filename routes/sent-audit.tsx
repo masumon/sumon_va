@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { router } from 'expo-router';
 import { AppText as Text, AppTextInput } from '../src/ui/AppText';
 import { AppBadge } from '../src/ui/AppSurface';
 import { AppIcon } from '../src/ui/AppIcon';
@@ -66,7 +67,7 @@ export default function SentAuditScreen() {
                   let when = it.at;
                   try { if (it.at) when = formatBangladeshDateTime(it.at, language); } catch { /* keep raw */ }
                   return (
-                    <View key={`${it.at}-${i}`} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                    <Pressable key={`${it.at}-${i}`} accessibilityRole="button" accessibilityLabel={it.to} onPress={() => router.push({ pathname: '/inbox', params: { view: it.status === 'failed' ? 'failed' : 'all' } } as never)} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }, pressed && { opacity: 0.7 }]}>
                       <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
                         <AppIcon name="send-outline" size={24} color={colors.primary} />
                       </View>
@@ -78,7 +79,7 @@ export default function SentAuditScreen() {
                         </Text>
                       </View>
                       <AppBadge tone={stt.tone} label={bn ? stt.bn : stt.en} />
-                    </View>
+                    </Pressable>
                   );
                 })}
               </View>

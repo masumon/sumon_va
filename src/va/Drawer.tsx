@@ -216,7 +216,7 @@ export function Drawer() {
         <PoweredBy />
       </Animated.View>
       <AppConfirmDialog visible={confirm} danger icon="logout" title={bn ? 'সাইন আউট করবেন?' : 'Sign out?'}
-        description={(bn ? 'এই ফোন থেকে আর বার্তা সহকারীর সিস্টেমে যাবে না, জরুরি অ্যালার্মও বাজবে না। আবার ঢুকতে নতুন কোড বা অনুমোদন লাগবে।' : 'This phone will stop sending messages and will not ring for urgent alerts. You will need a new code or approval to sign in again.') + unsentWarning(bn)}
+        description={(bn ? 'এই ফোন থেকে আর বার্তা সহকারীর কাছে যাবে না, জরুরি অ্যালার্মও বাজবে না। আবার ঢুকতে নতুন কোড বা অনুমোদন লাগবে।' : 'This phone will stop sending messages and will not ring for urgent alerts. You will need a new code or approval to sign in again.') + unsentWarning(bn)}
         cancelLabel={bn ? 'না' : 'No'} confirmLabel={bn ? 'সাইন আউট' : 'Sign out'} onCancel={() => setConfirm(false)} onConfirm={() => void signOut()} />
     </View>
   );
