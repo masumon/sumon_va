@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { DecisionCard } from '../src/va/DecisionCard';
+import { decisionList } from '../src/va/homeDecisions';
 import { Pressable, ScrollView, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -21,7 +22,7 @@ import { ContactRow } from '../src/va/ContactRow';
 import { StatTile, TileGrid } from '../src/va/StatTile';
 import { MODULES } from '../src/va/modules';
 import { PERMISSIONS } from '../src/va/permissions';
-import { HELD_P45_BN, HELD_P45_EN, PRESENCE } from '../src/va/labels';
+import { HELD_P45_BN, HELD_P45_EN, PRESENCE, assistantPower } from '../src/va/labels';
 import { getStatus, testAlert } from '../modules/va-bridge';
 import { VoiceConversationModal } from '../src/va/VoiceConversation';
 
@@ -55,18 +56,19 @@ function maskPhone(p: string): string {
 function HomeBusiness() {
   const { bn, accents, language } = useKit();
   const n = (v: number) => formatBangladeshNumber(v, language);
-  const work = useLoad(() => va.contacts('work'), 'work', 60000);
+  // People the assistant marked as business (the server's "work" list is only "normal priority").
+  const work = useLoad(() => va.contacts('business'), 'contacts:business-home', 60000);
   const biz = useLoad(() => va.business(), 'business');
   const go = (href: string, params?: Record<string, string>) => router.push((params ? { pathname: href, params } : href) as never);
   const items = work.data?.items ?? [];
   return (
     <View style={{ gap: 10 }}>
-      <AppSectionHeader title={bn ? 'ব্যবসার খোঁজ' : 'Business'} actionLabel={bn ? 'সব দেখুন' : 'See all'} onAction={() => go('/inbox', { view: 'work' })} />
+      <AppSectionHeader title={bn ? 'ব্যবসার খোঁজ' : 'Business'} actionLabel={bn ? 'সব দেখুন' : 'See all'} onAction={() => go('/inbox', { view: 'business' })} />
       {biz.data?.available ? (
         <TileGrid>
           <StatTile icon="cart-outline" label={bn ? 'বাকি অর্ডার' : 'Orders'} value={n(biz.data.pending_orders ?? 0)} tone={biz.data.pending_orders ? accents.orange : undefined} onPress={() => go('/coex')} />
           <StatTile icon="briefcase-outline" label={bn ? 'বাকি বুকিং' : 'Bookings'} value={n(biz.data.pending_bookings ?? 0)} tone={biz.data.pending_bookings ? accents.orange : undefined} onPress={() => go('/coex')} />
-          <StatTile icon="account-star-outline" label={bn ? 'নতুন খদ্দের' : 'New leads'} value={n(biz.data.new_leads ?? 0)} tone={biz.data.new_leads ? accents.green : undefined} onPress={() => go('/inbox', { view: 'work' })} />
+          <StatTile icon="account-star-outline" label={bn ? 'নতুন খদ্দের' : 'New leads'} value={n(biz.data.new_leads ?? 0)} tone={biz.data.new_leads ? accents.green : undefined} onPress={() => go('/inbox', { view: 'business' })} />
           <StatTile icon="file-account-outline" label={bn ? 'আবেদন' : 'Applications'} value={n(biz.data.new_applications ?? 0)} onPress={() => go('/inbox', { view: 'business' })} />
         </TileGrid>
       ) : null}
@@ -109,7 +111,8 @@ export default function DashboardScreen() {
   const n = (v: number) => formatBangladeshNumber(v, language);
   const o = overview.data;
   const c = cfg.data?.config;
-  const auto = o ? o.mode === 'auto' && o.enabled : false;
+  const power = assistantPower(o);
+  const auto = power === 'auto';
   const setupNeeded = PERMISSIONS.filter((p) => p.grade === 'must').some((p) => !p.ok(bridge));
   const status = c?.statuses.find((s) => s.key === c.status.key);
   const rawName = (c?.owner_name || bridge.accountName || '').trim();
@@ -143,18 +146,15 @@ export default function DashboardScreen() {
     : held > 0
       ? (bn ? `${n(held)}টি জরুরি জানান আটকে আছে${heldReason ? ` (${heldReason})` : ''}${o.drafts > 0 ? ` · ${n(o.drafts)}টি খসড়া অপেক্ষায়` : ''}` : `${held} urgent messages waiting${heldReason ? ` (${heldReason})` : ''}`)
       : o.urgent > 0 || o.drafts > 0
-        ? (bn ? `${n(o.urgent)}টি জরুরি বার্তা ও ${n(o.drafts)}টি খসড়া অপেক্ষায়` : `${o.urgent} urgent & ${o.drafts} drafts waiting`)
+        // Only the parts that exist — never "০টি জরুরি বার্তা ও ৮টি খসড়া".
+        ? (bn
+          ? [o.urgent > 0 ? `${n(o.urgent)}টি জরুরি বার্তা` : '', o.drafts > 0 ? `${n(o.drafts)}টি তৈরি উত্তর` : ''].filter(Boolean).join(' ও ') + ' আপনার অপেক্ষায়'
+          : [o.urgent > 0 ? `${o.urgent} urgent` : '', o.drafts > 0 ? `${o.drafts} ready replies` : ''].filter(Boolean).join(' & ') + ' waiting for you')
         : o.waiting > 0
           ? (bn ? `${n(o.waiting)}টি বার্তার উত্তর বাকি আছে` : `${o.waiting} messages need a reply`)
           : (bn ? 'এখন সব শান্ত। কারও উত্তর বাকি নেই ✓' : 'All quiet. Nobody is waiting ✓');
-  const familyWaiting = (family.data?.items ?? []).filter((x) => x.unread > 0);
-  const urgentCombined = [...familyWaiting, ...(urgent.data?.items ?? []).filter((x) => !x.is_family)];
-  const draftItems = drafts.data?.items ?? [];
   // "আপনার সিদ্ধান্ত লাগবে": urgent people first, then everyone with a ready reply — one card per person.
-  const decisions = (() => {
-    const seen = new Set<string>();
-    return [...urgentCombined, ...draftItems].filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true)));
-  })();
+  const decisions = decisionList(family.data?.items ?? [], urgent.data?.items ?? [], drafts.data?.items ?? []);
   const go = (href: string, params?: Record<string, string>) => router.push((params ? { pathname: href, params } : href) as never);
 
   // Pull-to-refresh / a card changed: reload what is on screen. Each reload is a stable
@@ -226,23 +226,26 @@ export default function DashboardScreen() {
                   : (bn ? `শেষ হালনাগাদ: ${overviewAge}` : `Last updated: ${overviewAge}`)}
               </Text>
             ) : null}
-            {/* UX 2026-12-16: one plain line says whether the assistant is working; tap = status & switches. */}
+            {/* UX 2026-12-16: one plain line says whether the assistant is working; tap = status & switches.
+                Hidden while loading: the summary line above already says "দেখে নিচ্ছি…". */}
+            {o ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={bn ? 'সহকারীর অবস্থা ও চালু/বন্ধ' : 'Assistant state and switches'}
-              onPress={() => setStatusOpen(true)}
-              style={({ pressed }) => [{ alignSelf: 'flex-start', marginTop: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: !o ? 'rgba(255,255,255,0.18)' : !o.enabled || o.emergency_stop ? '#FDE68A' : '#C8F169', flexDirection: 'row', alignItems: 'center', gap: 8 }, pressed && { opacity: 0.8 }]}
+              onPress={() => (power === 'stopped' ? go('/master-plan') : setStatusOpen(true))}
+              style={({ pressed }) => [{ alignSelf: 'flex-start', marginTop: 12, minHeight: 48, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: power === 'stopped' || power === 'off' ? '#FDE68A' : '#C8F169', flexDirection: 'row', alignItems: 'center', gap: 8 }, pressed && { opacity: 0.8 }]}
             >
-              <Text style={{ color: !o ? '#FFFFFF' : '#073B2E', fontSize: 15, fontWeight: '800' }}>
-                {!o
-                  ? (bn ? 'দেখে নিচ্ছি…' : 'Checking…')
-                  : o.emergency_stop || !o.enabled
+              <Text style={{ color: '#073B2E', fontSize: 15, fontWeight: '800' }}>
+                {power === 'stopped'
+                  ? (bn ? '⏸ সহকারী থামানো আছে — আবার চালাতে চাপুন' : '⏸ Assistant is stopped — tap to resume')
+                  : power === 'off'
                     ? (bn ? '⏸ সহকারী বন্ধ — চালু করতে চাপুন' : '⏸ Assistant off — tap to turn on')
                     : auto
                       ? (bn ? '✅ সহকারী চালু · নিজে উত্তর দিচ্ছে' : '✅ Assistant on · replying')
                       : (bn ? '✅ সহকারী চালু · আপনার অনুমতিতে উত্তর' : '✅ Assistant on · asks before replying')}
               </Text>
             </Pressable>
+            ) : null}
           </View>
           {/* 1-Tap Live Status Dropdown Pill right in the Hero */}
           <Pressable
@@ -389,12 +392,6 @@ export default function DashboardScreen() {
         </Card>
       ) : null}
 
-      {setupNeeded ? (
-        <Card icon="shield-alert-outline" title={bn ? 'অনুমতি বাকি আছে' : 'Permissions needed'}>
-          <Text style={{ marginBottom: 8 }}>{bn ? 'ফোনের কিছু অনুমতি দেওয়া হয়নি, তাই সব বার্তা বা কল আসছে না।' : 'Some phone permissions are missing.'}</Text>
-          <AppButton label={bn ? 'এখনই ঠিক করুন' : 'Fix permissions'} icon="shield-check-outline" onPress={() => go('/setup')} />
-        </Card>
-      ) : null}
 
       {o?.alerts_held && o.alerts_held.count > 0 ? (
         <Card icon="bell-sleep-outline" title={bn ? 'আটকে থাকা জরুরি জানান' : 'Waiting urgent messages'} onPress={() => go('/inbox', { view: 'held' })}>
@@ -434,7 +431,7 @@ export default function DashboardScreen() {
         {[
           { icon: 'message-text-outline' as const, t: bn ? 'বার্তা' : 'Messages', sub: o ? (o.waiting > 0 ? (bn ? `${n(o.waiting)} জনের উত্তর বাকি` : `${o.waiting} waiting`) : (bn ? 'কারও উত্তর বাকি নেই' : 'Nobody waiting')) : '…', red: false, onPress: () => go('/inbox') },
           { icon: 'bell-alert-outline' as const, t: bn ? 'জরুরি' : 'Urgent', sub: o ? (urgentTotal > 0 ? (bn ? `${n(urgentTotal)}টি এখনই দেখুন` : `${urgentTotal} to see now`) : (bn ? 'জরুরি কিছু নেই' : 'Nothing urgent')) : '…', red: urgentTotal > 0, onPress: () => go('/inbox', { view: 'urgent' }) },
-          { icon: 'checkbox-marked-circle-outline' as const, t: bn ? 'আজকের কাজ' : 'Tasks', sub: o ? (o.tasks_open > 0 ? (bn ? `${n(o.tasks_open)}টি${o.tasks_late > 0 ? `, ${n(o.tasks_late)}টি দেরি` : ''}` : `${o.tasks_open}${o.tasks_late > 0 ? `, ${o.tasks_late} late` : ''}`) : (bn ? 'কোনো কাজ বাকি নেই' : 'No tasks')) : '…', red: (o?.tasks_late ?? 0) > 0, onPress: () => go('/tasks') },
+          { icon: 'checkbox-marked-circle-outline' as const, t: bn ? 'কাজ' : 'Tasks', sub: o ? (o.tasks_open > 0 ? (bn ? `${n(o.tasks_open)}টি বাকি${o.tasks_late > 0 ? `, ${n(o.tasks_late)}টি দেরি` : ''}` : `${o.tasks_open}${o.tasks_late > 0 ? `, ${o.tasks_late} late` : ''}`) : (bn ? 'কোনো কাজ বাকি নেই' : 'No tasks')) : '…', red: (o?.tasks_late ?? 0) > 0, onPress: () => go('/tasks') },
           { icon: 'microphone' as const, t: bn ? 'কথা বলুন' : 'Talk', sub: bn ? 'মুখে বলুন, সহকারী করবে' : 'Say it, the assistant does it', red: false, onPress: () => setVoiceOpen(true) },
         ].map((tile) => (
           <Pressable
@@ -471,7 +468,7 @@ export default function DashboardScreen() {
         </Card>
       ) : null}
 
-      <MoreBox title={bn ? 'আরও দেখুন (অবস্থা, অ্যাপ, খসড়া, কাজ ও দ্রুত সেটিং)' : 'More (status, apps, drafts, tasks & shortcuts)'}>
+      <MoreBox title={bn ? 'আরও দেখুন' : 'More'} hint={bn ? 'সহকারীর অবস্থা, যুক্ত অ্যাপ, ব্যবসা ও দ্রুত সেটিং' : 'Assistant state, apps, business & shortcuts'}>
       <Card icon="compass-outline" title={bn ? 'সহকারী এখন কী করছে?' : 'What the assistant is doing'}>
         {[
           {
@@ -479,19 +476,21 @@ export default function DashboardScreen() {
             label: bn ? 'সব চালু/বন্ধ সুইচ (নিজে উত্তর)' : 'All on/off switch',
             value: !o
               ? (bn ? 'দেখা হচ্ছে…' : 'Checking…')
+              : power === 'stopped'
+                ? (bn ? 'থামানো আছে — বার্তা শুধু জমা হচ্ছে। চাপুন: আবার চালান' : 'Stopped — messages are only collected')
               : !o.enabled
                 ? (bn ? 'বন্ধ — বার্তা শুধু জমা হচ্ছে। চাপুন: কোথায় নিরাপদে চালু করা যায় দেখুন' : 'Off — messages collected safely')
                 : auto
                   ? (bn ? 'চালু — নিজে উত্তর ও খসড়া দিচ্ছে' : 'On — replying automatically')
                   : (bn ? 'শুধু খসড়া — আপনার অনুমোদনে উত্তর যাবে' : 'Drafts only — needs approval'),
-            badge: !o ? (bn ? 'অপেক্ষা' : 'Wait') : !o.enabled ? (bn ? 'বন্ধ' : 'Off') : auto ? (bn ? 'চালু ✓' : 'On ✓') : (bn ? 'খসড়া' : 'Drafts'),
-            tone: (!o ? 'neutral' : !o.enabled ? 'warning' : auto ? 'success' : 'primary') as 'success' | 'warning' | 'primary' | 'neutral',
-            ok: Boolean(o?.enabled),
-            href: o && o.enabled && auto ? '/rules' : '/trust',  // off: go to the trust ladder (safe, step-by-step switch-on)
+            badge: !o ? (bn ? 'অপেক্ষা' : 'Wait') : power === 'stopped' ? (bn ? 'থামানো' : 'Stopped') : !o.enabled ? (bn ? 'বন্ধ' : 'Off') : auto ? (bn ? 'চালু ✓' : 'On ✓') : (bn ? 'খসড়া' : 'Drafts'),
+            tone: (!o ? 'neutral' : power === 'stopped' || !o.enabled ? 'warning' : auto ? 'success' : 'primary') as 'success' | 'warning' | 'primary' | 'neutral',
+            ok: power === 'auto' || power === 'drafts',
+            href: power === 'stopped' ? '/master-plan' : auto ? '/rules' : '/trust',  // off: go to the trust ladder (safe, step-by-step switch-on)
           },
           {
             icon: 'whatsapp' as const,
-            label: bn ? 'WhatsApp Business (মূল পথ)' : 'WhatsApp Business',
+            label: 'WhatsApp Business (Co Existence)',
             value: waWatched
               ? (bn ? 'যুক্ত ও বার্তা শুনছে' : 'Connected & listening')
               : (bn ? 'অনুমতি বা সুইচ চালু বাকি' : 'Needs setup'),
@@ -646,12 +645,24 @@ export default function DashboardScreen() {
           </Text>
         </Pressable>
 
-        <TileGrid>
-          <StatTile icon="plus-circle-outline" label={bn ? 'যোগ করুন' : 'Add'} value={bn ? 'নতুন কাজ' : 'New task'} onPress={() => go('/tasks')} />
-          <StatTile icon="brain" label={bn ? 'খুলুন' : 'Open'} value={bn ? 'সহকারীর বুদ্ধি' : 'AI setup'} onPress={() => go('/ai')} />
-          <StatTile icon="bell-ring-outline" label={bn ? 'বাজিয়ে দেখুন' : 'Try it'} value={bn ? 'অ্যালার্ম' : 'Alarm'} onPress={() => { testAlert(); showSnackbar(bn ? 'অ্যালার্ম বাজানো হয়েছে' : 'Alarm sent', 'info'); }} />
-          <StatTile icon="storefront-outline" label={bn ? 'দেখুন' : 'Open'} value={bn ? 'দোকান ও পেমেন্ট' : 'Shop & Pay'} onPress={() => go('/coex')} />
-        </TileGrid>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {[
+            { icon: 'plus-circle-outline' as const, t: bn ? 'নতুন কাজ যোগ করুন' : 'Add a task', onPress: () => go('/tasks') },
+            { icon: 'brain' as const, t: bn ? 'সহকারীর বুদ্ধি' : 'Assistant brain', onPress: () => go('/ai') },
+            { icon: 'bell-ring-outline' as const, t: bn ? 'অ্যালার্ম বাজিয়ে দেখুন' : 'Test the alarm', onPress: () => { testAlert(); showSnackbar(bn ? 'অ্যালার্ম বাজানো হয়েছে' : 'Alarm sent', 'info'); } },
+            { icon: 'storefront-outline' as const, t: bn ? 'দোকান ও পেমেন্ট' : 'Shop & Pay', onPress: () => go('/coex') },
+          ].map((a) => (
+            <Pressable
+              key={a.t}
+              accessibilityRole="button"
+              onPress={a.onPress}
+              style={({ pressed }) => [{ flexBasis: '47%', flexGrow: 1, minHeight: 60, borderRadius: 18, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderWidth: 1, borderColor: design.cardBorder }, pressed && { opacity: 0.8 }]}
+            >
+              <AppIcon name={a.icon} size={22} color={colors.primary} />
+              <Text numberOfLines={2} style={{ flex: 1, fontSize: 14.5, fontWeight: '700', color: colors.textPrimary }}>{a.t}</Text>
+            </Pressable>
+          ))}
+        </View>
         <AppButton
           variant="secondary"
           icon="whatsapp"

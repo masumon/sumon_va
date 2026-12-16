@@ -41,7 +41,9 @@ export function PrimaryNav() {
   const { colors, language, design } = useAppPreferences();
   const navScale = Math.min(useContext(TextScaleContext), 1);
   const bn = language === 'bn';
-  const ov = useLoad(() => va.overview(), 'overview', 30000);
+  // The bar lives outside every screen (root layout), so a screen-focus load never runs here:
+  // without `always` it showed no badges until some screen happened to fill the cache.
+  const ov = useLoad(() => va.overview(), 'overview', 30000, { always: true });
   const waitingCount = ov.data?.waiting ?? 0;
   const openTasksCount = ov.data?.tasks_open ?? 0;
   const expanded = getWindowSizeClass(width) === 'expanded';

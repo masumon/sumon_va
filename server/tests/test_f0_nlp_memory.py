@@ -232,3 +232,25 @@ async def test_f0_voice_gaps_partial_sylheti_banglish(Session):
         bg = f0.parse("rahim-ke bolo kal asbo")
         assert bg["intent"] == "reply"
         assert bg["name"] == "rahim"
+
+
+@pytest.mark.asyncio
+async def test_f0_urgent_count_matches_home_and_skips_zero_parts(Session):
+    """Emulator 2026-12-16: the voice answer said "১ জন জরুরি" while Home said "জরুরি ০" (a spam
+    sender counted), and read out "০টি জানান আটকে ছিল". Same rule as Home now; zero parts are left out."""
+    Sess, _ = Session
+    now = datetime(2026, 12, 16, 10, 0, tzinfo=timezone.utc)
+    async with Sess() as s:
+        await _person(s, name="ব্যাংকের অফার", phone="sms:+8801711000071", unread=4, priority=1, category="spam")
+        await _person(s, name="আটকানো", phone="sms:+8801711000072", unread=1, priority=1, is_blocked=True)
+        await s.commit()
+        res = await f0.run(s, "জরুরী", now=now)
+        assert res["answer"] == "এখন কোনো জরুরি বিষয় নেই"
+        assert not res["items"]
+
+        await _person(s, name="করিম", phone="sms:+8801711000073", unread=2, priority=1)
+        await s.commit()
+        res = await f0.run(s, "জরুরী", now=now)
+        assert "জরুরি অপেক্ষায়" in res["answer"]
+        assert "জানান আটকে ছিল" not in res["answer"]  # nothing was held: no "০টি" line
+        assert len(res["items"]) == 1 and res["items"][0]["title"].startswith("করিম")

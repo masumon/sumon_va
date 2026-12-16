@@ -15,7 +15,7 @@ import { ContactRow } from '../src/va/ContactRow';
 type CatKey = 'whatsapp-business' | 'whatsapp-personal' | 'email' | 'facebook' | 'messenger' | 'calls' | 'sms';
 
 const CATS: { key: CatKey; bn: string; en: string; icon: IconName; brand?: BrandKey; sources: string[]; settingsHref: string }[] = [
-  { key: 'whatsapp-business', bn: 'WhatsApp Business', en: 'WhatsApp Business', icon: 'whatsapp', brand: 'whatsapp-business', sources: ['whatsapp', 'notif:com.whatsapp.w4b'], settingsHref: '/m/whatsapp-business' },
+  { key: 'whatsapp-business', bn: 'WhatsApp Business (Co Existence)', en: 'WhatsApp Business (Co Existence)', icon: 'whatsapp', brand: 'whatsapp-business', sources: ['whatsapp', 'notif:com.whatsapp.w4b'], settingsHref: '/m/whatsapp-business' },
   { key: 'whatsapp-personal', bn: 'WhatsApp Personal', en: 'WhatsApp Personal', icon: 'whatsapp', brand: 'whatsapp', sources: ['notif:com.whatsapp'], settingsHref: '/m/whatsapp-personal' },
   { key: 'email', bn: 'ইমেইল', en: 'Email', icon: 'email-outline', brand: 'gmail', sources: ['email', 'notif:com.google.android.gm'], settingsHref: '/m/email' },
   { key: 'facebook', bn: 'Facebook', en: 'Facebook', icon: 'facebook', brand: 'facebook', sources: ['notif:com.facebook.katana', 'notif:com.facebook.lite'], settingsHref: '/m/facebook' },

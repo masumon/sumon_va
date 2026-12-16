@@ -75,7 +75,7 @@ def menu_keyboard() -> dict[str, Any]:
     return {"keyboard": rows, "resize_keyboard": True, "is_persistent": True}
 
 
-CHANNEL_BN = {"whatsapp": "WhatsApp", "sms": "SMS", "notif": "ফোনের অ্যাপ", "telegram": "Telegram", "email": "ই-মেইল",
+CHANNEL_BN = {"whatsapp": "WhatsApp Business (Co Existence)", "sms": "SMS", "notif": "ফোনের অ্যাপ", "telegram": "Telegram", "email": "ই-মেইল",
               "device": "ফোন", "messenger": "Messenger", "imo": "imo"}
 SOURCE_BN = {"manual": "আপনি নিজে বেছেছেন", "schedule": "আপনার সাপ্তাহিক রুটিন অনুযায়ী", "place": "সংরক্ষিত জায়গার সঙ্গে ফোনের অবস্থান মিলেছে",
              "presence": "ফোন দেখে স্বয়ংক্রিয়", "default": "কোনো অবস্থা সেট করা নেই"}

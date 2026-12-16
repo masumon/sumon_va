@@ -64,7 +64,7 @@ describe('the two WhatsApps are separate entries with separate settings', () => 
     expect(hrefs).toContain('/m/whatsapp-business');
     expect(hrefs).toContain('/m/whatsapp-personal');
     expect(hrefs.indexOf('/m/whatsapp-business')).toBeLessThan(hrefs.indexOf('/m/whatsapp-personal'));
-    expect(ALL_ITEMS.find((i) => i.href === '/m/whatsapp-business')?.bn).toBe('WhatsApp Business');
+    expect(ALL_ITEMS.find((i) => i.href === '/m/whatsapp-business')?.bn).toBe('WhatsApp Business (Co Existence)');
     expect(ALL_ITEMS.find((i) => i.href === '/m/whatsapp-personal')?.bn).toBe('WhatsApp Personal');
   });
 
@@ -85,7 +85,7 @@ describe('the two WhatsApps are separate entries with separate settings', () => 
 
   it('the old single WhatsApp route and title land on the business page', () => {
     expect(moduleByKey('whatsapp')?.key).toBe('whatsapp-business');
-    expect(titleFor('/m/whatsapp', true)).toBe('WhatsApp Business');
+    expect(titleFor('/m/whatsapp', true)).toBe('WhatsApp Business (Co Existence)');
     expect(titleFor('/m/whatsapp-personal', true)).toBe('WhatsApp Personal');
   });
 });

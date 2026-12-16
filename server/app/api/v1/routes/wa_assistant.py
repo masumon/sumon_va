@@ -125,6 +125,12 @@ def _ago_bn(d: datetime | None) -> str:
     return f"{n(days)} দিন আগে"
 
 
+# Owner 2026-12-16: the two WhatsApps are always named apart — ~90% of the work comes through the
+# business number (WhatsApp Business app + this system on one number = "Co Existence").
+WA_BUSINESS = "WhatsApp Business (Co Existence)"
+WA_PERSONAL = "WhatsApp Personal"
+
+
 def _source_bn(c: WaContact) -> str:
     ch = c.channel or "whatsapp"
     raw_phone = (c.phone or "").strip()
@@ -136,9 +142,9 @@ def _source_bn(c: WaContact) -> str:
     show_ident = ident if ("@" in ident or any(d.isdigit() for d in ident)) else ""
     if ch == "notif":
         if "whatsapp.w4b" in p:
-            app_lbl = "WhatsApp Business"
+            app_lbl = WA_BUSINESS
         elif "whatsapp" in p:
-            app_lbl = "WhatsApp"
+            app_lbl = WA_PERSONAL
         elif "orca" in p or "mlite" in p:
             app_lbl = "Messenger"
         elif "telegram" in p:
@@ -150,7 +156,7 @@ def _source_bn(c: WaContact) -> str:
         else:
             app_lbl = "ফোন অ্যাপ"
         return f"{app_lbl} · {show_ident}" if show_ident else app_lbl
-    base = {"whatsapp": "WhatsApp", "telegram": "Telegram", "sms": "SMS", "email": "Gmail / ইমেইল", "webhook": "ওয়েব"}.get(ch, ch)
+    base = {"whatsapp": WA_BUSINESS, "telegram": "Telegram", "sms": "SMS", "email": "Gmail / ইমেইল", "webhook": "ওয়েব"}.get(ch, ch)
     return f"{base} · {show_ident}" if show_ident else base
 
 
@@ -196,13 +202,13 @@ def _w5(raw: Any) -> dict[str, str] | None:
 
 # Owner request 2026-12-16: every incoming message says which app it came from (shown under the bubble).
 _APP_NAMES: tuple[tuple[str, str], ...] = (
-    ("whatsapp.w4b", "WhatsApp Business"), ("whatsapp", "WhatsApp"), ("orca", "Messenger"), ("mlite", "Messenger Lite"),
+    ("whatsapp.w4b", WA_BUSINESS), ("whatsapp", WA_PERSONAL), ("orca", "Messenger"), ("mlite", "Messenger Lite"),
     ("katana", "Facebook"), ("facebook", "Facebook"), ("imoim", "imo"), ("imo", "imo"), ("viber", "Viber"),
     ("telegram", "Telegram"), ("instagram", "Instagram"), ("gm", "Gmail"), ("gmail", "Gmail"), ("email", "ই-মেইল"),
     ("skype", "Skype"), ("teams", "Teams"), ("linkedin", "LinkedIn"), ("botim", "Botim"), ("signal", "Signal"),
     ("mms", "SMS"), ("messaging", "SMS"), ("dialer", "ফোন কল"), ("telecom", "ফোন কল"),
 )
-_CHANNEL_NAMES = {"whatsapp": "WhatsApp", "telegram": "Telegram", "sms": "SMS", "email": "ই-মেইল", "webhook": "ওয়েবসাইট",
+_CHANNEL_NAMES = {"whatsapp": WA_BUSINESS, "telegram": "Telegram", "sms": "SMS", "email": "ই-মেইল", "webhook": "ওয়েবসাইট",
                   "device": "ফোন"}
 
 
@@ -362,7 +368,7 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
     cfg = await wcfg.load_config(db)
     now = _now()
     # three queries (one per table) instead of eight: conditional counts
-    waiting_c = (WaContact.unread > 0) & (WaContact.state != "done") & WaContact.category.is_distinct_from("spam")
+    waiting_c = (WaContact.unread > 0) & (WaContact.state != "done") & WaContact.category.is_distinct_from("spam") & (WaContact.is_blocked == False)  # noqa: E712 — blocked people never count as waiting
     waiting, urgent = (await db.execute(select(
         func.count().filter(waiting_c), func.count().filter(waiting_c & WaContact.priority.in_((1, 2, 4)))).select_from(WaContact))).one()
     drafts, queued, failed = (await db.execute(select(

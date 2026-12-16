@@ -84,3 +84,24 @@ describe('মালিক ২০২৬-১২-১৬: অ্যাপ খোল�
     expect(e?.whyBn).not.toMatch(/Exception/);
   });
 });
+
+describe('এমুলেটর ২০২৬-১২-১৬: জরুরি থামানো চালু থাকলে "সব ঠিক" পাতায় তা লেখা থাকে', () => {
+  const ov = (extra: Record<string, unknown>) => ({ enabled: true, mode: 'auto', waiting: 0, urgent: 0, drafts: 0, queued: 0, failed_24h: 0, tasks_open: 0, tasks_late: 0, ...extra }) as never;
+  const keysFor = (o: unknown) => computeIssues({ bridge: baseBridge(), overview: o as never, overviewError: null, channels: null, hub: null, now: NOW }).map((i) => i.key);
+
+  test('থামানো → "সহকারী থামানো আছে", বোতাম আবার চালানোর পাতায়', () => {
+    const issue = computeIssues({ bridge: baseBridge(), overview: ov({ emergency_stop: true }), overviewError: null, channels: null, hub: null, now: NOW }).find((i) => i.key === 'assistant-stopped');
+    expect(issue?.bn).toBe('সহকারী থামানো আছে');
+    expect(issue?.fix?.route).toBe('/master-plan');
+  });
+  test('থামানো আর বন্ধ একসাথে দুটো সতর্কতা নয়', () => {
+    const k = keysFor(ov({ emergency_stop: true, enabled: false }));
+    expect(k).toContain('assistant-stopped');
+    expect(k).not.toContain('assistant-off');
+  });
+  test('চালু থাকলে কোনোটাই নয়', () => {
+    const k = keysFor(ov({ emergency_stop: false }));
+    expect(k).not.toContain('assistant-stopped');
+    expect(k).not.toContain('assistant-off');
+  });
+});

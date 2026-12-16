@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import { AppIcon } from '../src/ui/AppIcon';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -7,7 +7,7 @@ import { AppButton } from '../src/ui/AppSurface';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { AppBottomSheet } from '../src/ui/AppBottomSheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useKit } from '../src/ui/AppKit';
+import { IconAction, useKit } from '../src/ui/AppKit';
 import { layout } from '../src/theme';
 import { va, type Contact, type View as InboxView } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
@@ -39,10 +39,10 @@ const VIEWS: { key: InboxView; bn: string; en: string }[] = [
 const MAIN_VIEWS: InboxView[] = ['waiting', 'urgent', 'all'];
 
 const VIEW_HINT: Partial<Record<InboxView, { bn: string; en: string }>> = {
-  waiting: { bn: 'যাদের এখনো উত্তর দেওয়া হয়নি। খসড়া থাকলে সরাসরি “✓ খসড়া পাঠান” চাপুন।', en: 'People waiting for a reply. Tap Send draft if a draft is ready.' },
+  waiting: { bn: 'যাদের এখনো উত্তর দেওয়া হয়নি। খসড়া থাকলে পাশের ➤ চাপলেই চলে যায়।', en: 'People waiting for a reply. Tap Send draft if a draft is ready.' },
   urgent: { bn: 'জরুরি ও গুরুত্বপূর্ণ বার্তা—আগে এগুলো দেখুন।', en: 'Urgent messages: look at these first.' },
   held: { bn: 'আটকে থাকা জরুরি জানান—এগুলোর এখনো উত্তর হয়নি। কম জরুরিগুলো এখন অ্যালার্ম দেয়নি, সকালের সারাংশে একসঙ্গে জানাবে। উত্তর দিলে বা শেষ করলে এখান থেকে যাবে।', en: 'Waiting urgent messages — still waiting for a reply. Less urgent ones get no alarm now and are told together in the morning summary. Answering or marking done removes them.' },
-  drafts: { bn: 'সহকারী উত্তর লিখে রেখেছে। তালিকা থেকেই ১ ট্যাপে “✓ খসড়া পাঠান” চাপুন বা ভেতরে ঢুকে বদলান।', en: 'Assistant prepared a reply. Tap Send draft right from the list or open to edit.' },
+  drafts: { bn: 'সহকারী উত্তর লিখে রেখেছে। তালিকা থেকেই ➤ চেপে পাঠান, ✕ চেপে বাদ দিন, বা ভেতরে ঢুকে বদলান।', en: 'Assistant prepared a reply. Tap Send draft right from the list or open to edit.' },
   failed: { bn: 'এই উত্তরগুলো যায়নি। নাম চাপুন, বিকল্প উপায়ে (অ্যাপে/SMS) আবার পাঠান।', en: 'These did not go out. Open to retry via app or SMS.' },
   all: { bn: 'সব মাধ্যমের সবাই, নতুন ও জরুরি বার্তা আগে।', en: 'Everyone across all ways, newest first.' },
 };
@@ -140,63 +140,27 @@ export default function InboxScreen() {
   useEffect(() => { pageRef.current = page; reloadRef.current = list.reload; });
   const rowChanged = useCallback(() => { if (pageRef.current === 1) void reloadRef.current(); else setPage(1); }, []);
 
-  const chip = (active: boolean) => ({
-    flexDirection: 'row' as const,
-    alignItems: 'center' as const,
-    gap: 5,
-    minHeight: 48,
-    paddingHorizontal: 13,
-    paddingVertical: 6,
-    borderRadius: 999,
-    justifyContent: 'center' as const,
-    backgroundColor: active ? colors.primary : colors.surface,
-    borderWidth: 1,
-    borderColor: active ? colors.primary : colors.border,
-  });
-
   const intro = (
     <View style={{ gap: 6, paddingBottom: 2 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-        <Text style={{ fontSize: 21, lineHeight: 28, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'বার্তা' : 'Messages'}</Text>
-        <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>
-          {bn ? 'সব মাধ্যমের বার্তা এক জায়গায়। আগে জরুরি ও উত্তর বাকিগুলো দেখুন।' : 'Every message in one place. Urgent and waiting first.'}
-        </Text>
+      {/* শিরোনামের পাশে তিনটি গোল আইকন — একসঙ্গে অনেক কাজ; লম্বা লেখা নয়, চেপে ধরলে পুরো মানে দেখায়। */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+        <Text style={{ flex: 1, fontSize: 22, lineHeight: 30, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'বার্তা' : 'Messages'}</Text>
+        <IconAction icon="auto-fix" tone="primary" disabled={bulkBusy} onHint={(h) => showSnackbar(h, 'info')}
+          label={bn ? 'সাজান' : 'Organize'} hint={bn ? 'সহকারী দিয়ে সব বার্তা সাজান' : 'Let the assistant organize all messages'}
+          onPress={() => void runBulk('auto_organize')} />
+        <IconAction icon="send-check-outline" tone="success" disabled={bulkBusy} onHint={(h) => showSnackbar(h, 'info')}
+          label={bn ? 'সব পাঠান' : 'Send all'} hint={bn ? 'সব তৈরি খসড়া একসঙ্গে পাঠান' : 'Send all ready drafts'}
+          onPress={() => void runBulk('approve_all_drafts')} />
+        <IconAction icon={selectMode ? 'close' : 'checkbox-multiple-marked-outline'} active={selectMode} onHint={(h) => showSnackbar(h, 'info')}
+          label={selectMode ? (bn ? 'শেষ' : 'Done') : (bn ? 'বাছুন' : 'Select')}
+          hint={selectMode ? (bn ? 'বাছাই শেষ করুন' : 'Stop selecting') : (bn ? 'একাধিক বার্তা বেছে একসঙ্গে কাজ করুন' : 'Select several messages')}
+          onPress={() => { setSelectMode((v) => !v); setSelectedIds([]); }} />
       </View>
       {VIEW_HINT[view] ? (
-        <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>
-          {bn ? `কী করবেন? ${VIEW_HINT[view]!.bn}` : VIEW_HINT[view]!.en}
+        <Text style={{ fontSize: 14, lineHeight: 21, color: colors.textSecondary }}>
+          {bn ? VIEW_HINT[view]!.bn : VIEW_HINT[view]!.en}
         </Text>
       ) : null}
-      {/* একসঙ্গে অনেক কাজ — ছোট এক সারিতে, পাশে টেনে দেখা যায়। */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
-        <Pressable
-          accessibilityRole="button"
-          disabled={bulkBusy}
-          onPress={() => void runBulk('auto_organize')}
-          style={({ pressed }) => [{ ...chip(false), backgroundColor: colors.primaryTint, borderColor: colors.primary, opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
-        >
-          <AppIcon name="auto-fix" size={14} color={colors.primary} />
-          <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>{bn ? 'সহকারী দিয়ে সাজান' : 'AI Organize'}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          disabled={bulkBusy}
-          onPress={() => void runBulk('approve_all_drafts')}
-          style={({ pressed }) => [{ ...chip(false), opacity: bulkBusy ? 0.6 : 1 }, pressed && !bulkBusy && { opacity: 0.7 }]}
-        >
-          <AppIcon name="send-check-outline" size={14} color={colors.success} />
-          <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সব খসড়া পাঠান' : 'Send all drafts'}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ selected: selectMode }}
-          onPress={() => { setSelectMode((v) => !v); setSelectedIds([]); }}
-          style={({ pressed }) => [chip(selectMode), pressed && { opacity: 0.7 }]}
-        >
-          <AppIcon name="checkbox-multiple-marked-outline" size={14} color={selectMode ? colors.onPrimary : colors.textPrimary} />
-          <Text style={{ fontSize: 12.5, fontWeight: '800', color: selectMode ? colors.onPrimary : colors.textPrimary }}>{selectMode ? (bn ? 'বাছাই শেষ' : 'Cancel select') : (bn ? 'একাধিক বাছুন' : 'Select')}</Text>
-        </Pressable>
-      </ScrollView>
       {selectMode && selectedIds.length > 0 ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <View style={{ flex: 1 }}>

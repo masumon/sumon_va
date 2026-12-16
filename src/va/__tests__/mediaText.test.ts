@@ -11,4 +11,7 @@ describe('localizeMediaText', () => {
   it('leaves a real sentence alone', () => {
     expect(localizeMediaText('ভাই কল দেন')).toBe('ভাই কল দেন');
   });
+  it('explains a WhatsApp blocked attachment in Bangla', () => {
+    expect(localizeMediaText('📄 Attachment blocked by Strict account settings')).toContain('কড়া নিরাপত্তা');
+  });
 });

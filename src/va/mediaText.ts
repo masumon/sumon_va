@@ -28,6 +28,8 @@ function oneLine(line: string): string {
   if (/^(?:\S.*\s)?posted a photo\.?$/i.test(clean)) return '📷 একটি ছবি পোস্ট করেছেন';
   if (/^(?:\S.*\s)?posted a video\.?$/i.test(clean)) return '🎥 একটি ভিডিও পোস্ট করেছেন';
   if (/^(?:📎\s*)?Sent an attachment\.?$/i.test(clean)) return '📎 একটি ফাইল পাঠানো হয়েছে';
+  // WhatsApp-এর "Strict account settings" চালু থাকলে অচেনা লোকের ফাইল আটকে যায়।
+  if (/^(?:📄\s*)?Attachment blocked by strict account settings\.?$/i.test(clean)) return '📄 একটি ফাইল এসেছিল — WhatsApp-এর কড়া নিরাপত্তা সেটিং সেটি আটকে দিয়েছে';
   const mc = clean.match(/^(?:(\d+)\s+)?missed\s+(voice\s+|video\s+|audio\s+|group\s+)?calls?$/i);
   if (mc) return `${mc[1] ? `${n(mc[1])}টি ` : ''}${/video/i.test(mc[2] ?? '') ? 'মিসড ভিডিও কল' : 'মিসড কল'}`;
   if (/^(?:This message was deleted|You deleted this message)$/i.test(clean)) return 'বার্তাটি মুছে ফেলা হয়েছে';

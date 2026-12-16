@@ -227,7 +227,7 @@ const PREF_NOT_SAME = 'pref:identity_not_same';
 
 /** ফোনের নোটিফিকেশন থেকে আসা চ্যাটের আসল অ্যাপের নাম ("notif:<package>:<নাম>")। */
 const APP_NAMES: Record<string, string> = {
-  'com.whatsapp.w4b': 'WhatsApp Business', 'com.whatsapp': 'WhatsApp', 'com.facebook.orca': 'Messenger',
+  'com.whatsapp.w4b': 'WhatsApp Business (Co Existence)', 'com.whatsapp': 'WhatsApp Personal', 'com.facebook.orca': 'Messenger',
   'com.facebook.katana': 'Facebook', 'com.instagram.android': 'Instagram', 'org.telegram.messenger': 'Telegram',
   'com.imo.android.imoim': 'imo', 'com.viber.voip': 'Viber', 'com.google.android.gm': 'Gmail',
 };

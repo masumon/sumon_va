@@ -41,7 +41,7 @@ export const MENU: MenuSection[] = [
       { href: '/inbox', icon: 'inbox-outline', bn: 'বার্তা', en: 'Messages', hintBn: 'সব অ্যাপের বার্তা এক জায়গায়', hintEn: 'Every message' },
       { href: '/f0', icon: 'microphone-message', bn: 'কথা বলুন', en: 'Talk', hintBn: 'মুখে বলুন বা লিখুন', hintEn: 'Speak or type' },
       { href: '/alerts', icon: 'bell-outline', bn: 'বিজ্ঞপ্তি', en: 'Alerts', hintBn: 'জরুরি খবর সবার আগে', hintEn: 'Urgent news first' },
-      { href: '/tasks', icon: 'checkbox-marked-circle-outline', bn: 'কাজ', en: 'Tasks', hintBn: 'আজকের তালিকা', hintEn: "Today's list" },
+      { href: '/tasks', icon: 'checkbox-marked-circle-outline', bn: 'কাজ', en: 'Tasks', hintBn: 'কাকে কী কথা দিয়েছেন, কী বাকি', hintEn: 'What you promised and what is left' },
       { href: '/pending', icon: 'clipboard-list-outline', bn: 'বাকি কাজ', en: 'Pending', hintBn: 'যা যা বাকি, এক জায়গায়', hintEn: 'Everything still waiting, in one place' },
       { href: '/shop', icon: 'bell-ring-outline', bn: 'দোকানের খবর', en: 'Shop news', hintBn: 'অর্ডার, বুকিং, টাকা মেলানো', hintEn: 'Orders, bookings, payments' },
       { href: '/coex', icon: 'storefront-outline', bn: 'দোকান ও পেমেন্ট', en: 'Shop & payments', hintBn: 'হিসাব ও পণ্য', hintEn: 'Accounts and products' },

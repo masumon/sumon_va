@@ -3,14 +3,14 @@ from app.api.v1.routes.wa_assistant import app_label
 
 
 def test_app_label_names_the_source_app():
-    assert app_label("notif", {"app": "com.whatsapp.w4b"}) == "WhatsApp Business"
-    assert app_label("notif", {"app": "com.whatsapp"}) == "WhatsApp"
+    assert app_label("notif", {"app": "com.whatsapp.w4b"}) == "WhatsApp Business (Co Existence)"
+    assert app_label("notif", {"app": "com.whatsapp"}) == "WhatsApp Personal"
     assert app_label("notif", {"app": "com.facebook.orca"}) == "Messenger"
     assert app_label("notif", {"app": "com.imo.android.imoim"}) == "imo"
     assert app_label("notif", {"app": "org.telegram.messenger"}) == "Telegram"
     assert app_label("notif", {"app": "com.google.android.gm"}) == "Gmail"
     assert app_label("sms", {}) == "SMS"
-    assert app_label("whatsapp", {}) == "WhatsApp"
+    assert app_label("whatsapp", {}) == "WhatsApp Business (Co Existence)"
     assert app_label("sms", {"call": True}, "call") == "ফোন কল"
-    assert app_label("notif", {"app": "com.whatsapp", "call": True}, "call") == "WhatsApp কল"
+    assert app_label("notif", {"app": "com.whatsapp", "call": True}, "call") == "WhatsApp Personal কল"
     assert app_label("notif", {"app": "com.unknown.thing"}) == "ফোনের অ্যাপ"

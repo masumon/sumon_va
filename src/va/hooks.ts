@@ -17,7 +17,7 @@ const memCache = new Map<string, { value: unknown; at: number }>();
 /** Fast 0ms in-memory tab-switching cache across views (cleared automatically when the process exits or unpairs). */
 const isMemCacheable = (key: string): boolean =>
   key === 'overview' || key === 'assistant-config' || key === 'channels' ||
-  key === 'family' || key === 'urgent' || key === 'drafts-home' || key === 'work' || key === 'business' ||
+  key === 'family' || key === 'urgent' || key === 'drafts-home' || key === 'business' ||
   key === 'tasks-open' || key === 'ai-hub' || key === 'module-counts' ||
   key === 'brain-status' || key === 'master-plan-status' ||
   key.startsWith('comm:') || key.startsWith('comm-calls:') ||

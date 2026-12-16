@@ -17,7 +17,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.assistant import assignments, identity, memory, names, presence, privacy, promises
@@ -358,7 +358,7 @@ def _reply(intent: str, answer: str, items=None, choices=None, draft=None) -> di
     return {"intent": intent, "answer": answer, "items": clean_items, "choices": choices or [], "draft": draft}
 
 
-CHANNEL_BN = {"whatsapp": "WhatsApp", "telegram": "Telegram", "sms": "SMS", "device": "SMS", "notif": "ফোনের চ্যাট-অ্যাপ", "email": "ইমেইল", "webhook": "ওয়েবসাইট"}
+CHANNEL_BN = {"whatsapp": "WhatsApp Business (Co Existence)", "telegram": "Telegram", "sms": "SMS", "device": "SMS", "notif": "ফোনের চ্যাট-অ্যাপ", "email": "ইমেইল", "webhook": "ওয়েবসাইট"}
 
 
 def _label(c: WaContact) -> str:
@@ -783,11 +783,18 @@ async def _overview_intents(db: AsyncSession, intent: str, p: dict[str, Any], no
         return _reply("search", f"“{q}” নিয়ে {len(items)}টি তথ্য/বার্তা পাওয়া গেছে (ব্যক্তিগত/পরিবারের চ্যাট ধরা হয় না)" if items else f"“{q}” লেখা কোনো তথ্য বা বার্তা পাইনি", items)
     if intent == "alerts":
         held = await alerts_mod.held_alerts(db)
-        urgent = (await db.execute(select(WaContact).where(WaContact.unread > 0, WaContact.state != "done", WaContact.priority.in_((1, 2, 4)), WaContact.is_blocked == False)  # noqa: E712
+        # The SAME rule as the Home "জরুরি" count (overview): unread, not done, not spam, not blocked,
+        # priority 1/2/4 — the voice answer and the app can never give two different numbers.
+        cond = (WaContact.unread > 0, WaContact.state != "done", WaContact.category.is_distinct_from("spam"),
+                WaContact.priority.in_((1, 2, 4)), WaContact.is_blocked == False)  # noqa: E712
+        total = (await db.execute(select(func.count()).select_from(WaContact).where(*cond))).scalar_one()
+        urgent = (await db.execute(select(WaContact).where(*cond)
                                    .order_by(WaContact.last_inbound_at.desc().nullslast()).limit(8))).scalars().all()
         items = [{"title": _label(c), "subtitle": f"জরুরি, {c.unread}টি অপঠিত", "contact_id": str(c.id)} for c in urgent]
         items += [{"title": h.get("who", ""), "subtitle": f"আটকে ছিল: {h.get('why', '')}"} for h in held[-5:]]
-        return _reply("alerts", f"{len(urgent)} জন জরুরি অপেক্ষায়, {len(held)}টি জানান আটকে ছিল" if items else "এখন কোনো জরুরি বিষয় নেই", items)
+        # Only the parts that exist — never "০টি জানান আটকে ছিল".
+        parts = ([f"{total} জন জরুরি অপেক্ষায়"] if total else []) + ([f"{len(held)}টি জানান আটকে ছিল"] if held else [])
+        return _reply("alerts", ", ".join(parts) if parts else "এখন কোনো জরুরি বিষয় নেই", items)
     if intent == "drafts":
         rows = (await db.execute(select(WaMessage, WaContact).join(WaContact, WaContact.id == WaMessage.contact_id)
                                  .where(WaMessage.direction == "out", WaMessage.status == "draft").order_by(WaMessage.created_at.desc()).limit(10))).all()

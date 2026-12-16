@@ -17,6 +17,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { clearOfflineCache, useLoad } from './hooks';
 import { va } from './api';
 import { allMenuItems, type MenuItem } from './menu';
+import { assistantPower } from './labels';
 import { useShell } from './shell';
 import { PoweredBy } from './BrandMark';
 
@@ -47,6 +48,7 @@ export function Drawer() {
   // Pending badge follows the server's total rule: held people are already inside
   // waiting, so they are not added a second time.
   const badgeFor = (href: string): number => href === '/inbox' ? (ov.data?.waiting ?? 0) : href === '/tasks' ? (ov.data?.tasks_open ?? 0) : href === '/pending' ? ((ov.data?.tasks_open ?? 0) + (ov.data?.waiting ?? 0) + (ov.data?.drafts ?? 0) + (ov.data?.failed_24h ?? 0)) : href === '/alerts' ? (ov.data?.urgent ?? 0) : 0;
+  const power = assistantPower(ov.data);
   // Same urgent number as Home (distinct people, held alerts included) — never two different counts.
   const urgentTotal = ov.data ? (ov.data.urgent_total ?? ov.data.urgent + (ov.data.alerts_held?.count ?? 0)) : 0;
   const tones = [accents.green, accents.blue, accents.orange, accents.purple, accents.red, accents.yellow];
@@ -156,7 +158,7 @@ export function Drawer() {
             <Text style={styles.kicker}>{bn ? 'সুমন সহকারী' : 'Sumon Assistant'}</Text>
             <Text numberOfLines={1} style={styles.name}>{bn ? 'আসসালামু আলাইকুম' : 'Assalamu alaikum'}</Text>
             <Text numberOfLines={2} style={styles.email}>
-              {(ov.data ? (ov.data.enabled ? (bn ? 'সচল' : 'On') : (bn ? 'বন্ধ আছে' : 'Off')) : (bn ? 'এই ফোন জোড়া আছে' : 'This phone is connected'))}
+              {power === 'loading' ? (bn ? 'এই ফোন জোড়া আছে' : 'This phone is connected') : power === 'stopped' ? (bn ? 'থামানো আছে' : 'Stopped') : power === 'off' ? (bn ? 'বন্ধ আছে' : 'Off') : (bn ? 'সচল' : 'On')}
                             {bridge.accountName ? `\n${bridge.accountName}` : ''}
             </Text>
           </View>
@@ -165,7 +167,7 @@ export function Drawer() {
         {/* Owner 2026-12-16: the three things that matter, one tap each — assistant on/off, urgent, drafts waiting. */}
         <View style={{ flexDirection: 'row', gap: 6, marginTop: spacing.sm }}>
           {[
-            { key: 'on', label: ov.data ? ((ov.data.active ?? ov.data.enabled) ? (bn ? 'সহকারী চালু' : 'Assistant on') : (bn ? 'সহকারী বন্ধ' : 'Assistant off')) : (bn ? 'সহকারী' : 'Assistant'), icon: 'power' as const, href: '/rules', warn: !!ov.data && !(ov.data.active ?? ov.data.enabled) },
+            { key: 'on', label: power === 'loading' ? (bn ? 'সহকারী' : 'Assistant') : power === 'stopped' ? (bn ? 'সহকারী থামানো' : 'Stopped') : power === 'off' ? (bn ? 'সহকারী বন্ধ' : 'Assistant off') : (bn ? 'সহকারী চালু' : 'Assistant on'), icon: 'power' as const, href: power === 'stopped' ? '/master-plan' : '/rules', warn: power === 'stopped' || power === 'off' },
             { key: 'urgent', label: `${bn ? 'জরুরি' : 'Urgent'} ${formatBangladeshNumber(urgentTotal, language)}`, icon: 'alert-circle-outline' as const, href: '/alerts', warn: urgentTotal > 0 },
             { key: 'drafts', label: `${bn ? 'খসড়া' : 'Drafts'} ${formatBangladeshNumber(ov.data?.drafts ?? 0, language)}`, icon: 'pencil-outline' as const, href: '/inbox?view=drafts', warn: false },
           ].map((p) => (

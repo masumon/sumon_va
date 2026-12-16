@@ -38,6 +38,8 @@ export const DecisionCard = memo(function DecisionCard({ contact, onOpen, onChan
   const need = localizeMediaText(contact.need || contact.summary || contact.purpose || contact.preview, bn).replace(/\n+/g, ' · ')
     || (bn ? 'নতুন কিছু এসেছে — খুলে দেখুন' : 'Something new — open to see');
   const draft = contact.draft_id && contact.draft_body ? fillOwner(contact.draft_body, null, { bn }) : '';
+  // The list sends only the first 160 letters of a reply; the whole reply is what goes out.
+  const draftCut = (contact.draft_body?.length ?? 0) >= 160;
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     if (busy) return;
@@ -60,16 +62,21 @@ export const DecisionCard = memo(function DecisionCard({ contact, onOpen, onChan
           <View style={s.badge}><BrandLogo brand={brandFor(contact.channel, contact.phone)} size={16} /></View>
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text numberOfLines={1} style={s.name}>{name}</Text>
-          <Text numberOfLines={1} style={s.sub}>{[app, when].filter(Boolean).join(' · ')}</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
+            <Text numberOfLines={1} style={[s.name, { flex: 1, minWidth: 0 }]}>{name}</Text>
+            {when ? <Text style={s.when}>{when}</Text> : null}
+          </View>
+          <Text numberOfLines={1} style={s.sub}>{app}</Text>
         </View>
         {urgent ? <View style={s.chip}><Text style={s.chipText}>{bn ? 'জরুরি' : 'Urgent'}</Text></View> : null}
       </View>
-      <Text numberOfLines={3} style={s.need}>{need}</Text>
+      {/* With no summary yet the list's preview can be the ready reply itself — never show the same words twice. */}
+      {draft && need.trim() === draft.trim() ? null : <Text numberOfLines={3} style={s.need}>{need}</Text>}
       {draft ? (
         <View style={s.draft}>
           <Text style={s.draftLabel}>{bn ? 'সহকারী লিখে রেখেছে:' : 'Ready reply:'}</Text>
-          <Text numberOfLines={4} style={s.draftText}>{draft}</Text>
+          <Text numberOfLines={4} style={s.draftText}>{draftCut ? `${draft.trimEnd()}…` : draft}</Text>
+          {draftCut ? <Text style={s.draftMore}>{bn ? 'পুরোটা দেখতে “বদলান” চাপুন' : 'Tap Edit to see all of it'}</Text> : null}
         </View>
       ) : null}
       <View style={s.acts}>
@@ -118,12 +125,14 @@ const makeStyles = (c: ThemeColors) => StyleSheet.create({
   badge: { position: 'absolute', right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   name: { fontSize: 17, fontWeight: '800', color: c.textPrimary },
   sub: { fontSize: 13.5, color: c.textMuted, marginTop: 1 },
+  when: { fontSize: 13, color: c.textMuted, flexShrink: 0 },
   chip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: c.danger },
   chipText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' },
   need: { fontSize: 16, lineHeight: 24, color: c.textPrimary },
   draft: { backgroundColor: c.primaryTint, borderRadius: 14, padding: 12, borderLeftWidth: 4, borderLeftColor: c.primary },
   draftLabel: { fontSize: 13, fontWeight: '800', color: c.primary, marginBottom: 3 },
   draftText: { fontSize: 15.5, lineHeight: 23, color: c.textPrimary },
+  draftMore: { fontSize: 12.5, color: c.textSecondary, marginTop: 4 },
   acts: { flexDirection: 'row', gap: 8 },
   btn: { flex: 1, minHeight: 52, borderRadius: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 8 },
   primary: { backgroundColor: c.primary },

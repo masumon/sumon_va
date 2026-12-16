@@ -1,5 +1,5 @@
 import { memo, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { AppIcon } from '../ui/AppIcon';
 import { useAppFeedback } from '../ui/AppFeedback';
@@ -150,9 +150,7 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
               onPress={() => { void sendDraftInline(); }}
               style={[styles.draftBtn, { backgroundColor: colors.primary, opacity: sendingDraft ? 0.6 : 1 }]}
             >
-              <Text style={[styles.draftBtnText, { color: colors.onPrimary }]}>
-                {sendingDraft ? (bn ? 'পাঠানো হচ্ছে…' : 'Sending…') : (bn ? 'খসড়া পাঠান' : 'Send draft')}
-              </Text>
+              {sendingDraft ? <ActivityIndicator size="small" color={colors.onPrimary} /> : <AppIcon name="send" size={20} color={colors.onPrimary} />}
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -162,7 +160,7 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
               onPress={() => { void discardDraftInline(); }}
               style={[styles.draftBtn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border, opacity: sendingDraft ? 0.6 : 1 }]}
             >
-              <Text style={[styles.draftBtnText, { color: colors.textSecondary }]}>{bn ? 'বাদ দিন' : 'Discard'}</Text>
+              <AppIcon name="close" size={20} color={colors.textSecondary} />
             </Pressable>
           </View>
         ) : null}
@@ -194,6 +192,6 @@ const makeStyles = (colors: ThemeColors, design: DesignTokens) => StyleSheet.cre
   preview: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
   draftBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4, borderTopWidth: 1, borderTopColor: colors.border },
   draftPreview: { flex: 1, minWidth: 0, color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 },
-  draftBtn: { paddingHorizontal: 14, borderRadius: 999, minHeight: 48, justifyContent: 'center' },
-  draftBtnText: { fontSize: 13, fontWeight: '800' },
+  // গোল আইকন বোতাম (পাঠান / বাদ) — খসড়ার লেখার জন্য বেশি জায়গা থাকে।
+  draftBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 });

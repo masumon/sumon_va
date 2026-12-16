@@ -8,7 +8,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
-import { Card, ChipGroup, Field, ToggleRow, useKit, type IconName } from '../src/ui/AppKit';
+import { Card, ChipGroup, Field, IconAction, ToggleRow, useKit, type IconName } from '../src/ui/AppKit';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { formatBangladeshTime } from '../src/i18n/date-time';
 import { fillOwner, num } from '../src/va/bd';
@@ -17,6 +17,7 @@ import { va, type Contact, type Engine, type Message, type QuickCatalogItem, err
 import { useAppActive, useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
 import { BrandLogo, brandFor, brandName } from '../src/va/BrandLogo';
+import { brandFromLabel, keepNameBesideLogo } from '../src/va/brandLabel';
 import { TagEditor } from '../src/va/TagEditor';
 import { ChatTransfer } from '../src/va/ChatTransfer';
 import { HistoryImport } from '../src/va/HistoryImport';
@@ -288,6 +289,10 @@ function Bubble({
     : m.kind === 'doc' ? 'file-document-outline'
     : null;
   const shortTime = m.created_at ? formatBangladeshTime(m.created_at, language) : '';
+  // ছোট লোগো চেনা গেলে অ্যাপের নাম লেখা হয় না (একই তথ্য, কম লেখা); অচেনা হলে নামই থাকে।
+  const srcLabel = m.via || m.source || '';
+  const srcBrand = brandFromLabel(srcLabel);
+  const srcText = srcBrand && !keepNameBesideLogo(srcBrand) ? '' : srcLabel;
   // P0-4: real duration only (server voice_duration_sec, never faked); progress is the local
   // elapsed timer capped at the known length. No transcript yet = an honest state, not a guess.
   const voiceDurationMs = audioDurationMs ?? (m.voice_duration_sec != null ? m.voice_duration_sec * 1000 : null);
@@ -801,15 +806,17 @@ function Bubble({
         {!mine ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 2 }}>
             {kindIcon ? <AppIcon name={kindIcon} size={13} color={colors.textMuted} /> : null}
-            <Text style={{ color: colors.textMuted, fontSize: 10.5 }}>{(m.via || m.source) ? `${m.via || m.source} · ` : ''}{shortTime}</Text>
+            {srcBrand ? <BrandLogo brand={srcBrand} size={14} /> : null}
+            <Text style={{ color: colors.textMuted, fontSize: 10.5 }}>{srcText ? `${srcText} · ` : ''}{shortTime}</Text>
           </View>
         ) : null}
 
         {mine ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 2 }}>
             {kindIcon ? <AppIcon name={kindIcon} size={13} color={colors.textMuted} /> : null}
+            {srcBrand ? <BrandLogo brand={srcBrand} size={14} /> : null}
             <Text style={{ color: m.status === 'failed' ? colors.danger : colors.textMuted, fontSize: 10.5 }}>
-              {(m.via || m.source) ? `${m.via || m.source} · ` : ''}{shortTime}
+              {srcText ? `${srcText} · ` : ''}{shortTime}
               {m.status === 'discarded' && !m.reason?.trim()
                 ? ''
                 : ` · ${bn ? (m.delivery === 'read' ? 'দেখেছে' : m.delivery === 'delivered' ? 'পৌঁছেছে' : st.bn) : (m.delivery === 'read' ? 'Read' : m.delivery === 'delivered' ? 'Delivered' : st.en)}`}
@@ -993,6 +1000,11 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   const isWhatsApp = c?.channel === 'whatsapp';
   const isPrivateChat = Boolean(c?.is_family || c?.category === 'personal');
   const drafts = (detail.data?.messages ?? []).filter((m) => m.status === 'draft');
+  // Header names the real app ("Facebook", "WhatsApp") — a generic "ফোন অ্যাপ" label gives way
+  // to the app the latest incoming message came from (the same name shown under that message).
+  const lastInSource = [...(detail.data?.messages ?? [])].reverse().find((m) => m.direction === 'in' && m.source)?.source;
+  const contactApp = detail.data?.contact ? (detail.data.contact.source_label || (bn ? CHANNEL[detail.data.contact.channel]?.bn : CHANNEL[detail.data.contact.channel]?.en) || detail.data.contact.channel) : '';
+  const chatApp = /^(ফোন অ্যাপ|Phone app)$/i.test(contactApp) && lastInSource ? lastInSource : contactApp;
   const pr = c ? (PRIORITY[c.priority] ?? PRIORITY[5]!) : null;
   const chatPkg = c ? pkgForContact(c) : '';
   const chatName = c ? targetNameFor(c) : '';
@@ -1468,24 +1480,28 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
       footer={c ? (
         <View style={{ gap: 6 }}>
           {draftCards}
-          {/* ভয়েস/ছবি কোথায় যাচ্ছে — লেখার বাক্সের উপরে ছোট নোট। */}
-          <MediaRouteNote kind="voice" route={mediaRoute({ kind: 'voice', onDeviceReady, isPrivate: isPrivateChat, familyAiOn: familyAi })} />
-          {/* UX 2026-12-16: one "সাহায্য" button; it opens the row of helpers (তৈরি উত্তর, দাম, ভয়েস উত্তর,
-              সহকারী লেখক, শেখাও, কথা বলুন) — nothing removed, the writing box just stays calm. */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded: helpOpen }}
-            onPress={() => setHelpOpen((v) => !v)}
-            style={({ pressed }) => [{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: helpOpen ? colors.primary : colors.border, backgroundColor: helpOpen ? colors.primaryTint : colors.surface }, pressed && { opacity: 0.7 }]}
-          >
-            <AppIcon name="auto-fix" size={16} color={colors.primary} />
-            <Text style={{ fontSize: 14, fontWeight: '800', color: colors.primary }}>{bn ? 'সহকারীর সাহায্য' : 'Assistant help'}</Text>
-            <AppIcon name={helpOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.primary} />
-          </Pressable>
-          {helpOpen ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, alignItems: 'center', paddingRight: 4 }}>
+          {/* UX 2026-12-16 (owner: "বড় লেখার জায়গায় আইকন"): one round ✨ button opens the six helpers
+              (তৈরি উত্তর, দাম, ভয়েস উত্তর, সহকারী লেখক, শেখাও, কথা বলুন) as one row of icons; the small
+              note beside it still says where a voice goes — nothing removed, one row saved. */}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={bn ? 'সহকারীর সাহায্য' : 'Assistant help'}
+              accessibilityState={{ expanded: helpOpen }}
+              onPress={() => setHelpOpen((v) => !v)}
+              hitSlop={4}
+              style={({ pressed }) => [{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.primary, backgroundColor: helpOpen ? colors.primary : colors.primaryTint }, pressed && { opacity: 0.7 }]}
+            >
+              <AppIcon name={helpOpen ? 'close' : 'auto-fix'} size={20} color={helpOpen ? colors.onPrimary : colors.primary} />
+            </Pressable>
+            <View style={{ flex: 1 }}>
+              <MediaRouteNote kind="voice" route={mediaRoute({ kind: 'voice', onDeviceReady, isPrivate: isPrivateChat, familyAiOn: familyAi })} />
+            </View>
+          </View>
+          {helpOpen ? <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
             {([
               {
-                key: 'tpl', icon: 'auto-fix' as const, label: bn ? 'তৈরি উত্তর' : 'Ready replies', active: toolsOpen && toolTab === 'tpl', filled: false,
+                key: 'tpl', icon: 'message-text-outline' as const, label: bn ? 'তৈরি উত্তর' : 'Ready replies', active: toolsOpen && toolTab === 'tpl', filled: false,
                 onPress: () => {
                   const next = !(toolsOpen && toolTab === 'tpl');
                   setToolTab('tpl');
@@ -1493,7 +1509,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 },
               },
               {
-                key: 'pro', icon: 'tag-outline' as const, label: bn ? 'পণ্যের দাম' : 'Product price', active: toolsOpen && toolTab === 'pro', filled: false,
+                key: 'pro', icon: 'tag-outline' as const, label: bn ? 'দাম' : 'Price', active: toolsOpen && toolTab === 'pro', filled: false,
                 onPress: () => {
                   setToolTab('pro');
                   setToolsOpen(true);
@@ -1501,7 +1517,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 },
               },
               {
-                key: 'voice', icon: 'volume-high' as const, label: bn ? 'ভয়েস উত্তর' : 'Voice reply', active: false, filled: false,
+                key: 'voice', icon: 'volume-high' as const, label: bn ? 'ভয়েস' : 'Voice', active: false, filled: false,
                 onPress: () => {
                   if (isWhatsApp && text.trim()) sendVoiceNote();
                   else if (text.trim()) void speakBriefing(text.trim().slice(0, 600), false);
@@ -1510,7 +1526,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
               },
               {
                 key: 'ai', icon: draftMeta ? 'refresh' as const : 'auto-fix' as const,
-                label: draftMeta ? (bn ? 'আরেকটি লিখুন' : 'Write another') : (bn ? 'সহকারী লেখক' : 'AI writer'),
+                label: draftMeta ? (bn ? 'আরেকটি' : 'Another') : (bn ? 'লিখে দিক' : 'AI write'),
                 active: false, filled: false,
                 onPress: () => writeDraft(draftMeta ? { another: true } : undefined),
               },
@@ -1523,26 +1539,10 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 onPress: () => router.push('/f0?voice=1' as never),
               },
             ]).map((b) => (
-              <Pressable
-                key={b.key}
-                accessibilityRole="button"
-                accessibilityLabel={b.label}
-                accessibilityState={{ selected: b.active }}
-                disabled={busy && b.key !== 'talk'}
-                onPress={b.onPress}
-                style={({ pressed }) => [{
-                  flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 48,
-                  paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1,
-                  borderColor: b.filled || b.active ? colors.primary : colors.border,
-                  backgroundColor: b.filled ? colors.primary : b.active ? colors.primaryTint : colors.surface,
-                  opacity: busy && b.key !== 'talk' ? 0.55 : 1,
-                }, pressed && { opacity: 0.7 }]}
-              >
-                <AppIcon name={b.icon} size={15} color={b.filled ? (colors.primary.toLowerCase() === '#c8f169' ? '#073B2E' : '#C8F169') : colors.primary} />
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: b.filled ? (colors.primary.toLowerCase() === '#c8f169' ? '#073B2E' : '#C8F169') : b.active ? colors.primary : colors.textPrimary }}>{b.label}</Text>
-              </Pressable>
+              <IconAction key={b.key} icon={b.icon} label={b.label} hint={b.label} active={b.active || b.filled}
+                disabled={busy && b.key !== 'talk'} onPress={b.onPress} />
             ))}
-          </ScrollView> : null}
+          </View> : null}
 
           {teachFormOpen ? (
             <View style={{ padding: 14, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 8 }}>
@@ -1803,11 +1803,12 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ fontSize: 15.5, lineHeight: 21, fontWeight: '700', color: colors.textPrimary }}>{displayName(c)}</Text>
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 12.5, lineHeight: 17, color: colors.textMuted }}>
-                {(c.source_label || (bn ? CHANNEL[c.channel]?.bn : CHANNEL[c.channel]?.en) || c.channel)}{c.ago ? ` · ${c.ago}` : (bn ? ' · সহকারী নজরে রেখেছে' : ' · watched by the assistant')}
+                {chatApp}{c.ago ? ` · ${c.ago}` : (bn ? ' · সহকারী নজরে রেখেছে' : ' · watched by the assistant')}
               </Text>
             </View>
           </Pressable>
-          {(c.channel === 'whatsapp' || c.channel === 'sms' || c.channel === 'notif') ? (
+          {/* Only when there is a real phone number to ring — an e-mail or a page name has none. */}
+          {(c.channel === 'whatsapp' || c.channel === 'sms' || c.channel === 'notif') && /\d{6,}/.test((smsNumber || c.phone.split(':').slice(-1)[0] || '').replace(/[\s-]/g, '')) ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={bn ? 'কল করুন' : 'Call'}

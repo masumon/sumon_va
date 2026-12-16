@@ -56,19 +56,28 @@ export function HealthBanner() {
   // message slides by itself (pause, glide, pause, back) so nothing is cut off and the bar never grows tall.
   const tone = critical ? colors.danger : colors.warning;
   const tint = (a: string) => (/^#[0-9a-fA-F]{6}$/.test(tone) ? `${tone}${a}` : tone);
-  const more = problems.length > 1 ? (bn ? ` (+${bd(problems.length - 1)})` : ` (+${problems.length - 1})`) : '';
+  // How many more problems the health page shows — a small badge on the eye icon, so the
+  // title stays one clean line (owner 2026-12-16: icons instead of long words).
+  const extra = problems.length - 1;
   return (
     <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 24, ...(design.shadow ?? {}) }]}>
       <View style={[styles.edge, { backgroundColor: tone }]} />
-      <Pressable accessibilityRole="button" accessibilityLabel={`${bn ? first.bn : first.en}. ${bn ? first.whyBn : first.whyEn}`} onPress={() => router.push('/health' as never)} style={({ pressed }) => [styles.main, pressed && { opacity: 0.7 }]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={`${bn ? first.bn : first.en}. ${bn ? first.whyBn : first.whyEn}${extra > 0 ? (bn ? `. আরও ${bd(extra)}টি` : `. ${extra} more`) : ""}`} onPress={() => router.push('/health' as never)} style={({ pressed }) => [styles.main, pressed && { opacity: 0.7 }]}>
         <View style={[styles.badge, { backgroundColor: tint('26') }]}><AppIcon name={critical ? 'alert-circle-outline' : 'alert-outline'} size={18} color={tone} /></View>
         {/* P1-2: the problem line gets up to 2 lines of its own and the explanation sits on a
             line below it, so the first line is never eaten mid-sentence by the explanation. */}
         <MarqueeLine>
-          <Text numberOfLines={2} style={{ color: colors.textPrimary, fontWeight: '800', fontSize: 15 }}>{(bn ? first.bn : first.en) + more}</Text>
+          <Text numberOfLines={2} style={{ color: colors.textPrimary, fontWeight: '800', fontSize: 15 }}>{bn ? first.bn : first.en}</Text>
           <Text numberOfLines={2} style={{ color: colors.textMuted, fontSize: 13.5, lineHeight: 19 }}>{bn ? first.whyBn : first.whyEn}</Text>
         </MarqueeLine>
-        <View style={[styles.action, { backgroundColor: tint('1F'), borderColor: tint('55') }]}><AppIcon name="eye-outline" size={20} color={tone} /></View>
+        <View style={[styles.action, { backgroundColor: tint('1F'), borderColor: tint('55') }]}>
+          <AppIcon name="eye-outline" size={20} color={tone} />
+          {extra > 0 ? (
+            <View style={{ position: 'absolute', top: -4, right: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center', backgroundColor: tone }}>
+              <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '800' }}>{bn ? `+${bd(extra)}` : `+${extra}`}</Text>
+            </View>
+          ) : null}
+        </View>
       </Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'এই সতর্কবার্তা সরান' : 'Dismiss'} onPress={() => setDismissed(sig)} style={styles.close}>
         <AppIcon name="close" size={18} color={colors.textMuted} />

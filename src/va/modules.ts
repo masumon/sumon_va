@@ -42,10 +42,10 @@ export const MODULES: ModuleDef[] = [
     // The owner's main path: the business number. Replies go out from that number by the rules on its
     // own page; the phone app's news is only read, so there is never a second reply.
     key: 'whatsapp-business', brand: 'whatsapp-business', icon: 'whatsapp', tone: 'green',
-    bn: 'WhatsApp Business', en: 'WhatsApp Business',
+    bn: 'WhatsApp Business (Co Existence)', en: 'WhatsApp Business (Co Existence)',
     hintBn: 'ব্যবসার নম্বর — সহকারী নিজে উত্তর দিতে পারে', hintEn: 'The business number — the assistant can reply itself',
     sources: ['whatsapp', 'notif:com.whatsapp.w4b'], auto: 'none', whatsapp: 'business', settingsKey: 'whatsapp',
-    apps: [{ pkg: 'com.whatsapp.w4b', bn: 'WhatsApp Business', en: 'WhatsApp Business' }],
+    apps: [{ pkg: 'com.whatsapp.w4b', bn: 'WhatsApp Business (Co Existence)', en: 'WhatsApp Business (Co Existence)' }],
   },
   {
     // The owner's own number: read and reported only, with a draft for him to send. Never answered by itself.
@@ -87,7 +87,7 @@ export function sourceLabel(phone: string, channel: string, bn: boolean): string
   const num = phone.split(':').slice(-1)[0] ?? phone;
   if (channel === 'sms') return `SMS · ${num}`;
   if (channel === 'telegram') return `Telegram · ${num}`;
-  if (channel === 'whatsapp') return `WhatsApp Business · +${num}`;
+  if (channel === 'whatsapp') return `WhatsApp Business (Co Existence) · +${num}`;
   if (channel === 'notif') {
     const pkg = phone.split(':')[1] ?? '';
     const app = allModules().flatMap((m) => m.apps ?? []).find((a) => a.pkg === pkg || pkg.startsWith(a.pkg.slice(0, 30)));

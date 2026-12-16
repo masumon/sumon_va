@@ -11,6 +11,7 @@ import { useAppFeedback } from '../ui/AppFeedback';
 import { formatBangladeshNumber } from '../i18n/date-time';
 import { clearApiCache, va } from './api';
 import { sameValue, useLoad } from './hooks';
+import { assistantPower } from './labels';
 import { useShell } from './shell';
 
 /**
@@ -97,7 +98,8 @@ export function AppHeader() {
   const { bridge, at } = snap;
   const ov = overview.data;
   const urgent = ov?.urgent ?? 0;
-  const assistantOn = ov ? ov.enabled : true;
+  const power = assistantPower(ov);
+  const assistantOn = power !== 'off' && power !== 'stopped';
   const age = bridge.lastOk ? at - bridge.lastOk : Infinity;
   const mood: 'red' | 'amber' | 'green' = !bridge.serviceAlive || (!!bridge.lastError && age > 300_000) ? 'red'
     : (!!bridge.lastError || bridge.queued > 0 || age > 90_000) ? 'amber' : 'green';
@@ -126,7 +128,9 @@ export function AppHeader() {
 
   const statusText = spin
     ? (bn ? 'হালনাগাদ হচ্ছে…' : 'Updating…')
-    : !assistantOn
+    : power === 'stopped'
+      ? (bn ? 'সহকারী থামানো আছে' : 'Assistant is stopped')
+      : power === 'off'
       ? (bn ? 'সহকারী বন্ধ আছে' : 'Assistant is off')
       : mood === 'red'
         ? (bn ? 'সংযোগে সমস্যা — দেখুন' : 'Connection problem — tap to see')
@@ -151,7 +155,7 @@ export function AppHeader() {
           // where it can be switched back on (নিয়ম ও অবস্থা, the master
           // switch), not run a refresh that leaves it off and then reports
           // "সব হালনাগাদ হয়েছে".
-          if (!assistantOn && !spin) { router.push('/rules' as never); return; }
+          if (!assistantOn && !spin) { router.push((power === 'stopped' ? '/master-plan' : '/rules') as never); return; }
           if (mood === 'red' && !spin) router.push('/health' as never);
           else void doRefresh();
         }}

@@ -1123,8 +1123,8 @@ async def suggest_same_person(db: AsyncSession, contact: WaContact) -> bool:
 def _src_label(c: WaContact) -> str:
     ch, key = c.channel or "whatsapp", (c.phone or "").lower()
     if ch == "notif":
-        return "WhatsApp Business" if "w4b" in key else "WhatsApp" if "whatsapp" in key else "Messenger" if "orca" in key else "ফোনের অ্যাপ"
-    return {"whatsapp": "WhatsApp Business", "sms": "SMS", "email": "Gmail/ইমেইল", "telegram": "Telegram"}.get(ch, ch)
+        return "WhatsApp Business (Co Existence)" if "w4b" in key else "WhatsApp Personal" if "whatsapp" in key else "Messenger" if "orca" in key else "ফোনের অ্যাপ"
+    return {"whatsapp": "WhatsApp Business (Co Existence)", "sms": "SMS", "email": "Gmail/ইমেইল", "telegram": "Telegram"}.get(ch, ch)
 
 
 async def process_inbound(msg_id: uuid.UUID) -> None:

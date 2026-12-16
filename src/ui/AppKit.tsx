@@ -133,6 +133,46 @@ export function Chip({
 }
 
 /**
+ * A round icon with a one-word label under it — for a screen's own tools (organize, send
+ * all, select…), where a long text pill would crowd the row or run off the edge. The full
+ * sentence still goes to `hint`: screen readers say it, and a long press shows it.
+ */
+export function IconAction({
+  icon: ic, label, hint, onPress, active, tone = 'neutral', disabled, onHint,
+}: {
+  icon: IconName;
+  label: string;
+  hint: string;
+  onPress: () => void;
+  active?: boolean;
+  tone?: 'neutral' | 'primary' | 'success';
+  disabled?: boolean;
+  /** Called on long press with `hint` — usually a snackbar. */
+  onHint?: (hint: string) => void;
+}) {
+  const { colors } = useKit();
+  const fg = active ? colors.onPrimary : tone === 'primary' ? colors.primary : tone === 'success' ? colors.success : colors.textPrimary;
+  const bg = active ? colors.primary : tone === 'primary' ? colors.primaryTint : colors.surface;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={hint}
+      accessibilityState={{ selected: !!active, disabled: !!disabled }}
+      disabled={disabled}
+      onPress={() => { tapLight(); onPress(); }}
+      onLongPress={onHint ? () => onHint(hint) : undefined}
+      hitSlop={4}
+      style={({ pressed }) => ({ alignItems: 'center', gap: 3, minWidth: 56, opacity: disabled ? 0.5 : pressed ? 0.7 : 1 })}
+    >
+      <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: bg, borderWidth: 1, borderColor: active || tone === 'primary' ? colors.primary : colors.border }}>
+        <AppIcon name={ic} size={22} color={fg} />
+      </View>
+      <Text numberOfLines={1} style={{ fontSize: 11.5, fontWeight: '700', color: active ? colors.primary : colors.textSecondary }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/**
  * A row of chips behaving as one choice. Tapping the active one clears it.
  *
  * `labelStyle` exists for one reason: a caller with its own `makeStyles` (most screens
