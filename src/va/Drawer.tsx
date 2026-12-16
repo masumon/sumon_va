@@ -12,20 +12,25 @@ import { useAppPreferences } from '../app/AppPreferences';
 import { spacing, type AccentRole, type ThemeColors } from '../theme';
 import { formatBangladeshNumber } from '../i18n/date-time';
 import type { DesignTokens } from '../theme/designs';
-import { getStatus, isInstalled, unpair, unsentWarning } from '../../modules/va-bridge';
-import { MODULES, settingsKeyOf } from './modules';
-import { computeChecks, verdict } from './connect';
+import { getStatus, unpair, unsentWarning } from '../../modules/va-bridge';
 import { useSQLiteContext } from 'expo-sqlite';
 import { clearOfflineCache, useLoad } from './hooks';
 import { va } from './api';
-import { MENU, type MenuItem } from './menu';
+import { allMenuItems, type MenuItem } from './menu';
 import { useShell } from './shell';
 import { PoweredBy } from './BrandMark';
 
 /** The side menu: who is signed in, every part of the app, language and theme, and sign out. */
 
-/** Drawer-only curated settings: the full settings list stays on the More page. */
-const DRAWER_SETTINGS = new Set(['/settings', '/ai', '/master-plan', '/health', '/setup', '/vivo-setup', '/lock-setup', '/about']);
+/**
+ * UX 2026-12-16 (approved demo): the drawer shows only the everyday doors, in two groups.
+ * Every other page (each app, records, memory, advanced settings …) is one tap away under
+ * "সব সেটিং ও হিসাব" (/more), which lists the whole menu — nothing is lost.
+ */
+const DRAWER_GROUPS: { key: string; bn: string; en: string; hrefs: string[] }[] = [
+  { key: 'daily', bn: 'প্রতিদিন', en: 'Every day', hrefs: ['/', '/inbox', '/tasks', '/pending', '/call-log', '/shop'] },
+  { key: 'assistant', bn: 'সহকারী', en: 'Assistant', hrefs: ['/rules', '/channels', '/health', '/settings'] },
+];
 
 export function Drawer() {
   const db = useSQLiteContext();
@@ -37,27 +42,14 @@ export function Drawer() {
   const open = useShell((st) => st.open);
   const close = useShell((st) => st.close);
   const pathname = usePathname();
-  // Like the AI keys page: only the apps you really connected are listed; every other app is connected from "All apps".
-  // The menu is shut almost all the time, so its three loads only run while it is open:
-  // badges/status come from the shared cache the instant it opens, then refresh quietly.
-  const chans = useLoad(() => va.channels(), 'channels', 60000, { always: true, enabled: drawer });
-  const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000, { always: true, enabled: drawer });
+  // Counts for the badges and quick buttons; loads only while the menu is open.
   const ov = useLoad(() => va.overview(), 'overview', 30000, { always: true, enabled: drawer });
   // Pending badge follows the server's total rule: held people are already inside
   // waiting, so they are not added a second time.
   const badgeFor = (href: string): number => href === '/inbox' ? (ov.data?.waiting ?? 0) : href === '/tasks' ? (ov.data?.tasks_open ?? 0) : href === '/pending' ? ((ov.data?.tasks_open ?? 0) + (ov.data?.waiting ?? 0) + (ov.data?.drafts ?? 0) + (ov.data?.failed_24h ?? 0)) : href === '/alerts' ? (ov.data?.urgent ?? 0) : 0;
+  // Same urgent number as Home (distinct people, held alerts included) — never two different counts.
+  const urgentTotal = ov.data ? (ov.data.urgent_total ?? ov.data.urgent + (ov.data.alerts_held?.count ?? 0)) : 0;
   const tones = [accents.green, accents.blue, accents.orange, accents.purple, accents.red, accents.yellow];
-  // Like Channels: a module whose settings switch is off stays out of the drawer too.
-  const platforms = (cfg.data?.config as unknown as { platforms?: Record<string, { enabled?: boolean }> } | undefined)?.platforms;
-  const hidden = useMemo(() => {
-    const out = new Set<string>();
-    for (const m of MODULES) {
-      if (platforms?.[settingsKeyOf(m)]?.enabled === false) { out.add(m.key); continue; }
-      try { if (verdict(computeChecks(m, { bridge: getStatus(), channels: chans.data ?? null, received: 0, installed: isInstalled })) === 'off') out.add(m.key); }
-      catch { out.add(m.key); }
-    }
-    return out;
-  }, [chans.data, platforms]);
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const { showSnackbar } = useAppFeedback();
@@ -165,8 +157,7 @@ export function Drawer() {
             <Text numberOfLines={1} style={styles.name}>{bn ? 'আসসালামু আলাইকুম' : 'Assalamu alaikum'}</Text>
             <Text numberOfLines={2} style={styles.email}>
               {(ov.data ? (ov.data.enabled ? (bn ? 'সচল' : 'On') : (bn ? 'বন্ধ আছে' : 'Off')) : (bn ? 'এই ফোন জোড়া আছে' : 'This phone is connected'))}
-              {ov.data?.urgent ? (bn ? ` · জরুরি ${formatBangladeshNumber(ov.data.urgent, language)}টি` : ` · ${ov.data.urgent} urgent`) : ''}
-              {bridge.accountName ? `\n${bridge.accountName}` : ''}
+                            {bridge.accountName ? `\n${bridge.accountName}` : ''}
             </Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ করুন' : 'Close'} hitSlop={10} onPress={close} style={({ pressed }) => [styles.x, pressed && { opacity: 0.55 }]}><AppIcon name="close" size={22} color="#FFFFFF" /></Pressable>
@@ -175,7 +166,7 @@ export function Drawer() {
         <View style={{ flexDirection: 'row', gap: 6, marginTop: spacing.sm }}>
           {[
             { key: 'on', label: ov.data ? ((ov.data.active ?? ov.data.enabled) ? (bn ? 'সহকারী চালু' : 'Assistant on') : (bn ? 'সহকারী বন্ধ' : 'Assistant off')) : (bn ? 'সহকারী' : 'Assistant'), icon: 'power' as const, href: '/rules', warn: !!ov.data && !(ov.data.active ?? ov.data.enabled) },
-            { key: 'urgent', label: `${bn ? 'জরুরি' : 'Urgent'} ${formatBangladeshNumber(ov.data?.urgent ?? 0, language)}`, icon: 'alert-circle-outline' as const, href: '/alerts', warn: (ov.data?.urgent ?? 0) > 0 },
+            { key: 'urgent', label: `${bn ? 'জরুরি' : 'Urgent'} ${formatBangladeshNumber(urgentTotal, language)}`, icon: 'alert-circle-outline' as const, href: '/alerts', warn: urgentTotal > 0 },
             { key: 'drafts', label: `${bn ? 'খসড়া' : 'Drafts'} ${formatBangladeshNumber(ov.data?.drafts ?? 0, language)}`, icon: 'pencil-outline' as const, href: '/inbox?view=drafts', warn: false },
           ].map((p) => (
             <Pressable key={p.key} accessibilityRole="button" accessibilityLabel={p.label} onPress={() => go(p.href)}
@@ -187,36 +178,27 @@ export function Drawer() {
           ))}
         </View>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: spacing.md }}>
-          {MENU.map((section) => {
-            const items = section.items.filter((item) => {
-              if (item.href.startsWith('/m/') && hidden.has(item.href.slice(3))) return false;
-              // Already paired: no need to show pairing or sign-in again.
-              if (bridge.paired && (item.href === '/pair' || item.href === '/login')) return false;
-              // Drawer shows only the curated settings; the full list stays on the More page.
-              if (section.key === 'settings' && !DRAWER_SETTINGS.has(item.href)) return false;
-              return true;
-            });
-            if (items.length === 0) return null;
+          {DRAWER_GROUPS.map((group) => {
+            const items = group.hrefs.map((h) => allMenuItems().find((it) => it.href === h)).filter((it): it is MenuItem => !!it);
             return (
-            <View key={section.key} style={{ marginTop: spacing.md }}>
-              <Text style={styles.section}>{bn ? section.bn : section.en}</Text>
+            <View key={group.key} style={{ marginTop: spacing.md }}>
+              <Text style={styles.section}>{bn ? group.bn : group.en}</Text>
               {items.map((item, i) => (
                 <DrawerItem key={item.href} item={item} bn={bn} language={language} styles={styles}
                   active={item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`)}
                   tone={tones[i % tones.length]!} badge={badgeFor(item.href)} onGo={go} />
               ))}
-              {section.key === 'settings' ? (
-                <Pressable accessibilityRole="button" onPress={() => go('/more')} style={({ pressed }) => [styles.item, pressed && { opacity: 0.85 }]}>
-                  <View style={[styles.tile, { backgroundColor: tones[0]!.soft }]}><AppIcon name="format-list-bulleted" size={21} color={tones[0]!.on} /></View>
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text numberOfLines={1} style={styles.itemLabel}>{bn ? 'সব সেটিং দেখুন' : 'See all settings'}</Text>
-                    <Text numberOfLines={2} style={styles.itemHint}>{bn ? 'বাকি সব সেটিং ও হিসাব' : 'All other settings and records'}</Text>
-                  </View>
-                </Pressable>
-              ) : null}
             </View>
             );
           })}
+          <Pressable accessibilityRole="button" onPress={() => go('/more')} style={({ pressed }) => [styles.item, { marginTop: spacing.sm }, pressed && { opacity: 0.85 }]}>
+            <View style={[styles.tile, { backgroundColor: tones[0]!.soft }]}><AppIcon name="format-list-bulleted" size={21} color={tones[0]!.on} /></View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={1} style={styles.itemLabel}>{bn ? 'সব সেটিং ও হিসাব' : 'All settings & records'}</Text>
+              <Text numberOfLines={2} style={styles.itemHint}>{bn ? 'প্রতিটি অ্যাপ, স্মৃতি, রিপোর্ট ও বাকি সব' : 'Every app, memory, reports and the rest'}</Text>
+            </View>
+            <AppIcon name="chevron-right" size={20} color={colors.textMuted} />
+          </Pressable>
           <View style={{ marginTop: spacing.md }}>
             <Text style={styles.section}>{bn ? 'অ্যাকাউন্ট' : 'Account'}</Text>
             <Pressable accessibilityRole="button" onPress={() => setConfirm(true)} style={({ pressed }) => [styles.item, pressed && { opacity: 0.85 }]}>

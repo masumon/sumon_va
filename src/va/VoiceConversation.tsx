@@ -337,7 +337,8 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
           <View style={styles.controls}>
             <ControlButton
               icon={state === 'speaking' ? 'stop' : 'microphone'}
-              label={state === 'speaking' ? (bn ? 'থামান' : 'Stop') : state === 'listening' ? (bn ? 'শুনছি…' : 'Listening') : state === 'thinking' ? (bn ? 'ভাবছি…' : 'Thinking') : (bn ? 'বলুন' : 'Speak')}
+              label={state === 'speaking' ? (bn ? 'থামান' : 'Stop') : state === 'listening' ? (bn ? 'শুনছি…' : 'Listening') : state === 'thinking' ? (bn ? 'ভাবছি…' : 'Thinking') : (bn ? 'চাপুন, তারপর বলুন' : 'Tap, then speak')}
+              big
               on={state === 'idle' || state === 'listening'}
               // While thinking or listening the mic does nothing (listen() returns
               // early) — show it as unavailable instead of a live-looking dead button.
@@ -376,9 +377,9 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   );
 }
 
-function ControlButton({ icon, label, on, disabled = false, lime, limeInk, onPress }: {
+function ControlButton({ icon, label, on, big = false, disabled = false, lime, limeInk, onPress }: {
   icon: 'microphone' | 'stop' | 'volume-high' | 'volume-off' | 'keyboard-outline';
-  label: string; on: boolean; disabled?: boolean; lime: string; limeInk: string; onPress: () => void;
+  label: string; on: boolean; big?: boolean; disabled?: boolean; lime: string; limeInk: string; onPress: () => void;
 }) {
   return (
     <Pressable
@@ -387,10 +388,10 @@ function ControlButton({ icon, label, on, disabled = false, lime, limeInk, onPre
       accessibilityLabel={label}
       disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.control, on && { backgroundColor: lime, borderColor: lime }, disabled && { opacity: 0.55 }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.control, big && styles.controlBig, on && { backgroundColor: lime, borderColor: lime }, disabled && { opacity: 0.55 }, pressed && styles.pressed]}
     >
-      <AppIcon name={icon} size={25} color={on ? limeInk : '#FFFFFF'} />
-      <Text numberOfLines={2} style={[styles.controlText, on && { color: limeInk }]}>{label}</Text>
+      <AppIcon name={icon} size={big ? 34 : 25} color={on ? limeInk : '#FFFFFF'} />
+      <Text numberOfLines={2} style={[styles.controlText, big && styles.controlTextBig, on && { color: limeInk }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -501,6 +502,9 @@ const styles = StyleSheet.create({
     flex: 1, minHeight: 76, borderRadius: 24, backgroundColor: 'rgba(255,255,255,0.12)',
     borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, paddingHorizontal: 4,
   },
+  // The mic is the one main action on this screen: wider and taller than the others.
+  controlBig: { flex: 1.8, minHeight: 92 },
+  controlTextBig: { fontSize: 15, lineHeight: 20 },
   controlEnd: { backgroundColor: '#E5484D', borderColor: '#E5484D' },
   controlText: { color: '#FFFFFF', fontSize: 12.5, lineHeight: 16, fontWeight: '800', textAlign: 'center' },
   footNote: { color: '#CFE5D8', textAlign: 'center', fontSize: 12.5, lineHeight: 19, marginTop: 10 },

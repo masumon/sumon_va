@@ -8,7 +8,7 @@ import { Card, EmptyNote, useKit } from '../src/ui/AppKit';
 import { formatBangladeshDateTime, formatBangladeshNumber } from '../src/i18n/date-time';
 import { useHealth } from '../src/va/useHealth';
 import type { Issue } from '../src/va/health';
-import { Hero, HeroStat } from '../src/va/Hero';
+import { Hero } from '../src/va/Hero';
 import { Page } from '../src/va/Page';
 import { HERO_BAD, HERO_OK, HERO_WARN } from '../src/va/bd';
 import { startService } from '../modules/va-bridge';
@@ -38,17 +38,13 @@ export default function HealthScreen() {
   };
 
   return (
-    <Page title={bn ? 'কিছু ঠিক নেই?' : 'Something wrong?'} subtitle={bn ? 'সমস্যা খুঁজে ঠিক করা' : 'Find and fix problems'} onRefresh={onPull} refreshing={pull}>
-      <Hero grad={serious ? HERO_BAD : warn ? HERO_WARN : HERO_OK} right={loading ? <ActivityIndicator color="#FFFFFF" accessibilityLabel={bn ? 'দেখা হচ্ছে' : 'Checking'} /> : undefined} icon={serious ? 'alert-circle-outline' : warn ? 'alert-outline' : 'check-decagram-outline'} title={serious ? (bn ? 'গুরুতর সমস্যা আছে' : 'Serious problems') : warn ? (bn ? 'কিছু সতর্কতা' : 'Some warnings') : loading && issues.length === 0 ? (bn ? 'দেখছি…' : 'Checking…') : (bn ? 'সব ঠিক আছে ✓' : 'All good ✓')}
-        subtitle={bn ? 'কী করবেন: সমস্যা থাকলে নিচের বোতাম চাপলেই ঠিক করার জায়গায় নিয়ে যাবে। অ্যাপ নিজে থেকেই বারবার দেখে নেয়।' : 'If something is wrong, the button below takes you to the fix. The app keeps checking by itself.'}>
-        <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
-          <HeroStat value={formatBangladeshNumber(serious, language)} label={bn ? 'গুরুতর' : 'Serious'} onPress={() => router.push('/alerts' as never)} />
-          <HeroStat value={formatBangladeshNumber(warn, language)} label={bn ? 'সতর্কতা' : 'Warnings'} onPress={() => router.push('/alerts' as never)} />
-          <HeroStat value={bridge.serviceAlive ? (bn ? 'চালু' : 'On') : (bn ? 'বন্ধ' : 'Off')} label={bn ? 'সংযোগ' : 'Sync'} onPress={() => router.push('/setup' as never)} />
-        </View>
-      </Hero>
-
-      <PhoneSwitchesCard onChanged={reload} />
+    <Page title={bn ? 'সব ঠিক আছে কি না' : 'Is everything OK?'} subtitle={bn ? 'সমস্যা থাকলে এক চাপে ঠিক করুন' : 'Fix any problem in one tap'} onRefresh={onPull} refreshing={pull}>
+      {/* UX 2026-12-16: one big answer on top. All good = only that; a problem = each card below
+          says what happened, why, and has one button that goes straight to the fix. */}
+      <Hero grad={serious ? HERO_BAD : warn ? HERO_WARN : HERO_OK} right={loading ? <ActivityIndicator color="#FFFFFF" accessibilityLabel={bn ? 'দেখা হচ্ছে' : 'Checking'} /> : undefined} icon={serious ? 'alert-circle-outline' : warn ? 'alert-outline' : 'check-decagram-outline'} title={serious ? (bn ? `${formatBangladeshNumber(serious, language)}টি জিনিস এখনই ঠিক করুন` : `${serious} things to fix now`) : warn ? (bn ? `${formatBangladeshNumber(warn, language)}টি জিনিস দেখে নিন` : `${warn} things to check`) : loading && issues.length === 0 ? (bn ? 'দেখছি…' : 'Checking…') : (bn ? 'সব ঠিকঠাক চলছে ✓' : 'Everything is working ✓')}
+        subtitle={serious || warn
+          ? (bn ? 'নিচের বোতাম চাপলেই ঠিক করার জায়গায় নিয়ে যাবে।' : 'The button below takes you straight to the fix.')
+          : (bn ? `বার্তা আসছে, সহকারী চলছে। শেষ দেখা: ${bridge.lastOk ? formatBangladeshDateTime(new Date(bridge.lastOk), language) : 'এইমাত্র'}` : 'Messages arrive and the assistant is working.')} />
 
       {issues.length === 0 ? <EmptyNote icon={loading ? 'timer-sand' : 'check-circle-outline'} text={loading ? (bn ? 'ফোন ও সহকারীর অবস্থা দেখে নিচ্ছি…' : 'Checking phone and assistant system status…') : (bn ? 'কোনো সমস্যা নেই। বার্তা আসছে, সংযোগ ঠিক আছে, সব অনুমতি দেওয়া আছে, সহকারীর বুদ্ধি চলছে।' : 'No problems. Messages arrive, the connection is fine, permissions are complete, the AI works.')} /> : null}
       {issues.map((i) => {
@@ -69,6 +65,8 @@ export default function HealthScreen() {
           </Pressable>
         );
       })}
+
+      <PhoneSwitchesCard onChanged={reload} />
 
       <Card icon="connection" title={bn ? 'সংযোগের বিবরণ' : 'Connection details'} onPress={() => router.push('/setup' as never)}>
         <Text>{bn ? 'পেছনে চলা সংযোগ: ' : 'Updating in background: '}{bridge.serviceAlive ? (bn ? 'চালু ✓' : 'running ✓') : (bn ? 'বন্ধ' : 'stopped')}</Text>

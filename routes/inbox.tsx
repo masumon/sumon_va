@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import { AppIcon } from '../src/ui/AppIcon';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -36,6 +35,9 @@ const VIEWS: { key: InboxView; bn: string; en: string }[] = [
   { key: 'all', bn: 'সব', en: 'All' },
 ];
 
+/** The everyday lists shown on the page itself; the rest open from "আরও". */
+const MAIN_VIEWS: InboxView[] = ['waiting', 'urgent', 'all'];
+
 const VIEW_HINT: Partial<Record<InboxView, { bn: string; en: string }>> = {
   waiting: { bn: 'যাদের এখনো উত্তর দেওয়া হয়নি। খসড়া থাকলে সরাসরি “✓ খসড়া পাঠান” চাপুন।', en: 'People waiting for a reply. Tap Send draft if a draft is ready.' },
   urgent: { bn: 'জরুরি ও গুরুত্বপূর্ণ বার্তা—আগে এগুলো দেখুন।', en: 'Urgent messages: look at these first.' },
@@ -58,6 +60,7 @@ export default function InboxScreen() {
   const params = useLocalSearchParams<{ view?: string }>();
   const fromLink = VIEWS.find((v) => v.key === params.view)?.key as InboxView | undefined;
   const [view, setView] = useState<InboxView>(fromLink ?? 'waiting');
+  const otherView = MAIN_VIEWS.includes(view) ? null : VIEWS.find((v) => v.key === view) ?? null;
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<Contact[]>([]);
   useEffect(() => {
@@ -154,7 +157,7 @@ export default function InboxScreen() {
   const intro = (
     <View style={{ gap: 6, paddingBottom: 2 }}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-        <Text style={{ fontSize: 21, lineHeight: 28, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'সব বার্তা' : 'All messages'}</Text>
+        <Text style={{ fontSize: 21, lineHeight: 28, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'বার্তা' : 'Messages'}</Text>
         <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>
           {bn ? 'সব মাধ্যমের বার্তা এক জায়গায়। আগে জরুরি ও উত্তর বাকিগুলো দেখুন।' : 'Every message in one place. Urgent and waiting first.'}
         </Text>
@@ -262,38 +265,35 @@ export default function InboxScreen() {
           </Text>
         </View>
       </View>
-      {/* ফিল্টারের সারি পাশে টানা যায়; ডান ধার হালকা হয়ে বোঝায় আরও আছে। */}
-      <View style={{ position: 'relative' }}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, paddingRight: 28, alignItems: 'center' }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={bn ? 'বার্তা ছাঁকনি খুলুন' : 'Open message filters'}
-            onPress={() => setFilterSheet(true)}
-            style={({ pressed }) => [{ ...chip(false), backgroundColor: colors.primaryTint, borderColor: colors.primary }, pressed && { opacity: 0.7 }]}
-          >
-            <AppIcon name="tune-variant" size={14} color={colors.primary} />
-            <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>
-              {bn ? 'ফিল্টার' : 'Filters'}
-            </Text>
-          </Pressable>
-          {VIEWS.map((v) => {
-            const active = view === v.key;
-            return (
-              <Pressable
-                key={v.key}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-                onPress={() => pickView(v.key)}
-                style={({ pressed }) => [chip(active), pressed && { opacity: 0.7 }]}
-              >
-                <Text style={{ fontSize: 12.5, fontWeight: active ? '800' : '600', color: active ? colors.onPrimary : colors.textPrimary }}>
-                  {bn ? v.bn : v.en}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-        <LinearGradient colors={['transparent', colors.background]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 28 }} pointerEvents="none" />
+      {/* UX 2026-12-16: three everyday lists as one big segmented control; every other list
+          (held, drafts, family, business, failed, spam, done …) is one tap away under "আরও". */}
+      <View style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: 18, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface }}>
+        {MAIN_VIEWS.map((k) => {
+          const v = VIEWS.find((x) => x.key === k)!;
+          const active = view === k;
+          return (
+            <Pressable
+              key={k}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              onPress={() => pickView(k)}
+              style={({ pressed }) => [{ flex: 1, minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, backgroundColor: active ? colors.primary : 'transparent' }, pressed && { opacity: 0.7 }]}
+            >
+              <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: active ? '800' : '600', color: active ? colors.onPrimary : colors.textPrimary }}>{bn ? v.bn : v.en}</Text>
+            </Pressable>
+          );
+        })}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={bn ? 'আরও তালিকা' : 'More lists'}
+          onPress={() => setFilterSheet(true)}
+          style={({ pressed }) => [{ flex: 1, minHeight: 48, borderRadius: 14, flexDirection: 'row', gap: 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, backgroundColor: otherView ? colors.primary : 'transparent' }, pressed && { opacity: 0.7 }]}
+        >
+          <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 15, fontWeight: otherView ? '800' : '600', color: otherView ? colors.onPrimary : colors.textPrimary }}>
+            {otherView ? (bn ? otherView.bn : otherView.en) : (bn ? 'আরও' : 'More')}
+          </Text>
+          <AppIcon name="chevron-down" size={18} color={otherView ? colors.onPrimary : colors.textPrimary} />
+        </Pressable>
       </View>
     </View>
   );
@@ -316,7 +316,7 @@ export default function InboxScreen() {
 
   return (
     <Page
-      title={bn ? 'সব বার্তা' : 'All messages'}
+      title={bn ? 'বার্তা' : 'Messages'}
       hideHeader
       scroll={false}
     >

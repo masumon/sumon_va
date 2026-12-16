@@ -38,7 +38,7 @@ export const MENU: MenuSection[] = [
     key: 'assistant', bn: 'প্রতিদিনের', en: 'Every day',
     items: [
       { href: '/', icon: 'view-dashboard-outline', bn: 'হোম', en: 'Home', hintBn: 'আজকের অবস্থা', hintEn: 'Today at a glance' },
-      { href: '/inbox', icon: 'inbox-outline', bn: 'বার্তার বাক্স', en: 'Messages', hintBn: 'সব বার্তা', hintEn: 'Every message' },
+      { href: '/inbox', icon: 'inbox-outline', bn: 'বার্তা', en: 'Messages', hintBn: 'সব অ্যাপের বার্তা এক জায়গায়', hintEn: 'Every message' },
       { href: '/f0', icon: 'microphone-message', bn: 'কথা বলুন', en: 'Talk', hintBn: 'মুখে বলুন বা লিখুন', hintEn: 'Speak or type' },
       { href: '/alerts', icon: 'bell-outline', bn: 'বিজ্ঞপ্তি', en: 'Alerts', hintBn: 'জরুরি খবর সবার আগে', hintEn: 'Urgent news first' },
       { href: '/tasks', icon: 'checkbox-marked-circle-outline', bn: 'কাজ', en: 'Tasks', hintBn: 'আজকের তালিকা', hintEn: "Today's list" },
@@ -54,7 +54,7 @@ export const MENU: MenuSection[] = [
     items: [
       { href: '/settings', icon: 'cog-outline', bn: 'সেটিংস', en: 'Settings', hintBn: 'পছন্দ ও সুরক্ষা', hintEn: 'Preferences and safety' },
       { href: '/ai', icon: 'brain', bn: 'সহকারীর বুদ্ধি (চাবি)', en: 'AI connection (keys)', hintBn: 'বুদ্ধির সংযোগ', hintEn: 'The assistant’s brain' },
-      { href: '/health', icon: 'heart-pulse', bn: 'কিছু ঠিক নেই?', en: 'Something wrong?', hintBn: 'সমস্যা ঠিক করা', hintEn: 'Find and fix problems' },
+      { href: '/health', icon: 'heart-pulse', bn: 'সব ঠিক আছে কি না', en: 'Is everything OK?', hintBn: 'সমস্যা থাকলে এক চাপে ঠিক করুন', hintEn: 'Find and fix problems' },
       { href: '/setup', icon: 'shield-check-outline', bn: 'অনুমতি', en: 'Permissions', hintBn: 'ফোনের অনুমতি', hintEn: 'Phone permissions' },
       { href: '/vivo-setup', icon: 'cellphone-cog', bn: 'ফোনের সাজানো (Vivo)', en: 'Phone setup (Vivo)', hintBn: 'অ্যাপ যাতে বন্ধ না হয়', hintEn: 'So the app keeps running' },
       { href: '/report', icon: 'chart-box-outline', bn: 'রিপোর্ট', en: 'Report', hintBn: 'সপ্তাহের হিসাব', hintEn: 'The week in numbers' },

@@ -71,7 +71,7 @@ export function computeIssues({ bridge, overview, overviewError, channels, hub, 
   // অনুমতির টিক একা সত্য বলে না। listenerConnected পুরোনো বিল্ডে undefined হতে পারে,
   // তখন (অজানা) কোনো সমস্যা ধরা হয় না।
   if (bridge.notificationAccess && bridge.listenerConnected === false) {
-    out.push({ key: 'listener-unbound', severity: 'warn', bn: 'বার্তা পড়ার লিসেনার যুক্ত নেই', en: 'Message listener is not connected', whyBn: 'বার্তা পড়ার অনুমতি চালু আছে, কিন্তু ফোনের লিসেনার এখন যুক্ত নেই (ফোন থামিয়ে দিয়েছে বা জোর করে বন্ধ হয়েছে)। তাই নতুন বার্তা আসছে না। অনুমতির পাতায় গিয়ে বার্তা পড়া একবার বন্ধ করে আবার চালু করুন।', whyEn: 'Notification access is on, but the listener is not connected right now, so no new messages arrive. Switch message reading off and on again on the Permissions page.', fix: { route: '/setup', bn: 'অনুমতি দেখুন', en: 'Check permissions' } });
+    out.push({ key: 'listener-unbound', severity: 'warn', bn: 'ফোন বার্তা পড়া থামিয়ে দিয়েছে', en: 'Message listener is not connected', whyBn: 'বার্তা পড়ার অনুমতি চালু আছে, কিন্তু ফোন এখন বার্তা পড়ার কাজটা থামিয়ে রেখেছে। তাই নতুন বার্তা আসছে না। অনুমতির পাতায় গিয়ে বার্তা পড়া একবার বন্ধ করে আবার চালু করুন।', whyEn: 'Notification access is on, but the listener is not connected right now, so no new messages arrive. Switch message reading off and on again on the Permissions page.', fix: { route: '/setup', bn: 'অনুমতি দেখুন', en: 'Check permissions' } });
   }
 
   const missing = PERMISSIONS.filter((p) => p.grade === 'must' && !p.ok(bridge));

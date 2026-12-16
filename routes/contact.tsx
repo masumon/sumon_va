@@ -917,6 +917,8 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   // তথ্য-ড্রপডাউন (আগের বড় কার্ডের জায়গায়) + শেখাও ফর্ম।
   const [infoOpen, setInfoOpen] = useState(initialInfo);
   const [teachFormOpen, setTeachFormOpen] = useState(false);
+  const [summaryOpen, setSummaryOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [teachText, setTeachText] = useState('');
   // ফোনে মডেল ফাইল থাকা মানেই ভয়েস/ছবি ফোনে বোঝা হচ্ছে না। ছোট মডেল
   // যাচাই + shadow মূল্যায়ন পাস করে "ready" হওয়ার কোনো প্রমাণ এই পর্দায়
@@ -1468,8 +1470,19 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
           {draftCards}
           {/* ভয়েস/ছবি কোথায় যাচ্ছে — লেখার বাক্সের উপরে ছোট নোট। */}
           <MediaRouteNote kind="voice" route={mediaRoute({ kind: 'voice', onDeviceReady, isPrivate: isPrivateChat, familyAiOn: familyAi })} />
-          {/* ছোট বোতামের এক সারি — পাশে টেনে সবগুলো দেখা যায়, কোনোটা বাদ নয়। */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, alignItems: 'center', paddingRight: 4 }}>
+          {/* UX 2026-12-16: one "সাহায্য" button; it opens the row of helpers (তৈরি উত্তর, দাম, ভয়েস উত্তর,
+              সহকারী লেখক, শেখাও, কথা বলুন) — nothing removed, the writing box just stays calm. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: helpOpen }}
+            onPress={() => setHelpOpen((v) => !v)}
+            style={({ pressed }) => [{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: helpOpen ? colors.primary : colors.border, backgroundColor: helpOpen ? colors.primaryTint : colors.surface }, pressed && { opacity: 0.7 }]}
+          >
+            <AppIcon name="auto-fix" size={16} color={colors.primary} />
+            <Text style={{ fontSize: 14, fontWeight: '800', color: colors.primary }}>{bn ? 'সহকারীর সাহায্য' : 'Assistant help'}</Text>
+            <AppIcon name={helpOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.primary} />
+          </Pressable>
+          {helpOpen ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 6, alignItems: 'center', paddingRight: 4 }}>
             {([
               {
                 key: 'tpl', icon: 'auto-fix' as const, label: bn ? 'তৈরি উত্তর' : 'Ready replies', active: toolsOpen && toolTab === 'tpl', filled: false,
@@ -1529,7 +1542,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 <Text style={{ fontSize: 12.5, fontWeight: '700', color: b.filled ? (colors.primary.toLowerCase() === '#c8f169' ? '#073B2E' : '#C8F169') : b.active ? colors.primary : colors.textPrimary }}>{b.label}</Text>
               </Pressable>
             ))}
-          </ScrollView>
+          </ScrollView> : null}
 
           {teachFormOpen ? (
             <View style={{ padding: 14, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 8 }}>
@@ -1809,14 +1822,6 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
               <AppIcon name="phone-outline" size={23} color={colors.textPrimary} />
             </Pressable>
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={bn ? 'ব্যক্তির তথ্য' : 'About this person'}
-            onPress={() => setInfoOpen(true)}
-            style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <AppIcon name="information-outline" size={23} color={colors.textPrimary} />
-          </Pressable>
           <ChatMenuButton
             contact={c}
             onChanged={() => void detail.reload()}
@@ -1843,6 +1848,24 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
         </View>
       )}
       <Status loading={detail.loading && !detail.data} error={detail.data ? null : detail.error} onRetry={detail.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
+      {/* UX 2026-12-16: "সহকারী যা বুঝেছে" — what this person wants, before reading the whole chat. Tap = details. */}
+      {c && (c.need || c.summary) ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={bn ? `সহকারী যা বুঝেছে: ${c.need || c.summary}` : `Understood: ${c.need || c.summary}`}
+          onPress={() => setInfoOpen(true)}
+          style={({ pressed }) => [{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginTop: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, backgroundColor: colors.primaryTint, borderLeftWidth: 4, borderLeftColor: colors.primary }, pressed && { opacity: 0.8 }]}
+        >
+          <AppIcon name="lightbulb-on-outline" size={20} color={colors.primary} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: colors.primary }}>{bn ? 'সহকারী যা বুঝেছে' : 'What the assistant understood'}</Text>
+            <Text numberOfLines={summaryOpen ? undefined : 2} style={{ fontSize: 15, lineHeight: 22, color: colors.textPrimary }}>{localizeMediaText(c.need || c.summary, bn)}</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={summaryOpen ? (bn ? 'ছোট করুন' : 'Show less') : (bn ? 'পুরোটা দেখুন' : 'Show all')} hitSlop={10} onPress={() => setSummaryOpen((v) => !v)}>
+            <AppIcon name={summaryOpen ? 'chevron-up' : 'chevron-down'} size={22} color={colors.primary} />
+          </Pressable>
+        </Pressable>
+      ) : null}
       {c && pr ? (
         <View style={{ flex: 1 }}>
           {/* P1-14: the thread is a FlatList (windowed, keyed by message id) — the old
@@ -2051,7 +2074,6 @@ function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children 
                 </Text>
               </View>
             ) : null}
-            {c.need ? <Text style={{ fontSize: 14, lineHeight: 20, color: colors.textPrimary }}>{bn ? 'মূল কথা: ' : 'Main point: '}{c.need}</Text> : null}
             <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary }}>
               {bn ? `উত্তরের ধরন: ${MODE[c.mode]?.bn ?? c.mode} · উত্তর দেবে: ${ENGINE_LABEL[c.engine ?? 'combined'].bn}` : `Reply style: ${MODE[c.mode]?.en ?? c.mode} · Answers: ${ENGINE_LABEL[c.engine ?? 'combined'].en}`}
             </Text>
