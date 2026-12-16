@@ -84,6 +84,28 @@ def _s(value: object, limit: int = 500) -> str:
     return str(value or "").strip()[:limit]
 
 
+_ISO_RE = __import__("re").compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?")
+
+
+def bn_time(value: str) -> str:
+    """'2026-12-08T03:45:00+06:00' → '০৮/১২ ভোর ০৩:৪৫' (Dhaka time, Bangla digits). Anything unreadable stays as is."""
+    from datetime import datetime as _dt
+    try:
+        t = _dt.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return str(value)
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    t = t.astimezone(brain.DHAKA)
+    part = "ভোর" if t.hour < 6 else "সকাল" if t.hour < 12 else "দুপুর" if t.hour < 15 else "বিকেল" if t.hour < 18 else "সন্ধ্যা" if t.hour < 20 else "রাত"
+    h12 = t.hour % 12 or 12
+    return f"{t:%d/%m} {part} {h12}:{t:%M}".translate(str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯"))
+
+
+def plain_times(text: str) -> str:
+    return _ISO_RE.sub(lambda m: bn_time(m.group(0)), text or "")
+
+
 def alert_text(payload: dict) -> tuple[str, str]:
     """Spec §4 message shape for an automation alert: (title, body)."""
     key = _s(payload.get("automation"), 80)
@@ -95,7 +117,7 @@ def alert_text(payload: dict) -> tuple[str, str]:
     if _s(payload.get("action_bn")):
         lines.append(f"করণীয়: {_s(payload.get('action_bn'))}")
     if _s(payload.get("at"), 60):
-        lines.append(f"সময়: {_s(payload.get('at'), 60)}")
+        lines.append(f"সময়: {bn_time(_s(payload.get('at'), 60))}")
     return title[:255], "\n".join(lines)
 
 
@@ -188,7 +210,7 @@ def event_text(payload: dict) -> tuple[str, str]:
             continue
         if isinstance(v, (dict, list)):
             v = json.dumps(v, ensure_ascii=False, default=str)
-        lines.append(f"{FIELD_NAMES.get(k, k)}: {_s(v, 200)}")
+        lines.append(f"{FIELD_NAMES.get(k, k)}: {plain_times(_s(v, 200))}")
     return title[:255], "\n".join(lines[:14])
 
 
@@ -448,7 +470,7 @@ def _event_out(n: Notification) -> dict:
     color = meta.get("color") or ("red" if n.severity == "critical" else "yellow")
     created = n.created_at.replace(tzinfo=timezone.utc) if n.created_at and n.created_at.tzinfo is None else n.created_at
     return {"id": str(n.id), "kind": meta.get("kind") or ("lead" if n.type == LEAD_TYPE else "alert"),
-            "color": color, "title": n.title, "body": n.body or "", "read": bool(n.is_read),
+            "color": color, "title": n.title, "body": plain_times(n.body or ""), "read": bool(n.is_read),
             "repeats": int(meta.get("repeats") or 1), "at": created.isoformat() if created else None}
 
 

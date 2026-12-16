@@ -89,7 +89,7 @@ async def test_alert_stored_with_bangla_text_and_owner_notified(Session, monkeyp
     assert n.title == "⚠️ ABO-র নিজে চলা কাজে সমস্যা — তথ্যের কপি (Drive)"
     assert "কেন: টেস্ট: ব্যাকআপ ব্যর্থ হয়েছে" in n.body
     assert "করণীয়: টেস্ট বার্তা — কিছু করতে হবে না" in n.body
-    assert "সময়: 2026-12-06T06:00:00+00:00" in n.body
+    assert "সময়: ০৬/১২ দুপুর ১২:০০" in n.body
     assert n.meta["payload"] == ALERT and n.meta["automation"] == "backup" and n.is_read is False
     # background notify fired once, at normal priority for a warning, with the full Bangla text
     assert len(calls) == 1 and calls[0]["priority"] == abo.PRIO_WARNING
