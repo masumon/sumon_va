@@ -89,9 +89,50 @@ async def tick() -> None:
             logger.exception("livekit worker check failed")
             await db.rollback()
     await _ai_daily()
+    await _lang_review()
 
 
 _ai_running = {"on": False}
+
+
+async def _lang_review(batch: int = 300) -> int:
+    """Once a day: people whose language was never learned get their last 30 messages read once
+    (owner 2026-12-16 — "প্রতিটা চ্যাট পর্যালোচনা করে কে সিলেটি, বাংলা, ইংরেজি")."
+    No AI, no message leaves the server; only a small vote count is saved on the person."""
+    from sqlalchemy import select
+
+    from app.assistant import privacy
+    from app.assistant import wa_brain as brain
+    from app.assistant import wa_flow as flow
+    from app.assistant.master_plan import dialect
+    from app.core.database import AsyncSessionLocal
+    from app.models.wa import WaContact, WaMessage
+
+    today = brain.now_dhaka().date().isoformat()
+    done = 0
+    try:
+        async with AsyncSessionLocal() as db:
+            if await flow._get_val(db, "lang_review_last") == today:
+                return 0
+            await flow._set_val(db, "lang_review_last", today)
+            contacts = (await db.execute(select(WaContact).order_by(WaContact.last_message_at.desc().nullslast()).limit(2000))).scalars().all()
+            for c in contacts:
+                if done >= batch:
+                    break
+                if (c.profile or {}).get("lang_seen") is not None:
+                    continue
+                rows = (await db.execute(select(WaMessage.body).where(WaMessage.contact_id == c.id, WaMessage.direction == "in")
+                                         .order_by(WaMessage.created_at.desc()).limit(30))).scalars().all()
+                prof = dict(c.profile or {})
+                prof.setdefault("lang_seen", {})  # marks "reviewed" even when the chat says too little
+                for body in reversed(rows):
+                    prof = dialect.learn(prof, privacy.unseal(body) or "")
+                c.profile = prof
+                done += 1
+            await db.commit()
+    except Exception:  # noqa: BLE001 — a review must never break the tick
+        logger.exception("language review failed")
+    return done
 
 
 async def _ai_daily() -> None:

@@ -85,6 +85,8 @@ export type Contact = {
   /** Per-person profile JSON from the server (tone, address, reply length, sensitive topics…). */
   profile?: Record<string, unknown> | null;
   lang?: string | null;
+  /** Learned from this person's own chats (server, 2026-12-16): 'sylheti' | 'bangla' | 'english'. */
+  lang_learned?: string | null;
   calls_him?: string | null;
 };
 
@@ -370,7 +372,7 @@ export type DigestLatest = {
 /** Phase 1/3 — প্রতি-মানুষের প্রোফাইল। সার্ভার এজেন্ট বানাচ্ছে:
  *  PATCH /admin/wa/contacts/{id}/profile — engine-এর মতো profile JSON-এ মেশানো, স্কিমা বদল নয়। */
 export type PersonProfilePatch = {
-  lang?: 'bn' | 'sylheti' | 'en';
+  lang?: 'bn' | 'sylheti' | 'en' | null;  // null = not chosen → learned from the chats
   tone?: 'auto' | 'short' | 'warm' | 'formal';
   reply_length?: 'short' | 'medium' | 'detailed';
   address?: string;

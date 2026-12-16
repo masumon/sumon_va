@@ -10,8 +10,7 @@ import { useAppPreferences } from '../app/AppPreferences';
 import { spacing } from '../theme';
 import { va, type Category, type Contact, errTone } from './api';
 import { menuAnchor } from './chatScroll';
-import { CATEGORY, CATEGORY_KEYS, categoryMeta, MODE, displayName } from './labels';
-import { num } from './bd';
+import { CATEGORY, CATEGORY_KEYS, categoryMeta, MODE, displayName, identLine } from './labels';
 import { BrandLogo, brandFor, brandName } from './BrandLogo';
 import { useShell } from './shell';
 
@@ -58,26 +57,45 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
     else router.push({ pathname: '/contact', params: { id: c.id, info: '1' } } as never);
   };
 
-  const items: Item[] = [
-    ...(inThisChat ? [] : [{ key: 'open', icon: 'message-text-outline', bn: 'চ্যাট খুলুন', en: 'Open chat', run: () => go('/contact') } as Item]),
-    ...(inThisChat && onOpenSearch ? [{ key: 'search', icon: 'magnify', bn: 'এই চ্যাটে খুঁজুন', en: 'Search in chat', run: () => { setOpen(false); onOpenSearch(); } } as Item] : []),
-    ...(inThisChat && onOpenInApp ? [{ key: 'open_app', icon: 'open-in-new', bn: 'অ্যাপে খুলুন', en: 'Open in app', run: () => { setOpen(false); onOpenInApp(); } } as Item] : []),
-    { key: 'profile', icon: 'account-outline', bn: 'তথ্য', en: 'Details', run: () => go('/profile') },
+  // মালিক ২০২৬-১২-১৬: "৩ ডট"-এর সব কাজ সাজানো — ওপরে এক সারিতে ছোট আইকন (রোজকার কাজ),
+  // তারপর তিনটা ছোট ভাগ: কে উত্তর দেবে · এই মানুষ · আরও। একই কাজ দুবার নেই
+  // (আগে "ট্যাগ ও নোট" আর "পুরোনো চ্যাট" দুটোই একই তথ্য-পাতা খুলত — এখন একটা)।
+  const quick: Item[] = [
+    ...(inThisChat ? [] : [{ key: 'open', icon: 'message-text-outline', bn: 'চ্যাট', en: 'Chat', run: () => go('/contact') } as Item]),
+    ...(inThisChat && onOpenSearch ? [{ key: 'search', icon: 'magnify', bn: 'খুঁজুন', en: 'Search', run: () => { setOpen(false); onOpenSearch(); } } as Item] : []),
+    ...(inThisChat && onOpenInApp ? [{ key: 'open_app', icon: 'open-in-new', bn: 'অ্যাপে', en: 'In app', run: () => { setOpen(false); onOpenInApp(); } } as Item] : []),
+    { key: 'task', icon: 'checkbox-marked-circle-plus-outline', bn: 'কাজ যোগ', en: 'Add task', run: () => act(() => va.addTask(`${displayName(c)}: ${bn ? 'উত্তর দিন' : 'reply'}`, undefined, c.id), bn ? 'কাজ যোগ হয়েছে' : 'Task added') },
     c.unread > 0 || c.state !== 'done'
-      ? { key: 'done', icon: 'check-circle-outline', bn: 'শেষ হিসেবে রাখুন', en: 'Done — handled', run: () => patch({ state: 'done' }, bn ? 'শেষ হিসেবে রাখা হয়েছে' : 'Marked done') }
+      ? { key: 'done', icon: 'check-circle-outline', bn: 'শেষ', en: 'Done', run: () => patch({ state: 'done' }, bn ? 'শেষ হিসেবে রাখা হয়েছে' : 'Marked done') }
       : { key: 'reopen', icon: 'restore', bn: 'আবার খুলুন', en: 'Reopen', run: () => patch({ state: 'assistant' }, bn ? 'আবার খোলা হয়েছে' : 'Reopened') },
-    c.state !== 'owner'
-      ? { key: 'mine', icon: 'hand-front-right-outline', bn: 'আমি নিজে দেখব', en: "I'll handle it (assistant stays quiet)", run: () => patch({ state: 'owner' }, bn ? 'আপনি নিজে দেখছেন' : 'You took over') }
-      : { key: 'give', icon: 'robot-outline', bn: 'সহকারীর হাতে দিন', en: 'Hand back to the assistant', run: () => patch({ state: 'assistant' }, bn ? 'সহকারীকে ফেরানো হয়েছে' : 'Handed back') },
-    { key: 'mode', icon: 'tune-variant', bn: 'উত্তরের ধরন', en: 'Reply style', hintBn: MODE[c.mode].bn, hintEn: MODE[c.mode].en, run: () => setSub('mode') },
-    { key: 'category', icon: 'shape-outline', bn: 'ধরন/বিভাগ বদলান', en: 'Change category', hintBn: categoryMeta(c.category)?.bn ?? 'সহকারী নিজে ঠিক করবে', hintEn: categoryMeta(c.category)?.en ?? 'decided by itself', run: () => setSub('category') },
-    { key: 'family', icon: 'account-heart-outline', bn: 'পরিবার', en: 'Family', hintBn: 'পরিবারের মানুষ হিসেবে চিহ্নিত থাকবে', hintEn: 'answered by itself only when Family Auto is on in settings', on: c.is_family, run: () => patch({ is_family: !c.is_family }, bn ? (!c.is_family ? 'পরিবার হিসেবে চিহ্নিত হয়েছে' : 'পরিবার থেকে সরানো হয়েছে') : (!c.is_family ? 'Marked as family' : 'Removed from family')) },
-    { key: 'vip', icon: 'star-outline', bn: 'গুরুত্বপূর্ণ', en: 'Important', on: c.is_vip, run: () => patch({ is_vip: !c.is_vip }, bn ? (!c.is_vip ? 'গুরুত্বপূর্ণ করা হয়েছে' : 'গুরুত্বপূর্ণ সরানো হয়েছে') : (!c.is_vip ? 'VIP added' : 'VIP removed')) },
-    { key: 'tags', icon: 'tag-outline', bn: 'ট্যাগ ও নোট', en: 'Tags and notes (client, case, NID…)', hintBn: `${num(c.tags?.length ?? 0, true)}টি ট্যাগ আছে`, hintEn: `${c.tags?.length ?? 0}`, run: openInfo },
-    { key: 'task', icon: 'checkbox-marked-circle-plus-outline', bn: 'এই ব্যক্তির কাজ যোগ করুন', en: 'Add a task for this person', run: () => act(() => va.addTask(`${displayName(c)}: ${bn ? 'উত্তর দিন' : 'reply'}`, undefined, c.id), bn ? 'কাজ যোগ হয়েছে' : 'Task added') },
-    { key: 'xfer', icon: 'file-swap-outline', bn: 'পুরোনো চ্যাট আনা ও পাঠানো', en: 'Import / export chat', run: openInfo },
-    { key: 'block', icon: 'block-helper', bn: 'ব্লক', en: 'Block', hintBn: 'উত্তর বা সতর্কবার্তা কিছুই আসবে না', hintEn: 'no reply, no alert', on: c.is_blocked, run: () => patch({ is_blocked: !c.is_blocked }, bn ? (!c.is_blocked ? 'ব্লক করা হয়েছে' : 'ব্লক খোলা হয়েছে') : (!c.is_blocked ? 'Blocked' : 'Unblocked')) },
-    { key: 'clear', icon: 'delete-sweep-outline', bn: 'কথোপকথন মুছুন', en: 'Clear chat', hintBn: 'বার্তা মুছবে, ব্যক্তি থেকে যাবেন', hintEn: 'removes messages, keeps the person', danger: true, run: () => { setOpen(false); setConfirm(true); } },
+  ];
+  const groups: { title: { bn: string; en: string }; items: Item[] }[] = [
+    {
+      title: { bn: 'কে উত্তর দেবে', en: 'Who replies' },
+      items: [
+        c.state !== 'owner'
+          ? { key: 'mine', icon: 'hand-front-right-outline', bn: 'আমি নিজে দেখব', en: "I'll handle it", run: () => patch({ state: 'owner' }, bn ? 'আপনি নিজে দেখছেন' : 'You took over') }
+          : { key: 'give', icon: 'robot-outline', bn: 'সহকারীর হাতে দিন', en: 'Hand back to the assistant', run: () => patch({ state: 'assistant' }, bn ? 'সহকারীকে ফেরানো হয়েছে' : 'Handed back') },
+        { key: 'mode', icon: 'tune-variant', bn: 'উত্তরের ধরন', en: 'Reply style', hintBn: MODE[c.mode].bn, hintEn: MODE[c.mode].en, run: () => setSub('mode') },
+      ],
+    },
+    {
+      title: { bn: 'এই মানুষ', en: 'This person' },
+      items: [
+        { key: 'profile', icon: 'account-outline', bn: 'ব্যক্তিগত তথ্য', en: 'Personal details', run: () => go('/profile') },
+        { key: 'family', icon: 'account-heart-outline', bn: 'পরিবার', en: 'Family', on: c.is_family, run: () => patch({ is_family: !c.is_family }, bn ? (!c.is_family ? 'পরিবার হিসেবে চিহ্নিত হয়েছে' : 'পরিবার থেকে সরানো হয়েছে') : (!c.is_family ? 'Marked as family' : 'Removed from family')) },
+        { key: 'vip', icon: 'star-outline', bn: 'গুরুত্বপূর্ণ', en: 'Important', on: c.is_vip, run: () => patch({ is_vip: !c.is_vip }, bn ? (!c.is_vip ? 'গুরুত্বপূর্ণ করা হয়েছে' : 'গুরুত্বপূর্ণ সরানো হয়েছে') : (!c.is_vip ? 'VIP added' : 'VIP removed')) },
+        { key: 'category', icon: 'shape-outline', bn: 'কোন ভাগের মানুষ', en: 'Group', hintBn: categoryMeta(c.category)?.bn ?? 'সহকারী নিজে ঠিক করবে', hintEn: categoryMeta(c.category)?.en ?? 'decided by itself', run: () => setSub('category') },
+      ],
+    },
+    {
+      title: { bn: 'আরও', en: 'More' },
+      items: [
+        { key: 'details', icon: 'card-account-details-outline', bn: 'নোট, সম্পর্ক ও আরও', en: 'Notes, relation & more', run: openInfo },
+        { key: 'block', icon: 'block-helper', bn: 'ব্লক', en: 'Block', on: c.is_blocked, run: () => patch({ is_blocked: !c.is_blocked }, bn ? (!c.is_blocked ? 'ব্লক করা হয়েছে' : 'ব্লক খোলা হয়েছে') : (!c.is_blocked ? 'Blocked' : 'Unblocked')) },
+        { key: 'clear', icon: 'delete-sweep-outline', bn: 'কথোপকথন মুছুন', en: 'Clear chat', danger: true, run: () => { setOpen(false); setConfirm(true); } },
+      ],
+    },
   ];
 
   const render = (i: Item): ReactNode => (
@@ -91,6 +109,17 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
       </View>
       {i.on !== undefined ? <AppIcon name={i.on ? 'toggle-switch' : 'toggle-switch-off-outline'} size={34} color={i.on ? colors.primary : colors.textMuted} /> : null}
     </Pressable>
+  );
+  const quickRow = (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border, marginBottom: 4 }}>
+      {quick.map((i) => (
+        <Pressable key={i.key} accessibilityRole="button" accessibilityLabel={bn ? i.bn : i.en} onPress={() => void i.run()} hitSlop={4}
+          style={({ pressed }) => ({ alignItems: 'center', gap: 4, minWidth: 60, opacity: pressed ? 0.6 : 1 })}>
+          <View style={[styles.quickIcon, { backgroundColor: colors.primaryTint }]}><AppIcon name={i.icon} size={22} color={colors.primary} /></View>
+          <Text numberOfLines={1} style={{ fontSize: 12, fontWeight: '700', color: colors.textSecondary }}>{bn ? i.bn : i.en}</Text>
+        </Pressable>
+      ))}
+    </View>
   );
 
   const close = () => { setOpen(false); setSub(null); };
@@ -113,14 +142,19 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
             <BrandLogo brand={brandFor(c.channel, c.phone)} size={38} />
             <View style={{ flex: 1 }}>
               <Text numberOfLines={1} style={{ fontWeight: '800', fontSize: 16, color: colors.textPrimary }}>{displayName(c)}</Text>
-              <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 12 }}>{brandName(brandFor(c.channel, c.phone))} · {c.phone.split(':').slice(-1)[0]}</Text>
+              <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 12 }}>{[brandName(brandFor(c.channel, c.phone)), identLine(c)].filter(Boolean).join(' · ')}</Text>
             </View>
             {sub ? <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'পেছনে' : 'Back'} onPress={() => setSub(null)} hitSlop={8} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><AppIcon name="arrow-left" size={22} color={colors.textPrimary} /></Pressable> : <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={close} hitSlop={8} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><AppIcon name="close" size={22} color={colors.textPrimary} /></Pressable>}
           </View>
           <ScrollView style={{ maxHeight: Math.max(100, menuMaxHeight - 60) }}>
             {sub === 'mode' ? (['inherit', 'auto', 'telegram', 'draft', 'notify'] as const).map((m) => choice(bn ? MODE[m].bn : MODE[m].en, c.mode === m, () => { void patch({ mode: m }, bn ? '✓ উত্তরের ধরন বদলানো হয়েছে' : '✓ Reply style updated'); close(); }))
               : sub === 'category' ? (CATEGORY_KEYS as readonly Category[]).map((k) => choice(`${bn ? CATEGORY[k].bn : CATEGORY[k].en}: ${bn ? CATEGORY[k].hintBn : CATEGORY[k].hintEn}`, c.category === k, () => { void patch({ category: k }, bn ? 'ভাগ সংরক্ষণ হয়েছে' : 'Group saved'); close(); }))
-              : items.map(render)}
+              : <>{quickRow}{groups.map((g) => (
+                <View key={g.title.en} style={{ paddingTop: 4 }}>
+                  <Text style={[styles.groupTitle, { color: colors.textMuted }]}>{bn ? g.title.bn : g.title.en}</Text>
+                  {g.items.map(render)}
+                </View>
+              ))}</>}
           </ScrollView>
         </View>
       </Modal>
@@ -138,4 +172,6 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, paddingHorizontal: spacing.smd, paddingVertical: spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 },
   iconTile: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  quickIcon: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center' },
+  groupTitle: { fontSize: 12, fontWeight: '800', paddingHorizontal: 12, paddingTop: 6, paddingBottom: 2 },
 });

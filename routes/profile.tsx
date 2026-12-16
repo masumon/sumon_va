@@ -3,7 +3,8 @@ import { Pressable, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppButton } from '../src/ui/AppSurface';
-import { Card, ChipGroup, EmptyNote, Field, MoreBox, ToggleRow, useKit } from '../src/ui/AppKit';
+import { Card, ChipGroup, EmptyNote, Field, ToggleRow, useKit, type IconName } from '../src/ui/AppKit';
+import { AppIcon } from '../src/ui/AppIcon';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { va, errTone, type Contact } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
@@ -11,7 +12,7 @@ import { Page, Status } from '../src/va/Page';
 import { CHANNEL, categoryMeta, displayName, initialOf } from '../src/va/labels';
 import { callDirect } from '../modules/va-bridge';
 import {
-  LANG_BN, LENGTH_BN, PROFILE_LABELS, SENSITIVE_TOPIC_OPTIONS, TIMING_BN, TONE_BN,
+  LANG_BN, LEARNED_BN, LENGTH_BN, PROFILE_LABELS, SENSITIVE_TOPIC_OPTIONS, TIMING_BN, TONE_BN,
   profileFromContact, profilePatchBody,
   type PersonProfile, type ProfileLang, type ProfileTone, type ReplyLength, type ReplyTiming,
 } from '../src/va/profileCard';
@@ -39,7 +40,7 @@ export default function ProfileScreen() {
   }
 
   return (
-    <Page title={bn ? 'ব্যক্তির তথ্য' : 'Person details'} subtitle={bn ? 'সম্পর্ক ও নিয়ম' : 'Relationship and rules'} back={bn ? 'চ্যাট' : 'Chat'} onRefresh={detail.reload} refreshing={detail.loading && !!detail.data}>
+    <Page title={bn ? 'ব্যক্তির তথ্য' : 'Person details'} subtitle={bn ? 'পরিচয়, নোট ও কথা বলার ধরন' : 'About, notes and how to talk'} back={bn ? 'চ্যাট' : 'Chat'} onRefresh={detail.reload} refreshing={detail.loading && !!detail.data}>
       <Status loading={detail.loading && !detail.data} error={detail.data ? null : detail.error} onRetry={detail.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
       {c ? <ProfileBody key={c.id} contact={c} onSaved={detail.reload} /> : null}
     </Page>
@@ -106,9 +107,9 @@ function NotesCard({ contactId }: { contactId: string }) {
           <View key={n.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
             <Text style={{ flex: 1, fontSize: 14.5, lineHeight: 21, color: colors.textPrimary }}>{n.text}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'মুছুন' : 'Delete'} disabled={busy}
-              onPress={() => void run(() => va.removeNote(n.id), bn ? 'নোট মুছে ফেলা হয়েছে' : 'Note deleted')}
-              style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, backgroundColor: colors.surfaceMuted }}>
-              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.danger }}>{bn ? 'মুছুন' : 'Delete'}</Text>
+              onPress={() => void run(() => va.removeNote(n.id), bn ? 'নোট মুছে ফেলা হয়েছে' : 'Note deleted')} hitSlop={4}
+              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.surfaceMuted }}>
+              <AppIcon name="delete-outline" size={20} color={colors.danger} />
             </Pressable>
           </View>
         ))
@@ -153,11 +154,20 @@ function ProfileBody({ contact: c, onSaved }: { contact: Contact; onSaved: () =>
 
   const name = displayName(c);
   const initial = initialOf(name);
-  const relLine = [c.relation, categoryMeta(c.category) ? (bn ? categoryMeta(c.category)!.bn : categoryMeta(c.category)!.en) : null]
-    .filter(Boolean).join(' · ');
+  const group = categoryMeta(c.category) ? (bn ? categoryMeta(c.category)!.bn : categoryMeta(c.category)!.en) : '';
+  const relLine = [c.relation, group].filter(Boolean).join(' · ');
   const channelName = c.source_label || (bn ? CHANNEL[c.channel]?.bn : CHANNEL[c.channel]?.en) || c.channel;
+  const number = c.phone.split(':').slice(-1)[0] || '';
+  const hasNumber = /\d{6,}/.test(number.replace(/[\s-]/g, ''));  // Gmail/Messenger names have no number to call
+  const showIdent = hasNumber || number.includes('@');
+  const learned = c.lang_learned ? LEARNED_BN[c.lang_learned] : '';
+  const langNow = p.lang !== 'auto' ? LANG_BN[p.lang] : learned ? `${learned} (চ্যাট দেখে বোঝা)` : 'এখনো বোঝা যায়নি';
   const hint = { fontSize: 13.5, lineHeight: 20, color: colors.textMuted } as const;
+  const section = (t: string) => <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginTop: 10 }}>{t}</Text>;
+  const notSet = bn ? 'ঠিক করা হয়নি' : 'Not set';
 
+  // মালিক ২০২৬-১২-১৬: "পার্সোনাল ইনফো সুন্দর করে সবকিছু নিচে ধারাবাহিকভাবে" — ভাঁজ নেই, ক্রমে:
+  // পরিচয় → নোট → সহকারী কী শিখেছে → সহকারী কীভাবে কথা বলবে (+ সংরক্ষণ)।
   return (
     <>
       <View style={{ alignItems: 'center', paddingTop: 6, paddingBottom: 2, gap: 4 }}>
@@ -170,94 +180,88 @@ function ProfileBody({ contact: c, onSaved }: { contact: Contact; onSaved: () =>
           <View style={{ flex: 1.2 }}>
             <AppButton icon="message-text-outline" label={bn ? 'বার্তা' : 'Message'} onPress={() => { if (router.canGoBack()) router.back(); else router.replace({ pathname: '/contact', params: { id: c.id } } as never); }} />
           </View>
-          <View style={{ flex: 1 }}>
-            <AppButton variant="secondary" icon="phone-outline" label={bn ? 'কল' : 'Call'} onPress={() => {
-              const num = c.phone.split(':').slice(-1)[0] || c.phone;
-              const r = callDirect(num);
-              if (!r.ok) showSnackbar(bn ? 'কল করা যায়নি। নম্বরটি ঠিক আছে কি না দেখুন।' : 'Could not place the call. Please check the number.', 'danger');
-            }} />
-          </View>
+          {hasNumber ? (
+            <View style={{ flex: 1 }}>
+              <AppButton variant="secondary" icon="phone-outline" label={bn ? 'কল' : 'Call'} onPress={() => {
+                const r = callDirect(number);
+                if (!r.ok) showSnackbar(bn ? 'কল করা যায়নি। নম্বরটি ঠিক আছে কি না দেখুন।' : 'Could not place the call. Please check the number.', 'danger');
+              }} />
+            </View>
+          ) : null}
         </View>
       </View>
 
-      <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginTop: 10 }}>{bn ? 'সম্পর্ক ও নিয়ম' : 'Relationship and rules'}</Text>
+      {section(bn ? 'পরিচয়' : 'About')}
       <Card>
         {([
-          [bn ? 'সম্পর্ক' : 'Relationship', c.relation || (bn ? 'ঠিক করা হয়নি' : 'Not set')],
-          [bn ? 'ভাগ' : 'Group', categoryMeta(c.category) ? (bn ? categoryMeta(c.category)!.bn : categoryMeta(c.category)!.en) : (bn ? 'ঠিক করা হয়নি' : 'Not set')],
-          [bn ? 'মাধ্যম' : 'Channel', channelName],
-          [bn ? 'কথা বলার ঢঙ' : 'Speaking style', bn ? `${TONE_BN[p.tone]} · ${LENGTH_BN[p.replyLength]}` : `${p.tone} · ${p.replyLength}`],
-        ] as [string, string][]).map(([k, v], i, arr) => (
-          <View key={k} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 14, paddingVertical: 11, borderBottomWidth: i < arr.length - 1 ? 1 : 0, borderBottomColor: colors.border }}>
+          // a Gmail/Messenger "number" is only the name again — shown only when it is a real number or address
+          ...(showIdent ? [['phone-outline', bn ? 'নম্বর / ঠিকানা' : 'Number / address', number] as [IconName, string, string]] : []),
+          ['apps', bn ? 'কোন অ্যাপে' : 'App', channelName],
+          ['account-heart-outline', bn ? 'সম্পর্ক' : 'Relationship', c.relation || notSet],
+          ['shape-outline', bn ? 'ভাগ' : 'Group', group || notSet],
+          ['translate', bn ? 'ভাষা' : 'Language', bn ? langNow : (p.lang !== 'auto' ? p.lang : c.lang_learned || '—')],
+          ['clock-outline', bn ? 'শেষ কথা' : 'Last contact', c.ago || '—'],
+        ] as [IconName, string, string][]).map(([ic, k, v], i, arr) => (
+          <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11, borderBottomWidth: i < arr.length - 1 ? 1 : 0, borderBottomColor: colors.border }}>
+            <AppIcon name={ic} size={18} color={colors.textMuted} />
             <Text style={{ fontSize: 13.5, color: colors.textMuted }}>{k}</Text>
-            <Text style={{ flex: 1, textAlign: 'right', fontSize: 13.5, fontWeight: '700', color: colors.textPrimary }}>{v}</Text>
+            <Text selectable style={{ flex: 1, textAlign: 'right', fontSize: 13.5, fontWeight: '700', color: colors.textPrimary }}>{v}</Text>
           </View>
         ))}
       </Card>
 
-      <Text style={{ ...hint, marginTop: 2 }}>
-        {bn ? 'কী করবেন: নিচে পছন্দগুলো বেছে শেষে “সংরক্ষণ করুন” চাপুন। সহকারী এই ব্যক্তির সঙ্গে সেভাবেই কথা বলবে।' : 'Choose below, then tap Save. The assistant will talk to this person that way.'}
-      </Text>
+      <NotesCard contactId={c.id} />
 
+      <Card icon="lightbulb-outline" title={bn ? 'সহকারী কী শিখেছে' : 'What the assistant learned'}>
+        {facts.loading && !facts.data ? (
+          <Text style={hint}>{bn ? 'দেখছি…' : 'Checking…'}</Text>
+        ) : facts.error && !facts.data ? (
+          <View style={{ gap: 8 }}>
+            <Text style={hint}>{bn ? 'শেখা তথ্য আনা যায়নি।' : 'Could not load what was learned.'}</Text>
+            <AppButton variant="secondary" label={bn ? 'আবার চেষ্টা করুন' : 'Try again'} onPress={() => void facts.reload()} />
+          </View>
+        ) : (facts.data ?? []).length === 0 ? (
+          <EmptyNote icon="lightbulb-outline" text={bn ? 'এই ব্যক্তি সম্পর্কে এখনো কিছু শেখা হয়নি।' : 'Nothing learned about this person yet.'} />
+        ) : (
+          (facts.data ?? []).map((f) => (
+            <View key={f.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
+              <Text style={{ flex: 1, fontSize: 14.5, lineHeight: 21, color: colors.textPrimary }}>{f.text}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভুলে যান' : 'Forget'} onPress={() => setDropFact(f.id)} hitSlop={4}
+                style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 22, backgroundColor: colors.surfaceMuted }}>
+                <AppIcon name="delete-outline" size={20} color={colors.danger} />
+              </Pressable>
+            </View>
+          ))
+        )}
+      </Card>
+
+      {section(bn ? 'সহকারী কীভাবে কথা বলবে' : 'How the assistant talks')}
       <Card icon="translate" title={bn ? PROFILE_LABELS.lang : 'Preferred language'}>
-        <Text style={hint}>{bn ? 'এই ব্যক্তিকে কোন ভাষায় উত্তর যাবে।' : 'The language replies to this person will use.'}</Text>
-        <ChipGroup<ProfileLang> options={['bn', 'sylheti', 'en']} value={p.lang} labelOf={(v) => LANG_BN[v]} onChange={(v) => { if (v) set('lang', v); }} />
+        <Text style={hint}>{bn ? (learned ? `চ্যাট দেখে মনে হচ্ছে: ${learned}। চাইলে নিজে বেছে দিন।` : 'চ্যাট দেখে সহকারী নিজে বুঝে নেবে। চাইলে নিজে বেছে দিন।') : 'Learned from the chats unless you choose.'}</Text>
+        <ChipGroup<ProfileLang> options={['auto', 'bn', 'sylheti', 'en']} value={p.lang} labelOf={(v) => LANG_BN[v]} onChange={(v) => { if (v) set('lang', v); }} />
       </Card>
       <Card icon="account-voice" title={bn ? PROFILE_LABELS.tone : 'Tone'}>
-        <Text style={hint}>{bn ? 'উত্তরের সুর কেমন হবে।' : 'How the replies should sound.'}</Text>
         <ChipGroup<ProfileTone> options={['auto', 'short', 'warm', 'formal']} value={p.tone} labelOf={(v) => TONE_BN[v]} onChange={(v) => { if (v) set('tone', v); }} />
       </Card>
-      <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (উত্তরের মাপ, সময়, সম্বোধন ও শেখা তথ্য)' : 'Show more details (length, timing, address & memory)'}>
-        <Card icon="text-box-outline" title={bn ? PROFILE_LABELS.replyLength : 'Reply length'}>
-          <Text style={hint}>{bn ? 'উত্তর কতটা লম্বা হবে।' : 'How long the replies should be.'}</Text>
-          <ChipGroup<ReplyLength> options={['short', 'medium', 'detailed']} value={p.replyLength} labelOf={(v) => LENGTH_BN[v]} onChange={(v) => { if (v) set('replyLength', v); }} />
-        </Card>
-        <Card icon="clock-outline" title={bn ? PROFILE_LABELS.replyTiming : 'Reply timing'}>
-          <ChipGroup<ReplyTiming> options={['now', 'normal', 'later']} value={p.replyTiming} labelOf={(v) => TIMING_BN[v]} onChange={(v) => { if (v) set('replyTiming', v); }} />
-          <Text style={hint}>
-            {bn ? 'সালামের উত্তরে তাড়াতাড়ি, গুরুত্বপূর্ণ কথায় একটু ভেবে — আপনার গতিতেই উত্তর যাবে।' : 'Fast for greetings, slower for important matters — at your pace.'}
-          </Text>
-        </Card>
-        <Card icon="account-outline" title={bn ? PROFILE_LABELS.address : 'How to address'}>
-          <Text style={hint}>{bn ? 'সহকারী এই ব্যক্তিকে কী বলে ডাকবে।' : 'What the assistant should call this person.'}</Text>
-          <Field label="" value={p.address} onChangeText={(v) => set('address', v)} placeholder={bn ? 'যেমন: ভাই, স্যার, নাম' : 'e.g. Bhai, Sir, name'} />
-        </Card>
-        <Card icon="shield-outline" title={bn ? PROFILE_LABELS.sensitiveTopics : 'Sensitive topics'}>
-          <Text style={hint}>
-            {bn ? 'যে বিষয়ে সহকারী সাবধানে লিখবে, সেগুলো চালু করুন।' : 'Turn on the topics the assistant should handle carefully.'}
-          </Text>
-          {SENSITIVE_TOPIC_OPTIONS.map((o) => {
-            const on = p.sensitiveTopics.includes(o.key);
-            return (
-              <ToggleRow key={o.key} label={o.bn} value={on} onChange={(v) => set('sensitiveTopics', v ? [...p.sensitiveTopics, o.key] : p.sensitiveTopics.filter((t) => t !== o.key))} />
-            );
-          })}
-        </Card>
-        <NotesCard contactId={c.id} />
-        <Card icon="lightbulb-outline" title={bn ? 'সহকারী কী শিখেছে' : 'What the assistant learned'}>
-          {facts.loading && !facts.data ? (
-            <Text style={hint}>{bn ? 'দেখছি…' : 'Checking…'}</Text>
-          ) : facts.error && !facts.data ? (
-            <View style={{ gap: 8 }}>
-              <Text style={hint}>{bn ? 'শেখা তথ্য আনা যায়নি।' : 'Could not load what was learned.'}</Text>
-              <AppButton variant="secondary" label={bn ? 'আবার চেষ্টা করুন' : 'Try again'} onPress={() => void facts.reload()} />
-            </View>
-          ) : (facts.data ?? []).length === 0 ? (
-            <EmptyNote icon="lightbulb-outline" text={bn ? 'এই ব্যক্তি সম্পর্কে এখনো কিছু শেখা হয়নি।' : 'Nothing learned about this person yet.'} />
-          ) : (
-            (facts.data ?? []).map((f) => (
-              <View key={f.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border }}>
-                <Text style={{ flex: 1, fontSize: 14.5, lineHeight: 21, color: colors.textPrimary }}>{f.text}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভুলে যান' : 'Forget'} onPress={() => setDropFact(f.id)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 999, backgroundColor: colors.surfaceMuted }}>
-                  <Text style={{ fontSize: 13, fontWeight: '700', color: colors.danger }}>{bn ? 'ভুলে যান' : 'Forget'}</Text>
-                </Pressable>
-              </View>
-            ))
-          )}
-        </Card>
-      </MoreBox>
+      <Card icon="text-box-outline" title={bn ? PROFILE_LABELS.replyLength : 'Reply length'}>
+        <ChipGroup<ReplyLength> options={['short', 'medium', 'detailed']} value={p.replyLength} labelOf={(v) => LENGTH_BN[v]} onChange={(v) => { if (v) set('replyLength', v); }} />
+      </Card>
+      <Card icon="clock-outline" title={bn ? PROFILE_LABELS.replyTiming : 'Reply timing'}>
+        <ChipGroup<ReplyTiming> options={['now', 'normal', 'later']} value={p.replyTiming} labelOf={(v) => TIMING_BN[v]} onChange={(v) => { if (v) set('replyTiming', v); }} />
+      </Card>
+      <Card icon="account-outline" title={bn ? PROFILE_LABELS.address : 'How to address'}>
+        <Field label="" value={p.address} onChangeText={(v) => set('address', v)} placeholder={bn ? 'যেমন: ভাই, স্যার, নাম' : 'e.g. Bhai, Sir, name'} />
+      </Card>
+      <Card icon="shield-outline" title={bn ? PROFILE_LABELS.sensitiveTopics : 'Sensitive topics'}>
+        <Text style={hint}>{bn ? 'যে বিষয়ে সহকারী সাবধানে লিখবে।' : 'Topics the assistant handles carefully.'}</Text>
+        {SENSITIVE_TOPIC_OPTIONS.map((o) => {
+          const on = p.sensitiveTopics.includes(o.key);
+          return (
+            <ToggleRow key={o.key} label={o.bn} value={on} onChange={(v) => set('sensitiveTopics', v ? [...p.sensitiveTopics, o.key] : p.sensitiveTopics.filter((t) => t !== o.key))} />
+          );
+        })}
+      </Card>
       <AppButton label={bn ? 'সংরক্ষণ করুন' : 'Save'} icon="content-save-outline" loading={busy} onPress={() => void save()} />
-      <AppButton variant="secondary" icon="message-text-outline" label={bn ? 'চ্যাটে ফিরুন' : 'Back to chat'} onPress={() => router.push({ pathname: '/contact', params: { id: c.id } } as never)} />
       <AppConfirmDialog
         visible={!!dropFact}
         danger

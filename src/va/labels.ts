@@ -63,6 +63,14 @@ export const displayName = (c: Pick<Contact, 'name' | 'phone'>): string => {
   return realName(c.name) || (PLACEHOLDER_NAME.test(tail) ? '' : tail) || '—';
 };
 
+/** The number/address under a name — empty when it is only the name again (Gmail, Messenger). */
+export const identLine = (c: Pick<Contact, 'name' | 'phone'>): string => {
+  const tail = (c.phone.split(':').slice(-1)[0] ?? '').trim();
+  if (!tail || PLACEHOLDER_NAME.test(tail)) return '';
+  if (tail.toLowerCase() === (realName(c.name) || '').toLowerCase()) return '';
+  return /\d{5,}|@/.test(tail) ? tail : '';
+};
+
 /** The four looks of the app. Settings and the side menu both read this one list. */
 export const THEME_OPTIONS = [
   { value: 'system', bn: 'ফোনের মতো', en: 'Auto' },

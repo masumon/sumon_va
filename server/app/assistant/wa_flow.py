@@ -1276,7 +1276,11 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         from app.assistant.master_plan import dialect as _dialect
         from app.assistant.master_plan import switches as _mp_switches
 
-        if _mp_switches.is_on("dialect_engine", cfg) and _dialect.detect(text_in) == "sylheti":
+        # Owner 2026-12-16: every incoming line votes for this person's own language (Sylheti /
+        # Bangla / English); the brain uses it as their default unless the owner chose one.
+        if (msg.direction or "in") == "in" and not (msg.meta or {}).get("group"):
+            contact.profile = _dialect.learn(contact.profile, msg_plain)
+        if _mp_switches.is_on("dialect_engine", cfg) and (_dialect.detect(text_in) == "sylheti" or _dialect.learned_language(contact.profile) == "sylheti"):
             notes = notes + ["[SYLHETI] প্রেরক সিলেটি ভাষায় লিখেছেন — সিলেটি ঢঙে অর্থ বুঝুন; উত্তর স্বাভাবিক বাংলায়, প্রয়োজনে সিলেটি আদর মিশিয়ে দিন।"]
     except Exception:  # noqa: BLE001 — dialect hints must never break the flow
         _skipped.append("dialect")  # F-23: a silently skipped step is named in the trace

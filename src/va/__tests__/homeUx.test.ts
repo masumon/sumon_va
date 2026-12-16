@@ -5,7 +5,7 @@
 import { describe, expect, test } from '@jest/globals';
 import { brandFromLabel } from '../brandLabel';
 import { decisionList } from '../homeDecisions';
-import { assistantPower } from '../labels';
+import { assistantPower, identLine } from '../labels';
 import type { Contact } from '../api';
 
 const person = (id: string, extra: Partial<Contact> = {}): Contact => ({
@@ -71,5 +71,15 @@ describe('brandFromLabel (logo instead of app name in a bubble)', () => {
     expect(brandFromLabel('ফোন অ্যাপ')).toBeNull();
     expect(brandFromLabel('')).toBeNull();
     expect(brandFromLabel(null)).toBeNull();
+  });
+});
+
+
+describe('identLine (no name repeated as a "number")', () => {
+  test('a real number or e-mail is shown, the name again is not', () => {
+    expect(identLine({ name: 'S AHMED', phone: 'notif:com.whatsapp:8801619882773' })).toBe('8801619882773');
+    expect(identLine({ name: 'Replit', phone: 'email:noreply@replit.com' })).toBe('noreply@replit.com');
+    expect(identLine({ name: 'MUMAIN AHMED', phone: 'notif:com.google.android.gm:MUMAIN AHMED' })).toBe('');
+    expect(identLine({ name: 'Karim', phone: 'notif:com.facebook.orca:Karim' })).toBe('');
   });
 });

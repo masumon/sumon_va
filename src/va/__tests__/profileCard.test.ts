@@ -18,9 +18,17 @@ describe('profileCard (Phase 1/3 — প্রোফাইল কার্ড + 
     expect(p.address).toBe('ভাই');
     expect(p.sensitiveTopics).toEqual(['money']);
     const bad = profileFromContact({ profile: { lang: 'xx', tone: 'nope' } });
-    expect(bad.lang).toBe('bn');
+    expect(bad.lang).toBe('auto');  // not chosen → learned from the chats
     expect(bad.tone).toBe('auto');
     expect(profileFromContact({})).toEqual(PROFILE_DEFAULTS);
+  });
+
+  test('ভাষা: বেছে না নিলে "নিজে বুঝে নেবে" — আগের বাছাই মুছে যায়, শেষ বার্তার আন্দাজ বাছাই নয়', () => {
+    expect(profileFromContact({ lang: 'en' }).lang).toBe('auto');
+    const r = profilePatchBody({ ...PROFILE_DEFAULTS, lang: 'auto' });
+    expect(r.ok && r.body.lang).toBeNull();
+    const s = profilePatchBody({ ...PROFILE_DEFAULTS, lang: 'sylheti' });
+    expect(s.ok && s.body.lang).toBe('sylheti');
   });
 
   test('রাজনীতি কোথাও নয় — প্রোফাইলেও না, শেখানোতেও না', () => {

@@ -160,6 +160,12 @@ def _source_bn(c: WaContact) -> str:
     return f"{base} · {show_ident}" if show_ident else base
 
 
+def _learned_lang(c: WaContact) -> str | None:
+    from app.assistant.master_plan.dialect import learned_language
+
+    return learned_language(c.profile) or None
+
+
 def _contact(c: WaContact, preview: str | None = None, draft_id: Any = None, draft_body: str | None = None) -> dict[str, Any]:
     window_left = None
     if c.last_inbound_at:
@@ -177,7 +183,7 @@ def _contact(c: WaContact, preview: str | None = None, draft_id: Any = None, dra
     return {"id": str(c.id), "channel": c.channel or "whatsapp", "category": c.category, "tags": c.tags or [], "phone": c.phone, "name": c.name, "calls_him": c.calls_him, "relation": c.relation, "gender": c.gender,
             "mode": c.mode, "engine": brain.contact_engine(c), "is_vip": c.is_vip, "is_family": c.is_family, "is_blocked": c.is_blocked, "state": c.state,
             "hold_until": _iso(c.hold_until), "priority": c.priority, "need": c.need, "summary": c.summary, "profile": c.profile,
-            "unread": c.unread, "lang": c.lang, "last_message_at": _iso(c.last_message_at), "window_minutes_left": window_left,
+            "unread": c.unread, "lang": c.lang, "lang_learned": _learned_lang(c), "last_message_at": _iso(c.last_message_at), "window_minutes_left": window_left,
             "ago": _ago_bn(c.last_message_at), "source_label": _source_bn(c), "purpose": purpose,
             "preview": raw_prev,
             "draft_id": str(draft_id) if draft_id else None,

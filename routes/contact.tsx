@@ -8,7 +8,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppBadge, AppButton } from '../src/ui/AppSurface';
-import { Card, ChipGroup, Field, IconAction, ToggleRow, useKit, type IconName } from '../src/ui/AppKit';
+import { Card, ChipGroup, Field, IconAction, useKit, type IconName } from '../src/ui/AppKit';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { formatBangladeshTime } from '../src/i18n/date-time';
 import { fillOwner, num } from '../src/va/bd';
@@ -24,7 +24,7 @@ import { HistoryImport } from '../src/va/HistoryImport';
 import { ContactMemory, SamePersonBanner } from '../src/va/ContactMemory';
 import { ChatMenuButton } from '../src/va/ChatMenu';
 import { AppIcon } from '../src/ui/AppIcon';
-import { CATEGORY, CATEGORY_KEYS, categoryMeta, CHANNEL, MESSAGE_STATUS, MODE, PRIORITY, displayName, initialOf, type PriorityMeta } from '../src/va/labels';
+import { categoryMeta, CHANNEL, MESSAGE_STATUS, MODE, PRIORITY, displayName, identLine, initialOf, type PriorityMeta } from '../src/va/labels';
 import {
   autoSendInApp,
   callDirect,
@@ -55,7 +55,6 @@ import {
 // ভিডিও চালানোর native অংশ — একবারই তৈরি (পুরনো সংস্করণে null, তখন সৎ বার্তা)।
 const NativeVideo = getVaVideoView();
 
-const MODES: Contact['mode'][] = ['inherit', 'auto', 'telegram', 'draft', 'notify'];
 // Phase 5 (2026-12-08): per-contact engine — who answers this person.
 const ENGINES: Engine[] = ['combined', 'ai', 'rules', 'brain', 'telegram'];
 const ENGINE_HINT: Record<Engine, { bn: string; en: string }> = {
@@ -290,7 +289,8 @@ function Bubble({
     : null;
   const shortTime = m.created_at ? formatBangladeshTime(m.created_at, language) : '';
   // ছোট লোগো চেনা গেলে অ্যাপের নাম লেখা হয় না (একই তথ্য, কম লেখা); অচেনা হলে নামই থাকে।
-  const srcLabel = m.via || m.source || '';
+  // via = "WhatsApp · 8801…": the number is already in the header — show only the app part.
+  const srcLabel = (m.via || m.source || '').split(' · ')[0]!.trim();
   const srcBrand = brandFromLabel(srcLabel);
   const srcText = srcBrand && !keepNameBesideLogo(srcBrand) ? '' : srcLabel;
   // P0-4: real duration only (server voice_duration_sec, never faked); progress is the local
@@ -1250,33 +1250,19 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   // আর তালিকায় নয় — হেডারের (i) আইকনের তথ্য-ড্রপডাউনে (ChatInfoSheet) থাকে। চ্যাটের
   // স্ক্রিনে শুধু হেডার + বার্তা + কম্পোজার। সব কাজ একই আছে (নিজে উত্তর, বিভাগ/সম্পর্ক,
   // নিয়ম, ইঞ্জিন, ট্যাগ, মেমোরি, শেখানো) — শুধু জায়গা বদলেছে।
+  // ⋮ মেনুতে যা আছে (খোঁজা, অ্যাপে খোলা, পরিবার/গুরুত্বপূর্ণ/ব্লক, উত্তরের ধরন, শেষ/নিজে দেখব, ভাগ)
+  // তা এখানে আর নেই — এই পাতায় শুধু বাকি বিস্তারিত (মালিক ২০২৬-১২-১৬: কিছু দুবার নয়)।
   const infoBody = c ? (
     <>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <View style={{ flex: 1 }}>
-              <AppButton variant="secondary" icon="magnify" label={bn ? 'বার্তা খুঁজুন' : 'Search messages'} onPress={() => { setInfoOpen(false); setSearchOpen(true); }} />
-            </View>
-            {chatPkg ? (
-              <View style={{ flex: 1 }}>
-                <AppButton variant="secondary" icon="open-in-new" label={bn ? 'অ্যাপে খুলুন' : 'Open in app'} onPress={() => {
-                  const res = openChat(chatPkg, chatName, '');
-                  if (res.how === 'none') showSnackbar(bn ? 'এই অ্যাপটি ফোনে খোলা যায়নি।' : 'Could not open this app on the phone.', 'danger');
-                }} />
-              </View>
-            ) : null}
-          </View>
           <Card>
             <Text style={{ fontSize: 14, lineHeight: 20, marginBottom: 8, color: colors.textSecondary }}>{bn ? 'অন্য অ্যাপে নিজে উত্তর দিয়ে থাকলে এখানে চাপুন। সহকারী তখন আর উত্তর দেবে না।' : 'If you already answered in the other app, tap here and the assistant will stay quiet.'}</Text>
             <AppButton variant="secondary" icon="check-circle-outline" label={bn ? 'আমি নিজে উত্তর দিয়েছি' : 'I answered myself'} loading={busy}
               onPress={() => void act(() => va.sentByHand(c.id, text.trim() || (bn ? '(নিজে উত্তর দিয়েছি)' : '(I answered myself)')), bn ? 'লিখে রাখা হয়েছে। সহকারী কিছুক্ষণ চুপ থাকবে।' : 'Noted. The assistant will stay quiet for a while.')} />
           </Card>
 
-            <Card icon="account-group-outline" title={bn ? 'ভাগ ও সম্পর্ক' : 'Group and relationship'}>
-              <Text style={{ fontSize: 14, lineHeight: 20, marginBottom: 6, color: colors.textSecondary }}>{categoryMeta(c.category) ? (bn ? categoryMeta(c.category)!.hintBn : categoryMeta(c.category)!.hintEn) : (bn ? 'সহকারী বার্তা পড়ে নিজে ঠিক করবে। আপনি বদলাতে পারেন।' : 'You can change this anytime.')}</Text>
-              <ChipGroup<(typeof CATEGORY_KEYS)[number]> options={CATEGORY_KEYS} value={c.category} labelOf={(k) => (bn ? CATEGORY[k].bn : CATEGORY[k].en)} onChange={(k) => { if (k) void act(() => va.patchContact(c.id, { category: k }), bn ? 'ভাগ সংরক্ষণ হয়েছে' : 'Saved'); }} />
-              <View style={{ marginTop: 10 }}>
+            <Card icon="account-group-outline" title={bn ? 'সম্পর্ক' : 'Relationship'}>
+              <View>
                 <ChipGroup<string>
-                  label={bn ? 'সম্পর্ক' : 'Relationship'}
                   options={[
                     // Restoration phase 3 (ABO good era, 2026-12-03): the assistant addresses each person by this relation
                     // ("ভাবি", "আম্মা", "চাচা", "তুমি" to a younger brother) and tells the owner who it is.
@@ -1293,17 +1279,9 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
               </View>
             </Card>
 
-            <Card icon="tune-variant" title={bn ? 'এই ব্যক্তির নিয়ম' : 'Rules for this person'}>
-              <ToggleRow icon="account-heart-outline" label={bn ? 'পরিবার' : 'Family'} hint={familyAi ? (bn ? 'পরিবারের চ্যাটেও সহকারী উত্তর দিতে পারবে, কারণ নিয়মে তা চালু আছে।' : 'The assistant may reply in family chats too, as allowed in Rules.') : (bn ? 'পরিবারের বার্তায় সহকারী নিজে উত্তর দেবে না, শুধু আপনাকে জানাবে।' : 'Family messages are never answered automatically; you are only notified.')}
-                value={c.is_family} onChange={(v) => void act(() => va.patchContact(c.id, { is_family: v }))} />
-              <ToggleRow icon="star-outline" label={bn ? 'গুরুত্বপূর্ণ' : 'Important'} value={c.is_vip} onChange={(v) => void act(() => va.patchContact(c.id, { is_vip: v }))} />
-              <ToggleRow icon="block-helper" label={bn ? 'ব্লক' : 'Block'} value={c.is_blocked} onChange={(v) => void act(() => va.patchContact(c.id, { is_blocked: v }))} />
-              <ChipGroup<Contact['mode']> label={bn ? 'উত্তরের ধরন' : 'Reply style'} options={MODES} value={c.mode} labelOf={(m) => (bn ? MODE[m]?.bn : MODE[m]?.en) ?? m}
-                hint={bn ? 'কীভাবে উত্তর যাবে, তা বেছে নিন।' : 'Choose how replies are sent.'}
-                onChange={(m) => { if (m) void act(() => va.patchContact(c.id, { mode: m })); }} />
+            <Card icon="tune-variant" title={bn ? 'কে উত্তর দেবে' : 'Who answers'}>
               {/* ইঞ্জিন বাছাই — আগে বড় তথ্য-কার্ডে ছিল, এখন এখানে (নিয়মের ভেতর)। */}
               <ChipGroup<Engine>
-                label={bn ? 'কে উত্তর দেবে' : 'Who answers'}
                 options={ENGINES}
                 value={c.engine ?? 'combined'}
                 labelOf={(e) => (bn ? ENGINE_LABEL[e].bn : ENGINE_LABEL[e].en)}
@@ -1316,11 +1294,6 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                   );
                 }}
               />
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                {c.state !== 'owner' ? <AppButton variant="secondary" label={bn ? 'আমি নিজে দেখব' : "I'll handle it"} onPress={() => void act(() => va.patchContact(c.id, { state: 'owner' }))} /> : null}
-                {c.state !== 'done' ? <AppButton variant="secondary" label={bn ? 'শেষ হিসেবে রাখুন' : 'Mark done'} onPress={() => void act(() => va.patchContact(c.id, { state: 'done' }))} /> : null}
-                {c.state !== 'assistant' ? <AppButton variant="secondary" label={bn ? 'আবার সহকারীকে দিন' : 'Hand back to assistant'} onPress={() => void act(() => va.patchContact(c.id, { state: 'assistant' }))} /> : null}
-              </View>
               <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border, gap: 6 }}>
                 <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'বার্তা না গেলে অন্য উপায়' : 'If a message cannot go'}</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -2045,7 +2018,7 @@ function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children 
           <BrandLogo brand={brandFor(c.channel, c.phone)} size={32} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text numberOfLines={2} style={{ fontWeight: '800', fontSize: 16, lineHeight: 22, color: colors.textPrimary }}>{displayName(c)}</Text>
-            <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 11.5, lineHeight: 16 }}>{brandName(brandFor(c.channel, c.phone))} · {c.phone.split(':').slice(-1)[0]}</Text>
+            <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 11.5, lineHeight: 16 }}>{[brandName(brandFor(c.channel, c.phone)), identLine(c)].filter(Boolean).join(' · ')}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={onClose} hitSlop={8} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
             <AppIcon name="close" size={20} color={colors.textPrimary} />
@@ -2078,11 +2051,6 @@ function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children 
             <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary }}>
               {bn ? `উত্তরের ধরন: ${MODE[c.mode]?.bn ?? c.mode} · উত্তর দেবে: ${ENGINE_LABEL[c.engine ?? 'combined'].bn}` : `Reply style: ${MODE[c.mode]?.en ?? c.mode} · Answers: ${ENGINE_LABEL[c.engine ?? 'combined'].en}`}
             </Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <View style={{ flex: 1 }}>
-                <AppButton variant="secondary" icon="account-circle-outline" label={bn ? 'তথ্য দেখুন' : 'View details'} onPress={() => { onClose(); router.push({ pathname: '/profile', params: { id: c.id } } as never); }} />
-              </View>
-            </View>
             {children}
           </View>
         </ScrollView>

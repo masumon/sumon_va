@@ -132,7 +132,7 @@ export default function ModulesScreen() {
   const row = (r: (typeof rows)[number], last: boolean) => {
     const { m, c } = r;
     const small = [
-      m.custom ? (bn ? 'নিজের যোগ করা অ্যাপ' : 'App you added') : (bn ? m.en : m.hintEn),
+      m.custom ? (bn ? 'নিজের যোগ করা অ্যাপ' : 'App you added') : (bn ? m.hintBn : m.hintEn),  // was the English name again in Bangla
       statusText(r),
       c && c.waiting ? (bn ? `${n(c.waiting)}টি অপেক্ষমাণ` : `${c.waiting} waiting`) : null,
       c && c.urgent ? (bn ? `${n(c.urgent)}টি জরুরি` : `${c.urgent} urgent`) : null,
@@ -148,7 +148,7 @@ export default function ModulesScreen() {
           onPress={() => router.push({ pathname: '/m/[key]', params: { key: m.key } } as never)}
           style={({ pressed }) => [{ flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center' }, pressed && { opacity: 0.85 }]}
         >
-          <Text numberOfLines={1} style={{ fontSize: 16, lineHeight: 22, fontWeight: '700', color: colors.textPrimary }}>{bn ? m.bn : m.en}</Text>
+          <Text numberOfLines={2} style={{ fontSize: 16, lineHeight: 22, fontWeight: '700', color: colors.textPrimary }}>{bn ? m.bn : m.en}</Text>
           <Text numberOfLines={2} style={{ fontSize: 13.5, lineHeight: 20, color: colors.textMuted }}>{small}</Text>
         </Pressable>
         <Pressable
@@ -168,7 +168,7 @@ export default function ModulesScreen() {
 
   return (
     <Page title={bn ? 'মাধ্যম ও অ্যাপ' : 'Ways and apps'} subtitle={bn ? 'সংযোগ চালু বা বন্ধ করুন' : 'Turn connections on or off'} onRefresh={() => { void counts.reload(); void overview.reload(); void chans.reload(); void cfg.reload(); }} refreshing={counts.loading && !!counts.data}>
-      <Hero icon="apps" title={!counts.data && !counts.error && !chans.data ? (bn ? 'মাধ্যম দেখছি…' : 'Checking ways…') : bn ? `${n(liveCount)}টি মাধ্যম সচল` : `${liveCount} ways active`} subtitle={bn ? 'যেটা বন্ধ, সেটার নতুন বার্তা আর আসবে না।' : 'A way that is off stops receiving new messages.'} />
+      <Hero icon="apps" title={!counts.data && !counts.error ?  /* never "০টি সচল" while the counts are still coming */ (bn ? 'মাধ্যম দেখছি…' : 'Checking ways…') : bn ? `${n(liveCount)}টি মাধ্যম সচল` : `${liveCount} ways active`} subtitle={bn ? 'যেটা বন্ধ, সেটার নতুন বার্তা আর আসবে না।' : 'A way that is off stops receiving new messages.'} />
 
       {counts.error && !counts.data ? (
         <Card>

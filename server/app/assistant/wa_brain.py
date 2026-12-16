@@ -1181,6 +1181,12 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
     body = (transcript or text or "").strip()
     # Phase 3: a saved per-person language wins over auto-detection (normalized to 2-char 'bn'/'en' for WaContact.lang VARCHAR(5)).
     _saved = saved_language(contact)
+    if not _saved:  # owner 2026-12-16: the language learned from this person's own chats is their default
+        from app.assistant.master_plan.dialect import learned_language
+
+        _saved = learned_language(getattr(contact, "profile", None))
+        if _saved == "english" and re.search(r"[ঀ-৿]", body):
+            _saved = "bangla"  # a line written in Bangla letters is never answered in English
     lang = ("en" if _saved == "english" else "bn") if _saved else detect_lang(body, getattr(contact, "lang", None))
     scripts = {**cfg["scripts"].get("bn", {}), **(cfg["scripts"].get(lang) or {})} if lang != "bn" else dict(cfg["scripts"].get("bn", {}))
     st = current_status(cfg, now)

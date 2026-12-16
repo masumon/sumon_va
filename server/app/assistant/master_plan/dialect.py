@@ -80,3 +80,56 @@ def stt_hint(language: str, cfg: dict[str, Any] | None = None) -> dict[str, Any]
     order = stt_order(cfg)
     return {"order": order, "meaning_recovery": language == "sylheti",
             "note": "সিলেটি হলে Gemini অর্থ-উদ্ধার স্তর চলবে" if language == "sylheti" else ""}
+
+
+# ── Per-person language, learned from their own messages (owner 2026-12-16) ──────────────
+# "প্রতিটা চ্যাট দেখে বুঝবে কে সিলেটি, কে বাংলা, কে ইংরেজি — সেটাই তার ডিফল্ট ভাষা।"
+# Every incoming message adds one vote; the owner's own choice (profile card) always wins.
+# Only clearly-Sylheti words count as Sylheti here: SYLHETI_MARKERS also holds everyday
+# Bangla words (তুমি, দাদা, খালা…), which would label ordinary Bangla writers as Sylheti.
+_COMMON_BANGLA = {"তুমি", "দাদা", "খালা", "নানি", "বইন", "এখান", "গেছি", "দিছি", "খাইছি", "আইছি", "লইছি"}
+STRONG_SYLHETI = (SYLHETI_MARKERS - _COMMON_BANGLA) | _BANGLISH_MARKERS
+_VOTE_CAP = 30  # older votes are halved past this, so a person's recent habit counts most
+LANGS = ("sylheti", "bangla", "english")
+
+
+def vote_for(text: str | None) -> str:
+    """One message's vote: 'sylheti' | 'bangla' | 'english', or '' when it says too little."""
+    t = (text or "").strip()
+    words = re.findall(r"[^\s,.!?;:'\"()]+", t.lower())
+    if len(words) < 2:  # "ok", "hmm", a lone emoji: no signal
+        return ""
+    kind = detect(t)
+    if kind == "sylheti":
+        return "sylheti" if any(w in STRONG_SYLHETI for w in words) else "bangla"
+    return {"bangla": "bangla", "banglish": "bangla", "english": "english"}.get(kind, "")
+
+
+def learn(profile: dict[str, Any] | None, text: str | None) -> dict[str, Any]:
+    """A copy of `profile` with this message's vote added under 'lang_seen'."""
+    prof = dict(profile or {})
+    v = vote_for(text)
+    if not v:
+        return prof
+    seen = {k: int(n) for k, n in (prof.get("lang_seen") or {}).items() if k in LANGS}
+    seen[v] = seen.get(v, 0) + 1
+    if sum(seen.values()) > _VOTE_CAP:
+        seen = {k: n // 2 for k, n in seen.items()}
+        seen[v] = max(seen.get(v, 0), 1)
+    prof["lang_seen"] = seen
+    return prof
+
+
+def learned_language(profile: dict[str, Any] | None) -> str:
+    """'sylheti' | 'bangla' | 'english' from the votes, '' until there are at least 3.
+    Sylheti speakers write many plain-Bangla lines too, so a quarter of Sylheti lines is enough."""
+    seen = (profile or {}).get("lang_seen") or {}
+    syl, bn, en = (int(seen.get(k, 0)) for k in LANGS)
+    total = syl + bn + en
+    if total < 3:
+        return ""
+    if syl >= 1 and syl * 4 >= total:
+        return "sylheti"
+    if en * 10 >= total * 6:
+        return "english"
+    return "bangla"

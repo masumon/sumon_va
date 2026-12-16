@@ -10,7 +10,8 @@
  * কঠিন নিয়ম: রাজনীতি কোথাও নয় — sensitive_topics-এ রাজনৈতিক বিষয় ঢুকলে বাতিল হয়।
  */
 
-export type ProfileLang = 'bn' | 'sylheti' | 'en';
+/** 'auto' = the assistant reads this person's own chats and picks Sylheti / Bangla / English (owner 2026-12-16). */
+export type ProfileLang = 'auto' | 'bn' | 'sylheti' | 'en';
 export type ProfileTone = 'auto' | 'short' | 'warm' | 'formal';
 export type ReplyLength = 'short' | 'medium' | 'detailed';
 export type ReplyTiming = 'now' | 'normal' | 'later';
@@ -25,7 +26,7 @@ export type PersonProfile = {
 };
 
 export const PROFILE_DEFAULTS: PersonProfile = {
-  lang: 'bn',
+  lang: 'auto',
   tone: 'auto',
   replyLength: 'medium',
   address: '',
@@ -59,7 +60,10 @@ export const PROFILE_LABELS: Record<keyof PersonProfile, string> = {
   replyTiming: 'উত্তরের সময়',
 };
 
-export const LANG_BN: Record<ProfileLang, string> = { bn: 'বাংলা', sylheti: 'সিলেটি', en: 'ইংরেজি' };
+export const LANG_BN: Record<ProfileLang, string> = { auto: 'নিজে বুঝে নেবে', bn: 'বাংলা', sylheti: 'সিলেটি', en: 'ইংরেজি' };
+
+/** The language the server learned from this person's chats → the same words as the chips. */
+export const LEARNED_BN: Record<string, string> = { sylheti: 'সিলেটি', bangla: 'বাংলা', english: 'ইংরেজি' };
 export const TONE_BN: Record<ProfileTone, string> = { auto: 'স্বাভাবিক', short: 'ছোট', warm: 'আন্তরিক', formal: 'ভদ্র' };
 export const LENGTH_BN: Record<ReplyLength, string> = { short: 'ছোট', medium: 'মাঝারি', detailed: 'বিস্তারিত' };
 export const TIMING_BN: Record<ReplyTiming, string> = { now: 'সাথে সাথে', normal: 'সাধারণ গতিতে', later: 'একটু দেরি করে' };
@@ -77,7 +81,8 @@ export function profileFromContact(contact: {
     ? (p.sensitive_topics as unknown[]).filter((t): t is string => typeof t === 'string').filter((t) => !containsPolitics(t))
     : [];
   return {
-    lang: pick(p.lang ?? contact.lang, ['bn', 'sylheti', 'en'] as const, 'bn'),
+    // Only the owner's own choice — contact.lang is just the last message's guess, never a choice.
+    lang: pick(p.lang, ['bn', 'sylheti', 'en'] as const, 'auto'),
     tone: pick(p.tone, ['auto', 'short', 'warm', 'formal'] as const, 'auto'),
     replyLength: pick(p.reply_length, ['short', 'medium', 'detailed'] as const, 'medium'),
     address: typeof p.address === 'string' ? p.address : (contact.calls_him ?? ''),
@@ -94,7 +99,7 @@ export function profilePatchBody(p: PersonProfile): { ok: true; body: Record<str
   return {
     ok: true,
     body: {
-      lang: p.lang,
+      lang: p.lang === 'auto' ? null : p.lang,  // null clears an earlier choice → learned from chats again
       tone: p.tone,
       reply_length: p.replyLength,
       address: p.address.trim(),

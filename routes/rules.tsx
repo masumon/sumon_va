@@ -9,7 +9,7 @@ import { va, clearApiCache, errTone, type CustomRole } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
 import { useShell } from '../src/va/shell';
 import { Hero } from '../src/va/Hero';
-import { CATEGORY, CATEGORY_KEYS } from '../src/va/labels';
+import { CATEGORY, CATEGORY_KEYS, assistantPower } from '../src/va/labels';
 import { Page, Status } from '../src/va/Page';
 import { InfoHint } from '../src/va/InfoHint';
 import { num } from '../src/va/bd';
@@ -36,14 +36,6 @@ export default function RulesScreen() {
   const [tab, setTab] = useState<RulesTab>('main');
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config');
   const c = cfg.data?.config;
-  // P1-8: one line that says what the assistant will actually do right now, computed
-  // from the real switch states — never hard-coded.
-  const masterState = !c ? null
-    : !c.enabled
-      ? (bn ? 'এখন: বন্ধ — সহকারী কিছু করবে না, বার্তা শুধু বার্তার বাক্সে জমা হবে' : 'Now: off — nothing happens, messages only collect in your messages')
-      : c.mode === 'auto'
-        ? (bn ? `এখন: নিজে উত্তর দেবে${c.ai.family_ai ? ' (পরিবারেও)' : ''}` : `Now: replies by itself${c.ai.family_ai ? ' (family too)' : ''}`)
-        : (bn ? 'এখন: শুধু খসড়া বানাবে, নিজে পাঠাবে না' : 'Now: drafts only, never sends by itself');
   const [names, setNames] = useState<{ assistant?: string; owner?: string; replyBy?: string }>({});
   const [lists, setLists] = useState<{ allow?: string; block?: string }>({});
   const [ownerWa, setOwnerWa] = useState<string | undefined>(undefined);
@@ -70,6 +62,11 @@ export default function RulesScreen() {
     return next;
   };
 
+  // The emergency stop sits above the main switch: same words as the header, home and health
+  // ("থামানো আছে"), never "সচল আছে" while nothing is going out.
+  const overview = useLoad(() => va.overview(), 'overview', 30000);
+  const stopped = assistantPower(overview.data) === 'stopped';
+
   return (
     <Page
       title={bn ? 'সহকারীর অবস্থা ও নিয়ম' : 'Assistant status & rules'}
@@ -83,9 +80,15 @@ export default function RulesScreen() {
           <Hero
             icon="robot-outline"
             eyebrow={bn ? 'আমার অবস্থা ও নিয়ম' : 'My status & rules'}
-            title={c.enabled ? (bn ? 'সহকারী সচল আছে' : 'Assistant is on') : (bn ? 'সহকারী বন্ধ আছে' : 'Assistant is off')}
-            subtitle={c.enabled ? (c.mode === 'auto' ? (bn ? 'এখন সহকারী: নিজে উত্তর দেবে' : 'Mode: replies by itself') : (bn ? 'এখন সহকারী: শুধু খসড়া বানাবে' : 'Mode: drafts only')) : (bn ? 'বার্তা শুধু বার্তার বাক্সে জমা হবে' : 'Messages only collect in your messages')}
+            title={stopped ? (bn ? 'সহকারী থামানো আছে' : 'Assistant is paused') : c.enabled ? (bn ? 'সহকারী সচল আছে' : 'Assistant is on') : (bn ? 'সহকারী বন্ধ আছে' : 'Assistant is off')}
+            subtitle={stopped ? (bn ? 'জরুরি থামানো চালু — কাউকে উত্তর যাচ্ছে না, বার্তা শুধু জমা হচ্ছে' : 'Emergency stop is on — nothing goes out') : c.enabled ? (c.mode === 'auto' ? (bn ? `এখন সহকারী: নিজে উত্তর দেবে${c.ai.family_ai ? ' (পরিবারেও)' : ''}` : `Mode: replies by itself${c.ai.family_ai ? ' (family too)' : ''}`) : (bn ? 'এখন সহকারী: শুধু খসড়া বানাবে' : 'Mode: drafts only')) : (bn ? 'বার্তা শুধু বার্তার বাক্সে জমা হবে' : 'Messages only collect in your messages')}
           >
+            {stopped ? (
+              <Pressable accessibilityRole="button" onPress={() => router.push('/master-plan' as never)}
+                style={({ pressed }) => [{ minHeight: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#C8F169' }, pressed && { opacity: 0.85 }]}>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#073B2E' }}>{bn ? '▶ আবার চালান' : '▶ Resume'}</Text>
+              </Pressable>
+            ) : (
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Pressable
                 accessibilityRole="switch"
@@ -106,12 +109,8 @@ export default function RulesScreen() {
                 <Text style={{ fontSize: 15, fontWeight: '800', color: '#073B2E' }}>{c.mode === 'auto' ? (bn ? 'নিজে উত্তর দেবে' : 'Replies itself') : (bn ? 'শুধু খসড়া' : 'Drafts only')}</Text>
               </Pressable>
             </View>
+            )}
           </Hero>
-          {masterState ? (
-            <View style={{ paddingHorizontal: 16, paddingVertical: 14, borderRadius: 24, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary }}>
-              <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.textPrimary }}>{masterState}</Text>
-            </View>
-          ) : null}
 
           {/* 4 Unified Tabs: Main · Categories & Teach · Voice & Timing · Spam */}
           <SegmentedTabs<RulesTab>
