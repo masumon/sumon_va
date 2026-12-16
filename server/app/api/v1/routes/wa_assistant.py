@@ -194,9 +194,38 @@ def _w5(raw: Any) -> dict[str, str] | None:
         return None
 
 
+# Owner request 2026-12-16: every incoming message says which app it came from (shown under the bubble).
+_APP_NAMES: tuple[tuple[str, str], ...] = (
+    ("whatsapp.w4b", "WhatsApp Business"), ("whatsapp", "WhatsApp"), ("orca", "Messenger"), ("mlite", "Messenger Lite"),
+    ("katana", "Facebook"), ("facebook", "Facebook"), ("imoim", "imo"), ("imo", "imo"), ("viber", "Viber"),
+    ("telegram", "Telegram"), ("instagram", "Instagram"), ("gm", "Gmail"), ("gmail", "Gmail"), ("email", "ই-মেইল"),
+    ("skype", "Skype"), ("teams", "Teams"), ("linkedin", "LinkedIn"), ("botim", "Botim"), ("signal", "Signal"),
+    ("mms", "SMS"), ("messaging", "SMS"), ("dialer", "ফোন কল"), ("telecom", "ফোন কল"),
+)
+_CHANNEL_NAMES = {"whatsapp": "WhatsApp", "telegram": "Telegram", "sms": "SMS", "email": "ই-মেইল", "webhook": "ওয়েবসাইট",
+                  "device": "ফোন"}
+
+
+def app_label(channel: str | None, meta: dict[str, Any] | None, kind: str | None = None) -> str:
+    """Plain name of the app a message came from: WhatsApp, Messenger, imo, SMS, ফোন কল …"""
+    meta = meta or {}
+    if kind == "call" or meta.get("call"):
+        pkg = str(meta.get("app") or "").lower()
+        for needle, name in _APP_NAMES:
+            if needle in pkg and name not in ("SMS", "ফোন কল"):
+                return f"{name} কল"
+        return "ফোন কল"
+    pkg = str(meta.get("app") or "").lower()
+    if pkg:
+        for needle, name in _APP_NAMES:
+            if needle in pkg.split(".")[-1] or (needle in pkg and len(needle) > 3):
+                return name
+    return _CHANNEL_NAMES.get(channel or "whatsapp", "") or ("ফোনের অ্যাপ" if channel == "notif" else "")
+
+
 def _message(m: WaMessage) -> dict[str, Any]:
     meta = m.meta or {}
-    return {"id": str(m.id), "wa_id": m.wa_id, "direction": m.direction, "kind": m.kind, "body": privacy.unseal(m.body), "transcript": privacy.unseal(m.transcript), "status": m.status,
+    return {"source": app_label(getattr(m, "channel", None), meta, getattr(m, "kind", None)) if getattr(m, "direction", None) == "in" else None,"id": str(m.id), "wa_id": m.wa_id, "direction": m.direction, "kind": m.kind, "body": privacy.unseal(m.body), "transcript": privacy.unseal(m.transcript), "status": m.status,
             "reason": m.reason, "delivery": m.delivery, "error": m.error, "feedback": m.feedback, "created_at": _iso(m.created_at),
             "send_after": _iso(m.send_after), "note": meta.get("note"), "ai": meta.get("ai"), "tag": _tag(m),
             "held_reason": meta.get("held_reason"), "decision": meta.get("decision"), "stale": bool(meta.get("stale")), "gist": privacy.unseal(meta.get("gist")) if meta.get("gist") else None, "w5": _w5(meta.get("w5")),

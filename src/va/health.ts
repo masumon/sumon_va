@@ -20,12 +20,25 @@ export type HealthInputs = {
   channels: ChannelsInfo | null;
   hub: HubSummary | null;
   now: number;
+  /** ms since the app came to the screen. Right after opening, the phone needs a few seconds to reconnect —
+   *  "no connection" then is old news, not a problem (owner 2026-12-16: "বেশিরভাগ সময় দেখায় সংযোগ নেই"). */
+  sinceOpenMs?: number;
 };
+
+/** The phone's own sync note sometimes carries a Java error name ("সিঙ্ক ব্যর্থ: SocketTimeoutException"): never shown. */
+export function plainSyncError(raw: string): string {
+  if (!raw) return '';
+  if (/[A-Za-z]{6,}(Exception|Error)|[A-Z][a-z]+[A-Z]\w+/.test(raw)) return 'ইন্টারনেট বা সহকারীর কাছে পৌঁছাতে সমস্যা হচ্ছে — নিজে থেকে আবার চেষ্টা হচ্ছে।';
+  return raw;
+}
+
+const OPEN_GRACE_MS = 45_000;
 
 const RANK: Record<Severity, number> = { critical: 0, warn: 1, info: 2 };
 
-export function computeIssues({ bridge, overview, overviewError, channels, hub, now }: HealthInputs): Issue[] {
+export function computeIssues({ bridge, overview, overviewError, channels, hub, now, sinceOpenMs }: HealthInputs): Issue[] {
   const out: Issue[] = [];
+  const justOpened = sinceOpenMs !== undefined && sinceOpenMs < OPEN_GRACE_MS;
   const revoked = !!bridge.lastError && bridge.lastError.includes('বাতিল');
 
   if (revoked || (overviewError && overviewError.includes('বাতিল'))) {
@@ -33,15 +46,19 @@ export function computeIssues({ bridge, overview, overviewError, channels, hub, 
   } else if (overviewError && overviewError.includes('সময় লাগছে')) {
     // Only slow, not down: a calm note, never a red alarm.
     out.push({ key: 'slow', severity: 'info', bn: 'সহকারী একটু ধীরে সাড়া দিচ্ছে', en: 'The assistant system is answering slowly', whyBn: 'বিনা খরচের সহকারী মাঝে মাঝে ঘুম থেকে উঠতে সময় নেয়। অপেক্ষা করলেই ঠিক হয়ে যায়।', whyEn: 'The free assistant system sometimes needs a moment to wake. It sorts itself out.', fix: { action: 'retry', bn: 'আবার দেখুন', en: 'Check again' } });
+  } else if (overviewError && justOpened) {
+    out.push({ key: 'connecting', severity: 'info', bn: 'সহকারীর সাথে যোগ হচ্ছে…', en: 'Connecting…', whyBn: 'অ্যাপ খোলার পর কয়েক সেকেন্ড লাগে। নিজে থেকেই ঠিক হয়ে যাবে।', whyEn: 'It takes a few seconds after opening.', fix: { action: 'retry', bn: 'আবার দেখুন', en: 'Check again' } });
   } else if (overviewError) {
     out.push({ key: 'offline', severity: 'critical', bn: 'সহকারীর সাথে যোগাযোগ হচ্ছে না', en: 'Cannot reach the assistant system', whyBn: `${bd(overviewError)}। হয় ইন্টারনেট বন্ধ, নয়তো সহকারী ঘুমিয়ে আছে (বিনা খরচের সহকারী মাঝে মাঝে ঘুমায়, আধ মিনিটের মধ্যে জেগে ওঠে)। ইন্টারনেট দেখে নিন, তারপর “আবার চেষ্টা” চাপুন।`, whyEn: `${overviewError} — the internet is off, or the (free) assistant system is waking up; it takes about half a minute.`, fix: { action: 'retry', bn: 'আবার চেষ্টা', en: 'Try again' } });
   }
 
   if (!bridge.serviceAlive) {
     out.push({ key: 'sync-stopped', severity: 'critical', bn: 'পেছনে মিলিয়ে নেওয়া বন্ধ আছে', en: 'Updating in the background is stopped', whyBn: 'ফোন অ্যাপটাকে বন্ধ করে দিয়েছে। তাই নতুন বার্তা আসছে না, জরুরি অ্যালার্মও বাজবে না। “মিলিয়ে নেওয়া চালু করুন” চাপুন।', whyEn: 'The phone stopped the app. New messages and urgent alarms will not arrive.', fix: { action: 'restart-sync', bn: 'মিলিয়ে নেওয়া চালু করুন', en: 'Start updating again' } });
-  } else if (bridge.lastError && !revoked && (!bridge.lastOk || now - bridge.lastOk > 90_000)) {  // one failed try is not a problem yet
-    out.push({ key: 'sync-error', severity: 'warn', bn: 'মিলিয়ে নেওয়ায় সমস্যা', en: 'Updating problem', whyBn: bridge.lastError, whyEn: bridge.lastError, fix: { action: 'restart-sync', bn: 'মিলিয়ে নেওয়া আবার চালু', en: 'Start updating again' } });
-  } else if (bridge.lastOk && now - bridge.lastOk > 2 * 60_000) {
+  } else if (justOpened) {
+    // just opened: the background link is reconnecting — judge it after the grace period
+  } else if (bridge.lastError && !revoked && (!bridge.lastOk || now - bridge.lastOk > 3 * 60_000)) {  // short failures heal themselves
+    out.push({ key: 'sync-error', severity: 'warn', bn: 'মিলিয়ে নেওয়ায় সমস্যা', en: 'Updating problem', whyBn: plainSyncError(bridge.lastError), whyEn: bridge.lastError, fix: { action: 'restart-sync', bn: 'মিলিয়ে নেওয়া আবার চালু', en: 'Start updating again' } });
+  } else if (bridge.lastOk && now - bridge.lastOk > 5 * 60_000) {
     const mins = Math.round((now - bridge.lastOk) / 60_000);
     out.push({ key: 'sync-stale', severity: 'warn', bn: 'অনেকক্ষণ ধরে সংযোগ নেই', en: 'No connection for a while', whyBn: `${bd(mins)} মিনিট আগে শেষবার সংযোগ হয়েছিল। ইন্টারনেট বন্ধ থাকতে পারে, নয়তো ব্যাটারির সীমার কারণে ফোন অ্যাপ থামিয়ে দিয়েছে। অনুমতির পাতায় ব্যাটারি “সীমাহীন” করুন।`, whyEn: `Last updated ${mins} min ago. Battery limits or no internet may be the reason.`, fix: { route: '/setup', bn: 'অনুমতি দেখুন', en: 'Check permissions' } });
   }
@@ -80,7 +97,7 @@ export function computeIssues({ bridge, overview, overviewError, channels, hub, 
     if (channels.settings.telegram.enabled && !tg.configured) {
       out.push({ key: 'tg-missing', severity: 'warn', bn: 'Telegram চালু আছে, কিন্তু বট নেই', en: 'Telegram is on but no bot', whyBn: 'বটের গোপন চাবি এখনো সহকারীর কাছে বসানো হয়নি। “দেখুন” চেপে ধাপগুলো অনুসরণ করুন।', whyEn: 'TELEGRAM_BOT_TOKEN is not set.', fix: { route: '/m/telegram', bn: 'দেখুন', en: 'Review' } });
     } else if (tg.configured && (tg.error || tg.last_error)) {
-      out.push({ key: 'tg-error', severity: 'warn', bn: 'Telegram সংযোগে সমস্যা আছে', en: 'Telegram problem', whyBn: tg.error || tg.last_error || '', whyEn: tg.error || tg.last_error || '', fix: { route: '/m/telegram', bn: 'দেখুন', en: 'Review' } });
+      out.push({ key: 'tg-error', severity: 'warn', bn: 'Telegram সংযোগে সমস্যা আছে', en: 'Telegram problem', whyBn: /[\u0980-\u09FF]/.test(tg.error || tg.last_error || '') ? (tg.error || tg.last_error || '') : 'টেলিগ্রাম থেকে বার্তা আসার পথে সমস্যা হয়েছে। সহকারী নিজে ঠিক করার চেষ্টা করছে; না হলে “দেখুন” চেপে “সংযোগ করুন” দিন।', whyEn: tg.error || tg.last_error || '', fix: { route: '/m/telegram', bn: 'দেখুন', en: 'Review' } });
     }
   }
 

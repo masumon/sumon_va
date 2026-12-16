@@ -5,7 +5,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText as Text, AppTextInput as TextInput } from '../ui/AppText';
 import { AppIcon } from '../ui/AppIcon';
 import { useAppPreferences } from '../app/AppPreferences';
-import { va, type F0Result } from './api';
+import { va, VaError, type F0Result } from './api';
+import { useSQLiteContext } from 'expo-sqlite';
+import { isReachError, localAnswer } from './localLlm/draft';
 import { consumeVoiceAutoListen, createVoiceAutoListenGuard, voiceListenHint, voiceListenPill, voicePanelState } from './voiceSession';
 import { speakBriefing, startVoiceInput, stopAudio } from '../../modules/va-bridge';
 
@@ -31,6 +33,7 @@ const SUGGESTIONS_EN = ['What is urgent today?', 'Who is waiting?', 'Tell me my 
 export function VoiceConversationModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { language, reduceMotion, design } = useAppPreferences();
   const bn = language === 'bn';
+  const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const [state, setState] = useState<VoiceState>('idle');
   const [speaker, setSpeaker] = useState(true);
@@ -108,22 +111,33 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
       }
     } catch (err) {
       if (!alive.current) return;
+      // One fails, the other catches it: no internet / slow → the phone's own assistant answers (if installed and on).
+      if (isReachError(err)) {
+        const local = await localAnswer(db, text).catch(() => null);
+        if (!alive.current) return;
+        if (local) {
+          setTurns((t) => [...t, { who: 'ai', text: (bn ? '📴 ইন্টারনেট ছাড়া ফোনের সহকারী বলছে: ' : '📴 Offline answer: ') + local }]);
+          say(local);
+          return;
+        }
+      }
       setState('idle');
       const msg = err instanceof Error ? err.message : '';
-      const low = msg.toLowerCase();
-      if (low.includes('401') || low.includes('unauth') || low.includes('token')) {
+      const kind = err instanceof VaError ? err.kind : 'other';
+      const status = err instanceof VaError ? err.status : 0;
+      if (status === 401) {
         setNote(bn ? 'ঢোকার মেয়াদ শেষ হয়েছে — আবার ঢুকে চেষ্টা করুন।' : 'Sign-in time ended. Please sign in again.');
-      } else if (low.includes('timeout') || low.includes('abort')) {
-        setNote(bn ? 'সহকারীর কাছ থেকে উত্তর আসতে দেরি হচ্ছে। একটু পরে আবার বলুন।' : 'The assistant system took too long. Please try again.');
-      } else if (low.includes('network') || low.includes('fetch') || low.includes('failed')) {
-        setNote(bn ? 'সহকারীর সাথে যোগাযোগ হচ্ছে না। ইন্টারনেট দেখুন।' : 'Cannot reach the assistant system. Check internet connection.');
+      } else if (kind === 'timeout') {
+        setNote(bn ? 'সহকারীর কাছ থেকে উত্তর আসতে দেরি হচ্ছে। একটু পরে আবার বলুন।' : 'The assistant took too long. Please try again.');
+      } else if (kind === 'offline') {
+        setNote(bn ? 'ফোনে ইন্টারনেট নেই বা দুর্বল। ইন্টারনেট এলে আবার বলুন।' : 'No internet. Please try again when it is back.');
       } else {
-        setNote(bn ? `উত্তর পাওয়া যায়নি${msg ? `: ${msg.slice(0, 80)}` : '। আবার চেষ্টা করুন।'}` : `No answer${msg ? `: ${msg.slice(0, 80)}` : '. Please try again.'}`);
+        setNote(bn ? `উত্তর পাওয়া যায়নি${msg && /[\u0980-\u09FF]/.test(msg) ? `: ${msg.slice(0, 80)}` : '। আবার চেষ্টা করুন।'}` : 'No answer. Please try again.');
       }
     } finally {
       askingRef.current = false;
     }
-  }, [bn, say]);
+  }, [bn, say, db]);
 
   const listen = useCallback(async () => {
     if (state === 'listening' || state === 'thinking') return;

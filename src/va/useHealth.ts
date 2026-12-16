@@ -13,6 +13,7 @@ export function useHealth() {
   const [bridge, setBridge] = useState(getStatus());
   const [now, setNow] = useState(() => Date.now());
   const ticks = useRef(0);
+  const openedAt = useRef(Date.now()); // reset each time the app comes back to the screen (see the listener below)
   useEffect(() => {
     // Only touches state when something really changed; `now` moves every ~15 s (the thresholds are 90 s and 5 min). Paused in the background.
     const check = () => {
@@ -25,6 +26,7 @@ export function useHealth() {
     const id = setInterval(check, 3000);
     const sub = AppState.addEventListener('change', (s) => {
       if (s !== 'active') return;
+      openedAt.current = Date.now();
       const next = getStatus();
       setBridge((prev) => (sameValue(prev, next) ? prev : next));
       setNow(Date.now());
@@ -32,7 +34,7 @@ export function useHealth() {
     return () => { clearInterval(id); sub.remove(); };
   }, []);
   // after two failed checks in a row, old data no longer hides a server outage
-  const issues = useMemo(() => computeIssues({ bridge, overview: overview.data, overviewError: !overview.data || overview.fails >= 2 ? overview.error : null, channels: channels.data, hub: hub.data, now }),
+  const issues = useMemo(() => computeIssues({ bridge, overview: overview.data, overviewError: !overview.data || overview.fails >= 2 ? overview.error : null, channels: channels.data, hub: hub.data, now, sinceOpenMs: now - openedAt.current }),
     [bridge, overview.data, overview.error, overview.fails, channels.data, hub.data, now]);
   const reload = () => { clearApiCache(); void overview.reload(); void channels.reload(); void hub.reload(); setBridge(getStatus()); };
   return { issues, reload, bridge, loading: overview.loading && !overview.data };

@@ -55,3 +55,32 @@ describe('health — লিসেনার যুক্ত না থাকল�
     expect(keys(baseBridge({ notificationAccess: true, listenerConnected: undefined }))).not.toContain('listener-unbound');
   });
 });
+
+describe('মালিক ২০২৬-১২-১৬: অ্যাপ খোলার সাথে সাথে "সংযোগ নেই" নয়', () => {
+  const inputs = (bridge: BridgeStatus, extra: Partial<Parameters<typeof computeIssues>[0]> = {}) =>
+    ({ bridge, overview: null, overviewError: null, channels: null, hub: null, now: NOW, ...extra });
+
+  test('খোলার প্রথম ৪৫ সেকেন্ডে পুরোনো সংযোগের সময় দেখে সতর্কতা নেই', () => {
+    const b = baseBridge({ lastOk: NOW - 10 * 60_000, lastError: 'সিঙ্ক ব্যর্থ: SocketTimeoutException' });
+    const keys = computeIssues(inputs(b, { sinceOpenMs: 5_000 })).map((i) => i.key);
+    expect(keys).not.toContain('sync-stale');
+    expect(keys).not.toContain('sync-error');
+  });
+
+  test('খোলার পর যোগাযোগ না হলে লাল নয়, শান্ত "যোগ হচ্ছে"', () => {
+    const issues = computeIssues(inputs(baseBridge(), { overviewError: 'x', sinceOpenMs: 3_000 }));
+    expect(issues.find((i) => i.key === 'connecting')?.severity).toBe('info');
+    expect(issues.find((i) => i.key === 'offline')).toBeUndefined();
+  });
+
+  test('৩ মিনিটের কম পুরোনো হলে সতর্কতা নেই, ৫ মিনিটের বেশি হলে আছে', () => {
+    expect(computeIssues(inputs(baseBridge({ lastOk: NOW - 3 * 60_000 }), { sinceOpenMs: 120_000 })).map((i) => i.key)).not.toContain('sync-stale');
+    expect(computeIssues(inputs(baseBridge({ lastOk: NOW - 6 * 60_000 }), { sinceOpenMs: 120_000 })).map((i) => i.key)).toContain('sync-stale');
+  });
+
+  test('কারিগরি ভুলের নাম কখনো দেখায় না', () => {
+    const b = baseBridge({ lastOk: NOW - 4 * 60_000, lastError: 'সিঙ্ক ব্যর্থ: SocketTimeoutException' });
+    const e = computeIssues(inputs(b, { sinceOpenMs: 120_000 })).find((i) => i.key === 'sync-error');
+    expect(e?.whyBn).not.toMatch(/Exception/);
+  });
+});

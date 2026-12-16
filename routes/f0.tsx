@@ -14,6 +14,8 @@ import { useAppActive, useLoad } from '../src/va/hooks';
 import { CHANNEL, MESSAGE_STATUS } from '../src/va/labels';
 import { readMediaUri, readSharedMedia, startVoiceInput, type SharedMediaResult } from '../modules/va-bridge';
 import { VoiceConversationModal } from '../src/va/VoiceConversation';
+import { useSQLiteContext } from 'expo-sqlite';
+import { isReachError, localAnswer } from '../src/va/localLlm/draft';
 
 function outcome(r: unknown, bn: boolean): { text: string; ok: boolean } | null {
   const m = r && typeof r === 'object' ? (r as { status?: string; error?: string | null }) : {};
@@ -42,6 +44,7 @@ const QUICK: readonly { bn: string; en: string; cmd: string; icon: IconName }[] 
 export default function F0Screen() {
   const { bn, colors, design } = useKit();
   const router = useRouter();
+  const db = useSQLiteContext();
   const params = useLocalSearchParams<{ cmd?: string; pick?: string; voice?: string }>();
   const { showSnackbar } = useAppFeedback();
   const [text, setText] = useState(params.cmd ?? '');
@@ -133,7 +136,14 @@ export default function F0Screen() {
       if (res?.answer && asked) setPast((p) => [...p.slice(-5), { q: asked, a: res.answer }]);
       setRes(r); setBody(r.draft?.body ?? ''); setText('');
       if (r.sent) setResult(outcome(r.sent, bn));
-    } catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); }
+    } catch (e) {
+      // No internet / slow: the phone's own assistant answers if it is installed and on (one fails, the other catches).
+      const local = isReachError(e) ? await localAnswer(db, cmd).catch(() => null) : null;
+      if (local) {
+        setRes({ intent: 'ai_answer', answer: (bn ? '📴 ইন্টারনেট ছাড়া ফোনের সহকারী বলছে: ' : '📴 Offline answer: ') + local, items: [], choices: [], draft: null });
+        setText('');
+      } else showSnackbar(e instanceof Error ? e.message : '', errTone(e));
+    }
     finally { setBusy(false); }
   };
 

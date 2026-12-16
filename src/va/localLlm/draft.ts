@@ -32,3 +32,38 @@ export async function localDraft(db: PrefDb, input: LocalDraftInput): Promise<st
   const text = await askLocal(v.model, v.uri, deviceMemory()?.cores ?? 4, { ...localDraftPrompt(input), maxTokens: 160, timeoutMs: 50_000 });
   return text.replace(/^উত্তর:\s*/, '').replace(/^"|"$/g, '').trim() || null;
 }
+
+/**
+ * Owner 2026-12-16 ("একটি সমস্যা হলে আরেকটি ধরবে"): when the assistant cannot be reached (no internet / server slow),
+ * the "কথা বলুন" page and the voice conversation answer with the phone's own assistant if it is installed and on.
+ * It knows nothing of the inbox (that lives with the assistant), so it says so honestly and never invents facts.
+ */
+export function localAnswerPrompt(question: string): { system: string; user: string } {
+  return {
+    system:
+      'তুমি সুমন ভাইয়ের ব্যক্তিগত সহকারী, এখন ইন্টারনেট ছাড়া ফোনের ভেতরে চলছ। ছোট (১–৩ বাক্য), সহজ বাংলায় উত্তর দাও। ' +
+      'কার বার্তা এসেছে, কাজের তালিকা, দাম বা টাকার হিসাব এখন তোমার কাছে নেই — এমন প্রশ্নে বলো "সংযোগ ফিরলে দেখে বলছি"। কিছু বানিয়ে বলবে না।',
+    user: `সুমন ভাই বললেন: "${question.slice(0, 600)}"\nউত্তর:`,
+  };
+}
+
+export async function localAnswer(db: PrefDb, question: string): Promise<string | null> {
+  if (!question.trim()) return null;
+  if (!(await readBoolPref(db, PREF_ONDEVICE_ENABLED, false))) return null;
+  if (thermalStatus() >= HEAT_THERMAL_STOP) return null;
+  const v = await verifiedModel(db);
+  if (!v) return null;
+  try {
+    const text = await askLocal(v.model, v.uri, deviceMemory()?.cores ?? 4, { ...localAnswerPrompt(question), maxTokens: 200, timeoutMs: 45_000 });
+    return text.replace(/^উত্তর:\s*/, '').replace(/^"|"$/g, '').trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when an error means "could not reach / too slow" (then the phone's own assistant may answer). */
+export function isReachError(e: unknown): boolean {
+  const k = (e as { kind?: string } | null)?.kind;
+  const st = (e as { status?: number } | null)?.status;
+  return k === 'offline' || k === 'timeout' || st === 0 || (typeof st === 'number' && st >= 500);
+}

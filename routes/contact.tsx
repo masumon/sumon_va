@@ -801,7 +801,7 @@ function Bubble({
         {!mine ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 2 }}>
             {kindIcon ? <AppIcon name={kindIcon} size={13} color={colors.textMuted} /> : null}
-            <Text style={{ color: colors.textMuted, fontSize: 10.5 }}>{m.via ? `${m.via} · ` : ''}{shortTime}</Text>
+            <Text style={{ color: colors.textMuted, fontSize: 10.5 }}>{(m.via || m.source) ? `${m.via || m.source} · ` : ''}{shortTime}</Text>
           </View>
         ) : null}
 
@@ -809,7 +809,7 @@ function Bubble({
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 2 }}>
             {kindIcon ? <AppIcon name={kindIcon} size={13} color={colors.textMuted} /> : null}
             <Text style={{ color: m.status === 'failed' ? colors.danger : colors.textMuted, fontSize: 10.5 }}>
-              {m.via ? `${m.via} · ` : ''}{shortTime}
+              {(m.via || m.source) ? `${m.via || m.source} · ` : ''}{shortTime}
               {m.status === 'discarded' && !m.reason?.trim()
                 ? ''
                 : ` · ${bn ? (m.delivery === 'read' ? 'দেখেছে' : m.delivery === 'delivered' ? 'পৌঁছেছে' : st.bn) : (m.delivery === 'read' ? 'Read' : m.delivery === 'delivered' ? 'Delivered' : st.en)}`}

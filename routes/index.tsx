@@ -771,17 +771,13 @@ export default function DashboardScreen() {
                 {bn ? 'লিখুন, অথবা ভয়েস, ছবি বা ভিডিও দিন…' : 'Write, or share voice, photo or video…'}
               </Text>
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভয়েস বিশ্লেষণ' : 'Voice analysis'} onPress={() => go('/f0', { pick: 'audio' })}
+            <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'কথা বলুন — সহকারীর সঙ্গে ভয়েসে' : 'Talk by voice'} onPress={() => setVoiceOpen(true)}
               style={({ pressed }) => [{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
               <AppIcon name="microphone-outline" size={20} color={colors.primary} />
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ছবি বা রসিদ বিশ্লেষণ' : 'Photo analysis'} onPress={() => go('/f0', { pick: 'image' })}
+            <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভয়েস, ছবি, রসিদ বা ভিডিও দিন — সহকারী বুঝে বলবে' : 'Share voice, photo or video'} onPress={() => go('/f0', { pick: 'any' })}
               style={({ pressed }) => [{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
-              <AppIcon name="image-outline" size={20} color={colors.primary} />
-            </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'ভিডিও বিশ্লেষণ' : 'Video analysis'} onPress={() => go('/f0', { pick: 'video' })}
-              style={({ pressed }) => [{ width: 52, height: 52, borderRadius: 999, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }, pressed && { opacity: 0.7 }]}>
-              <AppIcon name="video-outline" size={20} color={colors.primary} />
+              <AppIcon name="paperclip" size={20} color={colors.primary} />
             </Pressable>
           </View>
           <View style={{ position: 'relative' }}>

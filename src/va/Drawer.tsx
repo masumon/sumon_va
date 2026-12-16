@@ -171,6 +171,21 @@ export function Drawer() {
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ করুন' : 'Close'} hitSlop={10} onPress={close} style={({ pressed }) => [styles.x, pressed && { opacity: 0.55 }]}><AppIcon name="close" size={22} color="#FFFFFF" /></Pressable>
         </LinearGradient>
+        {/* Owner 2026-12-16: the three things that matter, one tap each — assistant on/off, urgent, drafts waiting. */}
+        <View style={{ flexDirection: 'row', gap: 6, marginTop: spacing.sm }}>
+          {[
+            { key: 'on', label: ov.data ? ((ov.data.active ?? ov.data.enabled) ? (bn ? 'সহকারী চালু' : 'Assistant on') : (bn ? 'সহকারী বন্ধ' : 'Assistant off')) : (bn ? 'সহকারী' : 'Assistant'), icon: 'power' as const, href: '/rules', warn: !!ov.data && !(ov.data.active ?? ov.data.enabled) },
+            { key: 'urgent', label: `${bn ? 'জরুরি' : 'Urgent'} ${formatBangladeshNumber(ov.data?.urgent ?? 0, language)}`, icon: 'alert-circle-outline' as const, href: '/alerts', warn: (ov.data?.urgent ?? 0) > 0 },
+            { key: 'drafts', label: `${bn ? 'খসড়া' : 'Drafts'} ${formatBangladeshNumber(ov.data?.drafts ?? 0, language)}`, icon: 'pencil-outline' as const, href: '/inbox?view=drafts', warn: false },
+          ].map((p) => (
+            <Pressable key={p.key} accessibilityRole="button" accessibilityLabel={p.label} onPress={() => go(p.href)}
+              style={({ pressed }) => [{ flex: 1, minHeight: 44, borderRadius: 12, paddingHorizontal: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
+                backgroundColor: p.warn ? colors.danger + '1F' : colors.surfaceMuted }, pressed && { opacity: 0.75 }]}>
+              <AppIcon name={p.icon} size={16} color={p.warn ? colors.danger : colors.primary} />
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 12.5, fontWeight: '700', color: p.warn ? colors.danger : colors.textPrimary }}>{p.label}</Text>
+            </Pressable>
+          ))}
+        </View>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: spacing.md }}>
           {MENU.map((section) => {
             const items = section.items.filter((item) => {

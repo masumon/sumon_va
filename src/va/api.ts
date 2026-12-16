@@ -108,6 +108,8 @@ export type Message = {
   media_expires_at?: string | null; media_mime?: string | null; media_size?: number | null;
   /** একই মানুষের কয়েকটি মাধ্যম জোড়া থাকলে: বার্তাটি কোথা থেকে এসেছে (যেমন "SMS")। */
   via?: string | null;
+  /** কোন অ্যাপ থেকে এসেছে (WhatsApp, Messenger, imo, SMS …) — আসা বার্তায়। */
+  source?: string | null;
   /** মালিকের রায়: ১ = 👍, -১ = 👎 (সহকারীর উত্তরে)। */
   feedback?: number | null;
   /** ৪৮ ঘণ্টার পুরোনো খসড়া নিজে সরানো হয়েছে (মোছা হয়নি)। */
@@ -129,7 +131,7 @@ export type OverviewAiStatus = {
 };
 
 export type Overview = {
-  enabled: boolean; mode: 'auto' | 'shadow'; waiting: number; urgent: number; urgent_total?: number; drafts: number; queued: number; failed_24h: number;
+  enabled: boolean; /** on AND not emergency-stopped (server `active`). */ active?: boolean; emergency_stop?: boolean; mode: 'auto' | 'shadow'; waiting: number; urgent: number; urgent_total?: number; drafts: number; queued: number; failed_24h: number;
   tasks_open: number; tasks_late: number;
   /** Messages sent today. Optional/backward-compatible: absent on older servers — Home hides it, never guesses 0. */
   sent_today?: number;
