@@ -14,6 +14,8 @@ export type BridgeStatus = {
   batteryExempt: boolean;
   /** Accessibility auto-send service (VaAutoSendService) on? Optional: older native builds do not report it (undefined = ask isAccessibilityEnabled()). */
   accessibilityOn?: boolean;
+  /** Android 13+: sideloaded app, "restricted settings" not yet allowed (switches greyed out). */
+  restrictedBlocked?: boolean;
   dndAccess: boolean;
   serviceAlive: boolean;
   queued: number;

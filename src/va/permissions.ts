@@ -23,6 +23,8 @@ export type PermDef = {
   open?: () => void;
   /** Why it may fail on THIS kind of app (sideloaded, not from Play), shown when it is still off after trying. */
   failBn?: string; failEn?: string;
+  /** True when the phone blocks this switch (Android 13+ restricted settings) — open app info first. */
+  blockedBy?: (s: BridgeStatus) => boolean;
 };
 
 const P = PermissionsAndroid.PERMISSIONS;
@@ -38,14 +40,14 @@ export const PERMISSIONS: PermDef[] = [
   { key: 'notifications', group: 'catch', grade: 'must', bn: 'জানান দেখানো', en: 'Show notifications', whyBn: 'জরুরি বার্তা ও সতর্কতা আপনাকে জানাতে।', whyEn: 'To show urgent messages and alerts.', ok: (s) => s.postNotifications, runtime: [P.POST_NOTIFICATIONS] },
   {
     key: 'access', group: 'catch', grade: 'must', bn: 'চ্যাট অ্যাপের বার্তা পড়া', en: 'Read chat-app messages', whyBn: 'WhatsApp, Messenger, IMO, Telegram… থেকে বার্তা ধরতে লাগে। “খুলুন” চাপুন, তারপর তালিকায় “সুমনের ভার্চুয়াল সহকারী” চালু করুন।', whyEn: 'To catch messages from WhatsApp, Messenger, IMO, Telegram… Turn on “Sumon’s Virtual Assistant” there.',
-    ok: (s) => s.notificationAccess, open: () => { openNotificationAccess(); },
-    failBn: 'চালু হচ্ছে না? Play Store ছাড়া অন্য জায়গা থেকে নেওয়া অ্যাপে ফোন এটা আটকে রাখে (“সীমাবদ্ধ সেটিংস”)। “অ্যাপ-তথ্য খুলুন” চাপুন, উপরে ডানে ⋮ চাপুন, “সীমাবদ্ধ সেটিংস অনুমোদন করুন” বেছে নিন। তারপর আবার চেষ্টা করুন।',
+    ok: (s) => s.notificationAccess, open: () => { openNotificationAccess(); }, blockedBy: (s) => !!s.restrictedBlocked,
+    failBn: 'চালু হচ্ছে না? Play Store ছাড়া অন্য জায়গা থেকে নেওয়া অ্যাপে ফোন এটা আটকে রাখে (“সীমাবদ্ধ সেটিংস”)। “অ্যাপ-তথ্য খুলুন” চাপুন, উপরে ডানে ⋮ চাপুন, “সীমাবদ্ধ সেটিংসের অনুমতি দিন” (Allow restricted settings) বেছে নিন, ফোনের লক দিয়ে নিশ্চিত করুন। তারপর ফিরে এসে আবার চাপুন।',
     failEn: 'Cannot switch it on? The phone blocks this for apps put in from outside (“restricted settings”). Press “Open app info” → ⋮ top right → “Allow restricted settings”, then try again.',
   },
   {
     key: 'accessibility', group: 'catch', grade: 'good', bn: 'নিজে উত্তর পাঠানোর সুইচ', en: 'Auto-send replies (Accessibility)', whyBn: 'চালু থাকলে সহকারী WhatsApp/Messenger-এ নিজে উত্তর পাঠাতে পারে। বোতাম চাপলে সরাসরি এই অ্যাপের সুইচের পাতা খুলবে; তালিকা এলে “সুমনের সহকারী (অটো-পাঠানো)” চেপে চালু করুন।', whyEn: 'Lets the assistant send replies itself in WhatsApp/Messenger. The button opens this app’s own switch page; if a list opens, tap “সুমনের সহকারী (অটো-পাঠানো)” and turn it on.',
-    ok: (s) => !!s.accessibilityOn, open: () => { openAccessibilitySettings(); },
-    failBn: 'চালু হচ্ছে না? Play Store ছাড়া অন্য জায়গা থেকে নেওয়া অ্যাপে ফোন এটা আটকে রাখে (“সীমাবদ্ধ সেটিংস”)। “অ্যাপের তথ্য খুলুন” চাপুন, উপরে ডানে ⋮ চাপুন, “সীমাবদ্ধ সেটিংস অনুমোদন করুন” বেছে নিন। তারপর আবার চেষ্টা করুন।',
+    ok: (s) => !!s.accessibilityOn, open: () => { openAccessibilitySettings(); }, blockedBy: (s) => !!s.restrictedBlocked,
+    failBn: 'চালু হচ্ছে না? Play Store ছাড়া অন্য জায়গা থেকে নেওয়া অ্যাপে ফোন এটা আটকে রাখে (“সীমাবদ্ধ সেটিংস”)। “অ্যাপের তথ্য খুলুন” চাপুন, উপরে ডানে ⋮ চাপুন, “সীমাবদ্ধ সেটিংসের অনুমতি দিন” (Allow restricted settings) বেছে নিন, ফোনের লক দিয়ে নিশ্চিত করুন। তারপর ফিরে এসে আবার চাপুন।',
     failEn: 'Cannot switch it on? The phone blocks this for apps put in from outside (“restricted settings”). Press “Open app info” → ⋮ top right → “Allow restricted settings”, then try again.',
   },
   { key: 'voicefiles', group: 'catch', grade: 'good', bn: 'ভয়েস বোঝা (সব ফাইল দেখা)', en: 'Understand voice notes (all files)', whyBn: 'WhatsApp-এ কেউ ভয়েস পাঠালে সহকারী সেটা শুনে লেখায় বদলাবে — চ্যাটে ও জানানে দেখাবে। শুধু পড়ে, কিছু মোছে না। “খুলুন” চাপুন, তারপর “সব ফাইল পরিচালনার অনুমতি” চালু করুন।', whyEn: 'Voice notes on WhatsApp are turned into text in chat and alerts. Read only. Press “Open”, then allow access to all files.', ok: (s) => !!s.allFilesAccess, open: () => { openAllFilesAccess(); } },
@@ -88,7 +90,8 @@ export async function requestRuntime(perms: Permission[], opts?: { any?: boolean
 export function reasonFor(def: PermDef, status: BridgeStatus, last: Outcome | undefined, bn: boolean): string | null {
   if (def.ok(status)) return null;
   if (def.key === 'service' && status.lastError) return status.lastError;
-  if (last && !last.ok) return bn ? last.reasonBn : last.reasonEn;
+  if (def.blockedBy?.(status)) return bn ? (def.failBn ?? null) : (def.failEn ?? def.failBn ?? null);
+  if (last && !last.ok && (last.reasonBn || last.reasonEn)) return bn ? last.reasonBn : last.reasonEn;
   if (def.failBn && last) return bn ? def.failBn : (def.failEn ?? def.failBn);
   return null;
 }

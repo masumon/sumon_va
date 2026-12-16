@@ -72,6 +72,17 @@ class VaBridgeModule : Module() {
    *  requested intent first, else this app's App-info page as fallback, else false.
    *  Callers must not claim success from the return value alone — the UI re-reads
    *  getStatus() when the owner comes back — but a false means "nothing opened". */
+  /** Android 13+: বাইরে থেকে বসানো অ্যাপে "সীমাবদ্ধ সেটিংস" — তখন নোটিফিকেশন-পড়া আর
+   *  Accessibility সুইচ ধূসর (চাপা যায় না)। অ্যাপের তথ্য → ⋮ → অনুমোদন করলে খোলে। */
+  private fun restrictedBlocked(c: android.content.Context): Boolean {
+    if (Build.VERSION.SDK_INT < 33) return false
+    return try {
+      val ops = c.getSystemService(android.content.Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+      val mode = ops.unsafeCheckOpNoThrow("android:access_restricted_settings", c.applicationInfo.uid, c.packageName)
+      mode == android.app.AppOpsManager.MODE_ERRORED || mode == android.app.AppOpsManager.MODE_IGNORED
+    } catch (_: Exception) { false }
+  }
+
   private fun open(intent: Intent): Boolean {
     try {
       ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -142,6 +153,7 @@ class VaBridgeModule : Module() {
         "postNotifications" to (Build.VERSION.SDK_INT < 33 || granted(Manifest.permission.POST_NOTIFICATIONS)),
         "batteryExempt" to (power?.isIgnoringBatteryOptimizations(c.packageName) ?: false),
         "accessibilityOn" to VaAutoSendService.isEnabled(c),
+        "restrictedBlocked" to restrictedBlocked(c),
         "dndAccess" to (nm?.isNotificationPolicyAccessGranted ?: false),
         "activity" to (Build.VERSION.SDK_INT < 29 || granted(Manifest.permission.ACTIVITY_RECOGNITION)),
         "alertUrgent" to Store.level(c, "p1", 3), "alertImportant" to Store.level(c, "p2", 2), "alertNormal" to Store.level(c, "other", 1), "alertVolume" to Store.prefs(c).getInt("alert_vol", 3),
@@ -382,6 +394,13 @@ class VaBridgeModule : Module() {
       // দেয় ("তালিকা এলে সুমনের সহকারী (অটো-পাঠানো) চাপুন"), ভান করে না।
       val comp = android.content.ComponentName(ctx, VaAutoSendService::class.java).flattenToString()
       val args = android.os.Bundle().apply { putString(":settings:fragment_args_key", comp) }
+      // Android 13+: এই সার্ভিসের নিজের পাতা সরাসরি খোলার সরকারি পথ।
+      if (Build.VERSION.SDK_INT >= 33) {
+        val d = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+          .putExtra(Intent.EXTRA_COMPONENT_NAME, android.content.ComponentName(ctx, VaAutoSendService::class.java))
+          .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { if (ctx.packageManager.resolveActivity(d, 0) != null) { ctx.startActivity(d); return@Function true } } catch (_: Exception) {}
+      }
       val deep = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
         .putExtra(":settings:fragment_args_key", comp)
         .putExtra(":settings:show_fragment_args", args)
@@ -539,7 +558,16 @@ class VaBridgeModule : Module() {
     }
     Function("clearAlertHistory") { PollService.clearHistory(ctx); true }
 
-    Function("openNotificationAccess") { open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+    // Android 11+: সরাসরি এই অ্যাপের নিজের সুইচের পাতা (তালিকা নয়); না মিললে তালিকা।
+    Function("openNotificationAccess") {
+      if (Build.VERSION.SDK_INT >= 30) {
+        val comp = android.content.ComponentName(ctx, VaNotificationListener::class.java).flattenToString()
+        val d = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+          .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, comp).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try { if (ctx.packageManager.resolveActivity(d, 0) != null) { ctx.startActivity(d); return@Function true } } catch (_: Exception) {}
+      }
+      open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+    }
     Function("openDndAccess") { open(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
     // 2026-12-16: "All files access" — so a WhatsApp voice note can be read and turned into text (VoiceNotes.kt).
     Function("openAllFilesAccess") {

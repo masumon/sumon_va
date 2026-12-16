@@ -5,7 +5,7 @@ import { AppText as Text } from '../ui/AppText';
 import { AppBadge, AppButton } from '../ui/AppSurface';
 import { Card, useKit } from '../ui/AppKit';
 import { useAppFeedback } from '../ui/AppFeedback';
-import { getStatus, isAccessibilityEnabled, openAccessibilitySettings, openBatterySettings, openVivoBackgroundPowerSettings } from '../../modules/va-bridge';
+import { getStatus, isAccessibilityEnabled, openAccessibilitySettings, openAppSettings, openBatterySettings, openVivoBackgroundPowerSettings } from '../../modules/va-bridge';
 import { useAppActive } from './hooks';
 import { phoneSwitchState } from './phoneSwitches';
 
@@ -78,6 +78,11 @@ export function PhoneSwitchesCard({ onChanged }: { onChanged?: () => void }) {
           label={sw.accessibilityOn ? (bn ? 'সুইচের পাতা' : 'Accessibility page') : (bn ? 'সুইচ চালু করুন' : 'Turn on Accessibility')}
           accessibilityLabel={bn ? 'এই অ্যাপের নিজে উত্তর পাঠানোর সুইচের পাতা খুলুন' : 'Open this app’s Accessibility switch page'}
           onPress={() => {
+            if (!sw.accessibilityOn && getStatus().restrictedBlocked) {
+              openAppSettings();
+              showSnackbar(bn ? 'সুইচটা এখন ধূসর থাকবে। উপরে ডানে ⋮ চাপুন → “সীমাবদ্ধ সেটিংসের অনুমতি দিন”, তারপর ফিরে এসে আবার চাপুন।' : 'The switch is greyed out. Tap ⋮ top right → “Allow restricted settings”, then come back and tap again.', 'info');
+              return;
+            }
             if (!openAccessibilitySettings()) {
               showSnackbar(bn ? 'সুইচের পাতা খোলা যায়নি — ফোনের সেটিংস → “Accessibility” লেখা জায়গায় গিয়ে “সুমনের সহকারী (অটো-পাঠানো)” চালু করুন' : 'Could not open the switch page — go to Settings → Accessibility and turn on this app', 'danger');
             }

@@ -36,7 +36,11 @@ export default function SetupScreen() {
         const out = await requestRuntime(def.runtime, def.runtimeAny ? { any: true } : undefined);
         setLast((m) => ({ ...m, [def.key]: out }));
       } else {
-        def.open?.();
+        if (def.blockedBy?.(getStatus())) {
+          // ধূসর সুইচের পাতা খুলে লাভ নেই — আগে অ্যাপের তথ্য, সেখানে ⋮ → সীমাবদ্ধ সেটিংসের অনুমতি।
+          openAppSettings();
+          showSnackbar(bn ? 'উপরে ডানে ⋮ চাপুন → “সীমাবদ্ধ সেটিংসের অনুমতি দিন”। তারপর ফিরে এসে আবার চাপুন।' : 'Tap ⋮ top right → “Allow restricted settings”, then come back and tap again.', 'info');
+        } else def.open?.();
         setLast((m) => ({ ...m, [def.key]: { ok: false, reasonBn: '', reasonEn: '' } })); // checked again when the owner comes back
       }
       await status.reload();
