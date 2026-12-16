@@ -201,6 +201,25 @@ def _parse_dt(s: Any) -> datetime | None:
     return d if d.tzinfo else d.replace(tzinfo=DHAKA)
 
 
+def _schedule_now(cfg: dict[str, Any], table: dict[Any, Any], now: datetime) -> tuple[str, datetime] | None:
+    """The weekly-routine block in force right now and the moment it began (overnight blocks too)."""
+    minute = now.hour * 60 + now.minute
+    for item in cfg.get("schedule") or []:
+        a, b = _hhmm(item.get("from")), _hhmm(item.get("to"))
+        days = item.get("days") or []
+        if a is None or b is None or item.get("status") not in table:
+            continue
+        inside = a <= minute < b if a < b else (minute >= a or minute < b)  # overnight windows (e.g. 23:00–07:00)
+        started_today = a < b or minute >= a
+        day = now.weekday() if started_today else (now.weekday() - 1) % 7
+        if inside and day in days:
+            start = now.replace(hour=a // 60, minute=a % 60, second=0, microsecond=0)
+            if not started_today:
+                start -= timedelta(days=1)
+            return str(item["status"]), start
+    return None
+
+
 def current_status(cfg: dict[str, Any], now: datetime | None = None) -> dict[str, str]:
     """ONE place that decides the effective status. Order: manual (until its end) > weekly schedule > saved place > phone presence > free.
 
@@ -211,20 +230,18 @@ def current_status(cfg: dict[str, Any], now: datetime | None = None) -> dict[str
     st = cfg.get("status") or {}
     key, source, row = "free", "default", None
     until = _parse_dt(st.get("until"))
-    if st.get("key") and st["key"] != "free" and (until is None or until > now):
+    sched = _schedule_now(cfg, table, now)  # (status key, when this block started) or None
+    manual = bool(st.get("key")) and st["key"] != "free" and (until is None or until > now)
+    if manual and until is None and sched:
+        # Owner 2026-12-16: "সময় অনুযায়ী অটো চেঞ্জ হবে" — a hand-picked status with no end time
+        # lasts until the next scheduled change: a block that began after it was picked wins.
+        set_at = _parse_dt(st.get("set_at"))
+        if set_at is not None and sched[1] > set_at:
+            manual = False
+    if manual:
         key, source = st["key"], "manual"
-    else:
-        minute = now.hour * 60 + now.minute
-        for item in cfg.get("schedule") or []:
-            a, b = _hhmm(item.get("from")), _hhmm(item.get("to"))
-            days = item.get("days") or []
-            if a is None or b is None or item.get("status") not in table:
-                continue
-            inside = a <= minute < b if a < b else (minute >= a or minute < b)  # overnight windows (e.g. 23:00–07:00)
-            day = now.weekday() if (a < b or minute >= a) else (now.weekday() - 1) % 7
-            if inside and day in days:
-                key, source = item["status"], "schedule"
-                break
+    elif sched:
+        key, source = sched[0], "schedule"
     if source == "default" and cfg.get("auto_presence", True):
         pres = cfg.get("_presence") or {}
         place = pres.get("place")

@@ -70,8 +70,9 @@ export default function RoutineScreen() {
   const schedule: ScheduleBlock[] = c?.schedule ?? [];
   const places: SavedPlace[] = c?.places ?? [];
   const labelOf = (k: string) => statuses.find((x) => x.key === k)?.label ?? k;
-  const nowKey = c?.status_now?.key ?? c?.status.key ?? 'free';
-  const nowSrc = c?.status_now?.source ?? c?.status.source;
+  // The server's one answer for "right now" (it sits beside the config, not inside it) — same as the header and home.
+  const nowKey = cfg.data?.status_now?.key ?? c?.status.key ?? 'free';
+  const nowSrc = cfg.data?.status_now?.source ?? c?.status.source;
   const srcText = nowSrc === 'schedule' ? (bn ? 'সময়সূচি থেকে' : 'From your schedule') : nowSrc === 'place' ? (bn ? 'জায়গা থেকে' : 'From a saved place') : nowSrc === 'manual' ? (bn ? 'আপনার বেছে নেওয়া' : 'Chosen by you') : '';
 
   const saveStatus = async () => {

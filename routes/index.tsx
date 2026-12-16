@@ -30,7 +30,7 @@ import { VoiceConversationModal } from '../src/va/VoiceConversation';
 const openContact = (c: Contact) => router.push({ pathname: '/contact', params: { id: c.id } } as never);
 
 const FOR = [
-  { k: '', bn: 'যতক্ষণ না বদলাই', en: 'Until changed', min: 0 },
+  { k: '', bn: 'পরের সময়সূচি পর্যন্ত', en: 'Until the schedule changes', min: 0 },
   { k: '30', bn: '৩০ মিনিট', en: '30 min', min: 30 },
   { k: '60', bn: '১ ঘণ্টা', en: '1 hour', min: 60 },
   { k: '120', bn: '২ ঘণ্টা', en: '2 hours', min: 120 },
@@ -114,7 +114,10 @@ export default function DashboardScreen() {
   const power = assistantPower(o);
   const auto = power === 'auto';
   const setupNeeded = PERMISSIONS.filter((p) => p.grade === 'must').some((p) => !p.ok(bridge));
-  const status = c?.statuses.find((s) => s.key === c.status.key);
+  // Owner 2026-12-16: one status everywhere — the one in force now (hand-picked, or the time schedule), same as the header.
+  const nowKey = o?.status_now?.key ?? cfg.data?.status_now?.key ?? c?.status.key ?? 'free';
+  const status = c?.statuses.find((s) => s.key === nowKey);
+  const nowLabel = o?.status_now?.label || status?.label;
   const rawName = (c?.owner_name || bridge.accountName || '').trim();
   const first = /^admin$/i.test(rawName) ? '' : rawName.split(' ')[0];
   const welcome = bn ? `${greeting(true)}${first ? `, ${first} ভাই` : ''}` : `${greeting(false)}${first ? `, ${first}` : ''}`;
@@ -267,7 +270,7 @@ export default function DashboardScreen() {
             }, pressed && { opacity: 0.75 }]}
           >
             <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800' }}>
-              {status?.label ?? (bn ? 'ফ্রি আছি' : 'Free')} ▾
+              {nowLabel ?? (bn ? 'ফ্রি আছি' : 'Free')} ▾
             </Text>
           </Pressable>
         </View>
@@ -280,9 +283,20 @@ export default function DashboardScreen() {
           subtitle={bn ? '১ ট্যাপে অবস্থা বদলান — সহকারী সবাইকে এটাই বলবে' : 'Tap to update status & all controls'}
         >
           {c ? (
+            <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>
+              {(o?.status_now?.source ?? cfg.data?.status_now?.source) === 'schedule'
+                ? (bn ? '⏱ এখনকার অবস্থা সময়সূচি থেকে — সময় হলে নিজে বদলাবে।' : '⏱ From your schedule — it changes by itself.')
+                : (bn ? 'নিজে বেছে নিলে পরের সময়সূচি পর্যন্ত থাকবে, তারপর নিজে বদলাবে।' : 'A status you pick lasts until the next scheduled change.')}
+              {'  '}
+              <Text accessibilityRole="link" onPress={() => { setStatusOpen(false); router.push('/routine' as never); }} style={{ color: colors.primary, fontWeight: '800' }}>
+                {bn ? 'সময় সাজান ›' : 'Set times ›'}
+              </Text>
+            </Text>
+          ) : null}
+          {c ? (
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {c.statuses.map((s) => {
-                const active = c.status.key === s.key;
+                const active = nowKey === s.key;
                 return (
                   <Pressable
                     key={s.key}
@@ -340,6 +354,9 @@ export default function DashboardScreen() {
               <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textPrimary }}>
                 {bn ? 'সব চালু/বন্ধ' : 'All controls'}
               </Text>
+              {power === 'stopped' ? (
+                <AppButton icon="play" label={bn ? 'সহকারী থামানো আছে — আবার চালান' : 'Assistant stopped — resume'} onPress={() => { setStatusOpen(false); go('/master-plan'); }} />
+              ) : (
               <View style={{ flexDirection: 'row', gap: 8 }}>
                 <Pressable
                   accessibilityRole="switch"
@@ -376,6 +393,7 @@ export default function DashboardScreen() {
                   </Text>
                 </Pressable>
               </View>
+              )}
             </View>
           ) : null}
         </AppBottomSheet>

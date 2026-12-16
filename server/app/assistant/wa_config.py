@@ -104,7 +104,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "mode": "shadow",              # shadow = only prepare drafts | auto = send the allowed replies
     "assistant_name": "সুমন ভাইয়ের ভার্চুয়াল সহকারী",
     "owner_name": "সুমন ভাই",
-    "status": {"key": "free", "until": None, "custom": ""},
+    "status": {"key": "free", "until": None, "custom": "", "set_at": ""},  # set_at: stamped by save_config
     "statuses": STATUSES,
     "places": [],                  # [{"key","label","say","lat","lng","radius_m"}] saved places; see timectx.normalize_places
     "schedule": [],                # [{"days":[0..6 Mon=0], "from":"13:00", "to":"16:00", "status":"sleeping"}]
@@ -628,6 +628,12 @@ async def save_config(db: AsyncSession, patch: dict[str, Any], scope: str | None
         for k, v in patch["platforms"].items():
             if k in known and k not in clean.setdefault("platforms", {}):
                 clean["platforms"][k] = sanitize(v, platforms.DEFAULT)
+    if isinstance(clean.get("status"), dict):
+        # Owner 2026-12-16: a status chosen by hand lasts until the next time-schedule change
+        # (then the schedule takes over by itself) — so the moment it was chosen is kept.
+        from datetime import datetime as _dt
+
+        clean["status"]["set_at"] = _dt.now().astimezone().isoformat(timespec="seconds")
     if "places" in clean:
         from app.assistant.timectx import normalize_places
         clean["places"] = normalize_places(clean["places"])
