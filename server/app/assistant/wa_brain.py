@@ -347,6 +347,35 @@ def classify_kind(text: str, cfg: dict[str, Any]) -> str:
     return "other"
 
 
+_DISCOUNT = re.compile(r"(ছাড়|ছাড|ডিসকাউন্ট|discount|কম\s*(রাখ|নেন|করেন|দেন|হবে)|দাম\s*কম|last\s*price|লাস্ট\s*প্রাইস|শেষ\s*দাম)", re.I)
+_WHOLESALE = re.compile(r"(পাইকারি|হোলসেল|wholesale|bulk|ডিলার|dealer|রিসেলার|reseller)", re.I)
+_HUMAN = re.compile(r"(মানুষের\s*সাথে|আসল\s*মানুষ|মালিকের\s*সাথে|ম্যানেজারের\s*সাথে|সুমন\s*ভাই(?:য়ের)?\s*সাথে\s*কথা|"
+                    r"talk\s*to\s*(a\s*)?(human|person|owner|manager)|real\s*person)", re.I)
+_PIECES = re.compile(r"([0-9০-৯]{1,5})\s*(পিস|পিচ|টা|টি|pcs|pieces|piece|ইউনিট|unit)", re.I)
+_TAKA = re.compile(r"(?:৳|টাকা|tk\.?|taka)\s*([0-9০-৯][0-9০-৯,]{2,9})|([0-9০-৯][0-9০-৯,]{2,9})\s*(?:৳|টাকা|tk|taka)", re.I)
+
+
+def _to_int(raw: str) -> int:
+    try:
+        return int(raw.translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")).replace(",", ""))
+    except ValueError:
+        return 0
+
+
+def shop_escalation(text: str) -> str:
+    """Owner spec 2026-12-16 🟡 rules for customer chats. Returns a short Bangla note for the owner, or ""."""
+    t = text or ""
+    if _HUMAN.search(t):
+        return "ক্রেতা মানুষের সাথে কথা বলতে চান — আপনি নিজে উত্তর দিন"
+    if _DISCOUNT.search(t):
+        return "ক্রেতা ছাড় চাইছেন — সহকারী নিজে ছাড় দেয় না, আপনি ঠিক করবেন"
+    pieces = max((_to_int(m.group(1)) for m in _PIECES.finditer(t)), default=0)
+    taka = max((_to_int(m.group(1) or m.group(2)) for m in _TAKA.finditer(t)), default=0)
+    if _WHOLESALE.search(t) or pieces >= 10 or taka >= 5000:
+        return "পাইকারি/বড় অর্ডারের কথা (১০+ পিস বা ৳৫,০০০+) — আপনি নিজে দেখবেন"
+    return ""
+
+
 def rule_priority(text: str, cfg: dict[str, Any], contact: Any, kind: str, repeated: bool) -> tuple[int, str]:
     """1 জরুরি · 2 টাকা/বিদেশি/পরিবার · 3 নতুন কাজ · 4 বিরক্ত/বারবার · 5 সাধারণ — first match wins."""
     rules = cfg.get("priority_rules") or {}
@@ -1103,6 +1132,16 @@ async def decide(db: Any, cfg: dict[str, Any], contact: Any, text: str, kind_med
     if d.reply and d.reason != "note" and is_price_ask(body) and not (cfg.get("abo") or {}).get("prices"):
         d.handoff, d.notify = True, True
         d.note = (d.note + " · " if d.note else "") + "দাম জানতে চেয়েছেন — উত্তর পাঠানোর আগে আপনি দেখবেন"
+    # Owner spec 2026-12-16 (escalation matrix, 🟡): a customer asking for a discount, a wholesale amount (10+ pieces or
+    # ৳5,000+) or a real person is held for the owner — the assistant never gives a discount or a bulk price by itself.
+    try:
+        why_shop = shop_escalation(body)
+        if why_shop and not getattr(contact, "is_family", False) and str(getattr(contact, "category", "") or d.category or "") not in _PERSONAL_SIDE:
+            d.handoff, d.notify, d.hold_for_owner = True, True, True
+            d.priority = min(int(d.priority or 5), 3)
+            d.note = (d.note + " · " if d.note else "") + why_shop
+    except Exception:  # noqa: BLE001
+        pass
     # Confidence: example match + rule match + classifier probability.
     match = 0.0
     try:

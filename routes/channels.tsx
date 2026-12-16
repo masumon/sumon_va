@@ -40,13 +40,18 @@ export default function ModulesScreen() {
     const out: { key: string; waiting: number; urgent: number; total: number }[] = [];
     for (let i = 0; i < modules.length; i += 2) {
       const batch = modules.slice(i, i + 2);
+      // Phone audit 2026-12-16: one slow/failed way must not keep the whole page on "দেখছি…" — it just shows zero.
       const res = await Promise.all(batch.map(async (m) => {
-        const [w, u, all] = await Promise.all([
-          va.contacts('waiting', '', 1, m.sources),
-          va.contacts('urgent', '', 1, m.sources),
-          va.contacts('all', '', 1, m.sources),
-        ]);
-        return { key: m.key, waiting: w.total, urgent: u.total, total: all.total };
+        try {
+          const [w, u, all] = await Promise.all([
+            va.contacts('waiting', '', 1, m.sources),
+            va.contacts('urgent', '', 1, m.sources),
+            va.contacts('all', '', 1, m.sources),
+          ]);
+          return { key: m.key, waiting: w.total, urgent: u.total, total: all.total };
+        } catch {
+          return { key: m.key, waiting: 0, urgent: 0, total: 0 };
+        }
       }));
       out.push(...res);
     }
@@ -163,7 +168,7 @@ export default function ModulesScreen() {
 
   return (
     <Page title={bn ? 'মাধ্যম ও অ্যাপ' : 'Ways and apps'} subtitle={bn ? 'সংযোগ চালু বা বন্ধ করুন' : 'Turn connections on or off'} onRefresh={() => { void counts.reload(); void overview.reload(); void chans.reload(); void cfg.reload(); }} refreshing={counts.loading && !!counts.data}>
-      <Hero icon="apps" title={!counts.data && !counts.error ? (bn ? 'মাধ্যম দেখছি…' : 'Checking ways…') : bn ? `${n(liveCount)}টি মাধ্যম সচল` : `${liveCount} ways active`} subtitle={bn ? 'যেটা বন্ধ, সেটার নতুন বার্তা আর আসবে না।' : 'A way that is off stops receiving new messages.'} />
+      <Hero icon="apps" title={!counts.data && !counts.error && !chans.data ? (bn ? 'মাধ্যম দেখছি…' : 'Checking ways…') : bn ? `${n(liveCount)}টি মাধ্যম সচল` : `${liveCount} ways active`} subtitle={bn ? 'যেটা বন্ধ, সেটার নতুন বার্তা আর আসবে না।' : 'A way that is off stops receiving new messages.'} />
 
       {counts.error && !counts.data ? (
         <Card>

@@ -24,10 +24,14 @@ BUSINESS_WARN_DAYS = 10
 
 
 async def db_size_mb(db: AsyncSession) -> int | None:
+    # Fix 2026-12-16: a full rollback here threw away the minute tick's other unsaved work (e.g. the "digest sent today"
+    # mark, so the summary could go out twice). Only Postgres is asked, inside a savepoint that alone is undone.
     try:
-        return int((await db.execute(text("select pg_database_size(current_database())"))).scalar_one()) // (1024 * 1024)
-    except Exception:  # noqa: BLE001 - not Postgres (tests) or no rights: unknown, never an alarm
-        await db.rollback()
+        if db.get_bind().dialect.name != "postgresql":
+            return None
+        async with db.begin_nested():
+            return int((await db.execute(text("select pg_database_size(current_database())"))).scalar_one()) // (1024 * 1024)
+    except Exception:  # noqa: BLE001 - no rights / no answer: unknown, never an alarm
         return None
 
 

@@ -202,6 +202,26 @@ async def _fetch_paginated(
     return items
 
 
+SITE = "https://www.aboenterprise.com"  # owner spec 2026-12-16: every answer carries the direct page link
+
+
+def _is_coming_soon(p: dict[str, Any]) -> bool:
+    """"শীঘ্রই আসিতেছে" items: never said to be in stock; pre-booking is open, no advance needed (owner spec 2026-12-16)."""
+    status = str(p.get("status") or p.get("availability") or p.get("stock_status") or "").lower().replace("-", "_").replace(" ", "_")
+    return bool(p.get("is_coming_soon") or p.get("coming_soon") or p.get("is_pre_booking") or p.get("pre_booking")
+                or status in ("coming_soon", "upcoming", "pre_booking", "prebooking", "preorder", "pre_order"))
+
+
+def product_link(p: dict[str, Any]) -> str:
+    slug = str(p.get("slug") or "").strip()
+    return f"{SITE}/products/{slug}" if slug else ""
+
+
+def service_link(s: dict[str, Any]) -> str:
+    slug = str(s.get("slug") or "").strip()
+    return f"{SITE}/services/{slug}" if slug else ""
+
+
 def _compact_product(p: dict[str, Any]) -> dict[str, Any]:
     price = p.get("price")
     flash = p.get("flash_sale_price") if p.get("is_flash_sale") else None
@@ -219,6 +239,7 @@ def _compact_product(p: dict[str, Any]) -> dict[str, Any]:
         "flash_sale_price": float(flash) if flash is not None else None,
         "stock_quantity": stock,
         "in_stock": stock > 0,
+        "coming_soon": _is_coming_soon(p),
         "short_desc": str(p.get("short_description_bn") or p.get("description_bn") or p.get("description_en") or "").strip()[:180],
     }
 
@@ -517,23 +538,30 @@ async def search_catalog_facts(
     for p in products:
         if _matches([p.get("name_en", ""), p.get("name_bn", ""), p.get("category", ""), p.get("brand", ""), p.get("sku", "")]):
             label = p.get("name_bn") or p.get("name_en") or "পণ্য"
-            stock_note = "স্টকে আছে" if p.get("in_stock") else "এই মুহূর্তে স্টক শেষ"
+            link = product_link(p)
+            link_txt = f" লিংক: {link}" if link else ""
+            if p.get("coming_soon"):
+                stock_note = "শীঘ্রই আসছে — প্রি-বুকিং চলছে, অগ্রিম টাকা লাগবে না"
+            else:
+                stock_note = "স্টকে আছে" if p.get("in_stock") else "এই মুহূর্তে স্টক শেষ"
             price = _product_effective_price(p)
             if price is not None and include_prices:
-                hits.append(f"{label} (পণ্য · {stock_note}): ৳{int(price):,}")
+                hits.append(f"{label} (পণ্য · {stock_note}): ৳{int(price):,}{link_txt}")
             else:
-                hits.append(f"{label} (পণ্য · {stock_note}) আমাদের কাছে পাওয়া যায়।")
+                hits.append(f"{label} (পণ্য · {stock_note}) আমাদের কাছে পাওয়া যায়।{link_txt}")
             if len(hits) >= limit:
                 return hits
 
     for s in services:
         if _matches([s.get("name_en", ""), s.get("name_bn", ""), s.get("category", "")]):
             label = s.get("name_bn") or s.get("name_en") or "সেবা"
+            link = service_link(s)
+            link_txt = f" বুকিং লিংক: {link}" if link else ""
             price = _service_price(s)
             if price is not None and include_prices:
-                hits.append(f"{label} (সেবা · চালু আছে): ৳{int(price):,} থেকে")
+                hits.append(f"{label} (সেবা · চালু আছে): ৳{int(price):,} থেকে{link_txt}")
             else:
-                hits.append(f"{label} (সেবা · চালু আছে) আমাদের কাছে পাওয়া যায়।")
+                hits.append(f"{label} (সেবা · চালু আছে) আমাদের কাছে পাওয়া যায়।{link_txt}")
             if len(hits) >= limit:
                 return hits
 

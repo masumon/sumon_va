@@ -283,6 +283,15 @@ export type AboIntegrationStatus = {
   configured: boolean; webhook_url: string; total: number; unread: number; last_received_at: string | null;
 };
 
+export type AboEvent = { id: string; kind: string; color: 'red' | 'yellow' | 'green' | string; title: string; body: string; read: boolean; repeats: number; at: string | null };
+export type AboAuditRow = { at: string; what: string; result: string; detail: string };
+export type AboLink = {
+  stopped: boolean; keys: { sms: boolean; actions: boolean }; last_event_at: string | null;
+  last_sms_at: string | null; last_sms_text: string; sms_counts: Record<string, number>; waiting_sms: number;
+  last_action_at: string | null; last_action_text: string; last_otp_at: string | null; last_otp_ok: boolean | null;
+  reachable: boolean | null; audit: AboAuditRow[];
+};
+
 export type SentAuditItem = { to: string; channel: string; status: string; at: string; preview: string; cost_taka: number };
 export type SentAudit = { days: number; counts: Record<string, number>; total: number; items: SentAuditItem[] };
 export type CallLogItem = { name: string; channel: string; at: string; missed: boolean; duration_sec: number; duration_text: string };
@@ -395,6 +404,11 @@ export const va = {
   emergencyStop: (stop: boolean) => call<{ emergency_stop: boolean; enabled: boolean; note: string }>('POST', '/admin/wa/brain/emergency-stop', { stop }),
   masterPlanStatus: () => cachedGet<MasterPlanStatus>('/admin/wa/master-plan/status', 20000),
   aboIntegrationStatus: () => cachedGet<AboIntegrationStatus>('/admin/wa/integrations/abo/status', 20000),
+  aboEvents: () => call<{ items: AboEvent[] }>('GET', '/admin/wa/integrations/abo/events?limit=80'),
+  aboEventsRead: () => call<{ read: number }>('POST', '/admin/wa/integrations/abo/events/read', {}),
+  aboLink: (check = false) => call<AboLink>('GET', `/admin/wa/integrations/abo/link${check ? '?check=true' : ''}`),
+  aboStop: (stopped: boolean) => call<{ stopped: boolean }>('POST', '/admin/wa/integrations/abo/stop', { stopped }),
+  aboKeys: (k: { sms_token?: string; actions_token?: string }) => call<{ sms: boolean; actions: boolean }>('POST', '/admin/wa/integrations/abo/keys', k),
   saveCallLine: (d: CallLineIn) => call<{ call_line: CallLineStatus }>('PUT', '/admin/wa/master-plan/call-line', d),
   connectCallLine: () => call<{ ok: boolean; reason?: string; note?: string; missing?: string[] }>('POST', '/admin/wa/master-plan/call-line/connect', {}),
   sentAudit: (days = 7) => cachedGet<SentAudit>(`/admin/wa/master-plan/sent-audit?days=${days}`, 15000),

@@ -77,7 +77,7 @@ export default function DashboardScreen() {
   const urgent = useLoad(() => va.contacts('urgent'), 'urgent', 60000, { enabled: homeTab === 'urgent' && lens === 'personal' });
   const drafts = useLoad(() => va.contacts('drafts'), 'drafts-home', 60000, { enabled: homeTab === 'drafts' });
   const work = useLoad(() => va.contacts('work'), 'work', 60000, { enabled: homeTab === 'urgent' && lens === 'business' });
-  const biz = useLoad(() => va.business(), 'business', 60000, { enabled: homeTab === 'urgent' && lens === 'business' });
+  const biz = useLoad(() => va.business(), 'business', undefined, { enabled: homeTab === 'urgent' && lens === 'business' });
   const tasks = useLoad(() => va.tasks('open'), 'tasks-open', 60000, { enabled: homeTab === 'tasks' });
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);
   const aiHub = useLoad(() => va.aiHub(), 'ai-hub', 60000);

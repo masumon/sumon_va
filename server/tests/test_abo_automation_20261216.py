@@ -247,3 +247,22 @@ async def test_strangers_business_connection_is_refused(monkeypatch):
     tg._BC_OK.clear()
     assert await tg.business_connection_is_owners(None, "bc-stranger") is False
     assert await tg.business_connection_is_owners(None, None) is False
+
+
+def test_catalog_links_and_coming_soon():
+    from app.assistant import abo_store_sync as st
+    p = st._compact_product({"id": 1, "slug": "smart-fan", "name_bn": "স্মার্ট ফ্যান", "price": 2500, "stock_quantity": 0,
+                             "status": "coming_soon"})
+    assert p["coming_soon"] is True and st.product_link(p) == "https://www.aboenterprise.com/products/smart-fan"
+    assert st.service_link({"slug": "ac-repair"}) == "https://www.aboenterprise.com/services/ac-repair"
+    assert st._compact_product({"slug": "x", "stock_quantity": 3})["coming_soon"] is False
+
+
+def test_shop_escalation_rules():
+    from app.assistant import wa_brain as b
+    assert "ছাড়" in b.shop_escalation("ভাই একটু ছাড় দেন")
+    assert "পাইকারি" in b.shop_escalation("আমার ২০ পিস লাগবে")
+    assert "পাইকারি" in b.shop_escalation("৫০০০ টাকার মাল নিব")
+    assert "মানুষের" in b.shop_escalation("আমি মানুষের সাথে কথা বলতে চাই")
+    assert b.shop_escalation("ফ্যানটার দাম কত?") == ""
+    assert b.shop_escalation("২ টা লাগবে") == ""

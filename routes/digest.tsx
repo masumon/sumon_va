@@ -44,7 +44,7 @@ export default function DigestScreen() {
       <Hero icon="weather-sunny" title={bn ? 'সকালের সারাংশ' : 'Morning summary'} subtitle={bn ? 'কী করবেন? আগে আজকের বাকি কাজ দেখুন, তারপর খরচের হিসাব।' : 'See what is left today, then the cost.'}>
         {d ? (
           <View style={{ flexDirection: 'row', gap: 12 }}>
-            <HeroStat value={formatBangladeshNumber(d.freeRemaining, language)} label={bn ? 'ফ্রি উত্তর বাকি' : 'Free replies left'} onPress={() => router.push('/sent-audit' as never)} />
+            <HeroStat value={formatBangladeshNumber(d.freeRemaining, language)} label={bn ? 'এ মাসে বিনা খরচে আরও যত উত্তর যাবে' : 'Free replies left'} onPress={() => router.push('/sent-audit' as never)} />
             <HeroStat value={formatBangladeshNumber(d.sent30, language)} label={bn ? '৩০ দিনে উত্তর' : 'Replies in 30 days'} onPress={() => router.push('/sent-audit' as never)} />
           </View>
         ) : null}
@@ -87,7 +87,7 @@ export default function DigestScreen() {
           <View style={{ marginTop: 12 }}>
             <TileGrid>
               <StatTile icon="send-check-outline" label={bn ? 'গত ৩০ দিনে উত্তর' : 'Replies in 30 days'} value={formatBangladeshNumber(d.sent30, language)} onPress={() => router.push('/sent-audit' as never)} />
-              <StatTile icon="gift-outline" label={bn ? 'ফ্রি বাকি (আনুমানিক)' : 'Free left (estimate)'} value={formatBangladeshNumber(d.freeRemaining, language)} onPress={() => router.push('/sent-audit' as never)} />
+              <StatTile icon="gift-outline" label={bn ? 'বিনা খরচের উত্তর বাকি (আনুমানিক)' : 'Free left (estimate)'} value={formatBangladeshNumber(d.freeRemaining, language)} onPress={() => router.push('/sent-audit' as never)} />
               <StatTile icon="cash" label={bn ? 'মোট খরচ' : 'Total cost'} value={`৳${num(d.costTaka30.toFixed(2), bn)}`} onPress={() => router.push('/sent-audit' as never)} />
             </TileGrid>
           </View>

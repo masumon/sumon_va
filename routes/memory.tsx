@@ -37,6 +37,8 @@ function PickPerson() {
   const [q, setQ] = useState('');
   const [searched, setSearched] = useState(false);
   const found = useLoad(() => (q.trim() ? va.contacts('all', q.trim(), 1) : Promise.resolve({ items: [], total: 0, page: 1 })), 'contacts:memory', 0);
+  // Phone audit 2026-12-16: the page no longer opens empty — recent people are shown to tap straight away.
+  const recent = useLoad(() => va.contacts('all', '', 1), 'contacts:memory-recent', 0);
   const items = found.data?.items ?? [];
   const search = () => { setSearched(true); void found.reload(); };
   return (
@@ -49,7 +51,18 @@ function PickPerson() {
       />
       <AppButton label={bn ? 'খুঁজুন' : 'Search'} disabled={q.trim().length < 2} onPress={search} />
       {!searched ? (
-        <EmptyNote icon="brain" text={bn ? 'নাম বা নম্বর লিখে মানুষটি বেছে নিন' : 'Type a name or number, then pick the person'} />
+        (recent.data?.items ?? []).length ? (
+          <>
+            <EmptyNote icon="brain" text={bn ? 'সাম্প্রতিক মানুষ — চাপলেই তাঁর স্মৃতি খুলবে' : 'Recent people — tap one'} />
+            {(recent.data?.items ?? []).filter((c) => !c.is_family).slice(0, 12).map((c) => (
+              <Card key={c.id} title={c.name ?? c.phone} onPress={() => router.push(`/memory?id=${c.id}`)}>
+                <Text>{bn ? 'স্মৃতি দেখুন' : 'Open memory'}</Text>
+              </Card>
+            ))}
+          </>
+        ) : (
+          <EmptyNote icon="brain" text={bn ? 'নাম বা নম্বর লিখে মানুষটি বেছে নিন' : 'Type a name or number, then pick the person'} />
+        )
       ) : found.loading && items.length === 0 ? (
         <Status loading error={null} />
       ) : items.length === 0 ? (

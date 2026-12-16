@@ -197,6 +197,14 @@ def task_view(task: Any, who: str | None, now: datetime | None = None) -> dict[s
             "who": who or None, "status": task_status(task, now), "days_overdue": days_overdue}
 
 
+_NOT_PEOPLE = {"you", "আপনি", "me", "আমি", "google", "facebook", "meta", "whatsapp", "telegram", "gmail", "youtube",
+               "android", "system", "github", "sentry"}
+
+
+def _not_a_person(who: Any) -> bool:
+    return str(who or "").strip().lower() in _NOT_PEOPLE
+
+
 def tracking_overview(rows: list[tuple[Any, str | None]], now: datetime | None = None) -> dict[str, Any]:
     """Count + list from the SAME rows, so the numbers can never disagree
     with the lists. `rows` are (WaTask, contact display name)."""
@@ -221,7 +229,9 @@ def tracking_overview(rows: list[tuple[Any, str | None]], now: datetime | None =
                 entry["overdue"] += 1
             elif it["status"] == "stuck":
                 entry["stuck"] += 1
-    by_contact = sorted(by.values(), key=lambda e: (-(e["stuck"] + e["overdue"]), -(e["open"])))
+    # Phone audit 2026-12-16: "You" (the phone's own reply echo) and machine senders (Google…) are not people to chase.
+    by_contact = sorted((e for e in by.values() if not _not_a_person(e.get("who"))),
+                        key=lambda e: (-(e["stuck"] + e["overdue"]), -(e["open"])))
     by_due = lambda it: (it["due_at"] is None, it["due_at"] or "")
     return {"counts": counts,
             "by_contact": by_contact,

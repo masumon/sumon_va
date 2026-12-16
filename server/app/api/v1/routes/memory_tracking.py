@@ -123,6 +123,6 @@ async def get_tracking(db: AsyncSession = Depends(get_db), _a: str = Depends(own
     overdue / stuck / due soon / open / no due date, plus per-person totals)."""
     rows = (await db.execute(select(WaTask, WaContact.name, WaContact.phone)
                              .outerjoin(WaContact, WaContact.id == WaTask.contact_id)
-                             .order_by(WaTask.is_done, WaTask.due_at.asc().nullslast()).limit(200))).all()
+                             .order_by(WaTask.is_done, WaTask.due_at.asc().nullslast()).limit(5000))).all()  # audit 2026-12-16: 200 cut the counts short
     return ApiResponse(data=mt.tracking_overview(
         [(t, (n or p)) for t, n, p in rows], _now()))
