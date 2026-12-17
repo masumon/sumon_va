@@ -51,6 +51,7 @@ _BN_SPEECH_WORDS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"সহকারি"), "শহোকারি"),
     (re.compile(r"\bwhatsapp\b", re.I), "হোয়াটসঅ্যাপ"),
     (re.compile(r"\bassistant\b", re.I), "অ্যাসিস্ট্যান্ট"),
+    (re.compile(r"\bvirtual\b", re.I), "ভার্চুয়াল"),
     (re.compile(r"\bpwa\b", re.I), "অ্যাপ"),
     (re.compile(r"\botp\b", re.I), "ও-টি-পি"),
     (re.compile(r"\bvip\b", re.I), "ভি-আই-পি"),
