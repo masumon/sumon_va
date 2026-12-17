@@ -66,11 +66,15 @@ describe('onDevice (Phase 5 — ফোনের ছোট মডেল)', () => 
     expect(narrowTaskGate({ ...base, thermalLevel: 4 }).ok).toBe(false);
   });
 
-  test('ভয়েস/ছবির গন্তব্য: ব্যক্তিগত চ্যাট family_ai ছাড়া ক্লাউডে যায় না', () => {
+  test('ভয়েস/ছবির গন্তব্য: ব্যক্তিগত চ্যাট family_ai ছাড়া ক্লাউডে যায় না, আর privateVoiceOn থাকলে মাস্ক হয়ে বোঝা হয়', () => {
     expect(mediaRoute({ kind: 'voice', onDeviceReady: true, isPrivate: true, familyAiOn: false })).toBe('cloud-private-blocked');
+    expect(mediaRoute({ kind: 'voice', onDeviceReady: false, isPrivate: true, familyAiOn: false, privateVoiceOn: false })).toBe('cloud-private-blocked');
+    expect(mediaRoute({ kind: 'voice', onDeviceReady: false, isPrivate: true, familyAiOn: false, privateVoiceOn: true })).toBe('cloud-private-masked');
+    expect(mediaRoute({ kind: 'voice', onDeviceReady: true, isPrivate: true, familyAiOn: false, privateVoiceOn: true })).toBe('on-phone');
     expect(mediaRoute({ kind: 'voice', onDeviceReady: true, isPrivate: false, familyAiOn: false })).toBe('on-phone');
     expect(mediaRoute({ kind: 'photo', onDeviceReady: false, isPrivate: false, familyAiOn: false })).toBe('cloud');
     expect(mediaRouteBn('on-phone', 'voice')).toContain('ফোনেই');
+    expect(mediaRouteBn('cloud-private-masked', 'voice')).toContain('লক');
     expect(describeOnDeviceState('ready', true)).toContain('তৈরি');
   });
 });

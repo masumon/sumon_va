@@ -129,7 +129,12 @@ class VaNotificationListener : NotificationListenerService() {
       // (Was `(category == CALL || regex) && regex` — the category half could never change the
       // outcome, so it is dropped; the text itself must say "missed call". Category CALL alone
       // is NOT enough: a ringing/in-progress call would be misfiled as missed.)
-      if (rawTitle.isNotEmpty() && text.isNotEmpty() && !MISSED_SUMMARY.containsMatchIn(rawTitle) && MISSED_CALL_NOTIF.containsMatchIn(text)) {
+      // N6 (2026-12-17): a CHAT that merely says "missed call" is not a call. Chat notifications carry
+      // the conversation (MessagingStyle EXTRA_MESSAGES); a missed-call notice does not. Also the call
+      // words must START the text and the text must be short (e.g. "Missed voice call at 10:30").
+      val isChatStyle = (extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.isNotEmpty() == true)
+      val looksLikeCall = !isChatStyle && text.length <= 80 && MISSED_CALL_START.containsMatchIn(text)
+      if (rawTitle.isNotEmpty() && text.isNotEmpty() && !MISSED_SUMMARY.containsMatchIn(rawTitle) && looksLikeCall && MISSED_CALL_NOTIF.containsMatchIn(text)) {
         val (callChat, _) = chatOf(extras)
         if (callChat.isNotEmpty() && callChat.lowercase() !in SELF_NAMES) {
           val mcKey = "${sbn.packageName}|$callChat|${sbn.postTime / 60000}"
@@ -331,6 +336,7 @@ class VaNotificationListener : NotificationListenerService() {
     private val SYSTEM_TEXT = Regex("(preparing|creating|restoring|uploading|backup|checking for new messages|waiting for network|connecting|syncing|end-to-end encrypted|\\d+%|ব্যাকআপ)", RegexOption.IGNORE_CASE)
     private val MISSED_SUMMARY = Regex("^\\d+\\s+missed\\s+(voice\\s+|video\\s+|audio\\s+)?calls?", RegexOption.IGNORE_CASE)
     private val MISSED_CALL_NOTIF = Regex("(missed\\s+(?:voice\\s+|video\\s+|audio\\s+|group\\s+)?call|মিসড\\s*(?:অডিও|ভয়েস|ভয়েস|ভিডিও)?\\s*কল)", RegexOption.IGNORE_CASE)
+    private val MISSED_CALL_START = Regex("^\\s*(?:\\d+\\s+)?(missed\\s+(?:voice\\s+|video\\s+|audio\\s+|group\\s+)?call|মিসড\\s*(?:অডিও|ভয়েস|ভয়েস|ভিডিও)?\\s*কল)", RegexOption.IGNORE_CASE)
     private val COUNT = Regex("\\s*\\(\\d+\\s+[^)]*\\)(:.*)?$")  // " (2 messages): ~ Rahim" -> ""
     private val SUMMARY = Regex("^\\d+\\s+(new\\s+)?(messages?|chats?|conversations?).*", RegexOption.IGNORE_CASE)
   }

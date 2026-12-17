@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
-import { AppIcon } from '../src/ui/AppIcon';
 import { router, useLocalSearchParams } from 'expo-router';
-import { AppButton } from '../src/ui/AppSurface';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
-import { AppBottomSheet } from '../src/ui/AppBottomSheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { IconAction, useKit } from '../src/ui/AppKit';
-import { layout } from '../src/theme';
+import { useKit } from '../src/ui/AppKit';
+import { fonts, layout } from '../src/theme';
+import { ChipScroll, GlassCard, NocturneButton, NocturneIconButton, useNocturnePalette } from '../src/ui/nocturne/NocturnePrimitives';
+import { NocturneIcon } from '../src/ui/nocturne/NocturneIcons';
 import { va, type Contact, type View as InboxView } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
@@ -35,8 +34,6 @@ const VIEWS: { key: InboxView; bn: string; en: string }[] = [
   { key: 'all', bn: 'সব', en: 'All' },
 ];
 
-/** The everyday lists shown on the page itself; the rest open from "আরও". */
-const MAIN_VIEWS: InboxView[] = ['waiting', 'urgent', 'all'];
 
 const VIEW_HINT: Partial<Record<InboxView, { bn: string; en: string }>> = {
   waiting: { bn: 'যাদের এখনো উত্তর দেওয়া হয়নি। খসড়া থাকলে পাশের ➤ চাপলেই চলে যায়।', en: 'People waiting for a reply. Tap Send draft if a draft is ready.' },
@@ -55,12 +52,12 @@ const rowKey = (r: Row) => (r.kind === 'contact' ? r.contact.id : r.kind);
 const RowSeparator = ({ leadingItem }: { leadingItem: Row }) => (leadingItem.kind === 'contact' ? <View style={{ height: 8 }} /> : null);
 
 export default function InboxScreen() {
-  const { bn, colors, design } = useKit();
+  const { bn } = useKit();
+  const { pal, ctx } = useNocturnePalette();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ view?: string }>();
   const fromLink = VIEWS.find((v) => v.key === params.view)?.key as InboxView | undefined;
   const [view, setView] = useState<InboxView>(fromLink ?? 'waiting');
-  const otherView = MAIN_VIEWS.includes(view) ? null : VIEWS.find((v) => v.key === view) ?? null;
   const [page, setPage] = useState(1);
   const [items, setItems] = useState<Contact[]>([]);
   useEffect(() => {
@@ -78,7 +75,6 @@ export default function InboxScreen() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [askBulkDelete, setAskBulkDelete] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const [filterSheet, setFilterSheet] = useState(false);
   const { showSnackbar } = useAppFeedback();
   const [term, setTerm] = useState('');
   useEffect(() => { const t = setTimeout(() => { setTerm(q); setPage(1); setItems([]); }, 350); return () => clearTimeout(t); }, [q]);
@@ -141,45 +137,48 @@ export default function InboxScreen() {
   const rowChanged = useCallback(() => { if (pageRef.current === 1) void reloadRef.current(); else setPage(1); }, []);
 
   const intro = (
-    <View style={{ gap: 6, paddingBottom: 2 }}>
-      {/* শিরোনামের পাশে তিনটি গোল আইকন — একসঙ্গে অনেক কাজ; লম্বা লেখা নয়, চেপে ধরলে পুরো মানে দেখায়। */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-        <Text style={{ flex: 1, fontSize: 22, lineHeight: 30, fontWeight: '800', color: colors.textPrimary }}>{bn ? 'বার্তা' : 'Messages'}</Text>
-        <IconAction icon="auto-fix" tone="primary" disabled={bulkBusy} onHint={(h) => showSnackbar(h, 'info')}
-          label={bn ? 'সাজান' : 'Organize'} hint={bn ? 'সহকারী দিয়ে সব বার্তা সাজান' : 'Let the assistant organize all messages'}
-          onPress={() => void runBulk('auto_organize')} />
-        <IconAction icon="send-check-outline" tone="success" disabled={bulkBusy} onHint={(h) => showSnackbar(h, 'info')}
-          label={bn ? 'সব পাঠান' : 'Send all'} hint={bn ? 'সব তৈরি খসড়া একসঙ্গে পাঠান' : 'Send all ready drafts'}
-          onPress={() => void runBulk('approve_all_drafts')} />
-        <IconAction icon={selectMode ? 'close' : 'checkbox-multiple-marked-outline'} active={selectMode} onHint={(h) => showSnackbar(h, 'info')}
-          label={selectMode ? (bn ? 'শেষ' : 'Done') : (bn ? 'বাছুন' : 'Select')}
-          hint={selectMode ? (bn ? 'বাছাই শেষ করুন' : 'Stop selecting') : (bn ? 'একাধিক বার্তা বেছে একসঙ্গে কাজ করুন' : 'Select several messages')}
-          onPress={() => { setSelectMode((v) => !v); setSelectedIds([]); }} />
+    <View style={{ gap: 9, paddingBottom: 2 }}>
+      {/* HTML: card-emerald connector strip */}
+      <GlassCard tone="emerald" style={{ paddingVertical: 10, paddingHorizontal: 12, gap: 3 }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <Text style={{ fontSize: 12, fontFamily: fonts.bold, color: ctx.emerald.hi, flexShrink: 1 }}>
+            {bn ? '● Meta Coexistence Connector সক্রিয়' : '● Meta Coexistence Connector active'}
+          </Text>
+          <NocturneButton size="sm" variant="secondary" label="Capability Matrix" onPress={() => router.push('/ai-audit' as never)} />
+        </View>
+        <Text style={{ fontSize: 11, lineHeight: 16, fontFamily: fonts.medium, color: pal.textSecondary }}>
+          {bn ? 'একই WhatsApp নম্বরে App + AI সহাবস্থান • WhatsApp Call ও Voice Note আলাদা।' : 'App + AI on the same WhatsApp number • Calls and voice notes kept apart.'}
+        </Text>
+      </GlassCard>
+      {/* Three round icon tools — organise, send all drafts, select */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <Text style={{ flex: 1, fontSize: 15, lineHeight: 21, fontFamily: fonts.displayBold, color: pal.textPrimary }}>
+          {bn ? `${num(total, true)} জন · ${(VIEWS.find((v) => v.key === view) ?? VIEWS[0]!).bn}` : `${total} · ${(VIEWS.find((v) => v.key === view) ?? VIEWS[0]!).en}`}
+        </Text>
+        <NocturneIconButton icon="ai" accessibilityLabel={bn ? 'সহকারী দিয়ে সব বার্তা সাজান' : 'Organize all messages'} onPress={() => { if (!bulkBusy) void runBulk('auto_organize'); }} />
+        <NocturneIconButton icon="send" accessibilityLabel={bn ? 'সব তৈরি খসড়া একসঙ্গে পাঠান' : 'Send all ready drafts'} onPress={() => { if (!bulkBusy) void runBulk('approve_all_drafts'); }} />
+        <NocturneIconButton icon={selectMode ? 'close' : 'check'} accessibilityLabel={selectMode ? (bn ? 'বাছাই শেষ করুন' : 'Stop selecting') : (bn ? 'একাধিক বার্তা বেছে একসঙ্গে কাজ করুন' : 'Select several')} onPress={() => { setSelectMode((v) => !v); setSelectedIds([]); }} />
       </View>
       {VIEW_HINT[view] ? (
-        <Text style={{ fontSize: 14, lineHeight: 21, color: colors.textSecondary }}>
+        <Text style={{ fontSize: 11.5, lineHeight: 17, fontFamily: fonts.medium, color: pal.textMuted }}>
           {bn ? VIEW_HINT[view]!.bn : VIEW_HINT[view]!.en}
         </Text>
       ) : null}
       {selectMode && selectedIds.length > 0 ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <View style={{ flex: 1 }}>
-            <AppButton label={bn ? `✓ কাজ শেষ (${num(selectedIds.length, true)})` : `Done (${selectedIds.length})`} loading={bulkBusy} onPress={() => void runBulk('mark_done')} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <AppButton variant="danger" label={bn ? `মুছুন (${num(selectedIds.length, true)})` : `Delete (${selectedIds.length})`} disabled={bulkBusy} onPress={() => setAskBulkDelete(true)} />
-          </View>
+          <NocturneButton style={{ flex: 1 }} size="sm" variant="primary" disabled={bulkBusy} label={bn ? `✓ কাজ শেষ (${num(selectedIds.length, true)})` : `Done (${selectedIds.length})`} onPress={() => void runBulk('mark_done')} />
+          <NocturneButton style={{ flex: 1 }} size="sm" variant="danger" disabled={bulkBusy} label={bn ? `মুছুন (${num(selectedIds.length, true)})` : `Delete (${selectedIds.length})`} onPress={() => setAskBulkDelete(true)} />
         </View>
       ) : null}
       {view === 'spam' ? (
-        <View style={{ gap: 6 }}>
-          <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textSecondary }}>
+        <GlassCard tone="danger" style={{ gap: 8 }}>
+          <Text style={{ fontSize: 12, lineHeight: 18, fontFamily: fonts.medium, color: pal.textSecondary }}>
             {bn
               ? 'অপারেটর ও দোকানের অফার এখানে ৩ দিন থাকে, তারপর নিজে মুছে যায়। ভুল করে কেউ এলে তার পাতায় “ইনি কেমন মানুষ?” বদলে দিন।'
               : 'Operator and shop offers stay here 3 days, then delete themselves.'}
           </Text>
-          <AppButton variant="secondary" icon="delete-sweep-outline" label={bn ? 'সব স্প্যাম এখনই মুছুন' : 'Delete all spam now'} disabled={items.length === 0} onPress={() => setAskClear(true)} />
-        </View>
+          <NocturneButton size="sm" variant="danger" disabled={items.length === 0} label={bn ? 'সব স্প্যাম এখনই মুছুন' : 'Delete all spam now'} onPress={() => setAskClear(true)} />
+        </GlassCard>
       ) : null}
       <Status
         loading={list.loading && shown.length === 0}
@@ -196,69 +195,28 @@ export default function InboxScreen() {
   );
 
   const stickyBar = (
-    <View style={{ gap: 6, paddingTop: 6, paddingBottom: 6, backgroundColor: colors.background }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 8,
-          paddingHorizontal: 14,
-          minHeight: 48,
-          borderRadius: 999,
-          borderWidth: 1,
-          borderColor: design.cardBorder,
-          backgroundColor: colors.surface,
-        }}
-      >
-        <AppIcon name="magnify" size={19} color={colors.textMuted} />
+    <View style={{ gap: 6, paddingTop: 6, paddingBottom: 6, backgroundColor: pal.bgCanvas1 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glassDeep }}>
+        <NocturneIcon name="search" size={17} color={pal.textMuted} />
         <TextInput
           value={q}
           onChangeText={setQ}
           placeholder={bn ? 'নাম, নম্বর বা কথার বিষয় খুঁজুন…' : 'Search name, number or topic…'}
-          placeholderTextColor={colors.textMuted}
-          style={{ flex: 1, minWidth: 0, fontSize: 14.5, color: colors.textPrimary, paddingVertical: 6 }}
+          placeholderTextColor={pal.textMuted}
+          style={{ flex: 1, minWidth: 0, fontSize: 13.5, fontFamily: fonts.medium, color: pal.textPrimary, paddingVertical: 6 }}
         />
         {q ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'মুছুন' : 'Clear'} onPress={() => setQ('')} hitSlop={12} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginRight: -10 }}>
-            <AppIcon name="close-circle" size={18} color={colors.textMuted} />
+          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'মুছুন' : 'Clear'} onPress={() => setQ('')} hitSlop={12} style={{ width: 40, height: 40, alignItems: 'center', justifyContent: 'center', marginRight: -8 }}>
+            <NocturneIcon name="close" size={16} color={pal.textMuted} />
           </Pressable>
         ) : null}
-        <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: colors.surfaceMuted }}>
-          <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.textSecondary }}>
-            {bn ? `${num(total, true)} জন` : `${total}`}
-          </Text>
-        </View>
       </View>
-      {/* UX 2026-12-16: three everyday lists as one big segmented control; every other list
-          (held, drafts, family, business, failed, spam, done …) is one tap away under "আরও". */}
-      <View style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: 18, borderWidth: 1, borderColor: design.cardBorder, backgroundColor: colors.surface }}>
-        {MAIN_VIEWS.map((k) => {
-          const v = VIEWS.find((x) => x.key === k)!;
-          const active = view === k;
-          return (
-            <Pressable
-              key={k}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              onPress={() => pickView(k)}
-              style={({ pressed }) => [{ flex: 1, minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, backgroundColor: active ? colors.primary : 'transparent' }, pressed && { opacity: 0.7 }]}
-            >
-              <Text numberOfLines={1} style={{ fontSize: 15, fontWeight: active ? '800' : '600', color: active ? colors.onPrimary : colors.textPrimary }}>{bn ? v.bn : v.en}</Text>
-            </Pressable>
-          );
-        })}
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={bn ? 'আরও তালিকা' : 'More lists'}
-          onPress={() => setFilterSheet(true)}
-          style={({ pressed }) => [{ flex: 1, minHeight: 48, borderRadius: 14, flexDirection: 'row', gap: 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, backgroundColor: otherView ? colors.primary : 'transparent' }, pressed && { opacity: 0.7 }]}
-        >
-          <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 15, fontWeight: otherView ? '800' : '600', color: otherView ? colors.onPrimary : colors.textPrimary }}>
-            {otherView ? (bn ? otherView.bn : otherView.en) : (bn ? 'আরও' : 'More')}
-          </Text>
-          <AppIcon name="chevron-down" size={18} color={otherView ? colors.onPrimary : colors.textPrimary} />
-        </Pressable>
-      </View>
+      {/* HTML .chip-scroll: every list one tap away */}
+      <ChipScroll
+        items={VIEWS.map((v) => ({ key: v.key, label: bn ? v.bn : v.en }))}
+        value={view}
+        onChange={(k) => pickView(k)}
+      />
     </View>
   );
 
@@ -312,44 +270,6 @@ export default function InboxScreen() {
           }).catch((e: unknown) => showSnackbar(e instanceof Error ? e.message : '', 'danger'));
         }}
       />
-      <AppBottomSheet
-        visible={filterSheet}
-        onClose={() => setFilterSheet(false)}
-        title={bn ? 'কোন বার্তা দেখবেন?' : 'Which messages?'}
-        subtitle={bn ? 'একটি তালিকা বেছে নিন' : 'Choose one list'}
-      >
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {VIEWS.map((v) => {
-            const active = view === v.key;
-            return (
-              <Pressable
-                key={v.key}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                onPress={() => { pickView(v.key); setFilterSheet(false); }}
-                style={{
-                  width: '48%',
-                  paddingHorizontal: 12,
-                  paddingVertical: 10,
-                  minHeight: 52,
-                  borderRadius: 18,
-                  borderWidth: 1,
-                  borderColor: active ? colors.primary : colors.border,
-                  backgroundColor: active ? colors.primary : colors.surfaceMuted,
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <Text style={{ fontSize: 13, fontWeight: active ? '800' : '600', color: active ? colors.onPrimary : colors.textPrimary }}>
-                  {bn ? v.bn : v.en}
-                </Text>
-                {active ? <AppIcon name="check" size={16} color={colors.onPrimary} /> : null}
-              </Pressable>
-            );
-          })}
-        </View>
-      </AppBottomSheet>
 
       {/* Virtualised list: only rows on/near the screen render. Row 1 (search+
           filter) stays pinned while scrolling; the intro scrolls away. */}
@@ -373,7 +293,7 @@ export default function InboxScreen() {
         windowSize={7}
         ListFooterComponent={shown.length < total ? (
           <View style={{ paddingTop: 8 }}>
-            <AppButton variant="secondary" label={bn ? 'আরও দেখান' : 'Load more'} onPress={() => setPage((p) => p + 1)} />
+            <NocturneButton variant="secondary" label={bn ? 'আরও দেখান' : 'Load more'} onPress={() => setPage((p) => p + 1)} />
           </View>
         ) : null}
       />

@@ -72,7 +72,11 @@ def normalize_places(raw: Any) -> list[dict[str, Any]]:
         if key in seen:
             continue
         seen.add(key)
-        item = {"key": key, "label": label, "say": str(p.get("say") or "").strip()[:200] or "{owner} এখন " + label + "-এ আছেন।",
+        from app.assistant import privacy  # local: privacy imports nothing from here, keeps this module light
+
+        # A label that is a map code / coordinates is never spoken (owner 2026-12-17) — only a plain name like "অফিস".
+        auto_say = "{owner} এখন বাইরে আছেন।" if privacy.has_location(label) else "{owner} এখন " + label + "-এ আছেন।"
+        item = {"key": key, "label": label, "say": str(p.get("say") or "").strip()[:200] or auto_say,
                 "lat": lat, "lng": lng, "radius_m": max(50, min(radius, 20000))}
         if str(p.get("say_en") or "").strip():
             item["say_en"] = str(p["say_en"]).strip()[:200]
@@ -118,7 +122,7 @@ def context_block(now: datetime | None, status: dict[str, Any] | None) -> str:
     if active:
         lines.append(f"CURRENT STATUS (set by the owner or his schedule/place, reason: {status.get('source', '')}): {status['say']}")
         if status.get("source") == "place":
-            lines.append("The status above names where he is; you may mention that place.")
+            lines.append("The status above comes from where he is; say only what it says. NEVER write a map code, coordinates, a map link or an address.")
     else:
         lines.append("CURRENT STATUS: none. Do NOT say or imply the owner is sleeping, resting, busy, praying, in a meeting, travelling or at any place.")
     lines.append("RULES: match the tone to the time (calm and short late at night, a warm greeting in the morning, no 'good morning' at night or "

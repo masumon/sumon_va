@@ -5,100 +5,138 @@ import { usePathname, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useAppPreferences } from '../app/AppPreferences';
-import { formatBangladeshNumber } from '../i18n/date-time';
 import { va } from '../va/api';
 import { useLoad } from '../va/hooks';
-import { AppIcon } from './AppIcon';
+import { useShell } from '../va/shell';
 import { tapSelect } from './haptics';
-import { getWindowSizeClass, layout, spacing, typography, type AccentName } from '../theme';
+import { fonts, getWindowSizeClass, layout, type AccentName } from '../theme';
+import { CONTEXT_TOKENS, NOCTURNE_DARK, NOCTURNE_LIGHT } from '../theme/nocturne';
+import { NocturneIcon, type NocturneIconName } from './nocturne/NocturneIcons';
 
-/**
- * The bar's own contents, exported so nothing has to keep a second copy in step.
- * The layout and Page read this list to decide where the bar shows and how much
- * room content needs above it.
- */
-// হোম · ইনবক্স · [কথা বলুন] · কাজ · আরও — the approved demo bar. The centre item is not a
-// tab: it opens the voice conversation on the assistant screen (/f0?voice=1).
-export const primaryNavItems = [
-  { href: '/', icon: 'home-outline' as const, activeIcon: 'home' as const, tone: 'green' as AccentName, en: 'Home', bn: 'হোম', centre: false },
-  { href: '/inbox', icon: 'inbox-outline' as const, activeIcon: 'inbox' as const, tone: 'blue' as AccentName, en: 'Messages', bn: 'বার্তা', centre: false },
-  { href: '/f0', icon: 'microphone' as const, activeIcon: 'microphone' as const, tone: 'green' as AccentName, en: 'Talk', bn: 'কথা বলুন', centre: true },
-  { href: '/tasks', icon: 'checkbox-marked-circle-outline' as const, activeIcon: 'checkbox-marked-circle' as const, tone: 'orange' as AccentName, en: 'Tasks', bn: 'কাজ', centre: false },
-  { href: '/more', icon: 'dots-grid' as const, activeIcon: 'dots-grid' as const, tone: 'purple' as AccentName, en: 'More', bn: 'আরও', centre: false },
+/** All 10 core Nocturne pages where the Floating Orbital Bottom Dock stays visible (matching HTML 1:1). */
+export const NOCTURNE_DOCK_ROUTES = [
+  '/',
+  '/inbox',
+  '/f0',
+  '/shop',
+  '/profile',
+  '/tasks',
+  '/ai-audit',
+  '/simulate',
+  '/alerts',
+  '/settings',
+  '/more',
 ];
 
-/** Room content must keep above the bar: the bar itself plus the raised centre button. */
-export const NAV_BAR_HEIGHT = 104;
+/**
+ * 5-Tab Floating Orbital Bottom Dock (1:1 match to #mobile-bottom-nav, lines 422–437 & 1271–1281 of sumonix-ai-app-final.html):
+ * হোম · ইনবক্স · [✦ Central AI Orb] · ABO · কন্ট্রোল
+ */
+export const primaryNavItems: {
+  href: string;
+  nocturneIcon: NocturneIconName;
+  tone: AccentName;
+  en: string;
+  bn: string;
+  centre: boolean;
+  biz?: boolean;
+  controlSheet?: boolean;
+}[] = [
+  { href: '/', nocturneIcon: 'home', tone: 'green', en: 'Home', bn: 'হোম', centre: false },
+  { href: '/inbox', nocturneIcon: 'whatsapp', tone: 'green', en: 'Inbox', bn: 'ইনবক্স', centre: false },
+  { href: '/f0', nocturneIcon: 'ai', tone: 'green', en: 'AI', bn: 'AI', centre: true },
+  { href: '/shop', nocturneIcon: 'store', tone: 'orange', en: 'ABO', bn: 'ABO', centre: false, biz: true },
+  { href: '/more', nocturneIcon: 'grid', tone: 'blue', en: 'Control', bn: 'কন্ট্রোল', centre: false, controlSheet: true },
+];
+
+export const NAV_BAR_HEIGHT = 86;
 export const NAV_BAR_GAP = 12;
 
-const INACTIVE = '#C4DDCD';
+const CONTROL_PATHS = ['/profile', '/tasks', '/ai-audit', '/simulate', '/alerts', '/settings', '/more'];
 
 export function PrimaryNav() {
   const router = useRouter();
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { colors, language, design } = useAppPreferences();
+  const { language, themeMode } = useAppPreferences();
+  const openControl = useShell((s) => s.openControl);
   const navScale = Math.min(useContext(TextScaleContext), 1);
   const bn = language === 'bn';
-  // The bar lives outside every screen (root layout), so a screen-focus load never runs here:
-  // without `always` it showed no badges until some screen happened to fill the cache.
+  const dark = themeMode !== 'light';
+  const pal = dark ? NOCTURNE_DARK : NOCTURNE_LIGHT;
+
   const ov = useLoad(() => va.overview(), 'overview', 30000, { always: true });
-  const waitingCount = ov.data?.waiting ?? 0;
-  const openTasksCount = ov.data?.tasks_open ?? 0;
+  const unreadWa = ov.data?.waiting ?? 0;
+  const pendingAppr = (ov.data?.drafts ?? 0) + (ov.data?.urgent ?? 0);
   const expanded = getWindowSizeClass(width) === 'expanded';
 
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.host, expanded ? styles.hostExpanded : { paddingHorizontal: 14, paddingBottom: insets.bottom + NAV_BAR_GAP }]}
+      style={[
+        styles.host,
+        expanded ? styles.hostExpanded : { left: 12, right: 12, bottom: Math.max(12, insets.bottom + 8) },
+      ]}
     >
-      <LinearGradient
-        colors={[design.deepGreen2, design.deepGreen]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={[styles.bar, expanded && styles.barExpanded]}
+      <View
+        style={[
+          styles.dock,
+          {
+            backgroundColor: pal.glassDeep,
+            borderColor: pal.glassBorder,
+          },
+          expanded && styles.dockExpanded,
+        ]}
       >
         {primaryNavItems.map((item) => {
-          const active =
-            item.href === '/'
-              ? pathname === '/'
-              : item.href === '/more'
-                ? ['/more', '/channels', '/m/'].some((x) => pathname.startsWith(x))
-                : pathname.startsWith(item.href);
-          const label = bn ? item.bn : item.en;
-          const badgeCount = item.href === '/inbox' ? waitingCount : item.href === '/tasks' ? openTasksCount : 0;
+          const active = item.centre
+            ? pathname.startsWith('/f0')
+            : item.controlSheet
+              ? CONTROL_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`))
+              : item.href === '/'
+                ? pathname === '/'
+                : pathname.startsWith(item.href) || (item.biz && (pathname.startsWith('/coex') || pathname.startsWith('/report')));
 
           if (item.centre) {
             return (
               <Pressable
-                key={item.href}
+                key="orb-ai"
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
-                accessibilityLabel={bn ? 'সহকারীর সঙ্গে কথা বলুন' : 'Talk to the assistant'}
-                hitSlop={6}
+                accessibilityLabel={bn ? 'সিলেটি AI ও Live Voice' : 'Sylheti AI & Live Voice'}
+                hitSlop={8}
                 onPress={() => {
                   tapSelect();
-                  // Already on the assistant screen: push would stack another /f0
-                  // on top of this one on every tap (Back then needs one press per
-                  // tap just to leave). Replace re-opens the voice conversation in
-                  // a fresh /f0 instead, without growing the stack.
-                  if (pathname === '/f0') router.replace('/f0?voice=1' as never);
-                  else router.push('/f0?voice=1' as never);
+                  if (pathname === '/f0') router.replace('/f0' as never);
+                  else router.push('/f0' as never);
                 }}
-                style={({ pressed }) => [styles.centreWrap, expanded && styles.centreWrapExpanded, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.orbOuter,
+                  { shadowColor: '#10B981', borderColor: pal.bgCanvas1 },
+                  pressed && { transform: [{ translateY: -13 }, { scale: 0.94 }] },
+                ]}
               >
-                <View style={[styles.centre, { backgroundColor: design.lime, borderColor: colors.background }, expanded && styles.centreExpanded]}>
-                  <AppIcon name="microphone" size={25} color={design.limeInk} />
-                  <TextScaleContext.Provider value={navScale}>
-                    <Text numberOfLines={1} maxFontSizeMultiplier={1.15} style={[styles.centreLabel, { color: design.limeInk }]}>
-                      {label}
-                    </Text>
-                  </TextScaleContext.Provider>
-                </View>
+                <LinearGradient
+                  colors={['#10B981', '#0E7490', '#F59E0B']}
+                  locations={[0, 0.55, 1]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={styles.orbGrad}
+                >
+                  <NocturneIcon name="ai" size={24} color="#FFFFFF" />
+                </LinearGradient>
               </Pressable>
             );
           }
+
+          const label = bn ? item.bn : item.en;
+          const badgeCount = item.href === '/' ? pendingAppr : item.href === '/inbox' ? unreadWa : 0;
+          const isGoldPip = item.href === '/';
+          const activeBg = item.biz ? CONTEXT_TOKENS.gold.soft : CONTEXT_TOKENS.emerald.soft;
+          const activeFg = item.biz
+            ? (dark ? CONTEXT_TOKENS.gold.hi : CONTEXT_TOKENS.gold.base)
+            : (dark ? CONTEXT_TOKENS.emerald.hi : CONTEXT_TOKENS.emerald.base);
 
           return (
             <Pressable
@@ -108,91 +146,113 @@ export function PrimaryNav() {
               accessibilityLabel={label}
               hitSlop={6}
               onPress={() => {
-                if (!active) {
-                  tapSelect();
+                tapSelect();
+                if (item.controlSheet) {
+                  openControl();
+                  return;
+                }
+                if (pathname !== item.href) {
                   router.replace(item.href as never);
                 }
               }}
-              style={({ pressed }) => [styles.item, expanded && styles.itemExpanded, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.navBtn,
+                active && { backgroundColor: activeBg },
+                pressed && { opacity: 0.85 },
+              ]}
             >
-              <AppIcon name={active ? item.activeIcon : item.icon} size={23} color={active ? design.lime : INACTIVE} />
-              {badgeCount > 0 ? (
-                <View style={styles.navBadge}>
-                  <Text style={styles.navBadgeText}>
-                    {badgeCount > 99 ? (bn ? '৯৯+' : '99+') : formatBangladeshNumber(badgeCount, language)}
-                  </Text>
-                </View>
-              ) : null}
+              <NocturneIcon name={item.nocturneIcon} size={19} color={active ? activeFg : pal.textSecondary} />
               <TextScaleContext.Provider value={navScale}>
                 <Text
                   numberOfLines={1}
-                  adjustsFontSizeToFit
-                  minimumFontScale={0.85}
-                  maxFontSizeMultiplier={1.3}
-                  style={[styles.label, { color: active ? design.lime : INACTIVE, fontFamily: active ? typography.label.fontFamily : typography.caption.fontFamily }]}
+                  maxFontSizeMultiplier={1.15}
+                  style={[styles.navLbl, { color: active ? activeFg : pal.textSecondary }]}
                 >
                   {label}
                 </Text>
               </TextScaleContext.Provider>
+              {badgeCount > 0 ? (
+                <View
+                  style={[
+                    styles.pip,
+                    {
+                      backgroundColor: isGoldPip ? '#F59E0B' : '#EF4444',
+                      borderColor: pal.bgCanvas1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.pipTxt, { color: isGoldPip ? '#060B14' : '#FFFFFF' }]} maxFontSizeMultiplier={1}>
+                    {badgeCount > 99 ? '99+' : String(badgeCount)}
+                  </Text>
+                </View>
+              ) : null}
             </Pressable>
           );
         })}
-      </LinearGradient>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  host: { position: 'absolute', left: 0, right: 0, bottom: 0, zIndex: 40 },
-  hostExpanded: { top: 0, right: undefined, width: layout.expandedNavWidth, bottom: 0, padding: spacing.sm },
-  bar: {
+  host: { position: 'absolute', zIndex: 250 },
+  hostExpanded: { top: 0, left: 0, width: layout.expandedNavWidth, bottom: 0, padding: 8 },
+  dock: {
+    height: 62,
+    borderRadius: 24,
+    paddingHorizontal: 8,
+    borderWidth: 1,
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    borderRadius: 32,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    shadowColor: '#052E25',
-    shadowOpacity: 0.4,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 10 },
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    shadowColor: '#000000',
+    shadowOpacity: 0.48,
+    shadowRadius: 22,
+    shadowOffset: { width: 0, height: 12 },
     elevation: 12,
   },
-  barExpanded: { flex: 1, flexDirection: 'column', alignItems: 'stretch', justifyContent: 'center', borderRadius: 28, paddingVertical: spacing.lg, gap: spacing.xs },
-  item: { flex: 1, minHeight: 56, alignItems: 'center', justifyContent: 'center', borderRadius: 22, gap: 3, paddingHorizontal: 2 },
-  itemExpanded: { flex: 0, minHeight: 64, width: '100%' },
-  centreWrap: { width: 76, alignItems: 'center', justifyContent: 'flex-end' },
-  centreWrapExpanded: { width: '100%', paddingVertical: spacing.sm },
-  centre: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    borderWidth: 5,
+  dockExpanded: { flex: 1, height: undefined, flexDirection: 'column', justifyContent: 'center', gap: 14 },
+  navBtn: {
+    minWidth: 56,
+    minHeight: 44,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 1,
-    marginTop: -32,
-    shadowColor: '#000000',
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 10,
+    gap: 2,
+    paddingHorizontal: 6,
+    position: 'relative',
   },
-  centreExpanded: { marginTop: 0 },
-  centreLabel: { fontSize: 11, lineHeight: 14, fontWeight: '800', fontFamily: typography.label.fontFamily },
-  pressed: { opacity: 0.72 },
-  navBadge: {
+  navLbl: { fontSize: 10, lineHeight: 13, fontFamily: fonts.bold },
+  orbOuter: {
+    width: 60,
+    height: 60,
+    borderRadius: 22,
+    borderWidth: 3,
+    transform: [{ translateY: -16 }],
+    shadowOpacity: 0.45,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 14,
+  },
+  orbGrad: {
+    flex: 1,
+    borderRadius: 19,
+    borderWidth: 1.5,
+    borderColor: 'rgba(251, 191, 36, 0.52)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pip: {
     position: 'absolute',
     top: 2,
-    right: '50%',
-    marginRight: -26,
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
-    paddingHorizontal: 5,
-    backgroundColor: '#E5484D',
+    right: 6,
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 3.5,
+    borderRadius: 99,
+    borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  navBadgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  label: { ...typography.caption, fontSize: 12.5, lineHeight: 16, maxWidth: 88, textAlign: 'center', fontWeight: '700' },
+  pipTxt: { fontSize: 9.5, lineHeight: 12, fontFamily: fonts.bold },
 });

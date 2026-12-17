@@ -78,7 +78,7 @@ def test_missed_call_tactical_reply_for_business_and_vip_with_context():
     d = brain.Decision(priority=2, lang="bn")
     assert cc.apply(d, ins, c, contact=who, status=brain.current_status(c, NOW))
     assert d.reply is not None
-    assert "কলটি এসেছে" in d.reply and "মিটিংয়ে" in d.reply and "কাজের বিষয়টি" in d.reply
+    assert "ব্যস্ততার কারণে" in d.reply and "মিটিংয়ে" in d.reply and "কাজের বিষয়টি" in d.reply
     assert any("কলব্যাক" in t["title"] for t in d.tasks)
 
 
@@ -96,7 +96,7 @@ def test_missed_call_stranger_first_silent_second_tactical_inquiry():
     ins2 = cc.analyze(c, stranger, [call1], [], NOW, 5)
     d2 = brain.Decision(priority=5, lang="bn")
     cc.apply(d2, ins2, c, contact=stranger)
-    assert d2.reply is not None and "কে বলছেন" in d2.reply
+    assert d2.reply is not None and "কী প্রয়োজন" in d2.reply
     assert any("কলব্যাক" in t["title"] for t in d2.tasks)
 
 

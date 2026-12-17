@@ -24,16 +24,16 @@ export default function MoreScreen() {
         accessibilityRole="button"
         accessibilityLabel={bn ? 'আমার অবস্থা ও নিয়ম খুলুন' : 'Open my status and rules'}
         onPress={() => router.push('/rules' as never)}
-        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 26, backgroundColor: '#073B2E' }, pressed && { opacity: 0.9 }]}
+        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 26, backgroundColor: '#0A1522', borderWidth: 1, borderColor: 'rgba(52, 211, 153, 0.35)' }, pressed && { opacity: 0.9 }]}
       >
-        <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: '#C8F169', alignItems: 'center', justifyContent: 'center' }}>
-          <AppIcon name="robot-outline" size={26} color="#073B2E" />
+        <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: '#10B981', alignItems: 'center', justifyContent: 'center' }}>
+          <AppIcon name="robot-outline" size={26} color="#FFFFFF" />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={{ fontWeight: '800', fontSize: 16, color: '#FFFFFF' }}>{bn ? 'আমার অবস্থা ও নিয়ম' : 'My status & rules'}</Text>
           <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>{bn ? 'সহকারী চালু বা বন্ধ, কখন নিজে উত্তর দেবে' : 'Assistant on/off, when it replies itself'}</Text>
         </View>
-        <AppIcon name="chevron-right" size={22} color="#C8F169" />
+        <AppIcon name="chevron-right" size={22} color="#34D399" />
       </Pressable>
       <Pressable
         accessibilityRole="button"

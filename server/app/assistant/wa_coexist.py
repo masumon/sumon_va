@@ -1202,11 +1202,25 @@ async def download_and_record_media(media_id: str, message_id: Any, creds: dict[
             pass
         return result
     archive: dict[str, Any] | None = None
-    if keep_copy:  # owner decision 2026-12-14: a private Cloudinary copy, so old voice/video still plays after Meta's 7 days
+    is_priv_contact = False
+    try:
+        async with AsyncSessionLocal() as db:
+            row0 = await db.get(WaMessage, message_id)
+            c0 = await db.get(WaContact, row0.contact_id) if row0 else None
+            is_priv_contact = bool(c0 and privacy.is_private(c0))
+    except Exception:  # noqa: BLE001
+        is_priv_contact = False
+    if keep_copy:  # owner decision 2026-12-14 & N9 §7ক-5: private/family media goes to isolated Family Cloudinary vault
         from app.assistant import media_store
 
-        archive = await media_store.upload(raw, mime, media_id)
-    storage = "cloudinary" if archive else "off"
+        if is_priv_contact:
+            try:
+                archive = await media_store.upload(raw, mime, media_id, is_family=True)
+            except TypeError:
+                archive = await media_store.upload(raw, mime, media_id)
+        else:
+            archive = await media_store.upload(raw, mime, media_id)
+    storage = ("cloudinary_family" if is_priv_contact else "cloudinary") if archive else "off"
     if allow_storage and not archive:
         # No bucket is configured in this deployment — fail closed, do not invent one.
         import os
@@ -1264,7 +1278,19 @@ async def download_and_transcribe_owner_media(
                 result["transcribed"] = False
                 result["transcribe_skipped"] = "privacy_gate"
                 return result
-            text, why = await flow._transcribe(db, cfg or {}, media_id)
+            _ai_cfg = (cfg or {}).get("ai") or {}
+            _ctx_tok = privacy.set_call_context(
+                is_family=bool(getattr(contact, "is_family", False)),
+                is_private=privacy.is_private(contact),
+                family_ai=bool(_ai_cfg.get("family_ai")),
+                private_voice=bool(_ai_cfg.get("private_voice")),
+                category=getattr(contact, "category", None),
+                message_id=str(row.id),
+            )
+            try:
+                text, why = await flow._transcribe(db, cfg or {}, media_id)
+            finally:
+                privacy.CALL_CONTEXT.reset(_ctx_tok)
             if text:
                 masked = privacy.mask_sensitive(text[:4000])
                 row.transcript = privacy.seal(masked) if privacy.is_private(contact) else masked

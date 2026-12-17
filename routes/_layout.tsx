@@ -7,14 +7,14 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import * as SplashScreen from 'expo-splash-screen';
 import { allowScreenCaptureAsync, preventScreenCaptureAsync } from 'expo-screen-capture';
 // One file per weight, from its own folder: the packages' index would pull every weight into the APK.
-import { NotoSansBengali_400Regular } from '@expo-google-fonts/noto-sans-bengali/400Regular';
-import { NotoSansBengali_500Medium } from '@expo-google-fonts/noto-sans-bengali/500Medium';
-import { NotoSansBengali_600SemiBold } from '@expo-google-fonts/noto-sans-bengali/600SemiBold';
-import { NotoSansBengali_700Bold } from '@expo-google-fonts/noto-sans-bengali/700Bold';
-import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
-import { Inter_500Medium } from '@expo-google-fonts/inter/500Medium';
-import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
-import { Inter_700Bold } from '@expo-google-fonts/inter/700Bold';
+import { HindSiliguri_400Regular } from '@expo-google-fonts/hind-siliguri/400Regular';
+import { HindSiliguri_500Medium } from '@expo-google-fonts/hind-siliguri/500Medium';
+import { HindSiliguri_600SemiBold } from '@expo-google-fonts/hind-siliguri/600SemiBold';
+import { HindSiliguri_700Bold } from '@expo-google-fonts/hind-siliguri/700Bold';
+import { NotoSerifBengali_500Medium } from '@expo-google-fonts/noto-serif-bengali/500Medium';
+import { NotoSerifBengali_600SemiBold } from '@expo-google-fonts/noto-serif-bengali/600SemiBold';
+import { NotoSerifBengali_700Bold } from '@expo-google-fonts/noto-serif-bengali/700Bold';
+import { NotoSerifBengali_800ExtraBold } from '@expo-google-fonts/noto-serif-bengali/800ExtraBold';
 import { AppProviders } from '../src/app/AppProviders';
 import { useAppPreferences } from '../src/app/AppPreferences';
 import { AppErrorBoundary } from '../src/ui/AppErrorBoundary';
@@ -27,6 +27,7 @@ import { AppHeader } from '../src/va/AppHeader';
 import { Drawer } from '../src/va/Drawer';
 import { HealthBanner } from '../src/va/HealthBanner';
 import { AutoSync } from '../src/va/AutoSync';
+import { NocturneOverlays } from '../src/va/NocturneOverlays';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -93,6 +94,8 @@ function AppNavigator() {
       </KeyboardAvoidingView>
       {showNav ? <PrimaryNav /> : null}
       {signedIn ? <Drawer /> : null}
+      {/* Search, guide, control sheet, 4-step setup, secure sign-out, heads-up banner (design handbook §10–14). */}
+      <NocturneOverlays signedIn={signedIn} />
       <LockGate>{null}</LockGate>
     </SafeAreaView>
   );
@@ -100,8 +103,9 @@ function AppNavigator() {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    NotoSansBengali_400Regular, NotoSansBengali_500Medium, NotoSansBengali_600SemiBold, NotoSansBengali_700Bold,
-    Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold,
+    // Nocturne type: Hind Siliguri for every UI text, Noto Serif Bengali for titles (design handbook §04).
+    HindSiliguri_400Regular, HindSiliguri_500Medium, HindSiliguri_600SemiBold, HindSiliguri_700Bold,
+    NotoSerifBengali_500Medium, NotoSerifBengali_600SemiBold, NotoSerifBengali_700Bold, NotoSerifBengali_800ExtraBold,
   });
   // Never let a slow or failed font load trap the app on a blank splash.
   const [fontTimedOut, setFontTimedOut] = useState(false);

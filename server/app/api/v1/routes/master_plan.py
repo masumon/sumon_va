@@ -140,14 +140,35 @@ async def sent_audit(days: int = Query(default=7, ge=1, le=90),
         .where(*where)
         .order_by(WaMessage.created_at.desc()).limit(200))).all()
     real_total = int((await db.execute(select(func.count()).select_from(WaMessage).where(*where))).scalar() or 0)
-    items, counts = [], {}
+    items, counts, by_path = [], {}, {}
     for m, c in rows:
         counts[m.status] = counts.get(m.status, 0) + 1
+        path = send_path(m)
+        by_path[path] = by_path.get(path, 0) + 1
         body_plain = privacy.unseal(m.body or "")
-        items.append({"to": c.name or c.phone or "", "channel": m.channel, "status": m.status,
+        items.append({"to": c.name or c.phone or "", "channel": m.channel, "status": m.status, "path": path,
+                      "dup_skipped": bool((m.meta or {}).get("dup_of_recent")),
                       "at": m.created_at.isoformat() if m.created_at else "",
                       "preview": body_plain[:90], "cost_taka": 0})
-    return ApiResponse(data={"days": days, "counts": counts, "total": real_total, "shown": len(items), "items": items})
+    return ApiResponse(data={"days": days, "counts": counts, "by_path": by_path, "total": real_total, "shown": len(items), "items": items})
+
+
+def send_path(m: object) -> str:
+    """N5 single send ledger: which road one outgoing message took (or is taking).
+    business = WhatsApp Business through the server · phone = the phone's own app (24-hour fallback,
+    or a device channel like SMS) · other = Telegram / e-mail · none = not sent (draft, held, skipped)."""
+    meta = getattr(m, "meta", None) or {}
+    status = getattr(m, "status", "") or ""
+    if meta.get("phone_fallback") or (getattr(m, "delivery", "") or "") == "device":
+        return "phone" if status not in ("draft", "skipped", "cancelled") else "none"
+    if status in ("draft", "skipped", "cancelled", "failed"):
+        return "none"
+    ch = (getattr(m, "channel", "") or "whatsapp").lower()
+    if ch == "whatsapp":
+        return "business"
+    if ch in ("sms", "notif"):  # both go out through the phone itself
+        return "phone"
+    return "other"
 
 
 @router.get("/admin/wa/master-plan/call-log", response_model=ApiResponse)

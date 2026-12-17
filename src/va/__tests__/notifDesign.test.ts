@@ -29,7 +29,7 @@ describe('notification design সত্যিই ফোনে দেখা য�
   test('app.json-এ notification icon/color ঘোষণা আছে (prebuild-এ হারাবে না)', () => {
     const app = JSON.parse(read('app.json'));
     expect(app.expo.notification.icon).toBe('./assets/notification-icon.png');
-    expect(app.expo.notification.color).toBe('#0E7C5B');
+    expect(app.expo.notification.color).toBe('#10B981');
     expect(existsSync(join(root, 'assets/notification-icon.png'))).toBe(true);
   });
 

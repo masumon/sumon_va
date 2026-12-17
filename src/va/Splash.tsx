@@ -1,104 +1,144 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import Svg, { Defs, LinearGradient as SvgGrad, Path, Rect, Stop } from 'react-native-svg';
-import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
-import { num } from './bd';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
+import { fonts } from '../theme';
 
-const SPLASH_DURATION_MS = 2000;
+const LOGO = require('../../assets/icon.png');
+
+const STAGES: [number, string][] = [
+  [28, 'সিলেটি Language Core চালু হচ্ছে...'],
+  [58, 'Meta Coexistence Connector যাচাই হচ্ছে...'],
+  [86, 'Personal ও ABO Context পৃথকীকরণ সম্পন্ন...'],
+  [100, 'SUMONIX AI প্রস্তুত!'],
+];
 
 /**
- * Lightweight, self-contained opening screen with crisp inline vector mark.
- * Sits outside app providers so nothing can trap it, and shows a smooth progress bar.
+ * 1:1 Nocturne Animated Splash Screen from sumonix-ai-app-final.html (#splash-screen, lines 532–549 & 978–1000).
+ * Keeps the original BrandMark logo (`assets/icon.png`) inside dual counter-rotating orbital rings.
  */
 export function Splash({ onFinish }: { onFinish: () => void }) {
   const reduce = useReducedMotion();
-  const insets = useSafeAreaInsets();
-  const scale = useSharedValue(reduce ? 1 : 0.86);
-  const lift = useSharedValue(reduce ? 1 : 0);
-  const progress = useSharedValue(0);
-  // Countdown starts from the real duration, so the spoken number is never longer than the splash itself.
-  const splashMs = reduce ? 1200 : SPLASH_DURATION_MS;
-  const [secsLeft, setSecsLeft] = useState(() => Math.round(splashMs / 1000));
+  const spin1 = useSharedValue(0);
+  const spin2 = useSharedValue(0);
+  const floatY = useSharedValue(0);
+  const [stageIdx, setStageIdx] = useState(0);
 
   useEffect(() => {
-    const dur = splashMs;
-    scale.value = withTiming(1, { duration: 700, easing: Easing.out(Easing.cubic) });
-    lift.value = withDelay(300, withTiming(1, { duration: 500 }));
-    progress.value = withTiming(1, { duration: dur, easing: Easing.linear });
-    const iv = setInterval(() => {
-      setSecsLeft((s) => (s > 1 ? s - 1 : 0));
-    }, 1000);
-    const t = setTimeout(onFinish, dur);
-    return () => {
-      clearTimeout(t);
-      clearInterval(iv);
-    };
-  }, [onFinish, reduce, scale, lift, progress, splashMs]);
+    if (!reduce) {
+      spin1.value = withRepeat(withTiming(360, { duration: 2400, easing: Easing.linear }), -1, false);
+      spin2.value = withRepeat(withTiming(-360, { duration: 3000, easing: Easing.linear }), -1, false);
+      floatY.value = withRepeat(
+        withSequence(
+          withTiming(-4, { duration: 1300, easing: Easing.inOut(Easing.ease) }),
+          withTiming(0, { duration: 1300, easing: Easing.inOut(Easing.ease) }),
+        ),
+        -1,
+        false,
+      );
+    }
 
-  const markStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }], opacity: 0.25 + 0.75 * scale.value }));
-  const footStyle = useAnimatedStyle(() => ({ opacity: lift.value }));
-  const barStyle = useAnimatedStyle(() => ({ width: `${Math.round(progress.value * 100)}%` }));
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    STAGES.forEach((_, i) => {
+      timers.push(setTimeout(() => setStageIdx(i), 120 + i * 380));
+    });
+    timers.push(setTimeout(onFinish, reduce ? 1000 : 1950));
+    return () => timers.forEach(clearTimeout);
+  }, [floatY, onFinish, reduce, spin1, spin2]);
+
+  const ring1Style = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin1.value}deg` }] }));
+  const ring2Style = useAnimatedStyle(() => ({ transform: [{ rotate: `${spin2.value}deg` }] }));
+  const logoStyle = useAnimatedStyle(() => ({ transform: [{ translateY: floatY.value }] }));
+
+  const current = STAGES[stageIdx] ?? STAGES[0]!;
 
   return (
-    // No pointerEvents="none": taps must not reach the app underneath while the splash is up.
-    <View style={StyleSheet.absoluteFill}>
-      {/* Top stop equals the native splash background (#073B2E in app.json / colors.xml),
-          so the native-to-JS splash handoff has no colour jump. */}
-      <LinearGradient colors={['#073B2E', '#063326', '#04271E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.fill}>
-        <View style={styles.center}>
-          <Animated.View style={[styles.mark, markStyle]}>
-            <View style={styles.logoCard}>
-              <Svg width={68} height={68} viewBox="0 0 64 64" fill="none">
-                <Defs>
-                  <SvgGrad id="lg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
-                    <Stop offset="0" stopColor="#C8F169" />
-                    <Stop offset="1" stopColor="#8FD14F" />
-                  </SvgGrad>
-                </Defs>
-                <Rect x="6" y="8" width="52" height="44" rx="16" fill="url(#lg)" fillOpacity={0.22} stroke="url(#lg)" strokeWidth={2.5} />
-                <Path d="M22 28C22 23.5 25.5 20 30 20H34C38.5 20 42 23.5 42 28C42 32.5 38.5 36 34 36H26L19 42V32" stroke="#FFFFFF" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
-                <Path d="M47 13L48.6 16.4L52 18L48.6 19.6L47 23L45.4 19.6L42 18L45.4 16.4L47 13Z" fill="#C8F169" />
-              </Svg>
-            </View>
-            <Text style={styles.name}>সুমনের ভার্চুয়াল সহকারী</Text>
-            <Text style={styles.tag}>সব বার্তা, কল ও কাজ — এক জায়গায়</Text>
-            <View style={styles.barTrack}>
-              <Animated.View style={[styles.barFill, barStyle]} />
-            </View>
-            <Text style={styles.timer}>{secsLeft > 0 ? `প্রস্তুত হচ্ছে... ${num(secsLeft, true)} সেকেন্ড` : 'প্রস্তুত ✓'}</Text>
+    <View style={StyleSheet.absoluteFill} accessibilityRole="progressbar" accessibilityLabel="Loading SUMONIX AI">
+      <LinearGradient colors={['#040810', '#091321', '#061818']} locations={[0, 0.55, 1]} style={styles.fill}>
+        <View style={styles.stage}>
+          <Animated.View style={[styles.ring1, ring1Style]} />
+          <Animated.View style={[styles.ring2, ring2Style]} />
+          <Animated.View style={[styles.logoBox, logoStyle]}>
+            <Image source={LOGO} resizeMode="contain" fadeDuration={0} style={styles.logoImg} />
           </Animated.View>
         </View>
-        {/* Footer clears the gesture bar on edge-to-edge phones; never less than the old 44. */}
-        <Animated.View style={[styles.foot, { paddingBottom: Math.max(44, insets.bottom + 24) }, footStyle]}>
-          <Text style={styles.powered}>Powered by <Text style={styles.poweredBold}>ABO ENTERPRISE</Text></Text>
-        </Animated.View>
+
+        <Text style={styles.title}>SUMONIX AI</Text>
+        <Text style={styles.subtitle}>SYLHETI AUTONOMOUS PERSONAL & ABO AGENT</Text>
+
+        <View style={styles.progTrack}>
+          <LinearGradient
+            colors={['#F59E0B', '#34D399']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={[styles.progFill, { width: `${current[0]}%` }]}
+          />
+        </View>
+        <Text style={styles.statusTxt}>{current[1]}</Text>
+
+        <Pressable accessibilityRole="button" onPress={onFinish} style={({ pressed }) => [styles.skipBtn, pressed && { opacity: 0.8 }]}>
+          <Text style={styles.skipTxt}>সরাসরি প্রবেশ →</Text>
+        </Pressable>
       </LinearGradient>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
-  mark: { alignItems: 'center', gap: 10 },
-  logoCard: {
-    width: 104,
-    height: 104,
-    borderRadius: 32,
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.28)',
+  fill: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  stage: { width: 142, height: 142, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
+  ring1: {
+    position: 'absolute',
+    width: 142,
+    height: 142,
+    borderRadius: 71,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    borderTopColor: '#34D399',
+    borderRightColor: 'rgba(52, 211, 153, 0.35)',
+  },
+  ring2: {
+    position: 'absolute',
+    width: 114,
+    height: 114,
+    borderRadius: 57,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    borderBottomColor: '#FBBF24',
+    borderLeftColor: 'rgba(251, 191, 36, 0.35)',
+  },
+  logoBox: {
+    width: 78,
+    height: 78,
+    borderRadius: 24,
+    backgroundColor: 'rgba(16, 185, 129, 0.20)',
+    borderWidth: 1,
+    borderColor: 'rgba(52, 211, 153, 0.42)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  name: { color: '#FFFFFF', fontSize: 24, fontWeight: '700', textAlign: 'center', marginTop: 8, fontFamily: 'NotoSansBengali_700Bold' },
-  tag: { color: '#D7ECDD', fontSize: 14.5, textAlign: 'center', fontFamily: 'NotoSansBengali_400Regular' },
-  barTrack: { width: 190, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,255,255,0.2)', overflow: 'hidden', marginTop: 8 },
-  barFill: { height: '100%', backgroundColor: '#C8F169', borderRadius: 3 },
-  timer: { color: 'rgba(255,255,255,0.72)', fontSize: 11.5, fontFamily: 'NotoSansBengali_400Regular' },
-  foot: { paddingBottom: 44, alignItems: 'center' },
-  powered: { color: 'rgba(255,255,255,0.72)', fontSize: 12, letterSpacing: 0.4 },
-  poweredBold: { color: '#FFFFFF', fontWeight: '700' },
+  logoImg: { width: 58, height: 58, borderRadius: 16 },
+  title: { color: '#F8FAFC', fontSize: 24, fontFamily: fonts.displayExtraBold, letterSpacing: 1.4 },
+  subtitle: { color: '#34D399', fontSize: 11, fontFamily: fonts.bold, letterSpacing: 0.9, marginTop: 3, textAlign: 'center' },
+  progTrack: { width: 200, height: 4, borderRadius: 99, backgroundColor: 'rgba(148, 163, 184, 0.24)', overflow: 'hidden', marginTop: 18 },
+  progFill: { height: '100%' },
+  statusTxt: { color: '#CBD5E1', fontSize: 11.5, fontFamily: fonts.medium, marginTop: 9, textAlign: 'center' },
+  skipBtn: {
+    marginTop: 18,
+    paddingVertical: 7,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    backgroundColor: 'rgba(17, 27, 41, 0.68)',
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.24)',
+  },
+  skipTxt: { color: '#F8FAFC', fontSize: 12, fontFamily: fonts.bold },
 });

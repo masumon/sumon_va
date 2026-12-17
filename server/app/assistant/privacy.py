@@ -215,6 +215,31 @@ import contextvars
 
 # Names of the people in the conversation being processed (set by wa_flow._process); masked like numbers before an AI call.
 NAMES: contextvars.ContextVar[tuple[str, ...]] = contextvars.ContextVar("va_mask_names", default=())
+# N9 privacy floor: request/task-scoped contact privacy context so no inner helper can ever call ai_hub.run without `is_family`.
+CALL_CONTEXT: contextvars.ContextVar[dict[str, Any]] = contextvars.ContextVar("va_privacy_call_ctx", default={})
+
+
+def set_call_context(
+    *,
+    is_family: bool = False,
+    is_private: bool = False,
+    family_ai: bool = False,
+    private_voice: bool = False,
+    category: str | None = None,
+    message_id: str | None = None,
+) -> contextvars.Token[dict[str, Any]]:
+    return CALL_CONTEXT.set({
+        "is_family": bool(is_family),
+        "is_private": bool(is_private or is_family or (category == "personal")),
+        "family_ai": bool(family_ai),
+        "private_voice": bool(private_voice),
+        "category": category,
+        "message_id": message_id,
+    })
+
+
+def current_call_context() -> dict[str, Any]:
+    return dict(CALL_CONTEXT.get() or {})
 
 
 def pseudonymize(text: str | None, names: tuple[str, ...] | None = None) -> tuple[str, dict[str, str]]:
@@ -259,16 +284,54 @@ def restore(text: str | None, mapping: dict[str, str]) -> str:
     return out
 
 
+# Owner decision 2026-12-17: the owner's whereabouts (map plus-codes, coordinates, map links) never
+# leave in a reply — not to ads, not to strangers, not to anyone. A saved place may only be
+# mentioned in words the owner wrote himself (the place's own "say" text).
+_PLUS_CODE = re.compile(r"(?<![A-Za-z0-9])[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3}(?![A-Za-z0-9])", re.I)
+_LATLNG = re.compile(r"-?\d{1,2}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}")
+_MAP_LINK = re.compile(r"https?://(?:www\.)?(?:maps\.google\.[a-z.]+|google\.[a-z.]+/maps|goo\.gl/maps|maps\.app\.goo\.gl|plus\.codes)\S*", re.I)
+_AT_PLACE_EN = re.compile(r"\bis at (?:<LOC>\s*)+(right now|now)?", re.I)
+
+
+def has_location(text: str | None) -> bool:
+    t = text or ""
+    return bool(_PLUS_CODE.search(t) or _LATLNG.search(t) or _MAP_LINK.search(t))
+
+
+def strip_location(text: str | None) -> str:
+    """Remove the owner's exact location (plus-code, coordinates, map link) from outgoing text.
+    "X is at R5W7+8PP right now" becomes "X is out right now"; anything else just loses the code."""
+    if not text or not has_location(text):
+        return text or ""
+    out = _MAP_LINK.sub("<LOC>", text)
+    out = _LATLNG.sub("<LOC>", out)
+    out = _PLUS_CODE.sub("<LOC>", out)
+    out = _AT_PLACE_EN.sub(lambda m: "is out " + (m.group(1) or "right now"), out)
+    out = re.sub(r"\s*(?:এ|তে|-এ)?\s*<LOC>\s*", " ", out)
+    return re.sub(r"[ \t]{2,}", " ", out).replace(" .", ".").replace(" ,", ",").strip()
+
+
 def mask_sensitive(text: str | None) -> str:
-    """For transcripts of voice notes (owner decision 2026-12-16): hide one-time codes/PINs/passwords, and show
-    card / NID / bank-account numbers only by their last 4 digits — the meaning stays, the secret does not."""
+    """For transcripts & descriptions of voice/photos (owner decision 2026-12-16 & N9 §7ক-5): hide one-time
+    codes/PINs/passwords, and show card / NID / passport / bank-account numbers only by their last 3-4 digits —
+    the meaning stays, the secret does not."""
     if not text:
         return text or ""
-    out, _ = mask_secrets(text)
-    safe, mapping = tokenize_structured(out)
+    safe, mapping = tokenize_structured(text)
+    pass_map: dict[str, str] = {}
+    if _ID_DOC_WORDS.search(safe):
+        def _take_pass(m: re.Match[str]) -> str:
+            tok = f"<PII_PASS_{len(pass_map) + 1}>"
+            pass_map[tok] = m.group(0)
+            return tok
+
+        safe = _PASSPORT_NO.sub(_take_pass, safe)
+    safe, _ = mask_secrets(safe)
     for token, original in mapping.items():
         digits = re.sub(r"\D", "", original.translate(str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")))
         safe = safe.replace(token, "••••" + digits[-4:] if len(digits) >= 4 else MASK)
+    for token, original in pass_map.items():
+        safe = safe.replace(token, "••••" + original[-3:] if len(original) >= 4 else MASK)
     return safe
 
 

@@ -85,8 +85,8 @@ export default function RulesScreen() {
           >
             {stopped ? (
               <Pressable accessibilityRole="button" onPress={() => router.push('/master-plan' as never)}
-                style={({ pressed }) => [{ minHeight: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#C8F169' }, pressed && { opacity: 0.85 }]}>
-                <Text style={{ fontSize: 15, fontWeight: '800', color: '#073B2E' }}>{bn ? '▶ আবার চালান' : '▶ Resume'}</Text>
+                style={({ pressed }) => [{ minHeight: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#10B981' }, pressed && { opacity: 0.85 }]}>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#060B14' }}>{bn ? '▶ আবার চালান' : '▶ Resume'}</Text>
               </Pressable>
             ) : (
             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -95,9 +95,9 @@ export default function RulesScreen() {
                 accessibilityState={{ checked: c.enabled }}
                 accessibilityLabel={bn ? 'সহকারী চালু বা বন্ধ করুন' : 'Turn assistant on or off'}
                 onPress={() => void save({ enabled: !c.enabled })}
-                style={({ pressed }) => [{ flex: 1, minHeight: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, backgroundColor: c.enabled ? '#C8F169' : '#FFFFFF' }, pressed && { opacity: 0.85 }]}
+                style={({ pressed }) => [{ flex: 1, minHeight: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, backgroundColor: c.enabled ? '#10B981' : '#FFFFFF' }, pressed && { opacity: 0.85 }]}
               >
-                <Text style={{ fontSize: 15, fontWeight: '800', color: '#073B2E' }}>{c.enabled ? (bn ? 'সচল আছে' : 'On') : (bn ? 'চালু করুন' : 'Turn on')}</Text>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#060B14' }}>{c.enabled ? (bn ? 'সচল আছে' : 'On') : (bn ? 'চালু করুন' : 'Turn on')}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="switch"
@@ -106,7 +106,7 @@ export default function RulesScreen() {
                 onPress={() => void save({ ...(c.mode !== 'auto' && !c.enabled ? { enabled: true } : {}), mode: c.mode === 'auto' ? 'shadow' : 'auto' })}
                 style={({ pressed }) => [{ flex: 1, minHeight: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, backgroundColor: '#FFFFFF' }, pressed && { opacity: 0.85 }]}
               >
-                <Text style={{ fontSize: 15, fontWeight: '800', color: '#073B2E' }}>{c.mode === 'auto' ? (bn ? 'নিজে উত্তর দেবে' : 'Replies itself') : (bn ? 'শুধু খসড়া' : 'Drafts only')}</Text>
+                <Text style={{ fontSize: 15, fontWeight: '800', color: '#060B14' }}>{c.mode === 'auto' ? (bn ? 'নিজে উত্তর দেবে' : 'Replies itself') : (bn ? 'শুধু খসড়া' : 'Drafts only')}</Text>
               </Pressable>
             </View>
             )}
@@ -134,7 +134,8 @@ export default function RulesScreen() {
                 <ToggleRow icon="robot-outline" label={bn ? 'নিজে নিজে উত্তর' : 'Reply by itself'} hint={bn ? 'চালু: সহকারী নিজেই উত্তর পাঠাবে। বন্ধ: শুধু খসড়া বানাবে, আপনি অনুমোদন দিলে যাবে।' : 'Off = drafts, sent when you approve.'} value={c.mode === 'auto'} onChange={(v) => void save({ ...(v && !c.enabled ? { enabled: true } : {}), mode: v ? 'auto' : 'shadow' })} />
                 <ToggleRow icon="brain" label={bn ? 'সহকারীর বুদ্ধি দিয়ে বুঝে নেওয়া' : 'Understand with AI'} hint={bn ? 'চালু: ছবি, লেখা ও অর্থ বুঝে কথা বলবে। বন্ধ: শুধু আপনার বাঁধা নিয়মে চলবে।' : 'Off = rules only.'} value={c.ai.enabled} onChange={(v) => void save({ ai: { enabled: v } })} />
                 <ToggleRow icon="microphone-outline" label={bn ? 'ভয়েস বার্তা লিখে ফেলা' : 'Write down voice notes'} hint={bn ? 'চালু থাকলে বাংলা ও সিলেটি ভয়েস লিখে বোঝে (ওপরের বুদ্ধি চালু থাকতে হবে)।' : 'Requires AI above to be on.'} value={c.ai.voice} onChange={(v) => void save({ ai: { voice: v } })} />
-                <ToggleRow icon="account-group-outline" label={bn ? 'পরিবারের চ্যাটেও সহকারী ও নিজে উত্তর চলবে' : 'AI and replies by itself in family chats too'} hint={bn ? 'চালু: আপনার পরিবারের চ্যাটেও সহকারী নিজে উত্তর দেবে। বন্ধ: পরিবারের বার্তা গোপন থাকবে এবং শুধু আপনাকেই জানাবে।' : 'On = family chats get auto-replies like everyone else. Off = private, you are only notified.'} value={c.ai.family_ai ?? false} onChange={(v) => void save({ ai: { family_ai: v } })} />
+                <ToggleRow icon="shield-lock-outline" label={bn ? 'পরিবার ও ব্যক্তিগত ভয়েস-ছবি বুঝে লিখে রাখা' : 'Understand family & private voice/photos'} hint={bn ? 'চালু: আলাদা সুরক্ষিত ভল্ট ও মাস্ক ব্যবহার করে কোড/গোপন নম্বর ঢেকে শুধু অর্থটুকু বুঝে লক করে রাখবে (নিজে উত্তর পাঠাবে না)। বন্ধ: পরিবারের ভয়েস ও ছবি সহকারী একদমই খুলবে না।' : 'On: understands family/private voice & photos with codes/IDs masked and sealed (never auto-replies). Off: family media stays untouched.'} value={c.ai.private_voice ?? true} onChange={(v) => void save({ ai: { private_voice: v } })} />
+                <ToggleRow icon="account-group-outline" label={bn ? 'পরিবারের চ্যাটেও সহকারী নিজে উত্তর দেবে' : 'Reply by itself in family chats too'} hint={bn ? 'চালু: পরিবারের লেখার চ্যাটও সহকারী পড়ে উত্তর লিখবে ও পাঠাবে। বন্ধ: পরিবারের লেখার চ্যাট অনলাইনে পড়ানো বা নিজে উত্তর পাঠানো বন্ধ থাকবে — শুধু জরুরি হলে আপনাকে জানাবে।' : 'On = family text chats also get smart reading and auto-replies. Off = family text stays local and never gets unapproved replies.'} value={c.ai.family_ai ?? false} onChange={(v) => void save({ ai: { family_ai: v } })} />
                 <ToggleRow icon="phone-ring-outline" label={bn ? 'মিসড কল ও কলের কৌশলী নিজে উত্তর' : 'Tactful reply by itself on missed calls'} hint={bn ? 'মিসড কলে ভদ্র উত্তর দেবে ও কলব্যাকের কাজ বানাবে।' : 'Crafts a polite status-aware reply on missed calls + callback task.'} value={c.call_tactical_reply ?? true} onChange={(v) => void save({ call_tactical_reply: v, calls: { ...(c.calls || { burst_min: 10, escalate_after: 0, reply: v }), reply: v } })} />
                 <ToggleRow icon="cellphone-check" label={bn ? 'ফোন হাতে সচল থাকলে নিজে উত্তরের বদলে খসড়া' : 'Draft instead of replying by itself while holding phone'} hint={bn ? 'ফোন হাতে থাকলে নিজে উত্তরের বদলে খসড়া বানাবে।' : 'Prepares a draft instead of auto-sending while phone is active.'} value={c.presence_draft_when_active ?? true} onChange={(v) => void save({ presence_draft_when_active: v })} />
               </Card>

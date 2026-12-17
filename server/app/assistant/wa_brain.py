@@ -247,8 +247,10 @@ def current_status(cfg: dict[str, Any], now: datetime | None = None) -> dict[str
         place = pres.get("place")
         if isinstance(place, dict) and place.get("label"):
             key, source = f"place:{place.get('key', '')}", "place"
-            say_en = place.get("say_en") or "{owner} is at " + str(place["label"]) + " right now."
-            row = {"key": key, "label": place["label"], "say": place.get("say", ""), "say_en": say_en}
+            # Owner 2026-12-17: never build "is at <place>" from the place's name (it can be a map code) —
+            # only the owner's own wording for this place is ever said; otherwise just "out right now".
+            say_en = privacy.strip_location(place.get("say_en") or "") or "{owner} is out right now."
+            row = {"key": key, "label": place["label"], "say": privacy.strip_location(place.get("say") or ""), "say_en": say_en}
         elif pres.get("key") in table:
             key, source = pres["key"], "presence"
     row = row or table.get(key) or {"key": key, "label": key, "say": ""}
@@ -447,6 +449,26 @@ _AUTOMATED_NAME = re.compile(
     r"cloudflare|stripe|paypal|amazon|daraz|cron-?job|\bbank\b|\bvisa\b|bkash|nagad|rocket",
     re.I,
 )
+
+
+PLACE_PUBLIC_SAY = "{owner} এখন বাইরে আছেন।"
+PLACE_PUBLIC_SAY_EN = "{owner} is out right now."
+_KNOWN_CATEGORIES = {"family", "relative", "friend", "business", "partner", "office", "personal"}
+
+
+def knows_owner(contact: Any, text: str = "") -> bool:
+    """May this sender hear WHERE the owner is (a saved place, in his own words)? Only people he knows:
+    family/VIP, someone with a relation the owner set, or a known category — never an ad, an automatic
+    sender or a stranger (owner decision 2026-12-17)."""
+    if contact is None or is_no_reply_sender(contact, text):
+        return False
+    if getattr(contact, "is_blocked", False) or (getattr(contact, "category", None) or "") == "spam":
+        return False
+    if getattr(contact, "is_family", False) or getattr(contact, "is_vip", False):
+        return True
+    if (getattr(contact, "relation", None) or "").strip():
+        return True
+    return (getattr(contact, "category", None) or "") in _KNOWN_CATEGORIES
 
 
 def is_no_reply_sender(contact: Any, text: str = "") -> bool:
@@ -1207,6 +1229,9 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
     lang = ("en" if _saved == "english" else "bn") if _saved else detect_lang(body, getattr(contact, "lang", None))
     scripts = {**cfg["scripts"].get("bn", {}), **(cfg["scripts"].get(lang) or {})} if lang != "bn" else dict(cfg["scripts"].get("bn", {}))
     st = current_status(cfg, now)
+    if st.get("source") == "place" and not knows_owner(contact, text):
+        # Owner 2026-12-17: an advertiser or a stranger never learns where he is — not even the owner's own place words.
+        st = {**st, "say": PLACE_PUBLIC_SAY, "say_en": PLACE_PUBLIC_SAY_EN}
     name = (getattr(contact, "name", None) or "").strip()
     en = lang == "en"  # an English writer gets an all-English reply (names, status, questions), never a Bangla/English mix
     v = dict(assistant=(cfg.get("assistant_name_en") if en else "") or cfg.get("assistant_name", ""),
@@ -1365,7 +1390,17 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
             facts = (facts + "\n" + "\n".join(mem_lines[:6])).strip()
     ai = None
     if cfg.get("ai", {}).get("enabled") and len(body) >= 2 and not is_salam_only(body) and not private and engine not in ("rules", "brain"):
-        ai = await analyze(db, cfg, body, recent, facts)
+        _ctx_tok = privacy.set_call_context(
+            is_family=bool(getattr(contact, "is_family", False)),
+            is_private=privacy.is_private(contact, d.category),
+            family_ai=bool((cfg.get("ai") or {}).get("family_ai")),
+            private_voice=bool((cfg.get("ai") or {}).get("private_voice")),
+            category=d.category or getattr(contact, "category", None),
+        )
+        try:
+            ai = await analyze(db, cfg, body, recent, facts)
+        finally:
+            privacy.CALL_CONTEXT.reset(_ctx_tok)
     if ai:
         d.ai_used = True
         d.summary, d.need = ai.get("summary") or d.summary, ai.get("need") or d.need
@@ -1629,10 +1664,16 @@ def _json_of(text: str) -> dict[str, Any] | None:
     return None
 
 
-async def analyze(db: Any, cfg: dict[str, Any], body: str, recent: list[dict[str, Any]], facts: str) -> dict[str, Any] | None:
+async def analyze(db: Any, cfg: dict[str, Any], body: str, recent: list[dict[str, Any]], facts: str,
+                  *, is_family: bool = False, family_ai: bool = False, category: str | None = None) -> dict[str, Any] | None:
     from app.assistant import ai_hub
     from app.assistant import draft_writer as dw
 
+    ctx = privacy.current_call_context()
+    fam = bool(is_family or ctx.get("is_family"))
+    fam_ai = bool(family_ai or (cfg.get("ai") or {}).get("family_ai") or ctx.get("family_ai"))
+    cat = category if category is not None else ctx.get("category")
+    priv = bool(fam or ctx.get("is_private") or cat == "personal")
     kinds = "|".join(q.get("kind", "") for q in cfg.get("questions") or [])
     history = "\n".join(f"{'Person' if m.get('direction') == 'in' else 'Assistant'}: {(m.get('body') or '')[:140]}"
                         for m in list(reversed(recent[:8])))
@@ -1653,7 +1694,9 @@ async def analyze(db: Any, cfg: dict[str, Any], body: str, recent: list[dict[str
     facts = "\n".join([x for x in lines_ if x.startswith(("[ORDER]", "[LINK]"))] + [x for x in lines_ if not x.startswith(("[ORDER]", "[LINK]"))])
     user = f"PATTERN: {pat.kind} ({pat.label})\nFACTS:\n{facts[:1600] or '(none)'}\n\nRECENT:\n{history or '(none)'}\n\nMESSAGE:\n{body[:600]}"
     try:
-        out = await ai_hub.run(db, "json", system, user, json_mode=True, max_tokens=620)
+        out = await ai_hub.run(db, "json", system, user, json_mode=True, max_tokens=620,
+                               is_family=fam, family_ai=fam_ai, category=cat,
+                               sensitive=priv, allow_cache=not priv)
     except Exception as exc:  # noqa: BLE001 — AI down/limit → rules only
         logger.info("wa analyze skipped: %s", type(exc).__name__)
         return None
@@ -1713,18 +1756,26 @@ def _terms_of(raw: Any) -> list[dict[str, str]]:
     return out
 
 
-async def polish(db: Any, cfg: dict[str, Any], reply: str, profile: dict[str, Any]) -> str:
+async def polish(db: Any, cfg: dict[str, Any], reply: str, profile: dict[str, Any],
+                 *, is_family: bool = False, family_ai: bool = False, category: str | None = None) -> str:
     """Re-word a scripted reply for one person (tone/address from their saved profile). Facts must not change."""
     from app.assistant import ai_hub
 
     if not reply or not profile or not cfg.get("ai", {}).get("enabled"):
+        return reply
+    ctx = privacy.current_call_context()
+    fam = bool(is_family or ctx.get("is_family"))
+    fam_ai = bool(family_ai or (cfg.get("ai") or {}).get("family_ai") or ctx.get("family_ai"))
+    cat = category if category is not None else ctx.get("category")
+    if fam and not fam_ai:
         return reply
     system = ("Rewrite the message in natural, warm, polite Bangladeshi Bengali (or the same language as the draft) so it suits this person. "
               "Keep EVERY fact, number, time and name exactly; do not add promises, prices or new information; do not claim to be a human; keep it equally short. Output only the message.\n" + ai_context(cfg))
     style = profile.get("reply_length") or profile.get("style", "")
     user = f"PERSON PROFILE: tone={profile.get('tone', '')}; address={profile.get('address', '')}; style={style}\nMESSAGE:\n{reply}"
     try:
-        out = (await ai_hub.run(db, "writing", system, user, max_tokens=260, allow_cache=False, sensitive=True)).strip()
+        out = (await ai_hub.run(db, "writing", system, user, max_tokens=260, allow_cache=False, sensitive=True,
+                                is_family=fam, family_ai=fam_ai, category=cat)).strip()
     except Exception:  # noqa: BLE001
         return reply
     pool = reply + " " + str(profile.get("address", ""))

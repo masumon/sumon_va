@@ -140,9 +140,11 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
       const unchanged = prev !== undefined && sameValue(prev, fresh);
       const now = Date.now();
       if (isMemCacheable(queryKey)) memCache.set(queryKey, { value: unchanged ? prev : fresh, at: now });
-      if (!unchanged) {
+      // "Unchanged" compares with the shared cache, which another reader of the same key
+      // (e.g. the header) may have filled first — this screen may still have nothing shown.
+      if (!unchanged || !hasDataRef.current) {
         hasDataRef.current = true;
-        setData(fresh);
+        setData(unchanged ? (prev as T) : fresh);
       }
       // A successful fetch confirms the shown data is current even when nothing
       // changed — but only re-render for the timestamp when the minute bucket

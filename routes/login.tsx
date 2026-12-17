@@ -1,37 +1,87 @@
 import { useEffect, useState } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
-import { View } from 'react-native';
+import { Pressable, StyleSheet, View, type KeyboardTypeOptions, type TextInputProps } from 'react-native';
 import { router } from 'expo-router';
-import { AppText as Text } from '../src/ui/AppText';
-import { AppButton } from '../src/ui/AppSurface';
-import { Card, Field, useKit } from '../src/ui/AppKit';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
+import { AppText as Text, AppTextInput } from '../src/ui/AppText';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { Page } from '../src/va/Page';
-import { InfoHint } from '../src/va/InfoHint';
-import { BrandMark, PoweredBy } from '../src/va/BrandMark';
+import { BrandMark } from '../src/va/BrandMark';
+import { ContextBadge, GlassCard, HeroBento, NocturneButton, useNocturnePalette } from '../src/ui/nocturne/NocturnePrimitives';
+import { NocturneIcon } from '../src/ui/nocturne/NocturneIcons';
+import { useAppPreferences } from '../src/app/AppPreferences';
+import { fonts } from '../src/theme';
 import { loginPassword, loginRequest, loginTelegramPoll, loginTelegramRequest, loginVerify, passkeyLogin } from '../modules/va-bridge';
 import { SERVER } from '../src/va/config';
 import { bd } from '../src/va/bd';
 import { ownerErrorText } from '../src/va/errors';
+import { tapSelect } from '../src/ui/haptics';
 
-type Step = 'choose' | 'telegram' | 'mail' | 'mailcode' | 'password' | 'totp' | 'phone' | 'phonecode' | 'phonetotp' | 'reset_req' | 'reset_cfm';
+type Tab = 'login' | 'register' | 'reset';
+type Step = 'form' | 'totp' | 'telegram' | 'mail' | 'mailcode' | 'phone' | 'phonecode' | 'phonetotp';
+type ResetStep = 'req' | 'cfm';
 
 /** Bangla digits to Latin, so a number typed as ০১৭… is read like 017…. */
 const latin = (v: string) => v.replace(/[০-৯]/gu, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d)));
 const BD_PHONE = /^(?:\+?88)?01[3-9]\d{8}$/;
 type TgState = 'asking' | 'waiting' | 'denied' | 'expired' | 'error';
 
+/** One input in the Nocturne form style (.form-group / .input / focus glow / inline error). */
+function NField({
+  label, value, onChangeText, placeholder, secure, keyboardType, autofill, autoFocus, error, right,
+}: {
+  label: string; value: string; onChangeText: (v: string) => void; placeholder?: string; secure?: boolean;
+  keyboardType?: KeyboardTypeOptions; autofill?: 'email' | 'password' | 'otp'; autoFocus?: boolean; error?: string; right?: React.ReactNode;
+}) {
+  const { pal, ctx } = useNocturnePalette();
+  const [focused, setFocused] = useState(false);
+  const auto: Partial<TextInputProps> = autofill === 'email' ? { autoComplete: 'email', textContentType: 'username', autoCapitalize: 'none' }
+    : autofill === 'password' ? { autoComplete: 'password', textContentType: 'password', autoCapitalize: 'none' }
+      : autofill === 'otp' ? { autoComplete: 'one-time-code', textContentType: 'oneTimeCode' } : {};
+  return (
+    <View style={styles.group}>
+      <View style={styles.labelRow}>
+        <Text style={[styles.label, { color: pal.textPrimary }]}>{label}</Text>
+        {right}
+      </View>
+      <AppTextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={pal.textMuted}
+        secureTextEntry={secure}
+        keyboardType={keyboardType}
+        autoFocus={autoFocus}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+        accessibilityLabel={label}
+        {...auto}
+        style={[
+          styles.input,
+          { color: pal.textPrimary, backgroundColor: pal.glass, borderColor: error ? ctx.danger.base : focused ? ctx.emerald.base : pal.glassBorder },
+          focused && !error ? { shadowColor: ctx.emerald.base, shadowOpacity: 0.35, shadowRadius: 6, elevation: 2 } : null,
+        ]}
+      />
+      {error ? <Text style={[styles.err, { color: ctx.danger.base }]}>{error}</Text> : null}
+    </View>
+  );
+}
+
 /**
- * Sign in. The owner picks the way he likes best; every way ends the same: this phone gets its OWN key and is remembered, so the
- * next time only the app lock (PIN / fingerprint) opens it.
- *   1. Telegram: one tap in his own bot (no password).   2. A pairing code made in the admin website.
- *   3. Google passkey (coming).   4. A 6-digit code by e-mail.   5. E-mail and password (+ authenticator code if the admin uses one).
+ * Sign in — Nocturne auth screen (design handbook §08): hero bento with the logo, three tabs
+ * (সাইন ইন / নতুন প্রোফাইল / পিন রিসেট), show/hide password, error shake, pulsing fingerprint.
+ * Every real way in is kept: password (+ authenticator), Telegram one-tap approval, passkey /
+ * fingerprint, e-mail code, phone-number code, pairing code, and the 6-digit password reset.
+ * Each ends the same: this phone gets its own key and the app lock opens it next time.
  */
 export default function LoginScreen() {
-  const { bn, colors } = useKit();
+  const { pal, ctx, bn, reduceMotion } = useNocturnePalette();
+  const { language, setLanguage } = useAppPreferences();
   const { showSnackbar } = useAppFeedback();
-  const [step, setStep] = useState<Step>('choose');
   const db = useSQLiteContext();
+  const [tab, setTab] = useState<Tab>('login');
+  const [step, setStep] = useState<Step>('form');
+  const [resetStep, setResetStep] = useState<ResetStep>('req');
   const [email, setEmail] = useState('');
   // The e-mail used last time is remembered on this phone, so a later sign-in only needs the password (or its autofill).
   useEffect(() => {
@@ -42,6 +92,7 @@ export default function LoginScreen() {
   }, [db]);
   const rememberEmail = () => { void db.runAsync("INSERT INTO app_preferences (key, value) VALUES ('lastLoginEmail', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", email.trim()).catch(() => {}); };
   const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
   const [totp, setTotp] = useState('');
   const [mailCode, setMailCode] = useState('');
   const [resetOtp, setResetOtp] = useState('');
@@ -49,10 +100,30 @@ export default function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const [phone, setPhone] = useState('');
   const [pkNone, setPkNone] = useState(false);
-  const fail = (msg?: string) => showSnackbar(bn ? ownerErrorText(msg) : (msg || 'That did not work'), 'danger');
+  const [idErr, setIdErr] = useState('');
+  const [pwErr, setPwErr] = useState('');
   const name = bn ? 'আমার ফোন' : 'My phone';
 
-  // ── Telegram approval ──
+  // ── error shake (.err-shake: 0.34 s) and the fingerprint pulse (bioPulse 2.4 s) ──
+  const shakeX = useSharedValue(0);
+  const shake = () => {
+    if (reduceMotion) return;
+    shakeX.value = withSequence(
+      withTiming(-6, { duration: 55 }), withTiming(6, { duration: 70 }), withTiming(-4, { duration: 70 }),
+      withTiming(4, { duration: 70 }), withTiming(0, { duration: 75 }),
+    );
+  };
+  const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shakeX.value }] }));
+  const pulse = useSharedValue(0);
+  useEffect(() => {
+    if (reduceMotion) { pulse.value = 0; return; }
+    pulse.value = withRepeat(withTiming(1, { duration: 1200, easing: Easing.inOut(Easing.ease) }), -1, true);
+  }, [pulse, reduceMotion]);
+  const bioGlow = useAnimatedStyle(() => ({ opacity: 0.15 + pulse.value * 0.45, transform: [{ scale: 1 + pulse.value * 0.025 }] }));
+
+  const fail = (msg?: string) => { shake(); showSnackbar(bn ? ownerErrorText(msg) : (msg || 'That did not work'), 'danger'); };
+
+  // ── Telegram approval ("১-ক্লিক কুইক ওনার প্রবেশ") ──
   const [tgState, setTgState] = useState<TgState>('asking');
   const [tgId, setTgId] = useState('');
   const [tgCode, setTgCode] = useState('');
@@ -101,8 +172,16 @@ export default function LoginScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step, tgState, tgId]);
 
-  // ── e-mail and password ──
+  const isEmail = /.+@.+\..+/.test(email.trim());
+  const isPhone = !isEmail && email.replace(/\D/g, '').length >= 10;
+
+  // ── e-mail / phone and password (+ authenticator) ──
   const signIn = async () => {
+    const ie = isEmail || isPhone ? '' : (bn ? 'সঠিক ইমেইল বা নম্বর দিন।' : 'Enter a valid e-mail or phone.');
+    const pe = password ? '' : (bn ? 'পাসওয়ার্ড লিখুন।' : 'Enter your password.');
+    setIdErr(ie); setPwErr(pe);
+    if (ie || pe) { shake(); return; }
+    if (step === 'totp' && totp.length !== 6) { shake(); return; }
     setBusy(true);
     try {
       const r = await loginPassword(SERVER, email, password, step === 'totp' ? latin(totp).replace(/\s+/g, '') : null, name);
@@ -176,7 +255,7 @@ export default function LoginScreen() {
       });
       const json = (await resp.json().catch(() => ({}))) as { message?: string; detail?: string };
       if (resp.ok) {
-        setStep('reset_cfm');
+        setResetStep('cfm');
         showSnackbar(json.message || (bn ? '৬ সংখ্যার কোড পাঠানো হয়েছে' : '6-digit code sent'), 'success');
       } else {
         fail(json.detail || json.message);
@@ -200,7 +279,9 @@ export default function LoginScreen() {
         setPassword(newPass);
         setResetOtp('');
         setNewPass('');
-        setStep('password');
+        setResetStep('req');
+        setTab('login');
+        setStep('form');
         showSnackbar(json.message || (bn ? 'পাসওয়ার্ড বদলে গেছে। এবার ঢুকুন।' : 'Password updated. Sign in now.'), 'success');
       } else {
         fail(json.detail || json.message);
@@ -212,151 +293,258 @@ export default function LoginScreen() {
     }
   };
 
-  const isEmail = /.+@.+\..+/.test(email.trim());
-  const isPhone = !isEmail && email.replace(/\D/g, '').length >= 10;
-  const back = <AppButton variant="ghost" icon="arrow-left" label={bn ? 'অন্যভাবে ঢুকুন' : 'Choose another way'} onPress={() => { setStep('choose'); setMailCode(''); setTotp(''); }} />;
-  const emailField = <Field label={bn ? 'ইমেইল বা ফোন নম্বর' : 'E-mail or phone number'} value={email} onChangeText={setEmail} placeholder="you@example.com / 01XXXXXXXXX" autofill="email" />;
+  const goTab = (t: Tab) => { setTab(t); setStep('form'); setResetStep('req'); setMailCode(''); setTotp(''); setIdErr(''); setPwErr(''); };
+  const back = (
+    <NocturneButton variant="ghost" size="sm" icon="back" label={bn ? 'অন্যভাবে ঢুকুন' : 'Choose another way'}
+      onPress={() => { setStep('form'); setMailCode(''); setTotp(''); }} />
+  );
+  const wait = bn ? 'একটু অপেক্ষা করুন…' : 'Please wait…';
+
+  const tabs: { key: Tab; label: string }[] = [
+    { key: 'login', label: bn ? 'সাইন ইন' : 'Sign In' },
+    { key: 'register', label: bn ? 'নতুন প্রোফাইল' : 'Register' },
+    { key: 'reset', label: bn ? 'পিন রিসেট' : 'Reset' },
+  ];
 
   return (
-    <Page title={bn ? 'ঢোকা' : 'Sign in'} subtitle={bn ? 'অ্যাকাউন্টে ঢুকুন' : 'Sign in to your account'} bottomPadding={48}>
-      <View style={{ alignItems: 'center', gap: 10, paddingTop: 12, paddingHorizontal: 8 }}>
-        <BrandMark size={88} />
-        <Text accessibilityRole="header" style={{ fontSize: 25, lineHeight: 33, fontWeight: '800', color: colors.textPrimary, textAlign: 'center' }}>
-          {bn ? 'সুমন সহকারীতে স্বাগতম' : 'Welcome to Sumon Assistant'}
-        </Text>
-        <Text style={{ fontSize: 15.5, lineHeight: 24, color: colors.textSecondary, textAlign: 'center', maxWidth: 420 }}>
-          {bn ? 'আপনার অ্যাকাউন্ট দিয়ে ঢুকুন। সহকারী আপনার বার্তা আর কাজ সামলে রাখবে। যেভাবে সহজ মনে হয়, সেভাবে ঢুকুন।' : 'Sign in with your account. The assistant will look after your messages and work.'}
-        </Text>
-      </View>
-
-      {step === 'choose' ? (
-        <View style={{ gap: 10 }}>
-          <AppButton label={bn ? 'Telegram-এ অনুমোদন (পাসওয়ার্ড ছাড়া)' : 'Approve in Telegram (no password)'} icon="send" onPress={() => void startTelegram()} />
-          <View style={{ gap: 6 }}>
-            <AppButton variant="secondary" loading={busy} label={bn ? 'আঙুলের ছাপ বা মুখ দিয়ে ঢুকুন' : 'Sign in with fingerprint or face'} icon="fingerprint" accessibilityLabel={bn ? 'আঙুলের ছাপ বা মুখ দিয়ে ঢুকুন' : 'Sign in with fingerprint or face'} onPress={() => void signInPasskey()} />
-            {pkNone ? <Text style={{ opacity: 0.8, fontSize: 13, lineHeight: 19, textAlign: 'center' }}>প্রথমবার হলে অন্যভাবে ঢুকুন, তারপর তালার পেজে বা সেটিংসে আঙুলের ছাপ চালু করে নিন।</Text> : null}
+    <Page title={bn ? 'সাইন ইন' : 'Sign in'} hideHeader bottomPadding={40}>
+      <View style={{ gap: 12, paddingTop: 4 }}>
+        {/* Hero bento: the logo is the only thing kept from the old app (owner, 2026-12-17). */}
+        <HeroBento>
+          <View style={styles.heroTop}>
+            <View style={styles.heroBrand}>
+              <BrandMark size={44} showName={false} />
+              <View style={{ flexShrink: 1 }}>
+                <Text style={[styles.heroName, { color: pal.textPrimary }]}>SUMONIX AI</Text>
+                <Text style={[styles.heroSub, { color: ctx.emerald.hi }]}>{bn ? 'পার্সোনাল মোবাইল ও ABO ENTERPRISE' : 'Personal Mobile & ABO ENTERPRISE'}</Text>
+              </View>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={bn ? 'English-এ দেখুন' : 'বাংলায় দেখুন'}
+              onPress={() => { tapSelect(); void setLanguage(language === 'bn' ? 'en' : 'bn'); }}
+              style={[styles.langPill, { borderColor: pal.glassBorder, backgroundColor: pal.glass }]}
+            >
+              <Text style={[styles.langText, { color: pal.textPrimary }]}>{bn ? 'EN' : 'বাং'}</Text>
+            </Pressable>
           </View>
-          <AppButton variant="secondary" label={bn ? 'ফোন নম্বর দিয়ে ঢুকুন' : 'Sign in with phone number'} icon="phone-outline" accessibilityLabel={bn ? 'ফোন নম্বর দিয়ে ঢুকুন' : 'Sign in with phone number'} onPress={() => setStep('phone')} />
-          <AppButton variant="secondary" label={bn ? 'ইমেইল কোড দিয়ে ঢুকুন' : 'Sign in with an e-mail code'} icon="email-fast-outline" onPress={() => setStep('mail')} />
-          <AppButton variant="secondary" label={bn ? 'কোড দিয়ে যুক্ত করুন' : 'Pair with a code'} icon="link-variant" onPress={() => router.push('/pair' as never)} />
-          <AppButton variant="secondary" label={bn ? 'ইমেইল ও পাসওয়ার্ড' : 'E-mail and password'} icon="lock-outline" onPress={() => setStep('password')} />
-          <InfoHint text={bn ? 'একবার ঢুকলে এই ফোন মনে রাখবে। পরের বার শুধু PIN বা আঙুলের ছাপ লাগবে। ফোন হারালে ওয়েবসাইট থেকে এক চাপে এই ফোনের ঢোকা বন্ধ করা যায়।' : 'Once signed in, this phone is remembered; next time only your PIN or fingerprint is needed. If the phone is lost, you can cut it off from the managing site with one tap.'} />
-        </View>
-      ) : null}
+          <Text style={[styles.tagline, { color: pal.textPrimary }]}>
+            {bn
+              ? 'মালিকের কথা বুঝবে, সিলেটিতে কথা বলবে, ব্যবসা সামলাবে এবং জরুরি বিষয় সাথে সাথে জানাবে।'
+              : 'Understands the owner in natural Sylheti, runs ABO ENTERPRISE via Coexistence, and escalates urgent alerts.'}
+          </Text>
+          <View style={styles.badgeRow}>
+            <ContextBadge tone="emerald" label={bn ? 'সিলেটি Live Voice' : 'Sylheti Live Voice'} />
+            <ContextBadge tone="gold" label="Meta Coexistence" />
+            <ContextBadge tone="ocean" label={bn ? '৫০০ পরিস্থিতি' : '500 Scenarios'} />
+          </View>
+        </HeroBento>
 
-      {step === 'telegram' ? (
-        <View style={{ gap: 10 }}>
-          <Card>
-            {tgState === 'asking' ? <Text>{bn ? 'আপনার Telegram বটকে জানাচ্ছি…' : 'Telling your Telegram bot…'}</Text> : null}
-            {tgState === 'waiting' ? (
-              <>
-                <Text style={{ lineHeight: 24 }}>{bn ? 'Telegram খুলুন। আপনার বটের বার্তায় এই কোড মিলিয়ে “হ্যাঁ” চাপুন:' : 'Open Telegram and tap ✅ on your bot’s message with this code:'}</Text>
-                <Text style={{ fontSize: 44, fontWeight: '800', letterSpacing: 10, textAlign: 'center', marginVertical: 10 }}>{tgCode}</Text>
-                <Text style={{ opacity: 0.7, textAlign: 'center' }}>{bn ? `অপেক্ষা করছি… ${bd(tgLeft)} সেকেন্ড বাকি আছে` : `Waiting… ${tgLeft} s left`}</Text>
-              </>
+        <Animated.View style={shakeStyle}>
+          <GlassCard>
+            {/* .auth-tabs — three equal segments */}
+            <View style={[styles.tabs, { backgroundColor: 'rgba(148, 163, 184, 0.12)' }]} accessibilityRole="tablist">
+              {tabs.map((t) => {
+                const active = t.key === tab;
+                return (
+                  <Pressable
+                    key={t.key}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                    onPress={() => { tapSelect(); goTab(t.key); }}
+                    style={[styles.tab, active && { backgroundColor: pal.glassDeep }]}
+                  >
+                    <Text style={[styles.tabText, { color: active ? ctx.emerald.hi : pal.textSecondary }]} numberOfLines={1}>{t.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* ── সাইন ইন ── */}
+            {tab === 'login' && (step === 'form' || step === 'totp') ? (
+              <View>
+                <GlassCard tone="emerald" style={styles.note}>
+                  <Text style={{ fontSize: 11.5, color: pal.textSecondary, fontFamily: fonts.medium }}>
+                    <Text style={{ color: ctx.emerald.hi, fontFamily: fonts.bold }}>{bn ? 'মালিকের প্রবেশ: ' : 'Owner access: '}</Text>
+                    {bn ? 'একবার ঢুকলে এই ফোন মনে থাকবে; পরের বার শুধু PIN বা আঙুলের ছাপ।' : 'Once in, this phone is remembered; next time only your PIN or fingerprint.'}
+                  </Text>
+                </GlassCard>
+                <NField label={bn ? 'মালিকের ইমেইল / নম্বর' : 'Owner Email / Phone'} value={email}
+                  onChangeText={(v) => { setEmail(v); if (idErr) setIdErr(''); }} placeholder="you@example.com / 01XXXXXXXXX" autofill="email" error={idErr} />
+                <NField
+                  label={bn ? 'পাসওয়ার্ড / পিন' : 'Password / PIN'}
+                  value={password}
+                  onChangeText={(v) => { setPassword(v); if (pwErr) setPwErr(''); }}
+                  secure={!showPw}
+                  autofill="password"
+                  error={pwErr}
+                  right={(
+                    <Pressable accessibilityRole="button" hitSlop={8} onPress={() => setShowPw((s) => !s)}>
+                      <Text style={[styles.toggle, { color: ctx.emerald.hi }]}>{showPw ? (bn ? 'লুকান' : 'Hide') : (bn ? 'দেখুন' : 'Show')}</Text>
+                    </Pressable>
+                  )}
+                />
+                {step === 'totp' ? (
+                  <NField label={bn ? 'Authenticator অ্যাপের ৬ সংখ্যার কোড' : 'Authenticator app code'} value={totp}
+                    onChangeText={(v) => setTotp(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
+                ) : null}
+                <View style={styles.keepRow}>
+                  <Text style={{ fontSize: 11.8, color: pal.textSecondary, fontFamily: fonts.medium }}>{bn ? '✓ এই ফোনে সেশন মনে থাকবে' : '✓ Keep signed in on this phone'}</Text>
+                  <ContextBadge tone="ocean" label="Android Lock" />
+                </View>
+                <View style={{ gap: 8 }}>
+                  <NocturneButton size="lg" label={busy ? wait : (bn ? 'SUMONIX AI-তে প্রবেশ করুন' : 'Sign In to SUMONIX AI')} disabled={busy} onPress={() => void signIn()} />
+                  <NocturneButton size="lg" variant="ocean" icon="send" label={bn ? '১-ক্লিক কুইক ওনার প্রবেশ (Telegram)' : '1-Click Owner Quick Access (Telegram)'} disabled={busy} onPress={() => void startTelegram()} />
+                  <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বায়োমেট্রিক আনলক (ফিঙ্গারপ্রিন্ট)' : 'Biometric Fingerprint Unlock'}
+                    disabled={busy} onPress={() => { tapSelect(); void signInPasskey(); }}>
+                    <View style={[styles.bio, { borderColor: ctx.emerald.border, backgroundColor: ctx.emerald.soft }]}>
+                      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.bioGlow, { borderColor: ctx.emerald.base }, bioGlow]} />
+                      <NocturneIcon name="shield" size={16} color={ctx.emerald.hi} />
+                      <Text style={[styles.bioText, { color: ctx.emerald.hi }]}>{bn ? 'বায়োমেট্রিক আনলক (ফিঙ্গারপ্রিন্ট)' : 'Biometric Fingerprint Unlock'}</Text>
+                    </View>
+                  </Pressable>
+                  {pkNone ? (
+                    <Text style={{ fontSize: 12, lineHeight: 18, textAlign: 'center', color: pal.textSecondary }}>
+                      {bn ? 'প্রথমবার হলে অন্যভাবে ঢুকুন, তারপর তালার পেজে বা সেটিংসে আঙুলের ছাপ চালু করে নিন।' : 'First time? Sign in another way, then turn on fingerprint in the lock page or Settings.'}
+                    </Text>
+                  ) : null}
+                </View>
+                <Text style={[styles.otherHead, { color: pal.textMuted }]}>{bn ? 'অন্য উপায়ে প্রবেশ' : 'Other ways in'}</Text>
+                <View style={styles.otherRow}>
+                  <NocturneButton size="sm" variant="secondary" label={bn ? 'ইমেইল কোড' : 'E-mail code'} onPress={() => setStep('mail')} style={styles.otherBtn} />
+                  <NocturneButton size="sm" variant="secondary" label={bn ? 'ফোন নম্বর' : 'Phone number'} onPress={() => setStep('phone')} style={styles.otherBtn} />
+                  <NocturneButton size="sm" variant="secondary" label={bn ? 'পেয়ার কোড' : 'Pair code'} onPress={() => router.push('/pair' as never)} style={styles.otherBtn} />
+                </View>
+              </View>
             ) : null}
-            {tgState === 'denied' ? <Text style={{ lineHeight: 24 }}>{bn ? 'আপনি “না” চেপেছেন, তাই ঢোকা হয়নি।' : '❌ You pressed “No”, so this phone was not let in.'}</Text> : null}
-            {tgState === 'expired' ? <Text style={{ lineHeight: 24 }}>{bn ? 'সময় শেষ হয়ে গেছে। আবার চেষ্টা করুন।' : '⏱ Time ran out. Please try again.'}</Text> : null}
-            {tgState === 'error' ? <Text style={{ lineHeight: 24 }}>{tgError || (bn ? 'অনুরোধ যায়নি। অন্য পথে ঢুকুন।' : 'The request did not go. Use another way.')}</Text> : null}
-          </Card>
-          {tgState === 'denied' || tgState === 'expired' || tgState === 'error' ? <AppButton icon="refresh" label={bn ? 'আবার চেষ্টা করুন' : 'Try again'} onPress={() => void startTelegram()} /> : null}
-          {back}
-        </View>
-      ) : null}
 
-      {step === 'mail' ? (
-        <View style={{ gap: 10 }}>
-          <Card>
-            {emailField}
-            <View style={{ marginTop: 6 }}><InfoHint text={bn ? 'আপনার ইমেইলে একটা ৬ সংখ্যার কোড যাবে। পাসওয়ার্ড লাগবে না।' : 'A 6-digit code is sent to your e-mail. No password needed.'} /></View>
-          </Card>
-          <AppButton label={bn ? 'কোড পাঠান' : 'Send the code'} icon="email-fast-outline" loading={busy} disabled={!isEmail} onPress={() => void sendMail()} />
-          {back}
-        </View>
-      ) : null}
-
-      {step === 'mailcode' ? (
-        <View style={{ gap: 10 }}>
-          <Card>
-            <Text style={{ marginBottom: 6 }}>{bn ? `${email} ঠিকানায় কোড পাঠানো হয়েছে।` : `A code was sent to ${email}.`}</Text>
-            <Field label={bn ? '৬ সংখ্যার কোড' : '6-digit code'} value={mailCode} onChangeText={(v) => setMailCode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
-          </Card>
-          <AppButton label={bn ? 'ঢুকুন' : 'Sign in'} icon="login" loading={busy} disabled={mailCode.length !== 6} onPress={() => void verifyMail()} />
-          {back}
-        </View>
-      ) : null}
-
-      {step === 'phone' ? (
-        <View style={{ gap: 10 }}>
-          <Card>
-            <Field label={bn ? 'আপনার রাখা মোবাইল নম্বর' : 'Your saved mobile number'} value={phone} onChangeText={setPhone} placeholder="01XXXXXXXXX" keyboardType="numeric" autoFocus />
-            {phone.length > 0 && !phoneOk ? <Text style={{ color: colors.danger, marginTop: 6 }}>{bn ? 'নম্বরটি ১১ সংখ্যার হতে হবে, যেমন ০১৭XXXXXXXX' : 'It must be an 11-digit number like 017XXXXXXXX'}</Text> : null}
-            <View style={{ marginTop: 6 }}><InfoHint text={bn ? 'আপনার ইমেইল ও Telegram-এ একটা ৬ সংখ্যার কোড যাবে। পাসওয়ার্ড লাগবে না।' : 'A 6-digit code is sent to your e-mail and Telegram. No password needed.'} /></View>
-          </Card>
-          <AppButton label={bn ? 'কোড পাঠান' : 'Send the code'} icon="message-text-outline" accessibilityLabel={bn ? 'ফোন নম্বরে কোড পাঠান' : 'Send the code for this phone number'} loading={busy} disabled={!phoneOk} onPress={() => void sendPhone()} />
-          {back}
-        </View>
-      ) : null}
-
-      {step === 'phonecode' || step === 'phonetotp' ? (
-        <View style={{ gap: 10 }}>
-          <Card>
-            <Text style={{ marginBottom: 6 }}>{bn ? `${bd(phoneClean)} নম্বরের কোড আপনার ইমেইল ও Telegram-এ পাঠানো হয়েছে।` : `The code for ${phoneClean} was sent to your e-mail and Telegram.`}</Text>
-            <Field label={bn ? '৬ সংখ্যার কোড' : '6-digit code'} value={mailCode} onChangeText={(v) => setMailCode(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus={step === 'phonecode'} />
-            {step === 'phonetotp' ? (
-              <>
-                <Text style={{ marginTop: 6, marginBottom: 4 }}>{bn ? 'আপনার অ্যাকাউন্টে বাড়তি সুরক্ষা চালু আছে। Google Authenticator অ্যাপের ৬ সংখ্যার কোডটি লিখুন।' : 'Your account uses Google Authenticator. Enter its 6-digit code.'}</Text>
-                <Field label={bn ? 'Authenticator অ্যাপের কোড' : 'Authenticator app code'} value={totp} onChangeText={(v) => setTotp(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
-              </>
+            {tab === 'login' && step === 'telegram' ? (
+              <View style={{ gap: 10 }}>
+                <GlassCard tone="ocean">
+                  {tgState === 'asking' ? <Text style={{ color: pal.textPrimary }}>{bn ? 'আপনার Telegram বটকে জানাচ্ছি…' : 'Telling your Telegram bot…'}</Text> : null}
+                  {tgState === 'waiting' ? (
+                    <>
+                      <Text style={{ color: pal.textPrimary, lineHeight: 22 }}>{bn ? 'Telegram খুলুন। আপনার বটের বার্তায় এই কোড মিলিয়ে “হ্যাঁ” চাপুন:' : 'Open Telegram and tap ✅ on your bot’s message with this code:'}</Text>
+                      <Text style={[styles.bigCode, { color: pal.textPrimary }]}>{tgCode}</Text>
+                      <Text style={{ color: pal.textMuted, textAlign: 'center' }}>{bn ? `অপেক্ষা করছি… ${bd(tgLeft)} সেকেন্ড বাকি আছে` : `Waiting… ${tgLeft} s left`}</Text>
+                    </>
+                  ) : null}
+                  {tgState === 'denied' ? <Text style={{ color: pal.textPrimary }}>{bn ? 'আপনি “না” চেপেছেন, তাই ঢোকা হয়নি।' : 'You pressed “No”, so this phone was not let in.'}</Text> : null}
+                  {tgState === 'expired' ? <Text style={{ color: pal.textPrimary }}>{bn ? 'সময় শেষ হয়ে গেছে। আবার চেষ্টা করুন।' : 'Time ran out. Please try again.'}</Text> : null}
+                  {tgState === 'error' ? <Text style={{ color: pal.textPrimary }}>{tgError || (bn ? 'অনুরোধ যায়নি। অন্য পথে ঢুকুন।' : 'The request did not go. Use another way.')}</Text> : null}
+                </GlassCard>
+                {tgState === 'denied' || tgState === 'expired' || tgState === 'error'
+                  ? <NocturneButton label={bn ? 'আবার চেষ্টা করুন' : 'Try again'} onPress={() => void startTelegram()} /> : null}
+                {back}
+              </View>
             ) : null}
-          </Card>
-          <AppButton label={bn ? 'ঢুকুন' : 'Sign in'} icon="login" accessibilityLabel={bn ? 'কোড দিয়ে ঢুকুন' : 'Sign in with the code'} loading={busy} disabled={mailCode.length !== 6 || (step === 'phonetotp' && totp.length !== 6)} onPress={() => void verifyPhone()} />
-          {back}
-        </View>
-      ) : null}
 
-      {step === 'password' || step === 'totp' ? (
-        <View style={{ gap: 10 }}>
-          <Card>
-            {emailField}
-            <Field label={bn ? 'পাসওয়ার্ড' : 'Password'} value={password} onChangeText={setPassword} secure autofill="password" />
-            {step === 'totp' ? (
-              <>
-                <Text style={{ marginTop: 6, marginBottom: 4 }}>{bn ? 'আপনার অ্যাকাউন্টে বাড়তি সুরক্ষা চালু আছে। Google Authenticator অ্যাপের ৬ সংখ্যার কোডটি লিখুন।' : 'Your account uses Google Authenticator. Enter its 6-digit code.'}</Text>
-                <Field label={bn ? 'Authenticator অ্যাপের কোড' : 'Authenticator app code'} value={totp} onChangeText={(v) => setTotp(v.replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
-              </>
+            {tab === 'login' && step === 'mail' ? (
+              <View style={{ gap: 6 }}>
+                <NField label={bn ? 'আপনার ইমেইল' : 'Your e-mail'} value={email} onChangeText={setEmail} placeholder="you@example.com" autofill="email" autoFocus />
+                <Text style={[styles.hint, { color: pal.textSecondary }]}>{bn ? 'আপনার ইমেইলে একটা ৬ সংখ্যার কোড যাবে। পাসওয়ার্ড লাগবে না।' : 'A 6-digit code is sent to your e-mail. No password needed.'}</Text>
+                <NocturneButton size="lg" label={busy ? wait : (bn ? 'কোড পাঠান' : 'Send the code')} disabled={busy || !isEmail} onPress={() => void sendMail()} />
+                {back}
+              </View>
             ) : null}
-          </Card>
-          <AppButton label={bn ? 'ঢুকুন' : 'Sign in'} icon="login" loading={busy} disabled={!(isEmail || isPhone) || !password || (step === 'totp' && totp.length !== 6)} onPress={() => void signIn()} />
-          <AppButton variant="ghost" icon="lock-reset" label={bn ? 'পাসওয়ার্ড ভুলে গেছেন? কোড দিয়ে বদলান' : 'Forgot password? Reset with code'} onPress={() => setStep('reset_req')} />
-          {back}
-        </View>
-      ) : null}
 
-      {step === 'reset_req' ? (
-        <View style={{ gap: 10 }}>
-          <Card>
-            <Field label={bn ? 'আপনার ইমেইল' : 'Your e-mail'} value={email} onChangeText={setEmail} placeholder="you@example.com" autofill="email" autoFocus />
-            <View style={{ marginTop: 6 }}><InfoHint text={bn ? 'আপনার Telegram বট ও ইমেইলে একটি ৬ সংখ্যার কোড যাবে। সেটি দিয়ে নতুন পাসওয়ার্ড সেট করতে পারবেন।' : 'A 6-digit code will be sent to your Telegram bot & e-mail.'} /></View>
-          </Card>
-          <AppButton label={bn ? '৬ সংখ্যার কোড পাঠান' : 'Send the 6-digit code'} icon="shield-key-outline" loading={busy} disabled={!isEmail} onPress={() => void requestResetOtp()} />
-          {back}
-        </View>
-      ) : null}
+            {tab === 'login' && step === 'mailcode' ? (
+              <View style={{ gap: 6 }}>
+                <Text style={[styles.hint, { color: pal.textSecondary }]}>{bn ? `${email} ঠিকানায় কোড পাঠানো হয়েছে।` : `A code was sent to ${email}.`}</Text>
+                <NField label={bn ? '৬ সংখ্যার কোড' : '6-digit code'} value={mailCode} onChangeText={(v) => setMailCode(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
+                <NocturneButton size="lg" label={busy ? wait : (bn ? 'প্রবেশ করুন' : 'Sign in')} disabled={busy || mailCode.length !== 6} onPress={() => void verifyMail()} />
+                {back}
+              </View>
+            ) : null}
 
-      {step === 'reset_cfm' ? (
-        <View style={{ gap: 10 }}>
-          <Card>
-            <Text style={{ marginBottom: 6 }}>{bn ? `${email}-এর জন্য ৬ সংখ্যার কোড পাঠানো হয়েছে।` : `6-digit code sent for ${email}.`}</Text>
-            <Field label={bn ? '৬ সংখ্যার যাচাই কোড' : '6-digit code'} value={resetOtp} onChangeText={(v) => setResetOtp(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
-            <Field label={bn ? 'নতুন পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)' : 'New password (min 8 chars)'} value={newPass} onChangeText={setNewPass} secure autofill="password" />
-          </Card>
-          <AppButton label={bn ? 'নতুন পাসওয়ার্ড রাখুন' : 'Save the new password'} icon="check" loading={busy} disabled={resetOtp.length !== 6 || newPass.length < 8} onPress={() => void confirmResetOtp()} />
-          {back}
-        </View>
-      ) : null}
+            {tab === 'login' && step === 'phone' ? (
+              <View style={{ gap: 6 }}>
+                <NField label={bn ? 'আপনার রাখা মোবাইল নম্বর' : 'Your saved mobile number'} value={phone} onChangeText={setPhone} placeholder="01XXXXXXXXX" keyboardType="numeric" autoFocus
+                  error={phone.length > 0 && !phoneOk ? (bn ? 'নম্বরটি ১১ সংখ্যার হতে হবে, যেমন ০১৭XXXXXXXX' : 'It must be an 11-digit number like 017XXXXXXXX') : ''} />
+                <Text style={[styles.hint, { color: pal.textSecondary }]}>{bn ? 'আপনার ইমেইল ও Telegram-এ একটা ৬ সংখ্যার কোড যাবে। পাসওয়ার্ড লাগবে না।' : 'A 6-digit code is sent to your e-mail and Telegram.'}</Text>
+                <NocturneButton size="lg" label={busy ? wait : (bn ? 'কোড পাঠান' : 'Send the code')} disabled={busy || !phoneOk} onPress={() => void sendPhone()} />
+                {back}
+              </View>
+            ) : null}
 
-      <PoweredBy />
+            {tab === 'login' && (step === 'phonecode' || step === 'phonetotp') ? (
+              <View style={{ gap: 6 }}>
+                <Text style={[styles.hint, { color: pal.textSecondary }]}>{bn ? `${bd(phoneClean)} নম্বরের কোড আপনার ইমেইল ও Telegram-এ পাঠানো হয়েছে।` : `The code for ${phoneClean} was sent to your e-mail and Telegram.`}</Text>
+                <NField label={bn ? '৬ সংখ্যার কোড' : '6-digit code'} value={mailCode} onChangeText={(v) => setMailCode(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus={step === 'phonecode'} />
+                {step === 'phonetotp' ? (
+                  <NField label={bn ? 'Authenticator অ্যাপের কোড' : 'Authenticator app code'} value={totp} onChangeText={(v) => setTotp(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
+                ) : null}
+                <NocturneButton size="lg" label={busy ? wait : (bn ? 'প্রবেশ করুন' : 'Sign in')} disabled={busy || mailCode.length !== 6 || (step === 'phonetotp' && totp.length !== 6)} onPress={() => void verifyPhone()} />
+                {back}
+              </View>
+            ) : null}
+
+            {/* ── নতুন প্রোফাইল: one owner per app, so a new phone joins the owner's account ── */}
+            {tab === 'register' ? (
+              <View style={{ gap: 10 }}>
+                <Text style={[styles.hint, { color: pal.textSecondary }]}>
+                  {bn
+                    ? 'SUMONIX AI একজন মালিকের। নতুন ফোন যুক্ত করতে ওয়েবসাইট বা Telegram থেকে পাওয়া কোড দিন, অথবা Telegram-এ এক চাপে অনুমোদন দিন। যুক্ত হলেই ৪ ধাপের সেটআপ শুরু হবে।'
+                    : 'SUMONIX AI belongs to one owner. Add a new phone with the code from the website or Telegram, or approve it in Telegram with one tap. Setup starts right after.'}
+                </Text>
+                <NocturneButton size="lg" label={bn ? 'কোড দিয়ে এই ফোন যুক্ত করুন' : 'Add this phone with a code'} onPress={() => router.push('/pair' as never)} />
+                <NocturneButton size="lg" variant="ocean" icon="send" label={bn ? 'Telegram-এ অনুমোদন দিয়ে যুক্ত করুন' : 'Add by approving in Telegram'}
+                  disabled={busy} onPress={() => { setTab('login'); void startTelegram(); }} />
+              </View>
+            ) : null}
+
+            {/* ── পিন রিসেট: the 6-digit code goes to the owner's Telegram bot and e-mail ── */}
+            {tab === 'reset' && resetStep === 'req' ? (
+              <View style={{ gap: 6 }}>
+                <Text style={[styles.hint, { color: pal.textSecondary }]}>
+                  {bn ? 'আপনার Telegram বট ও ইমেইলে একটি ৬ সংখ্যার কোড যাবে। সেটি দিয়ে নতুন পাসওয়ার্ড/পিন রাখুন।' : 'A 6-digit code goes to your Telegram bot and e-mail; use it to set a new password.'}
+                </Text>
+                <NField label={bn ? 'আপনার ইমেইল' : 'Your e-mail'} value={email} onChangeText={setEmail} placeholder="you@example.com" autofill="email" />
+                <NocturneButton size="lg" label={busy ? wait : (bn ? '৬ সংখ্যার কোড পাঠান' : 'Send the 6-digit code')} disabled={busy || !isEmail} onPress={() => void requestResetOtp()} />
+              </View>
+            ) : null}
+            {tab === 'reset' && resetStep === 'cfm' ? (
+              <View style={{ gap: 6 }}>
+                <Text style={[styles.hint, { color: pal.textSecondary }]}>{bn ? `${email}-এর জন্য ৬ সংখ্যার কোড পাঠানো হয়েছে।` : `6-digit code sent for ${email}.`}</Text>
+                <NField label={bn ? '৬ সংখ্যার যাচাই কোড' : '6-digit code'} value={resetOtp} onChangeText={(v) => setResetOtp(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
+                <NField label={bn ? 'নতুন পাসওয়ার্ড / পিন (কমপক্ষে ৮ অক্ষর)' : 'New password (min 8 chars)'} value={newPass} onChangeText={setNewPass} secure autofill="password" />
+                <NocturneButton size="lg" label={busy ? wait : (bn ? 'পিন আপডেট করুন' : 'Update PIN')} disabled={busy || resetOtp.length !== 6 || newPass.length < 8} onPress={() => void confirmResetOtp()} />
+                <NocturneButton variant="ghost" size="sm" icon="back" label={bn ? 'আবার কোড চাই' : 'Request a new code'} onPress={() => setResetStep('req')} />
+              </View>
+            ) : null}
+          </GlassCard>
+        </Animated.View>
+      </View>
     </Page>
   );
 }
+
+const styles = StyleSheet.create({
+  heroTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 10 },
+  heroBrand: { flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 },
+  heroName: { fontSize: 17.5, fontFamily: fonts.displayExtraBold },
+  heroSub: { fontSize: 11, fontFamily: fonts.bold },
+  langPill: { minWidth: 40, height: 30, borderRadius: 99, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  langText: { fontSize: 11.5, fontFamily: fonts.bold },
+  tagline: { fontSize: 15.5, lineHeight: 22, fontFamily: fonts.displayBold },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 9 },
+  tabs: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 12, marginBottom: 12 },
+  tab: { flex: 1, paddingVertical: 7, paddingHorizontal: 6, borderRadius: 9, alignItems: 'center', justifyContent: 'center', minHeight: 34 },
+  tabText: { fontSize: 12, fontFamily: fonts.bold },
+  note: { paddingVertical: 8, paddingHorizontal: 11, marginBottom: 11 },
+  group: { gap: 5, marginBottom: 11 },
+  labelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  label: { fontSize: 12, fontFamily: fonts.bold },
+  toggle: { fontSize: 11.5, fontFamily: fonts.bold, paddingHorizontal: 4 },
+  input: { minHeight: 42, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 11, borderWidth: 1, fontSize: 13.5, fontFamily: fonts.medium },
+  err: { fontSize: 11.5, fontFamily: fonts.semibold },
+  keepRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 8 },
+  bio: { minHeight: 44, borderRadius: 12, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, overflow: 'hidden' },
+  bioGlow: { borderRadius: 12, borderWidth: 2 },
+  bioText: { fontSize: 13, fontFamily: fonts.bold },
+  otherHead: { fontSize: 11, fontFamily: fonts.bold, marginTop: 14, marginBottom: 6, textAlign: 'center' },
+  otherRow: { flexDirection: 'row', gap: 6 },
+  otherBtn: { flex: 1 },
+  hint: { fontSize: 12.5, lineHeight: 19, fontFamily: fonts.medium },
+  bigCode: { fontSize: 40, fontFamily: fonts.bold, textAlign: 'center', marginVertical: 10 },
+});

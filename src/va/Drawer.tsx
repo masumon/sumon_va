@@ -1,72 +1,62 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, BackHandler, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, BackHandler, Image, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { router, usePathname } from 'expo-router';
 import Animated, { Easing, runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText as Text } from '../ui/AppText';
-import { AppIcon } from '../ui/AppIcon';
-import { AppConfirmDialog, useAppFeedback } from '../ui/AppFeedback';
 import { useAppPreferences } from '../app/AppPreferences';
-import { spacing, type AccentRole, type ThemeColors } from '../theme';
-import { formatBangladeshNumber } from '../i18n/date-time';
-import type { DesignTokens } from '../theme/designs';
-import { getStatus, unpair, unsentWarning } from '../../modules/va-bridge';
-import { useSQLiteContext } from 'expo-sqlite';
-import { clearOfflineCache, useLoad } from './hooks';
+import { fonts } from '../theme';
+import { CONTEXT_TOKENS, NOCTURNE_DARK, NOCTURNE_LIGHT, NOCTURNE_PAGES, type NocturnePageId } from '../theme/nocturne';
+import { NocturneIcon, type NocturneIconName } from '../ui/nocturne/NocturneIcons';
+import { NocturneButton, NocturneIconButton } from '../ui/nocturne/NocturnePrimitives';
+import { useLoad } from './hooks';
 import { va } from './api';
-import { allMenuItems, type MenuItem } from './menu';
-import { assistantPower } from './labels';
 import { useShell } from './shell';
-import { PoweredBy } from './BrandMark';
+import { tapSelect } from '../ui/haptics';
 
-/** The side menu: who is signed in, every part of the app, language and theme, and sign out. */
+const LOGO = require('../../assets/icon.png');
+
+type DrawerNavRow = {
+  pageId?: NocturnePageId;
+  href: string;
+  icon: NocturneIconName;
+  labelBn: string;
+  labelEn: string;
+  badge?: string | number;
+  badgeTone?: 'emerald' | 'gold' | 'danger';
+  biz?: boolean;
+};
 
 /**
- * UX 2026-12-16 (approved demo): the drawer shows only the everyday doors, in two groups.
- * Every other page (each app, records, memory, advanced settings …) is one tap away under
- * "সব সেটিং ও হিসাব" (/more), which lists the whole menu — nothing is lost.
+ * 1:1 Nocturne Sidebar Drawer (#sidebar, 84% width, max 308px, lines 391–408, 593–605 & 1234–1270 of sumonix-ai-app-final.html).
+ * Left-edge < 28dp swipe opens; left swipe dx < -60 closes. Keeps BrandMark logo & access to all 10 core pages + /more.
  */
-const DRAWER_GROUPS: { key: string; bn: string; en: string; hrefs: string[] }[] = [
-  { key: 'daily', bn: 'প্রতিদিন', en: 'Every day', hrefs: ['/', '/inbox', '/tasks', '/pending', '/call-log', '/shop'] },
-  { key: 'assistant', bn: 'সহকারী', en: 'Assistant', hrefs: ['/rules', '/channels', '/health', '/settings'] },
-];
-
 export function Drawer() {
-  const db = useSQLiteContext();
-  const { colors, language, reduceMotion, design, accents } = useAppPreferences();
+  const { language, setLanguage, themeMode, reduceMotion } = useAppPreferences();
   const bn = language === 'bn';
-  // Selectors, not the whole store: a refresh tick or a custom-apps change must not
-  // re-render the menu (that re-render landing mid-tap is what made taps feel dropped).
+  const dark = themeMode !== 'light';
+  const pal = dark ? NOCTURNE_DARK : NOCTURNE_LIGHT;
+
   const drawer = useShell((st) => st.drawer);
   const open = useShell((st) => st.open);
   const close = useShell((st) => st.close);
+  const promptLogout = useShell((st) => st.promptLogout);
   const pathname = usePathname();
-  // Counts for the badges and quick buttons; loads only while the menu is open.
-  const ov = useLoad(() => va.overview(), 'overview', 30000, { always: true, enabled: drawer });
-  // Pending badge follows the server's total rule: held people are already inside
-  // waiting, so they are not added a second time.
-  const badgeFor = (href: string): number => href === '/inbox' ? (ov.data?.waiting ?? 0) : href === '/tasks' ? (ov.data?.tasks_open ?? 0) : href === '/pending' ? ((ov.data?.tasks_open ?? 0) + (ov.data?.waiting ?? 0) + (ov.data?.drafts ?? 0) + (ov.data?.failed_24h ?? 0)) : href === '/alerts' ? (ov.data?.urgent ?? 0) : 0;
-  const power = assistantPower(ov.data);
-  // Same urgent number as Home (distinct people, held alerts included) — never two different counts.
-  const urgentTotal = ov.data ? (ov.data.urgent_total ?? ov.data.urgent + (ov.data.alerts_held?.count ?? 0)) : 0;
-  const tones = [accents.green, accents.blue, accents.orange, accents.purple, accents.red, accents.yellow];
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const { showSnackbar } = useAppFeedback();
-  const styles = useMemo(() => makeStyles(colors, design), [colors, design]);
-  const panel = Math.min(330, width * 0.86);
-  const x = useSharedValue(-panel);
-  const [confirm, setConfirm] = useState(false);
-  // The menu is drawn ONLY while it is open or sliding shut. When the state says "closed" it is removed after the slide, so a
-  // stuck animation can never leave a ghost menu on the screen (owner bug: menu opened by itself / would not go away).
-  const [gone, setGone] = useState(true);
-  // One native status read per opening, not one per render.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const bridge = useMemo(() => getStatus(), [drawer]);
 
-  // The menu always starts shut and shuts whenever the screen changes (owner bug, 2026-11-05).
+  const ov = useLoad(() => va.overview(), 'overview', 30000, { always: true, enabled: drawer });
+  const unreadWa = ov.data?.waiting ?? 0;
+  const pendingAppr = (ov.data?.drafts ?? 0) + (ov.data?.urgent ?? 0);
+  const pendingTasks = ov.data?.tasks_open ?? 0;
+  const unreadAlerts = ov.data ? (ov.data.urgent_total ?? ov.data.urgent + (ov.data.alerts_held?.count ?? 0)) : 0;
+
+  const panel = Math.min(308, Math.round(width * 0.84));
+  const x = useSharedValue(-panel);
+  const [gone, setGone] = useState(true);
+
   useEffect(() => { close(); }, [pathname, close]);
   useEffect(() => {
     if (!drawer) return undefined;
@@ -76,16 +66,13 @@ export function Drawer() {
     });
     return () => sub.remove();
   }, [drawer, close]);
-  // R3: foregrounding used to shut the menu every time, so opening the menu and then coming back from another app (or
-  // tapping just as navigation settled) made it vanish and the tap felt ignored. Now it only shuts after a long absence
-  // (>60 s in the background). The 2026-11-05 guards stay: the menu still starts shut, still shuts on a screen change,
-  // still shuts on a veil tap, a menu-item tap and the X — and it is unmounted while shut, so it cannot stick on screen.
+
   const backgroundedAt = useRef<number | null>(null);
   useEffect(() => {
     close();
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background') backgroundedAt.current = Date.now();
-      else if (state === 'active') {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background') backgroundedAt.current = Date.now();
+      else if (st === 'active') {
         const away = backgroundedAt.current === null ? 0 : Date.now() - backgroundedAt.current;
         backgroundedAt.current = null;
         if (away > 60_000) close();
@@ -94,52 +81,59 @@ export function Drawer() {
     return () => sub.remove();
   }, [close]);
 
-  // R1: a left-edge swipe zone so the menu opens with a swipe as well as the hamburger (the hamburger stays the
-  // primary path). It is only mounted while the menu is shut; the veil owns the edge while it is open. The zone is
-  // 36dp wide (24dp was hard to hit — owner: "সহজে আসে না"); the pan needs a real rightward move (8dp to arm,
-  // 28dp — or a fling — to open) and fails on vertical movement, so taps pass through to the screen below and the
-  // inbox filter chips / chat action strip horizontal scrollers are not stolen.
   const swipeOpened = useSharedValue(false);
-  const edgeSwipe = useMemo(() => Gesture.Pan()
-    .activeOffsetX(8)
-    .failOffsetY([-16, 16])
-    .onBegin(() => { swipeOpened.value = false; })
-    // Open the moment the swipe is clearly a menu swipe, while the finger is still
-    // moving — waiting for finger-up (the old onEnd-only check) read as "it ignores me".
-    .onUpdate((e) => {
-      if (!swipeOpened.value && (e.translationX >= 28 || e.velocityX > 350)) {
-        swipeOpened.value = true;
-        runOnJS(open)();
-      }
-    })
-    .onEnd((e) => { if (!swipeOpened.value && (e.translationX >= 28 || e.velocityX > 350)) runOnJS(open)(); }),
-  // swipeOpened is a shared value: its identity never changes, and listing it as a
-  // dependency makes the compiler lint treat the worklet writes as mutations.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  [open]);
+  const edgeSwipe = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX(8)
+        .failOffsetY([-16, 16])
+        .onBegin(() => { swipeOpened.value = false; })
+        .onUpdate((e) => {
+          if (!swipeOpened.value && (e.translationX >= 42 || e.velocityX > 380)) {
+            swipeOpened.value = true;
+            runOnJS(open)();
+          }
+        }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [open],
+  );
+
+  const closeSwipe = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX(-12)
+        .failOffsetY([-24, 24])
+        .onEnd((e) => {
+          if (e.translationX < -60 || e.velocityX < -400) runOnJS(close)();
+        }),
+    [close],
+  );
 
   useEffect(() => {
-    x.value = withTiming(drawer ? 0 : -panel, { duration: reduceMotion ? 0 : 180, easing: Easing.out(Easing.cubic) });
+    x.value = withTiming(drawer ? 0 : -panel, { duration: reduceMotion ? 0 : 220, easing: Easing.out(Easing.cubic) });
   }, [drawer, panel, reduceMotion, x]);
+
   useEffect(() => {
-    const t = setTimeout(() => { if (!drawer) x.value = -panel; setGone(!drawer); }, drawer ? 0 : (reduceMotion ? 0 : 240));
+    const t = setTimeout(() => {
+      if (!drawer) x.value = -panel;
+      setGone(!drawer);
+    }, drawer ? 0 : reduceMotion ? 0 : 240);
     return () => clearTimeout(t);
   }, [drawer, panel, reduceMotion, x]);
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
-  const veil = useAnimatedStyle(() => ({ opacity: 1 + x.value / panel }));
 
-  // Already on that screen: close the drawer and stay — push would stack a
-  // duplicate of the same screen on every tap (Back then needs one press per tap).
-  const go = useCallback((href: string) => { close(); if (href === pathname) return; router.push(href as never); }, [close, pathname]);
-  const signOut = async () => {
-    setConfirm(false);
-    close();
-    try { await va.logout(); } catch { /* the phone signs out locally even if the server cannot be reached */ }
-    await clearOfflineCache(db);
-    unpair();
-    showSnackbar(bn ? 'সাইন আউট হয়েছে' : 'Signed out', 'info');
-    router.replace('/login' as never);
-  };
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  const veil = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 + x.value / panel) }));
+
+  const go = useCallback(
+    (href: string) => {
+      tapSelect();
+      close();
+      if (href === pathname) return;
+      router.push(href as never);
+    },
+    [close, pathname],
+  );
+
   if (!drawer && gone) {
     return (
       <GestureDetector gesture={edgeSwipe}>
@@ -147,114 +141,202 @@ export function Drawer() {
       </GestureDetector>
     );
   }
+
+  const groups: { lbl: string; rows: DrawerNavRow[] }[] = [
+    {
+      lbl: bn ? 'মূল ওয়ার্কস্পেস' : 'Core Workspaces',
+      rows: [
+        { pageId: 'home', href: '/', icon: 'home', labelBn: NOCTURNE_PAGES.home.bn, labelEn: NOCTURNE_PAGES.home.en, badge: pendingAppr || undefined, badgeTone: 'gold' },
+        { pageId: 'inbox', href: '/inbox', icon: 'whatsapp', labelBn: NOCTURNE_PAGES.inbox.bn, labelEn: NOCTURNE_PAGES.inbox.en, badge: unreadWa || undefined, badgeTone: 'emerald' },
+        { pageId: 'ai', href: '/f0', icon: 'mic', labelBn: NOCTURNE_PAGES.ai.bn, labelEn: NOCTURNE_PAGES.ai.en },
+        { pageId: 'contacts', href: '/profile', icon: 'users', labelBn: NOCTURNE_PAGES.contacts.bn, labelEn: NOCTURNE_PAGES.contacts.en },
+        { pageId: 'tasks', href: '/tasks', icon: 'check', labelBn: NOCTURNE_PAGES.tasks.bn, labelEn: NOCTURNE_PAGES.tasks.en, badge: pendingTasks || undefined, badgeTone: 'emerald' },
+      ],
+    },
+    {
+      lbl: 'ABO ENTERPRISE',
+      rows: [
+        { pageId: 'abo', href: '/shop', icon: 'store', labelBn: NOCTURNE_PAGES.abo.bn, labelEn: NOCTURNE_PAGES.abo.en, biz: true },
+      ],
+    },
+    {
+      lbl: bn ? 'ব্রেইন, কোয়ালিটি ও কন্ট্রোল' : 'Brain, QA & Control',
+      rows: [
+        { pageId: 'brain', href: '/ai-audit', icon: 'cpu', labelBn: NOCTURNE_PAGES.brain.bn, labelEn: NOCTURNE_PAGES.brain.en },
+        { pageId: 'tests', href: '/simulate', icon: 'list', labelBn: NOCTURNE_PAGES.tests.bn, labelEn: NOCTURNE_PAGES.tests.en, badge: '500', badgeTone: 'gold' },
+        { pageId: 'alerts', href: '/alerts', icon: 'bell', labelBn: NOCTURNE_PAGES.alerts.bn, labelEn: NOCTURNE_PAGES.alerts.en, badge: unreadAlerts || undefined, badgeTone: 'danger' },
+        { pageId: 'settings', href: '/settings', icon: 'settings', labelBn: NOCTURNE_PAGES.settings.bn, labelEn: NOCTURNE_PAGES.settings.en },
+        { href: '/more', icon: 'grid', labelBn: 'সব মাধ্যম ও সাব-স্ক্রিন', labelEn: 'All Tools & Modules' },
+      ],
+    },
+  ];
+
   return (
     <View style={[StyleSheet.absoluteFill, styles.layer]} pointerEvents={drawer ? 'auto' : 'none'}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.veil, veil]}>
         <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel={bn ? 'মেনু বন্ধ করুন' : 'Close menu'} onPress={close} />
       </Animated.View>
-      <Animated.View style={[styles.panel, { width: panel, paddingTop: insets.top + spacing.sm, paddingBottom: insets.bottom + spacing.sm, paddingLeft: 14 + insets.left }, slide]}>
-        <LinearGradient colors={design.drawerGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.account}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={styles.kicker}>{bn ? 'সুমন সহকারী' : 'Sumon Assistant'}</Text>
-            <Text numberOfLines={1} style={styles.name}>{bn ? 'আসসালামু আলাইকুম' : 'Assalamu alaikum'}</Text>
-            <Text numberOfLines={2} style={styles.email}>
-              {power === 'loading' ? (bn ? 'এই ফোন জোড়া আছে' : 'This phone is connected') : power === 'stopped' ? (bn ? 'থামানো আছে' : 'Stopped') : power === 'off' ? (bn ? 'বন্ধ আছে' : 'Off') : (bn ? 'সচল' : 'On')}
-                            {bridge.accountName ? `\n${bridge.accountName}` : ''}
-            </Text>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ করুন' : 'Close'} hitSlop={10} onPress={close} style={({ pressed }) => [styles.x, pressed && { opacity: 0.55 }]}><AppIcon name="close" size={22} color="#FFFFFF" /></Pressable>
-        </LinearGradient>
-        {/* Owner 2026-12-16: the three things that matter, one tap each — assistant on/off, urgent, drafts waiting. */}
-        <View style={{ flexDirection: 'row', gap: 6, marginTop: spacing.sm }}>
-          {[
-            { key: 'on', label: power === 'loading' ? (bn ? 'সহকারী' : 'Assistant') : power === 'stopped' ? (bn ? 'সহকারী থামানো' : 'Stopped') : power === 'off' ? (bn ? 'সহকারী বন্ধ' : 'Assistant off') : (bn ? 'সহকারী চালু' : 'Assistant on'), icon: 'power' as const, href: power === 'stopped' ? '/master-plan' : '/rules', warn: power === 'stopped' || power === 'off' },
-            { key: 'urgent', label: `${bn ? 'জরুরি' : 'Urgent'} ${formatBangladeshNumber(urgentTotal, language)}`, icon: 'alert-circle-outline' as const, href: '/alerts', warn: urgentTotal > 0 },
-            { key: 'drafts', label: `${bn ? 'খসড়া' : 'Drafts'} ${formatBangladeshNumber(ov.data?.drafts ?? 0, language)}`, icon: 'pencil-outline' as const, href: '/inbox?view=drafts', warn: false },
-          ].map((p) => (
-            <Pressable key={p.key} accessibilityRole="button" accessibilityLabel={p.label} onPress={() => go(p.href)}
-              style={({ pressed }) => [{ flex: 1, minHeight: 44, borderRadius: 12, paddingHorizontal: 6, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
-                backgroundColor: p.warn ? colors.danger + '1F' : colors.surfaceMuted }, pressed && { opacity: 0.75 }]}>
-              <AppIcon name={p.icon} size={16} color={p.warn ? colors.danger : colors.primary} />
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 12.5, fontWeight: '700', color: p.warn ? colors.danger : colors.textPrimary }}>{p.label}</Text>
-            </Pressable>
-          ))}
-        </View>
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: spacing.md }}>
-          {DRAWER_GROUPS.map((group) => {
-            const items = group.hrefs.map((h) => allMenuItems().find((it) => it.href === h)).filter((it): it is MenuItem => !!it);
-            return (
-            <View key={group.key} style={{ marginTop: spacing.md }}>
-              <Text style={styles.section}>{bn ? group.bn : group.en}</Text>
-              {items.map((item, i) => (
-                <DrawerItem key={item.href} item={item} bn={bn} language={language} styles={styles}
-                  active={item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`)}
-                  tone={tones[i % tones.length]!} badge={badgeFor(item.href)} onGo={go} />
-              ))}
-            </View>
-            );
-          })}
-          <Pressable accessibilityRole="button" onPress={() => go('/more')} style={({ pressed }) => [styles.item, { marginTop: spacing.sm }, pressed && { opacity: 0.85 }]}>
-            <View style={[styles.tile, { backgroundColor: tones[0]!.soft }]}><AppIcon name="format-list-bulleted" size={21} color={tones[0]!.on} /></View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={1} style={styles.itemLabel}>{bn ? 'সব সেটিং ও হিসাব' : 'All settings & records'}</Text>
-              <Text numberOfLines={2} style={styles.itemHint}>{bn ? 'প্রতিটি অ্যাপ, স্মৃতি, রিপোর্ট ও বাকি সব' : 'Every app, memory, reports and the rest'}</Text>
-            </View>
-            <AppIcon name="chevron-right" size={20} color={colors.textMuted} />
-          </Pressable>
-          <View style={{ marginTop: spacing.md }}>
-            <Text style={styles.section}>{bn ? 'অ্যাকাউন্ট' : 'Account'}</Text>
-            <Pressable accessibilityRole="button" onPress={() => setConfirm(true)} style={({ pressed }) => [styles.item, pressed && { opacity: 0.85 }]}>
-              <View style={[styles.tile, { backgroundColor: accents.red.soft }]}><AppIcon name="logout" size={21} color={accents.red.on} /></View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.itemLabel}>{bn ? 'সাইন আউট' : 'Sign out'}</Text>
-                <Text numberOfLines={1} style={styles.itemHint}>{bn ? 'সহকারী বন্ধ হয়ে যাবে' : 'The assistant will stop'}</Text>
+      <GestureDetector gesture={closeSwipe}>
+        <Animated.View
+          style={[
+            styles.panel,
+            {
+              width: panel,
+              backgroundColor: pal.glassDeep,
+              borderRightColor: CONTEXT_TOKENS.emerald.border,
+              paddingTop: Math.max(12, insets.top + 8),
+              paddingBottom: Math.max(14, insets.bottom + 10),
+            },
+            slide,
+          ]}
+        >
+          <View style={[styles.topRow, { borderBottomColor: pal.glassBorder }]}>
+            <View style={styles.brandRow}>
+              <View style={styles.logoTile}>
+                <Image source={LOGO} resizeMode="contain" fadeDuration={0} style={{ width: 26, height: 26, borderRadius: 7 }} />
               </View>
-            </Pressable>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.brandName, { color: pal.textPrimary }]} numberOfLines={1}>SUMONIX AI</Text>
+                <Text style={styles.brandSub} numberOfLines={1}>
+                  {bn ? 'মালিক: সুমন • সিলেটি প্রাইমারি' : 'Owner: Sumon • Sylheti Core'}
+                </Text>
+              </View>
+            </View>
+            <NocturneIconButton icon="close" accessibilityLabel={bn ? 'বন্ধ করুন' : 'Close'} onPress={close} />
           </View>
-        </ScrollView>
-        <PoweredBy />
-      </Animated.View>
-      <AppConfirmDialog visible={confirm} danger icon="logout" title={bn ? 'সাইন আউট করবেন?' : 'Sign out?'}
-        description={(bn ? 'এই ফোন থেকে আর বার্তা সহকারীর কাছে যাবে না, জরুরি অ্যালার্মও বাজবে না। আবার ঢুকতে নতুন কোড বা অনুমোদন লাগবে।' : 'This phone will stop sending messages and will not ring for urgent alerts. You will need a new code or approval to sign in again.') + unsentWarning(bn)}
-        cancelLabel={bn ? 'না' : 'No'} confirmLabel={bn ? 'সাইন আউট' : 'Sign out'} onCancel={() => setConfirm(false)} onConfirm={() => void signOut()} />
+
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.navScroll}>
+            {groups.map((g) => (
+              <View key={g.lbl} style={{ marginBottom: 4 }}>
+                <Text style={[styles.secLbl, { color: pal.textMuted }]}>{g.lbl}</Text>
+                {g.rows.map((r) => {
+                  const active = r.href === '/' ? pathname === '/' : pathname === r.href || pathname.startsWith(`${r.href}/`);
+                  const activeFg = r.biz ? '#FBBF24' : '#34D399';
+                  const activeBorder = r.biz ? CONTEXT_TOKENS.gold.border : CONTEXT_TOKENS.emerald.border;
+                  const badgeTok = CONTEXT_TOKENS[r.badgeTone ?? 'emerald'];
+
+                  const content = (
+                    <>
+                      <NocturneIcon name={r.icon} size={17} color={active ? activeFg : pal.textSecondary} />
+                      <Text
+                        numberOfLines={1}
+                        style={[
+                          styles.itemText,
+                          {
+                            color: active ? activeFg : pal.textSecondary,
+                            fontFamily: active ? fonts.bold : fonts.semibold,
+                          },
+                        ]}
+                      >
+                        {bn ? r.labelBn : r.labelEn}
+                      </Text>
+                      {r.badge !== undefined && r.badge !== 0 ? (
+                        <View style={[styles.navBadge, { backgroundColor: badgeTok.soft }]}>
+                          <Text style={[styles.navBadgeTxt, { color: badgeTok.hi }]} maxFontSizeMultiplier={1.1}>
+                            {String(r.badge)}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </>
+                  );
+
+                  return (
+                    <Pressable key={r.href} accessibilityRole="button" onPress={() => go(r.href)} style={{ marginBottom: 2 }}>
+                      {active ? (
+                        <LinearGradient
+                          colors={r.biz ? ['rgba(245, 158, 11, 0.18)', 'rgba(17, 27, 41, 0.48)'] : ['rgba(16, 185, 129, 0.18)', 'rgba(14, 58, 77, 0.26)']}
+                          start={{ x: 0, y: 0 }}
+                          end={{ x: 1, y: 1 }}
+                          style={[styles.navItem, { borderColor: activeBorder }]}
+                        >
+                          {content}
+                        </LinearGradient>
+                      ) : (
+                        <View style={[styles.navItem, { borderColor: 'transparent' }]}>{content}</View>
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
+
+            <View style={[styles.footerRow, { borderTopColor: pal.glassBorder }]}>
+              <NocturneButton
+                variant="secondary"
+                size="sm"
+                label={bn ? 'English UI' : 'বাংলা UI'}
+                onPress={() => {
+                  close();
+                  void setLanguage(bn ? 'en' : 'bn');
+                }}
+                style={{ flex: 1 }}
+              />
+              <NocturneButton
+                variant="danger"
+                size="sm"
+                label={bn ? 'লগআউট' : 'Sign Out'}
+                onPress={promptLogout}
+              />
+            </View>
+          </ScrollView>
+        </Animated.View>
+      </GestureDetector>
     </View>
   );
 }
 
-/** One menu row, memoised: a badge-count refresh while the menu is open re-renders
- *  only the rows whose count actually changed, not all ~35 rows. */
-const DrawerItem = memo(function DrawerItem({ item, bn, language, styles, active, tone, badge, onGo }: {
-  item: MenuItem; bn: boolean; language: 'bn' | 'en'; styles: ReturnType<typeof makeStyles>;
-  active: boolean; tone: AccentRole; badge: number; onGo: (href: string) => void;
-}) {
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} onPress={() => onGo(item.href)} style={({ pressed }) => [styles.item, active && styles.itemActive, pressed && { opacity: 0.85 }]}>
-      <View style={[styles.tile, { backgroundColor: tone.soft }]}><AppIcon name={item.icon} size={21} color={tone.on} /></View>
-      <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={1} style={styles.itemLabel}>{bn ? item.bn : item.en}</Text>
-        <Text numberOfLines={2} style={styles.itemHint}>{bn ? item.hintBn : item.hintEn}</Text>
-      </View>
-      {badge > 0 ? <View style={styles.count}><Text style={styles.countText}>{badge > 99 ? (bn ? '৯৯+' : '99+') : formatBangladeshNumber(badge, language)}</Text></View> : null}
-    </Pressable>
-  );
-});
-
-const makeStyles = (colors: ThemeColors, design: DesignTokens) => StyleSheet.create({
-  layer: { zIndex: 1000, elevation: 1000 },
-  edgeZone: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 36, zIndex: 1000, elevation: 1000 },
-  veil: { backgroundColor: colors.overlay },
-  panel: { position: 'absolute', left: 0, top: 0, bottom: 0, backgroundColor: colors.background, paddingHorizontal: 14, borderTopRightRadius: 32, borderBottomRightRadius: 32, elevation: 1001 },
-  account: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.smd, padding: 18, borderRadius: 32, overflow: 'hidden', ...(design.heroShadow ?? {}) },
-  kicker: { color: design.lime, fontSize: 12.5, fontWeight: '800' },
-  name: { color: '#FFFFFF', fontWeight: '800', fontSize: 20, marginTop: 4 },
-  email: { color: '#D7ECDD', fontSize: 13.5, lineHeight: 20, marginTop: 3 },
-  tile: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  x: { width: 48, height: 48, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
-  section: { color: colors.textMuted, fontSize: 12.5, fontWeight: '800', marginBottom: 8, marginLeft: 6 },
-  item: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, minHeight: 68, paddingHorizontal: 11, paddingVertical: 10, borderRadius: 22 },
-  itemActive: { backgroundColor: colors.primaryTint },
-  itemLabel: { color: colors.textPrimary, fontSize: 15.5, fontWeight: '700' },
-  itemHint: { color: colors.textMuted, fontSize: 13, lineHeight: 18 },
-  count: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, backgroundColor: design.lime, alignItems: 'center', justifyContent: 'center' },
-  countText: { color: design.limeInk, fontSize: 11.5, fontWeight: '800' },
+const styles = StyleSheet.create({
+  edgeZone: { position: 'absolute', left: 0, top: 64, bottom: 84, width: 28, zIndex: 90 },
+  layer: { zIndex: 420 },
+  veil: { backgroundColor: 'rgba(4, 8, 16, 0.62)' },
+  panel: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    bottom: 0,
+    borderRightWidth: 1,
+    shadowColor: '#000000',
+    shadowOpacity: 0.65,
+    shadowRadius: 28,
+    shadowOffset: { width: 10, height: 0 },
+    elevation: 20,
+  },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+  },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 9, flex: 1, minWidth: 0 },
+  logoTile: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: 'rgba(16, 185, 129, 0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(52, 211, 153, 0.38)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandName: { fontSize: 14.5, lineHeight: 19, fontFamily: fonts.displayExtraBold },
+  brandSub: { fontSize: 10.5, lineHeight: 14, fontFamily: fonts.bold, color: '#34D399' },
+  navScroll: { paddingHorizontal: 10, paddingTop: 6, paddingBottom: 18 },
+  secLbl: { fontSize: 10, lineHeight: 14, letterSpacing: 0.9, textTransform: 'uppercase', fontFamily: fonts.bold, paddingHorizontal: 10, paddingTop: 10, paddingBottom: 4 },
+  navItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 9,
+    paddingHorizontal: 11,
+    minHeight: 39,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  itemText: { fontSize: 13, lineHeight: 18, flex: 1 },
+  navBadge: { paddingVertical: 1.5, paddingHorizontal: 7, borderRadius: 999 },
+  navBadgeTxt: { fontSize: 10, lineHeight: 13, fontFamily: fonts.bold },
+  footerRow: { flexDirection: 'row', gap: 8, paddingTop: 12, marginTop: 10, borderTopWidth: 1, paddingHorizontal: 4 },
 });

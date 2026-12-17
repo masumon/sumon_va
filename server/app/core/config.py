@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     CLOUDINARY_API_KEY: str = ""
     CLOUDINARY_API_SECRET: str = ""
 
+    # Separate private/authenticated Cloudinary account for family/personal media (N9, owner decision §7ক-5).
+    # Falls back to the main Cloudinary account under an isolated `sumon_va_family/` authenticated vault when unset.
+    FAMILY_CLOUDINARY_CLOUD_NAME: str = ""
+    FAMILY_CLOUDINARY_API_KEY: str = ""
+    FAMILY_CLOUDINARY_API_SECRET: str = ""
+
     ADMIN_EMAIL: str = "admin@aboenterprise.com"
     # ABO integration (read-only, off unless both are set): see docs/TRANSFER.md
     ABO_API_BASE: str = ""

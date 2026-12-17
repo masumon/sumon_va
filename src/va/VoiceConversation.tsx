@@ -477,7 +477,7 @@ const styles = StyleSheet.create({
   waveBar: { width: 5, height: 36, borderRadius: 3 },
   transcript: { flex: 1, minHeight: 92 },
   bubble: { maxWidth: '86%', paddingVertical: 12, paddingHorizontal: 14, borderRadius: 22, marginVertical: 4 },
-  bubbleMe: { backgroundColor: '#C8F169', alignSelf: 'flex-end', borderBottomRightRadius: 7 },
+  bubbleMe: { backgroundColor: '#10B981', alignSelf: 'flex-end', borderBottomRightRadius: 7 },
   bubbleAi: { backgroundColor: 'rgba(255,255,255,0.13)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', alignSelf: 'flex-start', borderBottomLeftRadius: 7 },
   bubbleWho: { color: '#FFFFFF', opacity: 0.72, fontSize: 11.5, fontWeight: '800', marginBottom: 3 },
   bubbleTextAi: { color: '#FFFFFF', fontSize: 15.5, lineHeight: 24 },

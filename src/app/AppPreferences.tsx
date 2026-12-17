@@ -180,7 +180,7 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
   // person who reads Bengali should not have to get past an English screen to find the
   // language switch; someone who wants English changes it once, on the first screen.
   const [language, setLanguageState] = useState<Language>('bn');
-  const [themeSetting, setThemeSettingState] = useState<ThemeSetting>('light');
+  const [themeSetting, setThemeSettingState] = useState<ThemeSetting>('dark');
   const [designId, setDesignIdState] = useState<DesignId>(DEFAULT_DESIGN);
   const [systemScheme, setSystemScheme] = useState<ThemeMode>(() => (Appearance.getColorScheme() === 'dark' ? 'dark' : 'light'));
   const themeMode: ThemeMode = themeSetting === 'system' ? systemScheme : themeSetting;
@@ -218,7 +218,7 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
         let lastError: unknown = null;
         for (let attempt = 0; attempt < 3 && rows === null; attempt += 1) {
           try {
-            rows = await db.getAllAsync<{ key: string; value: string }>("SELECT key, value FROM app_preferences WHERE key IN ('language', 'themeMode', 'designTheme', 'onboarded', 'reduceMotion', 'quietHours', 'appLockHash', 'appLockBiometric', 'timeFormat', 'weekStartsOn', 'quickCaptureTile', 'blockScreenshots', 'autoBackup', 'autoBackupFolderUri', 'timeZone', 'textScale')");
+            rows = await db.getAllAsync<{ key: string; value: string }>("SELECT key, value FROM app_preferences WHERE key IN ('language', 'nocturneThemeMode', 'designTheme', 'onboarded', 'reduceMotion', 'quietHours', 'appLockHash', 'appLockBiometric', 'timeFormat', 'weekStartsOn', 'quickCaptureTile', 'blockScreenshots', 'autoBackup', 'autoBackupFolderUri', 'timeZone', 'textScale')");
           } catch (error) {
             lastError = error;
             if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
@@ -230,7 +230,7 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
         let loadedTimeZone: string = BANGLADESH_TIME_ZONE;
         for (const row of rows) {
           if (row.key === 'language' && (row.value === 'en' || row.value === 'bn')) setLanguageState(row.value);
-          if (row.key === 'themeMode' && (row.value === 'light' || row.value === 'dark' || row.value === 'dim' || row.value === 'system')) setThemeSettingState(row.value);
+          if (row.key === 'nocturneThemeMode' && (row.value === 'light' || row.value === 'dark' || row.value === 'dim' || row.value === 'system')) setThemeSettingState(row.value);
           if (row.key === 'designTheme' && (DESIGN_IDS as string[]).includes(row.value)) setDesignIdState(row.value as DesignId);
           if (row.key === 'onboarded' && row.value === '1') setOnboarded(true);
           if (row.key === 'reduceMotion') setReduceMotionState(row.value === '1');
@@ -297,7 +297,7 @@ export function AppPreferencesProvider({ children }: PropsWithChildren) {
     const previous = themeSetting;
     setThemeSettingState(value);
     try {
-      await persist('themeMode', value);
+      await persist('nocturneThemeMode', value);
     } catch {
       setThemeSettingState(previous);
     }

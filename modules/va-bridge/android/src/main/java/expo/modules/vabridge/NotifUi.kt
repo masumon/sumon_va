@@ -39,10 +39,10 @@ object NotifUi {
   const val ACTION_REPLY = "expo.modules.vabridge.NOTIF_REPLY"
   const val KEY_REPLY = "va_reply_text"
 
-  // The brand green of the new logo, and the red kept only for the most urgent.
-  val BRAND = 0xFF0E7C5B.toInt()
-  val URGENT_RED = 0xFFC62828.toInt()
-  val PROBLEM_AMBER = 0xFFB26A00.toInt()
+  // Nocturne context colours (design handbook §01): Emerald personal, Crimson only for P1, Amber for problems.
+  val BRAND = 0xFF10B981.toInt()
+  val URGENT_RED = 0xFFF87171.toInt()
+  val PROBLEM_AMBER = 0xFFF59E0B.toInt()
 
   /** One colour per app, so the owner knows where a message came from at a glance. */
   private val PKG_COLORS = mapOf(

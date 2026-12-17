@@ -188,46 +188,44 @@ def tactful_call_reply(
     owner = str(cfg.get("owner_name") or "সুমন ভাই").strip()
     owner_en = str(cfg.get("owner_name_en") or owner).strip()
     st = status or brain.current_status(cfg)
+    if (st or {}).get("source") == "place" and not brain.knows_owner(contact):
+        # Owner 2026-12-17: a caller he does not know never learns where he is.
+        st = {**st, "say": brain.PLACE_PUBLIC_SAY, "say_en": brain.PLACE_PUBLIC_SAY_EN}
     st_key = (st or {}).get("key") or "free"
     # The stored status line is a template ("{owner} এখন ঘুমাচ্ছেন।") — fill the
     # real name in, and never prefix it a second time.
     st_say = wcfg.fill_owner_placeholders(str((st or {}).get("say") or ""), cfg).rstrip("।.")
-    if lang == "en":
-        if stranger:
-            return (
-                f"Assalamu Alaikum, {owner_en} could not take your call right now. "
-                "Please share your name and the purpose of your call here; he will get back to you soon."
-            )
-        busy_en = wcfg.fill_owner_placeholders(
-            str((st or {}).get("say_en") or brain.DEFAULT_SAY_EN.get(st_key, "is occupied right now")), cfg, en=True
-        ).rstrip(".")
-        busy_part = busy_en if busy_en.startswith(owner_en) else f"{owner_en} {busy_en}"
-        return (
-            f"Assalamu Alaikum, we saw your missed call. {busy_part}. "
-            "Your call has been noted with priority and he will call you back as soon as he is free. "
-            "If it is urgent, please leave a short text here."
-        )
-    if stranger:
-        return (
-            f"আসসালামু আলাইকুম, {owner} এখন কল ধরতে পারছেন না। "
-            "কে বলছেন এবং কী প্রয়োজনে ফোন দিয়েছেন অনুগ্রহ করে লিখে জানান, তিনি দেখে যোগাযোগ করবেন।"
-        )
-    if st_say and st_key != "free":
-        status_part = f"{st_say}।" if st_say.startswith(owner) else f"{owner} {st_say}।"
-    else:
-        status_part = f"{owner} এই মুহূর্তে কলটি রিসিভ করতে পারেননি।"
+    # N6 (owner decision 2026-12-17): never "ধরতে পারি নাই" — the call could not be received because of a busy
+    # schedule, said politely, person-neutral, without guilt; then ask what is needed (text or voice).
     facts_joined = " ".join(ins.facts or [])
+    if lang == "en":
+        busy_en = ""
+        if not stranger and st_key != "free":
+            busy_en = wcfg.fill_owner_placeholders(
+                str((st or {}).get("say_en") or brain.DEFAULT_SAY_EN.get(st_key, "")), cfg, en=True).strip().rstrip(".")
+            if busy_en and not busy_en.startswith(owner_en):
+                busy_en = f"{owner_en} {busy_en}"
+        ctx_en = ""
+        if not stranger and "খোলা কাজ" in facts_joined:
+            ctx_en = " Your earlier matter is in our notes."
+        elif not stranger and ("বার্তার উত্তর যায়নি" in facts_joined or "বার্তা পাঠিয়েছেন" in facts_joined):
+            ctx_en = " Your earlier message has been seen too."
+        return (
+            "Assalamu Alaikum. " + (f"{busy_en} — " if busy_en else "")
+            + "your call could not be received because of a busy schedule, sorry." + ctx_en
+            + " Please write or send a short voice note about what you need — it will be seen as soon as possible."
+        )
+    status_part = ""
+    if not stranger and st_say and st_key != "free":
+        status_part = (st_say if st_say.startswith(owner) else f"{owner} {st_say}") + " — "
     ctx_part = ""
-    if "খোলা কাজ" in facts_joined:
+    if not stranger and "খোলা কাজ" in facts_joined:
         ctx_part = " আপনার আগের কাজের বিষয়টি আমাদের নোটে আছে।"
-    elif "বার্তার উত্তর যায়নি" in facts_joined or "বার্তা পাঠিয়েছেন" in facts_joined:
-        ctx_part = " আপনার আগের বার্তাটিও আমাদের নজরে আছে।"
-    reply_by = str(cfg.get("reply_by") or "").strip()
-    when_part = f" আশা করা যায় {reply_by} ফ্রি হয়েই" if reply_by and st_key != "free" else " ফ্রি হয়েই"
+    elif not stranger and ("বার্তার উত্তর যায়নি" in facts_joined or "বার্তা পাঠিয়েছেন" in facts_joined):
+        ctx_part = " আপনার আগের বার্তাটিও নজরে আছে।"
     return (
-        f"আসসালামু আলাইকুম, আপনার কলটি এসেছে। {status_part}{ctx_part}"
-        f" আপনার কলের বিষয়টি গুরুত্বের সাথে নোট করা হয়েছে,{when_part} তিনি আপনার সাথে যোগাযোগ করবেন। "
-        "জরুরি কিছু হলে এখানে সংক্ষেপে লিখে রাখতে পারেন।"
+        f"আসসালামু আলাইকুম। {status_part}ব্যস্ততার কারণে আপনার কলটি রিসিভ করা সম্ভব হয়নি, দুঃখিত।{ctx_part}"
+        " দয়া করে কী প্রয়োজন একটু লিখে বা ভয়েস দিয়ে জানাবেন — সুযোগ পেলেই দেখে নেওয়া হবে।"
     )
 
 

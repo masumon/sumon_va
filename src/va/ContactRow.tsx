@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
 import { AppIcon } from '../ui/AppIcon';
@@ -7,12 +7,13 @@ import { useShell } from './shell';
 import { localizeMediaText } from './mediaText';
 import { va, errTone } from './api';
 import { AppText as Text } from '../ui/AppText';
-import { AppBadge } from '../ui/AppSurface';
+import { LinearGradient } from 'expo-linear-gradient';
+import { ContextBadge, HonestStatusBadge, NocturneAvatar, useNocturnePalette } from '../ui/nocturne/NocturnePrimitives';
+import type { HonestStatus, NocturneContext } from '../theme/nocturne';
 import { BrandLogo, SenderAvatar, brandFor } from './BrandLogo';
 import { useAppPreferences } from '../app/AppPreferences';
 import { formatBangladeshRelativeDate, formatBangladeshTime } from '../i18n/date-time';
-import { border, radius, spacing, type ThemeColors } from '../theme';
-import type { DesignTokens } from '../theme/designs';
+import { fonts } from '../theme';
 import type { Contact } from './api';
 import { categoryMeta, PRIORITY, displayName, initialOf } from './labels';
 import { ChatMenuButton } from './ChatMenu';
@@ -24,9 +25,9 @@ import { fillOwner, num } from './bd';
  *  stable handler for every row — a fresh closure per row defeated this memo and
  *  re-rendered every visible row on each poll of the screen above. */
 export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged, selectable, selected, onToggleSelect }: { contact: Contact; onPress: (contact: Contact) => void; onChanged?: () => void; selectable?: boolean; selected?: boolean; onToggleSelect?: (id: string) => void }) {
-  const { colors, language, design } = useAppPreferences();
+  const { language } = useAppPreferences();
+  const { pal, ctx } = useNocturnePalette();
   const bn = language === 'bn';
-  const styles = useMemo(() => makeStyles(colors, design), [colors, design]);
   const [menu, setMenu] = useState(false);
   const [sendingDraft, setSendingDraft] = useState(false);
   const pr = PRIORITY[contact.priority] ?? PRIORITY[5]!;
@@ -71,7 +72,6 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
       setSendingDraft(false);
     }
   };
-  const accentLeft = contact.is_family ? colors.success : contact.is_vip ? colors.warning : urgent ? colors.danger : design.cardBorder;
   const brand = brandFor(contact.channel, contact.phone);
   const finishPane = () => (
     <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'শেষ' : 'Done'} onPress={() => { void finish(); }} style={styles.finish}>
@@ -82,116 +82,125 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
   // Owner audit 2026-12-16: a person with new activity showed "কোনো বার্তা নেই" (the activity was on a linked chat or a call).
   const previewText = localizeMediaText(contact.need || contact.summary || contact.preview || (contact as { purpose?: string }).purpose, bn).replace(/\n+/g, ' · ')
     || (contact.unread > 0 || contact.last_message_at ? (bn ? 'নতুন কিছু এসেছে — খুলে দেখুন' : 'Something new — open to see') : (bn ? 'কোনো বার্তা নেই' : 'No message'));
+  // SUMONIX (HTML inbox card): context badge · control mode · honest status · "N নতুন".
+  const cat = categoryMeta(contact.category);
+  const ctxBadge: { tone: NocturneContext | 'muted'; label: string } = contact.is_blocked || contact.category === 'spam'
+    ? { tone: 'danger', label: bn ? 'ঝুঁকি/স্প্যাম' : 'Risk/Spam' }
+    : contact.is_family
+      ? { tone: 'ocean', label: bn ? 'পরিবার' : 'Family' }
+      : contact.category === 'business' || contact.category === 'partner' || contact.category === 'office'
+        ? { tone: 'gold', label: bn ? 'ABO বিজনেস' : 'ABO Business' }
+        : { tone: 'emerald', label: cat ? (bn ? cat.bn : cat.en) : (bn ? 'ব্যক্তিগত' : 'Personal') };
+  const modeLabel = contact.state === 'owner'
+    ? (bn ? 'মালিক হাতে' : 'Owner Taking Over')
+    : contact.mode === 'auto' ? (bn ? 'স্বয়ংক্রিয়' : 'Auto Reply')
+      : contact.mode === 'draft' ? (bn ? 'খসড়া অনুমোদন' : 'Draft Approval')
+        : contact.mode === 'notify' || contact.mode === 'telegram' ? (bn ? 'শুধু জানান' : 'Notify Only')
+          : (bn ? 'নিয়ম অনুযায়ী' : 'By rules');
+  const honest: HonestStatus = contact.is_blocked ? 'Blocked' : contact.draft_id ? 'Draft' : contact.state === 'done' ? 'Completed' : 'Pending';
+  const ringColor = urgent ? ctx.danger.border : selected ? ctx.emerald.border : contact.is_vip ? ctx.gold.border : pal.glassBorder;
   return (
     <ReanimatedSwipeable ref={swipe} enabled={canFinish} friction={2} overshootRight={false} dragOffsetFromRight={-36} dragOffsetFromLeft={36} renderRightActions={finishPane}>
       <Pressable
-        android_ripple={{ color: 'rgba(128,128,128,0.12)' }}
+        android_ripple={{ color: 'rgba(52,211,153,0.10)' }}
         accessibilityRole="button"
         accessibilityLabel={[displayName(contact), contact.unread > 0 ? (bn ? `${num(contact.unread, true)}টি নতুন বার্তা` : `${contact.unread} new`) : '', previewText].filter(Boolean).join(', ')}
         onPress={() => (selectable ? onToggleSelect?.(contact.id) : onPress(contact))}
         onLongPress={() => (selectable ? onToggleSelect?.(contact.id) : setMenu(true))}
         delayLongPress={350}
-        style={({ pressed }) => [styles.row, { borderLeftWidth: 4, borderLeftColor: accentLeft }, urgent && styles.urgent, selected && { borderColor: colors.primary, backgroundColor: colors.primaryTint }, pressed && styles.pressed]}
+        style={({ pressed }) => [pressed && styles.pressed]}
       >
-        <View style={styles.topRow}>
-          {selectable ? (
-            <AppIcon name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'} size={22} color={selected ? colors.primary : colors.textMuted} />
-          ) : null}
-          {/* P1-9: Gmail rows all showed the same red "M" — show the sender's initials in
-              their own colour instead, with only a small Gmail badge in the corner. */}
-          {brand === 'gmail' ? (
-            <SenderAvatar name={displayName(contact)} size={46} badge="gmail" />
-          ) : (
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>{initialOf(displayName(contact))}</Text>
-              <View style={styles.avatarBadge}><BrandLogo brand={brand} size={16} /></View>
-            </View>
-          )}
-          <View style={styles.main}>
-            {/* WhatsApp-এর মতো: প্রথম সারিতে শুধু নাম + সময় — ব্যাজ নামকে চেপে
-                "..." করে দিতে পারবে না; ব্যাজ দ্বিতীয় সারিতে। */}
-            <View style={styles.top}>
-              <Text numberOfLines={1} style={[styles.name, contact.unread > 0 && styles.bold]}>{displayName(contact)}</Text>
-              <View style={styles.rightMeta}>
-                <Text style={styles.when}>{when}</Text>
-                <ChatMenuButton contact={contact} size={18} shown={menu} onShownChange={setMenu} />
+        <LinearGradient
+          colors={selected ? [ctx.emerald.cardStart, ctx.emerald.cardEnd] : urgent ? [ctx.danger.cardStart, ctx.danger.cardEnd] : [pal.glassCardStart, pal.glassCardEnd]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.row, { borderColor: ringColor }]}
+        >
+          <View style={styles.topRow}>
+            {selectable ? (
+              <AppIcon name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'} size={22} color={selected ? ctx.emerald.hi : pal.textMuted} />
+            ) : null}
+            {brand === 'gmail' ? (
+              <SenderAvatar name={displayName(contact)} size={38} badge="gmail" />
+            ) : (
+              <View>
+                <NocturneAvatar initials={initialOf(displayName(contact))} size={38} />
+                <View style={[styles.avatarBadge, { backgroundColor: pal.bgCanvas1, borderColor: pal.bgCanvas1 }]}><BrandLogo brand={brand} size={14} /></View>
               </View>
-            </View>
-            <View style={styles.subRow}>
-              <Text numberOfLines={1} style={styles.source}>
-                {contact.source_label || sourceLabel(contact.phone, contact.channel, bn)}
-                {categoryMeta(contact.category) ? ` · ${bn ? categoryMeta(contact.category)!.bn : categoryMeta(contact.category)!.en}` : ''}
-              </Text>
-              {contact.is_vip ? <AppBadge label={bn ? 'গুরুত্বপূর্ণ' : 'Important'} tone="warning" /> : null}
-              {contact.is_family ? <AppBadge label={bn ? 'পরিবার' : 'Family'} tone="success" /> : null}
-              {contact.draft_id ? <AppBadge label={bn ? 'খসড়া' : 'Draft'} tone="primary" /> : contact.state === 'done' ? <AppBadge label={bn ? 'শেষ' : 'Done'} tone="success" /> : null}
-              {!contact.is_vip && !contact.is_family && contact.priority <= 2 ? <AppBadge label={bn ? pr.bn : pr.en} tone={pr.tone} /> : null}
-              {contact.unread > 0 ? (
-                <View style={[styles.unreadPill, { backgroundColor: urgent ? colors.danger : colors.primary }]}>
-                  <Text style={[styles.unreadText, { color: urgent ? '#FFFFFF' : colors.onPrimary }]}>{bn ? num(contact.unread, true) : contact.unread}</Text>
+            )}
+            <View style={styles.main}>
+              <View style={styles.top}>
+                <Text numberOfLines={1} style={[styles.name, { color: pal.textPrimary }]}>{displayName(contact)}</Text>
+                <View style={styles.rightMeta}>
+                  <Text style={[styles.when, { color: pal.textMuted }]}>{when}</Text>
+                  <ChatMenuButton contact={contact} size={18} shown={menu} onShownChange={setMenu} />
                 </View>
-              ) : null}
+              </View>
+              <Text numberOfLines={1} style={[styles.preview, { color: pal.textSecondary }]}>
+                {contact.purpose || previewText}
+              </Text>
+              <View style={styles.subRow}>
+                <ContextBadge tone={ctxBadge.tone} label={ctxBadge.label} />
+                <ContextBadge tone="muted" label={modeLabel} />
+                <HonestStatusBadge status={honest} />
+                {contact.is_vip ? <ContextBadge tone="gold" label={bn ? 'গুরুত্বপূর্ণ' : 'VIP'} /> : null}
+                {!contact.is_vip && !contact.is_family && contact.priority <= 2 ? <ContextBadge tone={contact.priority === 1 ? 'danger' : 'gold'} label={bn ? pr.bn : pr.en} /> : null}
+                {contact.unread > 0 ? <ContextBadge tone="danger" label={bn ? `${num(contact.unread, true)} নতুন` : `${contact.unread} new`} /> : null}
+              </View>
+              <Text numberOfLines={1} style={[styles.source, { color: pal.textMuted }]}>
+                {contact.source_label || sourceLabel(contact.phone, contact.channel, bn)}
+              </Text>
             </View>
-            <Text numberOfLines={1} style={styles.preview}>
-              {contact.purpose || previewText}
-            </Text>
           </View>
-        </View>
-        {contact.draft_id && contact.draft_body ? (
-          <View style={styles.draftBar}>
-            <Text numberOfLines={1} style={styles.draftPreview}>
-              {bn ? 'খসড়া: ' : 'Draft: '}“{fillOwner(contact.draft_body, null, { bn })}”
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={bn ? 'খসড়া পাঠান' : 'Send draft'}
-              disabled={sendingDraft}
-              hitSlop={6}
-              onPress={() => { void sendDraftInline(); }}
-              style={[styles.draftBtn, { backgroundColor: colors.primary, opacity: sendingDraft ? 0.6 : 1 }]}
-            >
-              {sendingDraft ? <ActivityIndicator size="small" color={colors.onPrimary} /> : <AppIcon name="send" size={20} color={colors.onPrimary} />}
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={bn ? 'খসড়া বাদ দিন' : 'Discard draft'}
-              disabled={sendingDraft}
-              hitSlop={6}
-              onPress={() => { void discardDraftInline(); }}
-              style={[styles.draftBtn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.border, opacity: sendingDraft ? 0.6 : 1 }]}
-            >
-              <AppIcon name="close" size={20} color={colors.textSecondary} />
-            </Pressable>
-          </View>
-        ) : null}
+          {contact.draft_id && contact.draft_body ? (
+            <View style={[styles.draftBar, { borderTopColor: pal.glassBorder }]}>
+              <Text numberOfLines={1} style={[styles.draftPreview, { color: pal.textSecondary }]}>
+                {bn ? 'খসড়া: ' : 'Draft: '}“{fillOwner(contact.draft_body, null, { bn })}”
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={bn ? 'খসড়া পাঠান' : 'Send draft'}
+                disabled={sendingDraft}
+                hitSlop={6}
+                onPress={() => { void sendDraftInline(); }}
+                style={[styles.draftBtn, { backgroundColor: ctx.emerald.base, opacity: sendingDraft ? 0.6 : 1 }]}
+              >
+                {sendingDraft ? <ActivityIndicator size="small" color="#FFFFFF" /> : <AppIcon name="send" size={18} color="#FFFFFF" />}
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={bn ? 'খসড়া বাদ দিন' : 'Discard draft'}
+                disabled={sendingDraft}
+                hitSlop={6}
+                onPress={() => { void discardDraftInline(); }}
+                style={[styles.draftBtn, { backgroundColor: 'transparent', borderWidth: 1, borderColor: ctx.danger.border, opacity: sendingDraft ? 0.6 : 1 }]}
+              >
+                <AppIcon name="close" size={18} color={ctx.danger.hi} />
+              </Pressable>
+            </View>
+          ) : null}
+        </LinearGradient>
       </Pressable>
     </ReanimatedSwipeable>
   );
 });
 
-const makeStyles = (colors: ThemeColors, design: DesignTokens) => StyleSheet.create({
-  row: { gap: 4, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 20, borderWidth: border.thin, borderColor: colors.border, backgroundColor: colors.surface, minHeight: 72 },
-  urgent: { borderColor: colors.danger, borderWidth: border.medium },
-  pressed: { opacity: 0.92 },
-  finish: { width: 80, marginLeft: spacing.xs, borderRadius: 20, backgroundColor: colors.success, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  finishText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  topRow: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-  avatar: { width: 46, height: 46, borderRadius: 23, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { fontSize: 16, fontWeight: '800', color: colors.primary },
-  avatarBadge: { position: 'absolute', right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.surface, overflow: 'hidden' },
-  main: { flex: 1, minWidth: 0, gap: 1 },
+const styles = StyleSheet.create({
+  row: { gap: 6, paddingHorizontal: 12, paddingVertical: 11, borderRadius: 18, borderWidth: 1, minHeight: 72 },
+  pressed: { opacity: 0.92, transform: [{ scale: 0.99 }] },
+  finish: { width: 80, marginLeft: 6, borderRadius: 18, backgroundColor: '#10B981', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  finishText: { color: '#FFFFFF', fontSize: 12, fontFamily: fonts.bold },
+  topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  avatarBadge: { position: 'absolute', right: -3, bottom: -3, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, overflow: 'hidden' },
+  main: { flex: 1, minWidth: 0, gap: 2 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { flex: 1, minWidth: 0, color: colors.textPrimary, fontSize: 15.5, lineHeight: 21 },
-  bold: { fontWeight: '800' },
+  name: { flex: 1, minWidth: 0, fontSize: 14, lineHeight: 20, fontFamily: fonts.displayBold },
   rightMeta: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 0 },
-  when: { color: colors.textMuted, fontSize: 11.5 },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  source: { flex: 1, minWidth: 0, color: colors.textMuted, fontSize: 12.5, lineHeight: 18 },
-  unreadPill: { minWidth: 24, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.pill, alignItems: 'center', flexShrink: 0 },
-  unreadText: { color: '#FFFFFF', fontSize: 11, fontWeight: '800' },
-  preview: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
-  draftBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 4, borderTopWidth: 1, borderTopColor: colors.border },
-  draftPreview: { flex: 1, minWidth: 0, color: colors.textSecondary, fontSize: 12.5, lineHeight: 18 },
-  // গোল আইকন বোতাম (পাঠান / বাদ) — খসড়ার লেখার জন্য বেশি জায়গা থাকে।
-  draftBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  when: { fontSize: 10.5, fontFamily: fonts.medium },
+  subRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 5, marginTop: 4 },
+  source: { fontSize: 10.5, lineHeight: 15, fontFamily: fonts.medium, marginTop: 3 },
+  preview: { fontSize: 11.5, lineHeight: 17, fontFamily: fonts.medium },
+  draftBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 6, borderTopWidth: 1 },
+  draftPreview: { flex: 1, minWidth: 0, fontSize: 12, lineHeight: 18, fontFamily: fonts.medium },
+  draftBtn: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
 });

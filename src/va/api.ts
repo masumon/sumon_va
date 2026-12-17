@@ -175,7 +175,7 @@ export type AssistantConfig = {
   schedule?: ScheduleBlock[]; places?: SavedPlace[]; status_now?: { key: string; source?: string; label?: string };
   categories: Record<Category, { auto?: boolean; silent?: boolean }>;
   delay: { min: number; max: number }; hold_hours: number; quiet_after_reply_min: number; per_sender_hour: number; retention_days: number;
-  notify: { urgent: boolean; digest: boolean; digest_time: string }; ai: { enabled: boolean; voice: boolean; family_ai?: boolean }; f0?: { auto_send: boolean };
+  notify: { urgent: boolean; digest: boolean; digest_time: string }; ai: { enabled: boolean; voice: boolean; family_ai?: boolean; private_voice?: boolean }; f0?: { auto_send: boolean };
   calls?: { burst_min: number; escalate_after: number; reply: boolean };
   call_tactical_reply?: boolean;
   presence_draft_when_active?: boolean;
@@ -296,8 +296,9 @@ export type AboLink = {
   reachable: boolean | null; audit: AboAuditRow[];
 };
 
-export type SentAuditItem = { to: string; channel: string; status: string; at: string; preview: string; cost_taka: number };
-export type SentAudit = { days: number; counts: Record<string, number>; total: number; items: SentAuditItem[] };
+export type SentPath = 'business' | 'phone' | 'other' | 'none';
+export type SentAuditItem = { to: string; channel: string; status: string; at: string; preview: string; cost_taka: number; path?: SentPath; dup_skipped?: boolean };
+export type SentAudit = { days: number; counts: Record<string, number>; by_path?: Partial<Record<SentPath, number>>; total: number; items: SentAuditItem[] };
 export type CallLogItem = { name: string; channel: string; at: string; missed: boolean; duration_sec: number; duration_text: string };
 export type CallLog = { days: number; total: number; items: CallLogItem[] };
 export type ScheduledCallJob = { id: string; name: string; phone: string; channel: string; when_iso: string; message: string; status: string; result: string };
@@ -401,7 +402,7 @@ export const va = {
   addNote: (contactId: string, text: string) => call<unknown>('POST', `/admin/wa/contacts/${contactId}/notes`, { text }),
   removeNote: (noteId: string) => call<unknown>('DELETE', `/admin/wa/notes/${noteId}`),
   // status_now = the status in force right now (hand-picked → time schedule → place); every screen shows this one.
-  assistantConfig: () => call<{ config: AssistantConfig; status_now?: { key: string; label: string; source?: string } }>('GET', '/admin/wa/config'),
+  assistantConfig: () => call<{ config: AssistantConfig; status_now?: { key: string; label: string; source?: string }; vault?: { family_store_separate?: boolean } }>('GET', '/admin/wa/config'),
   saveAssistantConfig: (config: Record<string, unknown>) => call<unknown>('PUT', '/admin/wa/config', { config }),
   aiHub: () => cachedGet<HubSummary>('/admin/ai-hub', 20000),
   brainStatus: () => cachedGet<BrainStatus>('/admin/wa/brain/status', 20000),

@@ -266,7 +266,10 @@ class ConfigIn(BaseModel):
 
 @router.get("/admin/wa/config", response_model=ApiResponse)
 async def get_config(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_or_device(OWNER))):
-    return ApiResponse(data={"config": await wcfg.load_config(db, force=True), "status_now": brain.current_status(await wcfg.load_config(db))})
+    from app.assistant import media_store  # read-only flag for the app's private-vault card (no secret is returned)
+
+    return ApiResponse(data={"config": await wcfg.load_config(db, force=True), "status_now": brain.current_status(await wcfg.load_config(db)),
+                             "vault": {"family_store_separate": media_store.family_configured()}})
 
 
 @router.put("/admin/wa/config", response_model=ApiResponse)

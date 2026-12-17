@@ -546,7 +546,7 @@ function Bubble({
                   justifyContent: 'center',
                 }}
               >
-                <AppIcon name={playingAudio ? 'pause' : 'play'} size={20} color={colors.primary.toLowerCase() === '#c8f169' ? '#073B2E' : '#C8F169'} />
+                <AppIcon name={playingAudio ? 'pause' : 'play'} size={20} color="#FFFFFF" />
               </View>
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2.5, height: 26, marginBottom: 2 }}>
@@ -997,6 +997,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   // is on, family chats follow the same auto/draft rules as everyone else.
   // The master switch (ac.enabled) still stops everything.
   const familyAi = !!ac?.ai?.family_ai;
+  const privateVoice = ac?.ai?.private_voice ?? true;
   const isWhatsApp = c?.channel === 'whatsapp';
   const isPrivateChat = Boolean(c?.is_family || c?.category === 'personal');
   const drafts = (detail.data?.messages ?? []).filter((m) => m.status === 'draft');
@@ -1468,7 +1469,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
               <AppIcon name={helpOpen ? 'close' : 'auto-fix'} size={20} color={helpOpen ? colors.onPrimary : colors.primary} />
             </Pressable>
             <View style={{ flex: 1 }}>
-              <MediaRouteNote kind="voice" route={mediaRoute({ kind: 'voice', onDeviceReady, isPrivate: isPrivateChat, familyAiOn: familyAi })} />
+              <MediaRouteNote kind="voice" route={mediaRoute({ kind: 'voice', onDeviceReady, isPrivate: isPrivateChat, familyAiOn: familyAi, privateVoiceOn: privateVoice })} />
             </View>
           </View>
           {helpOpen ? <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -1723,7 +1724,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 opacity: !text.trim() || busy ? 0.45 : 1,
               }}
             >
-              <AppIcon name="send" size={22} color={colors.primary.toLowerCase() === '#c8f169' ? '#073B2E' : '#C8F169'} />
+              <AppIcon name="send" size={22} color="#FFFFFF" />
             </Pressable>
           </View>
 

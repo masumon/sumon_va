@@ -44,8 +44,9 @@ function hasBengali(node: unknown): boolean {
 // "মডেল সরান" → "মডেল", "অন্য ফাইল বেছে নিন" → "অন্য ফাইল বেছে" (vivo, RC.3). The fix is
 // the one custom fonts need on Android: ask for the real bold file and drop fontWeight.
 const WEIGHT_FILES: Record<string, Record<number, string>> = {
-  NotoSansBengali: { 400: 'NotoSansBengali_400Regular', 500: 'NotoSansBengali_500Medium', 600: 'NotoSansBengali_600SemiBold', 700: 'NotoSansBengali_700Bold' },
-  Inter: { 400: 'Inter_400Regular', 500: 'Inter_500Medium', 600: 'Inter_600SemiBold', 700: 'Inter_700Bold' },
+  HindSiliguri: { 400: 'HindSiliguri_400Regular', 500: 'HindSiliguri_500Medium', 600: 'HindSiliguri_600SemiBold', 700: 'HindSiliguri_700Bold' },
+  // Titles: only the cuts the layout loads (500–800); a lighter request still gets the 500 file.
+  NotoSerifBengali: { 400: 'NotoSerifBengali_500Medium', 500: 'NotoSerifBengali_500Medium', 600: 'NotoSerifBengali_600SemiBold', 700: 'NotoSerifBengali_700Bold' },
 };
 function realWeightFont(family: string | undefined, weight: unknown): string | null {
   if (!family || weight === undefined) return null;
@@ -86,7 +87,7 @@ export function scaleTextStyle<T>(style: T, scale: number): T {
   return { ...flat, fontSize: Math.round(flat.fontSize * scale * 10) / 10, ...(typeof flat.lineHeight === 'number' ? { lineHeight: Math.round(flat.lineHeight * scale) } : {}) } as T;
 }
 
-const DEFAULT_FAMILY = 'NotoSansBengali_400Regular';
+const DEFAULT_FAMILY = 'HindSiliguri_400Regular';
 const DEFAULT_FACE = { fontFamily: DEFAULT_FAMILY };
 
 export const AppText = forwardRef<ComponentRef<typeof RNText>, TextProps>(function AppText(

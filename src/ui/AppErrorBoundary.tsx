@@ -118,15 +118,15 @@ export class AppErrorBoundary extends Component<Props, State> {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#EEF3EC' },
+  root: { flex: 1, backgroundColor: '#060B14' },
   content: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, paddingVertical: 56, gap: 14 },
-  badge: { width: 64, height: 64, borderRadius: 22, backgroundColor: '#FFE0E8', alignItems: 'center', justifyContent: 'center' },
-  badgeText: { color: '#C93B3B', fontSize: 28, fontWeight: '800' },
-  title: { color: '#10231C', fontSize: 22, fontWeight: '800', textAlign: 'center' },
-  body: { color: '#5C6B61', fontSize: 15, lineHeight: 23, textAlign: 'center', maxWidth: 420 },
-  primary: { minHeight: 54, alignSelf: 'stretch', maxWidth: 320, borderRadius: 999, backgroundColor: '#073B2E', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, marginTop: 8 },
-  primaryText: { color: '#fff', fontSize: 15, fontWeight: '800' },
-  secondary: { minHeight: 54, alignSelf: 'stretch', maxWidth: 320, borderRadius: 999, borderWidth: 1, borderColor: '#E3EADF', backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
-  secondaryText: { color: '#073B2E', fontSize: 15, fontWeight: '700' },
+  badge: { width: 64, height: 64, borderRadius: 22, backgroundColor: 'rgba(248, 113, 113, 0.16)', alignItems: 'center', justifyContent: 'center' },
+  badgeText: { color: '#F87171', fontSize: 28, fontWeight: '800' },
+  title: { color: '#F8FAFC', fontSize: 22, fontWeight: '800', textAlign: 'center' },
+  body: { color: '#CBD5E1', fontSize: 15, lineHeight: 23, textAlign: 'center', maxWidth: 420 },
+  primary: { minHeight: 54, alignSelf: 'stretch', maxWidth: 320, borderRadius: 12, backgroundColor: '#10B981', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, marginTop: 8 },
+  primaryText: { color: '#04110C', fontSize: 15, fontWeight: '800' },
+  secondary: { minHeight: 54, alignSelf: 'stretch', maxWidth: 320, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(148, 163, 184, 0.24)', backgroundColor: 'rgba(17, 27, 41, 0.72)', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  secondaryText: { color: '#F8FAFC', fontSize: 15, fontWeight: '700' },
   pressed: { opacity: 0.8 },
 });

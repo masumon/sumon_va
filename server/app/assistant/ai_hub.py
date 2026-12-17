@@ -734,30 +734,42 @@ def _limit_note(kind: str, provider: str, retry_after: float | None = None, *, k
 
 async def run(db: AsyncSession, task: str, system: str, user: str, *, images=None, json_mode: bool = False,
               max_tokens: int = 2048, budget: float | None = None, meta: dict | None = None,
-              is_family: bool = False, family_ai: bool = False, category: str | None = None,
+              is_family: bool = False, family_ai: bool = False, private_media: bool = False,
+              category: str | None = None,
               message_id: str | None = None, allow_cache: bool = True, sensitive: bool = False,
               cache_person: str | None = None, cache_topic: str | None = None) -> str:
     """Best available answer for `task`, trying connections in order. Raises HubError.
 
-    Phase 0: the privacy gate runs FIRST — Tier 0 content never reaches any
+    Phase 0 + N9: the privacy gate runs FIRST — Tier 0 content never reaches any
     provider (HubError, local brain only), Tier 1 only pseudonymized, and
-    family media stays local unless family_ai is on. Every call (including
-    blocked ones and cache hits) is written to the metadata-only audit log.
-    Phase 2/6: exact cache (SHA256) then semantic cache (≥0.93, pseudonymized
-    keys) are tried before any provider — never for sensitive content."""
+    family media stays local unless `family_ai` OR `private_media` (`private_voice`
+    toggle, understanding-only with full masking & sealing) is explicitly on.
+    `privacy.CALL_CONTEXT` acts as a mandatory floor so no helper can ever omit
+    `is_family`. Every call (including blocked ones and cache hits) is written
+    to the metadata-only audit log."""
     await _load(db)
     task = task if task in TASKS else "json"
     need_vision = bool(images)
-    # ── Phase 0 gate (the choke point: NO cloud-AI call bypasses this) ──
-    if need_vision and is_family and not family_ai:
-        # Images/voice cannot be pseudonymized: family media stays local.
-        # Checked before the text gate so the audit names the real reason
-        # (the media), not the text.
+    ctx = privacy.current_call_context()
+    is_family = bool(is_family or ctx.get("is_family"))
+    family_ai = bool(family_ai or ctx.get("family_ai"))
+    private_media = bool(private_media or (need_vision and ctx.get("private_voice")))
+    category = category if category is not None else ctx.get("category")
+    message_id = message_id or ctx.get("message_id")
+    is_priv = bool(is_family or ctx.get("is_private") or category == "personal")
+    if is_priv:
+        sensitive = True
+        allow_cache = False
+    # ── Phase 0 + N9 gate (the choke point: NO cloud-AI call bypasses this) ──
+    if need_vision and is_family and not (family_ai or private_media):
+        # Images/voice cannot be pseudonymized: family media stays local unless
+        # family_ai or the explicit private_voice media-understanding switch is on.
         _audit("blocked", privacy.TIER_LOCAL_ONLY, False, message_id, event="blocked_family_media")
         await _flush_stats()
         raise HubError("পরিবারের ছবি/ভয়েস AI-এ পাঠানো হয় না — ফোনেই দেখা হবে।",
                        "Family media never goes to AI.", 503)
-    gate = privacy.privacy_gate(user, is_family=is_family, family_ai=family_ai, category=category)
+    gate_family_ai = bool(family_ai or (need_vision and private_media))
+    gate = privacy.privacy_gate(user, is_family=is_family, family_ai=gate_family_ai, category=category)
     if gate["decision"] == "local_only":
         _audit("blocked", gate["tier"], False, message_id, event="blocked_tier0")
         await _flush_stats()

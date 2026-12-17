@@ -185,7 +185,7 @@ def test_missed_call_draft_fills_the_owner_name_instead_of_the_placeholder():
     reply = cc.tactful_call_reply(c, person(category="business"), ins, status=brain.current_status(c, T0))
     assert reply is not None
     assert "{owner}" not in reply and "{" not in reply
-    assert "সুমন ভাই এখন ঘুমাচ্ছেন।" in reply
+    assert "সুমন ভাই এখন ঘুমাচ্ছেন —" in reply and "ব্যস্ততার কারণে" in reply  # N6 wording (owner 2026-12-17)
     assert "সুমন ভাই সুমন ভাই" not in reply  # the name is not prefixed twice
 
 
@@ -195,7 +195,7 @@ def test_missed_call_draft_in_english_fills_the_owner_name_too():
     ins = cc.analyze(c, person(category="business"), [text(-30, "when is it ready?")], [], T0, 5)
     reply = cc.tactful_call_reply(c, person(category="business"), ins, status=brain.current_status(c, T0), lang="en")
     assert reply is not None
-    assert "{owner}" not in reply and "Sumon is resting right now." in reply
+    assert "{owner}" not in reply and "Sumon is resting right now" in reply and "busy schedule" in reply
     assert "সুমন ভাই" not in reply
 
 

@@ -12,8 +12,10 @@
     "test": "jest"
   },
   "dependencies": {
+    "@expo-google-fonts/hind-siliguri": "^0.4.1",
     "@expo-google-fonts/inter": "^0.4.2",
     "@expo-google-fonts/noto-sans-bengali": "^0.4.4",
+    "@expo-google-fonts/noto-serif-bengali": "^0.4.4",
     "@expo/vector-icons": "^15.0.2",
     "aes-js": "^3.1.2",
     "expo": "~57.0.16",

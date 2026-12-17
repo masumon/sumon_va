@@ -6,15 +6,15 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { AppText as Text } from '../ui/AppText';
-import { AppButton } from '../ui/AppSurface';
-import { Card, ToggleRow, useKit } from '../ui/AppKit';
+import { GlassCard, NocturneButton, NocturneSwitch, useNocturnePalette } from '../ui/nocturne/NocturnePrimitives';
+import { fonts } from '../theme';
 import { useAppFeedback } from '../ui/AppFeedback';
 import { va, errTone, type BackupState } from './api';
 import { useLoad } from './hooks';
 import { num } from './bd';
 
 export function BackupCard() {
-  const { bn, colors } = useKit();
+  const { bn, pal, ctx } = useNocturnePalette();
   const { showSnackbar } = useAppFeedback();
   const st = useLoad(() => va.backupStatus(), 'backup-status');
   const [busy, setBusy] = useState(false);
@@ -49,19 +49,23 @@ export function BackupCard() {
     : (bn ? 'এখনো কোনো ব্যাকআপ নেওয়া হয়নি।' : 'No backup yet.');
 
   return (
-    <Card icon="cloud-upload-outline" title={bn ? 'সাপ্তাহিক ব্যাকআপ' : 'Weekly backup'}>
-      <Text style={{ color: colors.textSecondary }}>
+    <GlassCard style={{ gap: 8 }}>
+      <Text style={{ fontFamily: fonts.displayBold, fontSize: 14.5, lineHeight: 21, color: pal.textPrimary }}>{bn ? 'সাপ্তাহিক ব্যাকআপ' : 'Weekly backup'}</Text>
+      <Text style={{ color: pal.textSecondary, fontSize: 11.8, lineHeight: 17 }}>
         {bn ? 'সব মানুষ, বার্তা, কাজ ও নোট একটা ফাইলে আপনার টেলিগ্রামে যাবে। ফোন বা সহকারীর তথ্য হারালেও এখান থেকে সব ফেরানো যাবে। কোনো চাবি বা পাসওয়ার্ড এতে থাকে না।'
             : 'People, messages, tasks and notes go to your Telegram as one file. No keys or passwords inside.'}
       </Text>
       {d && !d.telegram_ready ? (
-        <Text style={{ color: colors.warning, marginTop: 6 }}>{bn ? 'আগে টেলিগ্রাম যুক্ত করুন — তারপর ব্যাকআপ যাবে।' : 'Connect Telegram first.'}</Text>
+        <Text style={{ color: ctx.gold.hi, fontSize: 11.8, lineHeight: 17 }}>{bn ? 'আগে টেলিগ্রাম যুক্ত করুন — তারপর ব্যাকআপ যাবে।' : 'Connect Telegram first.'}</Text>
       ) : null}
-      <ToggleRow icon="calendar-sync" label={bn ? 'প্রতি সপ্তাহে নিজে নিজে' : 'Every week by itself'} hint={lastLine}
-        value={!!d?.on} onChange={(v) => void act(v ? 'on' : 'off')} />
-      <View style={{ marginTop: 8, alignSelf: 'flex-start' }}>
-        <AppButton icon="cloud-upload-outline" label={bn ? 'এখনই নিন' : 'Back up now'} disabled={busy || !d?.telegram_ready} onPress={() => void act('now')} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 18, color: pal.textPrimary }}>{bn ? 'প্রতি সপ্তাহে নিজে নিজে' : 'Every week by itself'}</Text>
+          <Text style={{ fontSize: 11, lineHeight: 16, color: pal.textSecondary }}>{lastLine}</Text>
+        </View>
+        <NocturneSwitch value={!!d?.on} disabled={busy} onChange={(v) => void act(v ? 'on' : 'off')} accessibilityLabel={bn ? 'সাপ্তাহিক ব্যাকআপ' : 'Weekly backup'} />
       </View>
-    </Card>
+      <NocturneButton size="sm" label={bn ? 'এখনই নিন' : 'Back up now'} disabled={busy || !d?.telegram_ready} onPress={() => void act('now')} />
+    </GlassCard>
   );
 }

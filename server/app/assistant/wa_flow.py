@@ -131,6 +131,13 @@ async def abo_order_facts(db: AsyncSession, cfg: dict[str, Any], contact: WaCont
                 shop_chat.open_order(contact, now_)
             if shop_chat.order_open(contact.profile, now_):
                 lines.append(shop_chat.ORDER_GUIDE)
+            from app.assistant import support_case  # N1: refund/exchange/warranty/demo — the owner decides, never the AI
+
+            _kind = support_case.detect(text) or (
+                (contact.profile or {}).get(support_case.CASE_KEY, {}).get("kind")
+                if support_case.case_open(contact.profile, now_) else None)
+            if _kind:
+                lines.append(support_case.guide(_kind))
         except Exception:  # noqa: BLE001 — shop help must never break the flow
             pass
 
@@ -307,9 +314,9 @@ def effective_mode(cfg: dict[str, Any], contact: WaContact) -> str:
 
 # ── Phase 2 — Meta-cost counter (WhatsApp Cloud-API replies per month) ───────
 # Money rules (Phase 3 §3): first 1,000 service replies/month free, then
-# $0.0037 each (Bangladesh utility rate). At 800 the owner is warned (the
-# alerts agent reads meta_cost_status() and notifies — this module never
-# touches alerts.py). At 1,000 non-urgent replies are HELD for the owner;
+# $0.0037 each (Bangladesh utility rate). At 800 the owner is warned: the
+# warning goes once a month from deliver() (alerts.owner_notice, N10 2026-12-17;
+# meta_cost_status() also reports it). At 1,000 non-urgent replies are HELD for the owner;
 # urgent ones still send (the money is tiny — owner decision, recorded as
 # an assumption). Stored in the settings table under META_COST_KEY.
 
@@ -593,6 +600,15 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
                 msg.meta = {**(msg.meta or {}), "held_reason": kill, "held_at": utcnow().isoformat(timespec="seconds")}
                 await db.commit()
                 return False
+        # N5 (single send ledger, owner plan 2026-12-17): one reply goes out ONCE, whatever the path
+        # (WhatsApp Business server / phone fallback / SMS). The same assistant text to the same person
+        # already sent or on its way in the last few minutes is not sent a second time.
+        if await _same_reply_just_sent(db, msg):
+            why = "একই উত্তর এইমাত্র এই মানুষটির কাছে গেছে — দ্বিতীয়বার পাঠানো হয়নি"
+            msg.status, msg.error, msg.send_after = "skipped", why, None
+            msg.meta = {**(msg.meta or {}), "dup_of_recent": True}
+            await db.commit()
+            return False
     if (contact.channel or "whatsapp") != "whatsapp":
         return await dispatch.deliver_other(db, msg, contact)
     if not (contact.phone or "").isdigit():
@@ -660,8 +676,15 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
             msg.status, msg.sent_at, msg.delivery, msg.error = "sent", utcnow(), "sent", None
             contact.last_outbound_at = msg.sent_at
             try:  # Phase 2: count this delivered Cloud-API reply for the monthly Meta-cost counter.
-                await record_meta_reply(db, urgent=(contact.priority == 1))
-            except Exception:  # noqa: BLE001 — counting must never break a send
+                cost = await record_meta_reply(db, urgent=(contact.priority == 1))
+                if cost.get("action") == "notify":
+                    # N10 (2026-12-17): the 800 warning was counted but never sent — now it reaches the owner once a month.
+                    await alerts.owner_notice(
+                        db, f"⚠ এই মাসে WhatsApp Business-এর স্বয়ংক্রিয় উত্তর {brain.bn_digits(cost['count'])}টি হয়েছে — "
+                            f"ফ্রি বাকি {brain.bn_digits(cost['free_left'])}টি। ১,০০০ পেরোলে জরুরি নয় এমন উত্তর আপনার কাছে ধরে রাখা হবে "
+                            "(খরচ এড়াতে); জরুরি উত্তর যাবেই।", target="p2", open_path="alerts")
+                    await meta_cost_mark_notified(db)
+            except Exception:  # noqa: BLE001 — counting/warning must never break a send
                 pass
             try:
                 from app.assistant.master_plan import outbound_jobs as _mp_jobs
@@ -697,6 +720,27 @@ async def deliver(db: AsyncSession, msg_id: uuid.UUID) -> bool:
 
 
 AUTH_CODES = ("#190", "#131005", "টোকেন", "চাবি")  # errors that mean "the token is dead or not allowed to send"
+DUP_REPLY_WINDOW = timedelta(minutes=10)
+
+
+def _norm_reply(text: str) -> str:
+    return " ".join((text or "").split()).casefold()
+
+
+async def _same_reply_just_sent(db: AsyncSession, msg: WaMessage) -> bool:
+    """N5: True when this person already got (or is getting) the very same assistant text in the last
+    10 minutes through ANY path — a second copy would only be noise. Bodies are sealed, so the few
+    recent rows are unsealed and compared in plain form; the owner's own sends never count."""
+    plain = _norm_reply(privacy.unseal(msg.body) or "")
+    if not plain:
+        return False
+    since = utcnow() - DUP_REPLY_WINDOW
+    rows = (await db.execute(
+        select(WaMessage.body).where(
+            WaMessage.contact_id == msg.contact_id, WaMessage.direction == "out", WaMessage.id != msg.id,
+            WaMessage.status.in_(("sent", "sending")), WaMessage.created_at >= since,
+        ).order_by(WaMessage.created_at.desc()).limit(8))).scalars().all()
+    return any(_norm_reply(privacy.unseal(b) or "") == plain for b in rows)
 
 
 async def _phone_fallback(db: AsyncSession, msg: WaMessage, contact: WaContact, cfg: dict[str, Any]) -> bool:
@@ -711,8 +755,12 @@ async def _phone_fallback(db: AsyncSession, msg: WaMessage, contact: WaContact, 
         if not switches.is_on("coex_window_guard", cfg):
             return False
         target = f"notif:com.whatsapp.w4b:{contact.name}" if contact.name else contact.phone
-        await dispatch.queue_for_device(db, kind="reply", target=target,
-                                        body=privacy.unseal(msg.body) or "", msg_id=msg.id)
+        # N5: one phone request per reply — a second deliver() of the same message reuses the open one.
+        open_cmd = (await db.execute(select(InboxCommand.id).where(
+            InboxCommand.msg_id == msg.id, InboxCommand.status.in_(("pending", "fetched"))).limit(1))).scalar_one_or_none()
+        if open_cmd is None:
+            await dispatch.queue_for_device(db, kind="reply", target=target,
+                                            body=privacy.unseal(msg.body) or "", msg_id=msg.id)
         msg.status, msg.delivery = "sending", "device"
         msg.error = "২৪ ঘণ্টার সময় শেষ — তৈরি বার্তা ছাড়াই ফোনের নিজের WhatsApp দিয়ে পাঠানো হচ্ছে"
         msg.meta = {**(msg.meta or {}), "phone_fallback": True}
@@ -765,10 +813,62 @@ async def _notify(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, d: 
     return await alerts.push_owner(db, cfg, contact, d)
 
 
-async def _whisper_first(db: AsyncSession, cfg: dict[str, Any], data: bytes, mime: str) -> str | None:
+def _media_hub_flags(cfg: dict[str, Any], *, is_family: bool = False, category: str | None = None,
+                     message_id: str | None = None) -> dict[str, Any]:
+    """N9 privacy flags passed explicitly to every media/voice ai_hub.run call (backed up by privacy.CALL_CONTEXT)."""
+    ctx = privacy.current_call_context()
+    ai_cfg = cfg.get("ai") or {}
+    fam = bool(is_family or ctx.get("is_family"))
+    cat = category if category is not None else ctx.get("category")
+    priv = bool(fam or ctx.get("is_private") or cat == "personal")
+    fam_ai = bool(ai_cfg.get("family_ai") or ctx.get("family_ai"))
+    # Note: when cfg["ai"] explicitly sets private_voice=False, honor False; otherwise fall back to ctx/cfg.
+    pv = ai_cfg["private_voice"] if "private_voice" in ai_cfg else ctx.get("private_voice", False)
+    return {
+        "is_family": fam,
+        "family_ai": fam_ai,
+        "private_media": bool(pv),
+        "category": cat,
+        "message_id": message_id or ctx.get("message_id"),
+        "sensitive": priv,
+        "allow_cache": not priv,
+    }
+
+
+async def _fetch_wa_media_with_vault(db: AsyncSession, media_id: str, *, prefer_vault: bool = False) -> tuple[str, bytes]:
+    """Fetch WhatsApp media — for family/private media (`prefer_vault=True`), read from the isolated authenticated
+    Cloudinary vault first when already archived (§7ক-5), falling back to Meta (`wa_send.fetch_media`)."""
+    from app.assistant import media_store
+
+    arc: dict[str, Any] | None = None
+    try:
+        row = (await db.execute(select(WaMessage).where(WaMessage.meta["media_id"].as_string() == media_id))).scalars().first()
+        raw_arc = (row.meta or {}).get("media_archive") if row and isinstance(row.meta, dict) else None
+        if isinstance(raw_arc, dict) and raw_arc.get("pid"):
+            arc = raw_arc
+    except Exception:  # noqa: BLE001
+        arc = None
+    if prefer_vault and arc:
+        got = await media_store.fetch(arc, 20 * 1024 * 1024)
+        if got:
+            return got
+    try:
+        return await wa_send.fetch_media(await wcfg.get_secrets(db), media_id)
+    except Exception:
+        if arc:
+            got = await media_store.fetch(arc, 20 * 1024 * 1024)
+            if got:
+                return got
+        raise
+
+
+async def _whisper_first(db: AsyncSession, cfg: dict[str, Any], data: bytes, mime: str,
+                         *, is_family: bool = False) -> str | None:
     """Master Plan §2/§5-step1 (Round 2): Groq Whisper is the FIRST transcription attempt in the real
-    inbound flow. Any failure or empty result returns None and the caller falls back to the existing
-    Gemini-audio path — nothing is removed."""
+    inbound flow. N9 guard: family audio is blocked unless family_ai or private_voice is enabled."""
+    flags = _media_hub_flags(cfg, is_family=is_family)
+    if flags["is_family"] and not (flags["family_ai"] or flags["private_media"]):
+        return None
     try:
         from app.assistant.master_plan import stt
 
@@ -779,7 +879,9 @@ async def _whisper_first(db: AsyncSession, cfg: dict[str, Any], data: bytes, mim
         return None
 
 
-async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str) -> tuple[str | None, str]:
+async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str,
+                      *, is_family: bool = False, category: str | None = None,
+                      message_id: str | None = None) -> tuple[str | None, str]:
     """Transcribe a WhatsApp voice note. Returns (text, reason_bn): `reason_bn`
     is a Bangla explanation when transcription was allowed but failed, so the
     thread shows why instead of silent nothing. Empty reason = not attempted
@@ -788,21 +890,24 @@ async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str) -> t
         return None, ""
     if not media_id:
         return None, "ভয়েস লেখা যায়নি — অডিওর ঠিকানা পাওয়া যায়নি"
+    flags = _media_hub_flags(cfg, is_family=is_family, category=category, message_id=message_id)
+    if flags["is_family"] and not (flags["family_ai"] or flags["private_media"]):
+        return None, ""
     try:
         from app.assistant import ai_hub
 
-        # Phase 6: media-id cache (30-day reuse) — a re-sent voice note is
-        # transcribed once, not paid for twice.
-        cached = ai_hub.media_cache_get(ai_hub._media_cache, media_id)
-        if cached:
-            return cached[:1500], ""
+        # Phase 6 + N9: media-id cache is NEVER used in plaintext for private/family contacts.
+        if not flags["sensitive"]:
+            cached = ai_hub.media_cache_get(ai_hub._media_cache, media_id)
+            if cached:
+                return cached[:1500], ""
         try:
-            mime, data = await wa_send.fetch_media(await wcfg.get_secrets(db), media_id)
+            mime, data = await _fetch_wa_media_with_vault(db, media_id, prefer_vault=flags["is_family"])
         except Exception:  # noqa: BLE001 — old/expired media: say so, never the raw error
             logger.info("wa transcribe: media fetch failed for %s", (media_id or "")[:12])
             return None, "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি"
         text, why = await _transcribe_bytes(db, cfg, data, mime)
-        if text:
+        if text and not flags["sensitive"]:
             ai_hub.media_cache_put(ai_hub._media_cache, media_id, text)
         return text, why
     except Exception as exc:  # noqa: BLE001 — never block the flow; the owner sees the reason, not the raw error
@@ -810,25 +915,33 @@ async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str) -> t
         return None, "ভয়েস লেখা যায়নি — AI শুনতে পারেনি"
 
 
-async def _transcribe_bytes(db: AsyncSession, cfg: dict[str, Any], data: bytes, mime: str) -> tuple[str | None, str]:
+async def _transcribe_bytes(db: AsyncSession, cfg: dict[str, Any], data: bytes, mime: str,
+                            *, is_family: bool = False, category: str | None = None,
+                            message_id: str | None = None) -> tuple[str | None, str]:
     """Audio bytes → text: Groq Whisper first, then Gemini listens again (Sylheti-aware) when Whisper gave nothing,
     a silence loop or the wrong script. Same (text, reason_bn) contract as _transcribe."""
     if not (cfg.get("ai", {}).get("enabled") and cfg["ai"].get("voice")):
         return None, ""
+    flags = _media_hub_flags(cfg, is_family=is_family, category=category, message_id=message_id)
+    if flags["is_family"] and not (flags["family_ai"] or flags["private_media"]):
+        return None, ""
     try:
         from app.assistant import ai_hub
 
-        heard = await _whisper_first(db, cfg, data, mime)
+        heard = await _whisper_first(db, cfg, data, mime, is_family=flags["is_family"])
         if heard and not transcript_suspect(heard):
-            return heard[:1500], ""
+            clean_heard = privacy.mask_sensitive(heard[:1500]) if flags["sensitive"] else heard[:1500]
+            return clean_heard, ""
         # Second pass (restored ABO two-pass Sylheti engine, commit a951cfa8): Whisper gave nothing, a silence loop or
         # the wrong script (Hindi/Arabic letters for Sylheti speech) — Gemini listens again, told it may be Sylheti.
         out = await ai_hub.run(db, "vision", "Transcribe this voice message exactly as spoken. The speaker is from Sylhet, Bangladesh "
                                "and often speaks Sylheti or Bangla (sometimes English). Write Bangla/Sylheti speech in Bangla script "
                                "(never Hindi/Devanagari or Arabic letters), English in Latin letters. Output only the text. "
-                               "If it is silence or unintelligible output nothing.", "Transcribe.", images=[(mime, data)], max_tokens=500)
+                               "If it is silence or unintelligible output nothing.", "Transcribe.", images=[(mime, data)], max_tokens=500,
+                               **flags)
         if out.strip() and not transcript_suspect(out):
-            return out.strip()[:1500], ""
+            clean_out = out.strip()[:1500]
+            return (privacy.mask_sensitive(clean_out) if flags["sensitive"] else clean_out), ""
         return None, "ভয়েস স্পষ্ট বোঝা যায়নি — শুনে দেখুন" if (heard or out.strip()) else "ভয়েস লেখা যায়নি — AI কিছু শুনতে পারেনি"
     except Exception as exc:  # noqa: BLE001
         logger.info("voice transcribe skipped: %s", type(exc).__name__)
@@ -903,11 +1016,16 @@ def _store_transcript(msg, text: str | None, why: str) -> str | None:
     return None
 
 
-async def _transcribe_telegram(db: AsyncSession, cfg: dict[str, Any], file_id: str) -> tuple[str | None, str]:
+async def _transcribe_telegram(db: AsyncSession, cfg: dict[str, Any], file_id: str,
+                               *, is_family: bool = False, category: str | None = None,
+                               message_id: str | None = None) -> tuple[str | None, str]:
     if not (cfg.get("ai", {}).get("enabled") and cfg["ai"].get("voice")):
         return None, ""
     if not file_id:
         return None, "ভয়েস লেখা যায়নি — অডিওর ঠিকানা পাওয়া যায়নি"
+    flags = _media_hub_flags(cfg, is_family=is_family, category=category, message_id=message_id)
+    if flags["is_family"] and not (flags["family_ai"] or flags["private_media"]):
+        return None, ""
     try:
         from app.assistant import ai_hub
         from app.assistant.channels import telegram
@@ -916,13 +1034,16 @@ async def _transcribe_telegram(db: AsyncSession, cfg: dict[str, Any], file_id: s
             mime, data = await telegram.fetch_file(file_id)
         except Exception:  # noqa: BLE001
             return None, "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি"
-        heard = await _whisper_first(db, cfg, data, mime)
+        heard = await _whisper_first(db, cfg, data, mime, is_family=flags["is_family"])
         if heard:
-            return heard[:1500], ""
+            clean_heard = privacy.mask_sensitive(heard[:1500]) if flags["sensitive"] else heard[:1500]
+            return clean_heard, ""
         out = await ai_hub.run(db, "vision", "Transcribe this voice message exactly as spoken, in its original language (Bangla/Sylheti/English). "
-                               "Output only the text. If it is unintelligible output nothing.", "Transcribe.", images=[(mime, data)], max_tokens=500)
+                               "Output only the text. If it is unintelligible output nothing.", "Transcribe.", images=[(mime, data)], max_tokens=500,
+                               **flags)
         if out.strip():
-            return out.strip()[:1500], ""
+            clean_out = out.strip()[:1500]
+            return (privacy.mask_sensitive(clean_out) if flags["sensitive"] else clean_out), ""
         return None, "ভয়েস লেখা যায়নি — AI কিছু শুনতে পারেনি"
     except Exception as exc:  # noqa: BLE001 - never block the flow
         logger.info("telegram transcribe skipped: %s", type(exc).__name__)
@@ -976,10 +1097,15 @@ async def _extract_document(db: AsyncSession, cfg: dict[str, Any], media_id: str
 _MEDIA_LABEL_RE = __import__("re").compile(r"^(?:.{1,60}:\s*)?(?:🎤|📷|🎥|📄|🎵|🖼|📹|\[)")
 
 
-async def _describe_bytes(db: AsyncSession, cfg: dict[str, Any], mime: str, data: bytes, kind: str, caption: str = "") -> str | None:
+async def _describe_bytes(db: AsyncSession, cfg: dict[str, Any], mime: str, data: bytes, kind: str, caption: str = "",
+                          *, is_family: bool = False, category: str | None = None,
+                          message_id: str | None = None) -> str | None:
     """A photo / a frame of a video / a scanned file the PHONE found (WhatsApp's own folder or the notification picture):
     the same short Bangla understanding the WhatsApp and Telegram paths give."""
     if not ((cfg.get("ai") or {}).get("enabled") and data):
+        return None
+    flags = _media_hub_flags(cfg, is_family=is_family, category=category, message_id=message_id)
+    if flags["is_family"] and not (flags["family_ai"] or flags["private_media"]):
         return None
     try:
         from app.assistant import ai_hub
@@ -988,18 +1114,26 @@ async def _describe_bytes(db: AsyncSession, cfg: dict[str, Any], mime: str, data
         prompt = (
             f"This is {what} sent to Sumon Bhai on his phone. Describe in 2-3 short natural Bangla sentences what is inside "
             "(any visible text, receipt/payment amount, screenshot details, product, or scene) and what action or reply is needed. "
-            "Never repeat full card/NID/account numbers or codes."
+            "Never repeat full card/NID/passport/account numbers or OTP/PIN codes."
         )
         cap = (caption or "").split(" · ", 1)[1] if " · " in (caption or "") else ""
-        out = await ai_hub.run(db, "vision", prompt, f"Caption: {cap[:200]}" if cap else "Analyze.", images=[(mime, data)], max_tokens=450)
-        return out.strip()[:1500] or None
+        safe_cap = privacy.mask_sensitive(cap[:200]) if cap else ""
+        out = await ai_hub.run(db, "vision", prompt, f"Caption: {safe_cap}" if safe_cap else "Analyze.",
+                               images=[(mime, data)], max_tokens=450, **flags)
+        desc = out.strip()[:1500] or None
+        return privacy.mask_sensitive(desc) if (desc and flags["sensitive"]) else desc
     except Exception as exc:  # noqa: BLE001 - never block the flow
         logger.info("phone media describe skipped: %s", type(exc).__name__)
         return None
 
 
-async def _describe_media_telegram(db: AsyncSession, cfg: dict[str, Any], file_id: str, kind: str, caption: str = "") -> str | None:
+async def _describe_media_telegram(db: AsyncSession, cfg: dict[str, Any], file_id: str, kind: str, caption: str = "",
+                                   *, is_family: bool = False, category: str | None = None,
+                                   message_id: str | None = None) -> str | None:
     if not (cfg.get("ai", {}).get("enabled") and file_id):
+        return None
+    flags = _media_hub_flags(cfg, is_family=is_family, category=category, message_id=message_id)
+    if flags["is_family"] and not (flags["family_ai"] or flags["private_media"]):
         return None
     try:
         from app.assistant import ai_hub
@@ -1008,38 +1142,51 @@ async def _describe_media_telegram(db: AsyncSession, cfg: dict[str, Any], file_i
         mime, data = await telegram.fetch_file(file_id)
         prompt = (
             "Analyze this image or video sent to Sumon Bhai. Describe in 2-3 short natural Bangla sentences what is inside "
-            "(any visible text, receipt amount, screenshot details, or scene) and what action or reply is needed."
+            "(any visible text, receipt amount, screenshot details, or scene) and what action or reply is needed. "
+            "Never repeat full card/NID/passport/account numbers or OTP/PIN codes."
         )
-        user_q = f"Caption: {caption[:200]}" if caption and caption not in ("[ছবি]", "[ভিডিও]") else "Analyze."
-        out = await ai_hub.run(db, "vision", prompt, user_q, images=[(mime, data)], max_tokens=450)
-        return out.strip()[:1500] or None
+        safe_cap = privacy.mask_sensitive(caption[:200]) if caption and caption not in ("[ছবি]", "[ভিডিও]") else ""
+        user_q = f"Caption: {safe_cap}" if safe_cap else "Analyze."
+        out = await ai_hub.run(db, "vision", prompt, user_q, images=[(mime, data)], max_tokens=450, **flags)
+        desc = out.strip()[:1500] or None
+        return privacy.mask_sensitive(desc) if (desc and flags["sensitive"]) else desc
     except Exception as exc:  # noqa: BLE001 - never block the flow
         logger.info("telegram media describe skipped: %s", type(exc).__name__)
         return None
 
 
-async def _describe_media_wa(db: AsyncSession, cfg: dict[str, Any], media_id: str, kind: str, caption: str = "") -> str | None:
+async def _describe_media_wa(db: AsyncSession, cfg: dict[str, Any], media_id: str, kind: str, caption: str = "",
+                             *, is_family: bool = False, category: str | None = None,
+                             message_id: str | None = None) -> str | None:
     """WhatsApp (Coexistence) photo/video: the same Bangla analysis the Telegram path gives, so the owner sees what it is and what to do."""
     if not (cfg.get("ai", {}).get("enabled") and media_id):
+        return None
+    flags = _media_hub_flags(cfg, is_family=is_family, category=category, message_id=message_id)
+    if flags["is_family"] and not (flags["family_ai"] or flags["private_media"]):
         return None
     try:
         from app.assistant import ai_hub
 
-        # Phase 6: media-id cache (30-day reuse).
-        cached = ai_hub.media_cache_get(ai_hub._media_cache, media_id)
-        if cached:
-            return cached[:1500]
-        mime, data = await wa_send.fetch_media(await wcfg.get_secrets(db), media_id)
+        # Phase 6 + N9: media-id cache is NEVER stored in plaintext for private/family contacts.
+        if not flags["sensitive"]:
+            cached = ai_hub.media_cache_get(ai_hub._media_cache, media_id)
+            if cached:
+                return cached[:1500]
+        mime, data = await _fetch_wa_media_with_vault(db, media_id, prefer_vault=flags["is_family"])
         if (mime or "").startswith("video/") and len(data) > 15 * 1024 * 1024:
             return None  # too big for any free AI reader: the owner watches it in the app, the brain uses the plain media rule
         prompt = (
             "Analyze this image or video sent to Sumon Bhai. Describe in 2-3 short natural Bangla sentences what is inside "
-            "(any visible text, receipt amount, screenshot details, or scene) and what action or reply is needed."
+            "(any visible text, receipt amount, screenshot details, or scene) and what action or reply is needed. "
+            "Never repeat full card/NID/passport/account numbers or OTP/PIN codes."
         )
-        user_q = f"Caption: {caption[:200]}" if caption and caption not in ("[ছবি]", "[ভিডিও]") else "Analyze."
-        out = await ai_hub.run(db, "vision", prompt, user_q, images=[(mime, data)], max_tokens=450)
+        safe_cap = privacy.mask_sensitive(caption[:200]) if caption and caption not in ("[ছবি]", "[ভিডিও]") else ""
+        user_q = f"Caption: {safe_cap}" if safe_cap else "Analyze."
+        out = await ai_hub.run(db, "vision", prompt, user_q, images=[(mime, data)], max_tokens=450, **flags)
         desc = out.strip()[:1500] or None
-        if desc:
+        if desc and flags["sensitive"]:
+            desc = privacy.mask_sensitive(desc)
+        if desc and not flags["sensitive"]:
             ai_hub.media_cache_put(ai_hub._media_cache, media_id, desc)
         return desc
     except wa_send.SendError as exc:  # old photo/video: Meta no longer has it
@@ -1163,591 +1310,627 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
     person_ids = await identity.person_contact_ids(db, contact)  # [contact.id] while nothing is linked
     wcfg.use_scope(wcfg.scope_for_channel(contact.channel))  # Cloud-API WhatsApp: the website's rules; everything else: the app's
     cfg = await presence.apply(db, await wcfg.load_config(db))
-    if not wcfg.is_active(cfg):
-        # master switch off OR emergency stop: no draft, no auto-send (a plain `enabled` check would let replies through when the
-        # switch was flipped back on while the stop was still set). One exception, for the owner only: a real emergency
-        # ("এক্সিডেন্ট হয়েছে") still wakes him — nothing is ever sent to the person.
-        try:
-            raw = privacy.unseal(msg.body) or (msg.transcript or "")
-            if msg.direction == "in" and raw and not contact.is_blocked and not (msg.meta or {}).get("group") and not (msg.meta or {}).get("promo"):
-                p_now, _why = brain.rule_priority(raw, cfg, contact, brain.classify_kind(raw, cfg), False)
-                if p_now == 1:
-                    hidden = privacy.is_private(contact)
-                    d_off = brain.Decision(priority=1, kind="urgent", lang="bn",
-                                           summary="ব্যক্তিগত বার্তা (লেখা সুরক্ষিত)" if hidden else raw[:140], need="")
-                    d_off.notify, d_off.reason = True, "urgent"
-                    d_off.note = "সহকারী বন্ধ আছে — শুধু জরুরি খবরটি আপনাকে জানানো হলো, কাউকে কিছু পাঠানো হয়নি"
-                    if await _notify(db, cfg, contact, d_off, []):
-                        msg.meta = {**(msg.meta or {}), "notified": True, "notified_p": 1, "notified_while_off": True}
-                    await db.commit()
-        except Exception:  # noqa: BLE001 — the off-switch path must stay silent on any error
-            logger.exception("urgent alert while assistant off failed")
-            await db.rollback()
-        return
-    if (msg.meta or {}).get("promo"):
-        return  # promotional (operator / shop offer): spam folder only, nothing to answer or alert
-    if not platforms.settings_for(cfg, platforms.platform_key(contact, cfg.get("custom_platforms")))["enabled"]:
-        return  # this platform is paused in its own settings: the message stays in the inbox, no draft, no alert
-    now = utcnow()
-    _skipped: list[str] = []  # F-23 (2026-12-15): safety steps that failed silently, for the decision trace
-    if contact.state == "done":
-        contact.state = "assistant"
-    if contact.state == "owner" and contact.hold_until:
-        # Master Plan §15.3 (Round 2): the owner's takeover is a mode with a TTL — approvals.mode_active
-        # decides whether it is still in force; an expired mode hands the chat back to the assistant.
-        try:
-            from app.assistant.master_plan import approvals as _appr
-            from app.assistant.master_plan import switches as _mp_switches
+    _names_tok = privacy.NAMES.set(tuple(n for n in (contact.name, *((contact.profile or {}).get("aliases") or [])) if n))
+    _ai_cfg = cfg.get("ai") or {}
+    _ctx_tok = privacy.set_call_context(
+        is_family=bool(getattr(contact, "is_family", False)),
+        is_private=privacy.is_private(contact),
+        family_ai=bool(_ai_cfg.get("family_ai")),
+        private_voice=bool(_ai_cfg.get("private_voice")),
+        category=getattr(contact, "category", None),
+        message_id=str(msg.id),
+    )
+    async def _run() -> None:
+        if not wcfg.is_active(cfg):
+            # master switch off OR emergency stop: no draft, no auto-send (a plain `enabled` check would let replies through when the
+            # switch was flipped back on while the stop was still set). One exception, for the owner only: a real emergency
+            # ("এক্সিডেন্ট হয়েছে") still wakes him — nothing is ever sent to the person.
+            try:
+                raw = privacy.unseal(msg.body) or (msg.transcript or "")
+                if msg.direction == "in" and raw and not contact.is_blocked and not (msg.meta or {}).get("group") and not (msg.meta or {}).get("promo"):
+                    p_now, _why = brain.rule_priority(raw, cfg, contact, brain.classify_kind(raw, cfg), False)
+                    if p_now == 1:
+                        hidden = privacy.is_private(contact)
+                        d_off = brain.Decision(priority=1, kind="urgent", lang="bn",
+                                               summary="ব্যক্তিগত বার্তা (লেখা সুরক্ষিত)" if hidden else raw[:140], need="")
+                        d_off.notify, d_off.reason = True, "urgent"
+                        d_off.note = "সহকারী বন্ধ আছে — শুধু জরুরি খবরটি আপনাকে জানানো হলো, কাউকে কিছু পাঠানো হয়নি"
+                        if await _notify(db, cfg, contact, d_off, []):
+                            msg.meta = {**(msg.meta or {}), "notified": True, "notified_p": 1, "notified_while_off": True}
+                        await db.commit()
+            except Exception:  # noqa: BLE001 — the off-switch path must stay silent on any error
+                logger.exception("urgent alert while assistant off failed")
+                await db.rollback()
+            return
+        if (msg.meta or {}).get("promo"):
+            return  # promotional (operator / shop offer): spam folder only, nothing to answer or alert
+        if not platforms.settings_for(cfg, platforms.platform_key(contact, cfg.get("custom_platforms")))["enabled"]:
+            return  # this platform is paused in its own settings: the message stays in the inbox, no draft, no alert
+        now = utcnow()
+        _skipped: list[str] = []  # F-23 (2026-12-15): safety steps that failed silently, for the decision trace
+        if contact.state == "done":
+            contact.state = "assistant"
+        if contact.state == "owner" and contact.hold_until:
+            # Master Plan §15.3 (Round 2): the owner's takeover is a mode with a TTL — approvals.mode_active
+            # decides whether it is still in force; an expired mode hands the chat back to the assistant.
+            try:
+                from app.assistant.master_plan import approvals as _appr
+                from app.assistant.master_plan import switches as _mp_switches
 
-            _mode_on = _appr.mode_active({"on": True, "until": contact.hold_until.isoformat()}, now) if _mp_switches.is_on("approval_lock", cfg) else contact.hold_until > now
-        except Exception:  # noqa: BLE001
-            _mode_on = contact.hold_until > now
-        if not _mode_on:
-            contact.state, contact.hold_until = "assistant", None
-    transcript = msg.transcript
-    phone_file = _VOICE_BYTES.pop(str(msg.id), None)
-    phone_name = _MEDIA_NAMES.pop(str(msg.id), "")
-    phone_voice = phone_file if msg.kind == "audio" else None
-    if msg.kind == "audio" and not transcript and _ai_may_hear(cfg, contact):
-        # family/personal voice is heard only with the owner's private_voice switch (default on, owner 2026-12-16)
-        if (contact.channel or "whatsapp") == "whatsapp":
-            heard_raw = await _transcribe(db, cfg, (msg.meta or {}).get("media_id", ""))
-        elif contact.channel == "telegram":
-            heard_raw = await _transcribe_telegram(db, cfg, (msg.meta or {}).get("file_id", ""))
-        elif phone_voice:
-            heard_raw = await _transcribe_bytes(db, cfg, phone_voice[1], phone_voice[0])
-        else:
-            heard_raw = (None, "")
-        safe_heard = privacy.mask_sensitive(heard_raw[0]) if heard_raw[0] else None
-        transcript = _store_transcript(msg, safe_heard, heard_raw[1])
-        if transcript and privacy.is_private(contact):
-            msg.transcript = privacy.seal(transcript)  # stored sealed; the brain below works on the masked plain text
-    elif msg.kind == "audio" and not transcript:
-        # Kept private on purpose (family/personal, family_ai off): say so in the thread instead of a bare "not found".
-        msg.meta = {**(msg.meta or {}), "transcribe_skipped": "private"}
-    msg_plain = privacy.unseal(msg.body) or ""
-    # Owner wish 2026-12-16: photos, videos and files are understood too — for family/personal as well (same
-    # private_voice switch: understand, never auto-reply without family_ai). The text is masked and sealed for private chats.
-    seen_media: str | None = None
-    if msg.kind in ("image", "video") and not transcript and _ai_may_hear(cfg, contact):
-        if (contact.channel or "whatsapp") == "whatsapp" and (msg.meta or {}).get("media_id"):
-            seen_media = await _describe_media_wa(db, cfg, (msg.meta or {}).get("media_id", ""), msg.kind, msg_plain)
-        elif contact.channel == "telegram" and (msg.meta or {}).get("file_id"):
-            seen_media = await _describe_media_telegram(db, cfg, (msg.meta or {}).get("file_id", ""), msg.kind, msg_plain)
-        elif phone_file:
-            seen_media = await _describe_bytes(db, cfg, phone_file[0], phone_file[1], msg.kind, msg_plain)
-    elif msg.kind == "doc" and not transcript and _ai_may_hear(cfg, contact):
-        if (contact.channel or "whatsapp") == "whatsapp" and (msg.meta or {}).get("media_id"):
-            seen_media = await _extract_document(db, cfg, (msg.meta or {}).get("media_id", ""), msg_plain)
-        elif phone_file and (cfg.get("ai") or {}).get("enabled"):
-            seen_media = ((extract_doc_text(phone_file[0], phone_file[1], phone_name) or "").strip()[:4000] or None)
-            if not seen_media and phone_file[0] in ("application/pdf",) or (not seen_media and phone_file[0].startswith("image/")):
-                seen_media = await _describe_bytes(db, cfg, phone_file[0], phone_file[1], "doc", msg_plain)
-    if seen_media:
-        transcript = privacy.mask_sensitive(seen_media)
-        msg.transcript = privacy.seal(transcript) if privacy.is_private(contact) else transcript
-    recent = [m for m in await recent_messages(db, contact.id) if m["id"] != msg.id]
-    notes = await active_notes(db, contact.id) + await abo_order_facts(db, cfg, contact, msg_plain or transcript or "")
-    is_missed_call = msg.direction == "in" and call_ctx.is_call({"meta": msg.meta, "body": msg_plain})
-    if (contact.channel or "whatsapp") == "whatsapp" and msg.wa_id and not is_missed_call and not (msg.meta or {}).get("group") and cfg.get("typing_indicator", True) and effective_mode(cfg, contact) == "auto":
-        try:
-            await wa_send.mark_read_and_typing(await wcfg.get_secrets(db), msg.wa_id, typing=True)
-        except Exception:  # noqa: BLE001
-            pass
-    raw_body = msg_plain.strip()
-    is_media = msg.kind in ("audio", "image", "video", "doc")
-    # Notification-path labels ("🎤 ভয়েস বার্তা (০:০৫)", "📷 ছবি", "রহিম: 📄 নথি") are placeholders too: without this the
-    # brain read the LABEL instead of what was heard/seen (fixed 2026-12-16).
-    media_placeholder = raw_body in ("", "[ছবি]", "[ভিডিও]", "[ভয়েস]", "[অডিও]", "📷 Photo", "🎥 Video", "🎤 Voice") or (
-        is_media and " · " not in raw_body and bool(_MEDIA_LABEL_RE.match(raw_body)))
-    if is_missed_call or (msg.meta or {}).get("group") or transcript:
-        if transcript and media_placeholder:
-            text_in = transcript
-        elif transcript and is_media:
-            text_in = f"{msg_plain}\n({transcript})"  # caption + what was heard/seen
-        else:
-            text_in = msg_plain
-        burst_n = 1
-    else:
-        text_in, burst_n = ts.grouped_text(recent, msg_plain, msg.created_at, ts.settings_grouping(cfg))
-    privacy.NAMES.set(tuple(n for n in (contact.name, *((contact.profile or {}).get("aliases") or [])) if n))  # masked before any AI call
-    try:  # Master Plan §20 (Round 2): the dialect engine reads the incoming words first — Sylheti gets a
-        # glossary hint into the brain's notes (the "[SYLHETI" prefix is internal: decide never echoes it).
-        from app.assistant.master_plan import dialect as _dialect
-        from app.assistant.master_plan import switches as _mp_switches
-
-        # Owner 2026-12-16: every incoming line votes for this person's own language (Sylheti /
-        # Bangla / English); the brain uses it as their default unless the owner chose one.
-        if (msg.direction or "in") == "in" and not (msg.meta or {}).get("group"):
-            contact.profile = _dialect.learn(contact.profile, msg_plain)
-        if _mp_switches.is_on("dialect_engine", cfg) and (_dialect.detect(text_in) == "sylheti" or _dialect.learned_language(contact.profile) == "sylheti"):
-            notes = notes + ["[SYLHETI] প্রেরক সিলেটি ভাষায় লিখেছেন — সিলেটি ঢঙে অর্থ বুঝুন; উত্তর স্বাভাবিক বাংলায়, প্রয়োজনে সিলেটি আদর মিশিয়ে দিন।"]
-    except Exception:  # noqa: BLE001 — dialect hints must never break the flow
-        _skipped.append("dialect")  # F-23: a silently skipped step is named in the trace
-        pass
-    try:  # Master Plan §13 (Round 2): bi-temporal memory — what we already know about this sender
-        # (still inside its validity window) goes into the brain's context as talking points.
-        from app.assistant.master_plan import memory_crm as _crm
-        from app.assistant.master_plan import switches as _mp_switches
-
-        if _mp_switches.is_on("bitemporal_memory", cfg) and _ai_may_read(cfg, contact):
-            _facts = (contact.profile or {}).get("crm_facts") or []
-            if _facts:
-                _card = _crm.crm_card({"id": str(contact.id), "name": contact.name or "", "category": contact.category or "",
-                                       "channel": contact.channel or "whatsapp"}, [], _facts, at=now)
-                if _card["next_talking_points"]:
-                    pts = [privacy.unseal(p) or "" for p in _card["next_talking_points"] if privacy.unseal(p)]
-                    if pts:
-                        notes = notes + ["[CRM] এই ব্যক্তি সম্পর্কে আগের তথ্য: " + "; ".join(pts)]
-    except Exception:  # noqa: BLE001 — memory recall must never break the flow
-        _skipped.append("crm_recall")  # F-23: a silently skipped step is named in the trace
-        pass
-    engine = brain.contact_engine(contact)
-    if engine == "telegram":
-        # Phase 5 (2026-12-08): the Telegram bot decides — no brain/AI reply here. The owner sees the
-        # message on Telegram (via_tg card below) and answers or approves there.
-        d = brain.Decision(priority=3, kind="other", lang=brain.detect_lang(text_in, getattr(contact, "lang", None)),
-                           summary=(text_in or "")[:140], need=(text_in or "")[:100], notify=True, handoff=True,
-                           reason="telegram_engine", note="টেলিগ্রাম বটে পাঠানো হয়েছে — সেখানে সিদ্ধান্ত নিন")
-    else:
-        d = await brain.decide(db, cfg, contact, text_in, msg.kind, transcript, recent, notes)
-    # Phase 2/4 — degradation ladder + proposal approval. The AI leg is only a
-    # PROPOSAL now: exact cache → semantic cache → smart_auto_reply, and the
-    # brain (guard + confidence gate) approves or rejects it. AI never
-    # overrides the brain. When every AI leg fails, the brain's own reply
-    # still goes — with the honest note — instead of silence.
-    _ai_leg_failed = False
-    if d.reply and d.reason not in brain.PROTECTED and (cfg.get("ai") or {}).get("enabled") and engine in ("combined", "ai") and not is_missed_call and _ai_may_read(cfg, contact, d.category):
-        _gate_for_proposal = brain.confidence_gate(d, text_in, cfg)
-        try:
-            from app.assistant import ai_hub as _hub
-            from app.assistant import wa_ai
-
-            _cached: str | None = None
-            _cache_source = ""
-            if not privacy.is_private(contact, d.category):
-                _safe_in, _ = privacy.pseudonymize(text_in)
-                # F-15 (restoration 2026-12-15): only a reply made earlier FOR THIS PERSON may be reused. The old exact-key
-                # lookup could never hit (different key recipe), and the semantic one also accepted replies stored
-                # without a person (other tasks' JSON, other people's chats).
-                _cached = _hub.semantic_cache_lookup(_hub._semantic_cache, _safe_in, person=str(contact.id), topic=d.kind,
-                                                     strict_person=True)
-                _cache_source = "semantic"
-            _guard_pool = " ".join([*notes, text_in, brain.current_status(cfg).get("say", ""), str(cfg.get("reply_by") or ""), d.reply or ""])
-            if _cached and not any(tok in _cached for tok in ("[PERSON_", "[PHONE_", "[EMAIL_", "<PII_")):
-                _checked = brain.guard_text(_cached, _guard_pool, limit=450)
-                if _checked and _gate_for_proposal["action"] != "hold":
-                    d.reply = _checked
-                    brain.mark_ai_authored(d, "cache:" + _cache_source)  # F-01: cached AI words are AI words
+                _mode_on = _appr.mode_active({"on": True, "until": contact.hold_until.isoformat()}, now) if _mp_switches.is_on("approval_lock", cfg) else contact.hold_until > now
+            except Exception:  # noqa: BLE001
+                _mode_on = contact.hold_until > now
+            if not _mode_on:
+                contact.state, contact.hold_until = "assistant", None
+        transcript = msg.transcript
+        phone_file = _VOICE_BYTES.pop(str(msg.id), None)
+        phone_name = _MEDIA_NAMES.pop(str(msg.id), "")
+        phone_voice = phone_file if msg.kind == "audio" else None
+        if msg.kind == "audio" and not transcript and _ai_may_hear(cfg, contact):
+            # family/personal voice is heard only with the owner's private_voice switch (default on, owner 2026-12-16)
+            if (contact.channel or "whatsapp") == "whatsapp":
+                heard_raw = await _transcribe(db, cfg, (msg.meta or {}).get("media_id", ""))
+            elif contact.channel == "telegram":
+                heard_raw = await _transcribe_telegram(db, cfg, (msg.meta or {}).get("file_id", ""))
+            elif phone_voice:
+                heard_raw = await _transcribe_bytes(db, cfg, phone_voice[1], phone_voice[0])
             else:
-                thread_msgs = list(reversed((await db.execute(
-                    select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.status != "draft")
-                    .order_by(WaMessage.created_at.desc()).limit(10)
-                )).scalars().all()))
-                open_t = (await db.execute(select(WaTask.title).where(WaTask.contact_id == contact.id, WaTask.is_done == False, WaTask.source != "abandoned").limit(5))).scalars().all()  # noqa: E712
-                better = await wa_ai.smart_auto_reply(db, contact, cfg, thread_msgs, notes, list(open_t))
-                if better:
-                    # Brain approval: the proposal must pass guard_text AND
-                    # the confidence gate must not be holding this reply.
-                    _checked = brain.guard_text(better, _guard_pool, limit=450)
-                    if _checked:  # restored ABO critic: status truth, no shop talk to family, unbacked promises held
-                        _checked, _critic_hold = brain.critic_verify_reply(
-                            _checked, body=text_in, facts=" ".join(notes), category=str(d.category or contact.category or ""),
-                            active_status_key=str(brain.current_status(cfg).get("key") or "free"))
-                        if _critic_hold:
-                            d.hold_for_owner = True
-                            d.note = (d.note + " · " if d.note else "") + "AI-র উত্তরে কথা দেওয়া আছে — পাঠানোর আগে আপনি দেখবেন"
-                    if _checked and _gate_for_proposal["action"] != "hold":
-                        d.reply = _checked
-                        brain.mark_ai_authored(d)  # F-01: the final gate now judges the AI's words, not the replaced script
-                    else:
-                        d.note = (d.note + " · " if d.note else "") + "AI প্রস্তাব সহকারীর যাচাইয়ে টেকেনি — সহকারীর উত্তর রাখা হয়েছে"
-                else:
-                    _ai_leg_failed = True
-        except Exception:  # noqa: BLE001 - safe fallback to brain.decide reply
-            _skipped.append("ai_proposal")  # F-23: a silently skipped step is named in the trace
-            _ai_leg_failed = True
-    if _ai_leg_failed and d.reply:
-        d.note = (d.note + " · " if d.note else "") + "AI এখন ব্যস্ত — সহকারী নিজে উত্তর দিচ্ছে"
-    # Phase 4 — decision gate (confidence + style gate + orchestrator risk).
-    # A hold forces a draft + owner notice below (mode override); a validated
-    # send must also pass style_engine.gate().
-    gate_decision = brain.confidence_gate(d, text_in, cfg)
-    gate_hold = gate_decision["action"] == "hold" and bool(d.reply)
-    if gate_hold:
-        try:
-            from app.assistant import brain_orchestrator as _orc
-
-            _risk = _orc.assess_reply(text_in, contact=contact, cfg=cfg)
-            if _risk["blocked"]:
-                d.note = (d.note + " · " if d.note else "") + "ঝুঁকি বেশি — পাঠানো হয়নি, মালিক দেখবেন"
-            elif _risk["approval_required"]:
-                d.note = (d.note + " · " if d.note else "") + "অনুমোদন লাগবে — মালিকের কাছে ধরা হলো"
-        except Exception:  # noqa: BLE001 — risk layer must never break the flow
-            _skipped.append("risk_check")  # F-23: a silently skipped step is named in the trace
-            pass
-        d.handoff, d.notify = True, True
-    elif gate_decision["action"] == "validated_send" and d.reply:
-        try:
-            from app.assistant.master_plan import style_engine as _se
-
-            if _se.gate(d.reply, d.confidence, threshold=0.70)["action"] == "draft":
-                gate_hold = True
-                d.handoff, d.notify = True, True
-        except Exception:  # noqa: BLE001
-            _skipped.append("style_gate")  # F-23: a silently skipped step is named in the trace
-            pass
-    try:  # shop_chat (owner request 2026-12-14): an order the customer completed in the chat becomes a task + a normal
-        # notification (not an alarm). Read only while an order is open; one task per distinct order.
-        from app.assistant import shop_chat
-
-        if (msg.direction == "in" and shop_chat.order_open(contact.profile, now) and cfg.get("ai", {}).get("enabled")
-                and not privacy.is_private(contact, d.category)):
-            _thread = list(reversed(recent[:13])) + [{"direction": "in", "body": text_in}]
-            if d.reply:
-                _thread.append({"direction": "out", "body": d.reply})
-            _order = await shop_chat.read_order(db, _thread)
-            _last = ((contact.profile or {}).get(shop_chat.ORDER_KEY) or {}).get("last_sig")
-            if _order and _order["complete"] and shop_chat.order_sig(_order) != _last:
-                d.tasks = [*(d.tasks or []), {"title": shop_chat.order_task_title(_order), "due": None}]
-                d.summary = shop_chat.order_task_title(_order)
-                d.notify, d.priority = True, min(int(d.priority or 3), 3)
-                shop_chat.close_order(contact, shop_chat.order_sig(_order), now)
-    except Exception:  # noqa: BLE001 — order reading must never break the flow
-        _skipped.append("shop_order")  # F-23: a silently skipped step is named in the trace
-        pass
-    try:  # Master Plan §13 (Round 2): after the conversation, remember what this person needs —
-        # the same key's older fact is expired at the new one's start, never deleted (bi-temporal).
-        from app.assistant.master_plan import memory_crm as _crm
-        from app.assistant.master_plan import switches as _mp_switches
-
-        if _mp_switches.is_on("bitemporal_memory", cfg) and msg.direction == "in" and _ai_may_read(cfg, contact, d.category):
-            _val = (d.need or d.summary or "")[:160]
-            if _val and not _val.startswith("ব্যক্তিগত বার্তা"):
-                _prof = dict(contact.profile or {})
-                _facts = list(_prof.get("crm_facts") or [])
-                _stored_val = privacy.seal(_val) if privacy.is_private(contact, d.category) else _val
-                _crm.remember(_facts, f"need:{contact.id}", _stored_val, now)
-                _prof["crm_facts"] = _facts[-40:]
-                contact.profile = _prof
-    except Exception:  # noqa: BLE001 — remembering must never break the flow
-        _skipped.append("crm_remember")  # F-23: a silently skipped step is named in the trace
-        pass
-    if burst_n > 1:
-        d.note = (d.note + " · " if d.note else "") + f"{burst_n}টি বার্তা একসঙ্গে পড়ে একটি উত্তর"
-    call_insight = None
-    if is_missed_call:
-        # A missed call is not a sentence: explain it from what the inbox really knows, one alert per burst (call_context.py).
-        wide = [m for m in await recent_messages(db, person_ids, 60) if m["id"] != msg.id]  # the whole person: SMS + WhatsApp + ...
-        tasks = [{"title": t, "due_at": due} for t, due in (await db.execute(
-            select(WaTask.title, WaTask.due_at).where(WaTask.is_done == False, WaTask.source != "abandoned", WaTask.contact_id.in_(person_ids)).limit(10))).all()]  # noqa: E712
-        ins = call_ctx.analyze(cfg, contact, wide, tasks, now, d.priority)
-        if call_ctx.apply(d, ins, cfg, contact=contact, status=brain.current_status(cfg)):
-            call_insight = ins
-    else:
-        late = call_ctx.after_call_note(recent, now)
-        if late:
-            d.note = f"{d.note} · {late}" if d.note else late
-    if msg.direction == "in" and not privacy.is_private(contact):
-        import re as _re
-        _links = _re.findall(r"https?://([^\s/]+)[^\s]*", msg_plain)
-        if _links:  # a link is never opened by the assistant; the owner is told which site it points to
-            d.note = (d.note + " · " if d.note else "") + "লিংক এসেছে (" + ", ".join(dict.fromkeys(_links[:2])) + ") — না খুলেই আপনাকে জানানো হলো"
-        try:  # Master Plan §3গ / §18.2: extract address area & document/bill/warranty due dates
-            from app.assistant.master_plan import digital_life as _dl
-            from app.assistant.master_plan import switches as _mp_switches
-
-            _addr = _dl.parse_address(text_in)
-            if _addr.get("area"):
-                d.note = (d.note + " · " if d.note else "") + f"📍 এলাকা: {_addr['area']}"
-            if _mp_switches.is_on("document_vault", cfg) and (msg.kind == "doc" or any(k in (text_in or "").lower() for k in ("warranty", "ওয়ারেন্টি", "বিল", "bill", "nid", "passport", "পাসপোর্ট", "টিকিট"))):
-                _dates = [dt for dt in _dl.extract_dates(text_in, now.astimezone(brain.DHAKA).date()) if dt.get("warn")]
-                if _dates:
-                    _first = _dates[0]
-                    d.note = (d.note + " · " if d.note else "") + f"📅 তারিখ সতর্কতা ({_first['kind']}): {_first['date']}"
-                    d.notify = True
-        except Exception:  # noqa: BLE001 — vault/address hints must never break the flow
-            _skipped.append("dates_address")  # F-23: a silently skipped step is named in the trace
-            pass
-    plain = msg_plain or transcript or ""  # before sealing: the owner's own Telegram card shows the words
-    via_tg = getattr(contact, "mode", None) == "telegram" or engine == "telegram"
-
-    if (msg.meta or {}).get("late_delivery") and d.reply:  # F-28: arrived a day late — the owner hears it, nobody gets a stale reply
-        d.reply, d.notify = None, True
-        d.note = (d.note + " · " if d.note else "") + "বার্তাটি এক দিনেরও বেশি দেরিতে এসেছে — নিজে উত্তর দেওয়া হয়নি, আপনি দেখে উত্তর দিন"
-    if (msg.meta or {}).get("group"):  # a group chat: you read it, you answer in the group yourself
-        d.reply, d.notify, d.reason, d.note = None, False, "group", "গ্রুপের বার্তা — সহকারী উত্তর লেখে না, আপনি নিজে গ্রুপে উত্তর দেবেন"
-    contact.priority, contact.lang = d.priority, d.lang
-    # A one-way bank/OTP sender keeps its one-way invariants even when a hard
-    # stop pre-empts the brain's one_way_sms reason (e.g. "do not share the
-    # OTP" trips injection_suspect): the owner alert still fires and no reply
-    # is drafted, but the contact must not stay "personal" (sealed as a
-    # family chat) and stale drafts must not linger.
-    one_way = brain.is_one_way_sms(contact, text_in) and not contact.is_family and not (msg.meta or {}).get("group")
-    if d.category and (contact.category in (None, "", "spam", "social") or d.category == "spam" or (d.reason == "one_way_sms" and not contact.is_family) or one_way):
-        contact.category = d.category  # a person sorted as business/personal keeps it until the owner changes it (one-way bank/OTP SMS stays business)
-    open_titles = {t for (t,) in (await db.execute(select(WaTask.title).where(WaTask.is_done == False, WaTask.source != "abandoned", WaTask.contact_id == contact.id))).all()}  # noqa: E712
-    if msg.direction == "in" and not is_missed_call and not (msg.meta or {}).get("group") and d.reason not in ("blocked", "spam"):
-        private = privacy.is_private(contact, d.category)
-        asked = msg_plain or transcript or ""
-        try:
-            from app.assistant import wa_payments
-            await wa_payments.match_inbound_reply(db, contact, text_in)
-            _fraud = await wa_payments.fraud_check_inbound(db, contact, text_in, cfg)  # Master Plan §14: fake payment proofs are flagged
-            if _fraud and _fraud["verdict"] in ("duplicate", "not_found", "amount_mismatch"):
-                d.notify = True
-                d.note = (d.note + " · " if d.note else "") + f"⚠ পেমেন্ট যাচাই: {_fraud['note']}"
-        except Exception:  # noqa: BLE001
-            _skipped.append("payment_check")  # F-23: a silently skipped step is named in the trace
-            pass
-        # A one-way sender (bank/OTP/notifier SMS) is a machine: it never gives the owner a task or a fact about a person (B-2, 2026-12-16).
-        if not private and not one_way:  # what a contact says about themselves, kept as an INFERRED fact — WhatsApp Business too (task 12, 2026-12-15)
+                heard_raw = (None, "")
+            safe_heard = privacy.mask_sensitive(heard_raw[0]) if heard_raw[0] else None
+            transcript = _store_transcript(msg, safe_heard, heard_raw[1])
+            if transcript and privacy.is_private(contact):
+                msg.transcript = privacy.seal(transcript)  # stored sealed; the brain below works on the masked plain text
+        elif msg.kind == "audio" and not transcript:
+            # Kept private on purpose (family/personal, family_ai off): say so in the thread instead of a bare "not found".
+            msg.meta = {**(msg.meta or {}), "transcribe_skipped": "private"}
+        msg_plain = privacy.unseal(msg.body) or ""
+        # Owner wish 2026-12-16: photos, videos and files are understood too — for family/personal as well (same
+        # private_voice switch: understand, never auto-reply without family_ai). The text is masked and sealed for private chats.
+        seen_media: str | None = None
+        if msg.kind in ("image", "video") and not transcript and _ai_may_hear(cfg, contact):
+            if (contact.channel or "whatsapp") == "whatsapp" and (msg.meta or {}).get("media_id"):
+                seen_media = await _describe_media_wa(db, cfg, (msg.meta or {}).get("media_id", ""), msg.kind, msg_plain)
+            elif contact.channel == "telegram" and (msg.meta or {}).get("file_id"):
+                seen_media = await _describe_media_telegram(db, cfg, (msg.meta or {}).get("file_id", ""), msg.kind, msg_plain)
+            elif phone_file:
+                seen_media = await _describe_bytes(db, cfg, phone_file[0], phone_file[1], msg.kind, msg_plain)
+        elif msg.kind == "doc" and not transcript and _ai_may_hear(cfg, contact):
+            if (contact.channel or "whatsapp") == "whatsapp" and (msg.meta or {}).get("media_id"):
+                seen_media = await _extract_document(db, cfg, (msg.meta or {}).get("media_id", ""), msg_plain)
+            elif phone_file and (cfg.get("ai") or {}).get("enabled"):
+                seen_media = ((extract_doc_text(phone_file[0], phone_file[1], phone_name) or "").strip()[:4000] or None)
+                if not seen_media and phone_file[0] in ("application/pdf",) or (not seen_media and phone_file[0].startswith("image/")):
+                    seen_media = await _describe_bytes(db, cfg, phone_file[0], phone_file[1], "doc", msg_plain)
+        if seen_media:
+            transcript = privacy.mask_sensitive(seen_media)
+            msg.transcript = privacy.seal(transcript) if privacy.is_private(contact) else transcript
+        recent = [m for m in await recent_messages(db, contact.id) if m["id"] != msg.id]
+        notes = await active_notes(db, contact.id) + await abo_order_facts(db, cfg, contact, msg_plain or transcript or "")
+        is_missed_call = msg.direction == "in" and call_ctx.is_call({"meta": msg.meta, "body": msg_plain})
+        if (contact.channel or "whatsapp") == "whatsapp" and msg.wa_id and not is_missed_call and not (msg.meta or {}).get("group") and cfg.get("typing_indicator", True) and effective_mode(cfg, contact) == "auto":
             try:
-                for line in extract_mod.extract(text_in):
-                    prof, fact, _why = memory.add(contact.profile, line, "ai", f"msg:{msg.id}", "low", now)
-                    if fact:
-                        contact.profile = prof
-                        d.note = (d.note + " · " if d.note else "") + "নতুন তথ্য মনে রাখা হয়েছে (অনুমান, নিশ্চিত করুন)"
-            except Exception:  # noqa: BLE001 - learning facts must never break the reply flow
-                logger.warning("fact extraction failed", exc_info=True)
-        for cand in ([] if one_way else [c for c in assignments.detect(text_in, now) if c["confidence"] in ("high", "medium")]):  # only PROPOSED: the owner confirms
-            title = assignments.proposal_title(contact, cand["title_body"], private)
-            if title not in open_titles:
-                task = WaTask(contact_id=contact.id, title=title, due_at=cand["due_at"], source=assignments.PROPOSED)
-                db.add(task)
-                await db.flush()
-                await task_details.set_details(db, task.id, status="proposed", source_msg_id=msg.id, confidence=cand["confidence"], assigner_contact_id=contact.id)
-                open_titles.add(title)
-                d.note = (d.note + " · " if d.note else "") + "কাজের অনুরোধ ধরা হয়েছে (প্রস্তাবিত, নিশ্চিত করুন)"
-        ob = None if one_way else obligations.detect(text_in, cfg, now)  # domains 3/6: an official matter (dated or undated) or a DATED invitation is not forgotten
-        if ob and (ob["due_at"] is not None or ob["kind"] == "official"):
-            title = obligations.proposal_title(contact, ob["kind"], text_in, private)
-            if title not in open_titles:
-                task = WaTask(contact_id=contact.id, title=title, due_at=ob["due_at"], source=assignments.PROPOSED)
-                db.add(task)
-                await db.flush()
-                await task_details.set_details(db, task.id, status="proposed", source_msg_id=msg.id, confidence="medium", assigner_contact_id=contact.id)
-                open_titles.add(title)
-                d.note = (d.note + " · " if d.note else "") + ("দাপ্তরিক বিষয় ধরা হয়েছে (প্রস্তাবিত, নিশ্চিত করুন)" if ob["kind"] == "official"
-                                                              else "তারিখসহ দাওয়াত ধরা হয়েছে (প্রস্তাবিত, নিশ্চিত করুন)")
-        if assignments.asks_status(text_in) or assignments.asks_status(asked):
-            rows = (await db.execute(select(WaTask.id, WaTask.title, WaTask.due_at, WaTask.is_done, WaTask.done_at, WaTask.source).where(WaTask.contact_id.in_(person_ids))
-                                     .order_by(WaTask.created_at.desc()).limit(5))).all()
-            extra = await task_details.get_details(db, [r[0] for r in rows])  # the owner's own progress/blocker notes (manual_sql/0003)
-            known = [{"title": t, "due_at": due, "is_done": done, "done_at": at, "source": src, **extra.get(tid, {})} for tid, t, due, done, at, src in rows]
-            d.note = (d.note + " · " if d.note else "") + assignments.status_note(known, now, private)
-            d.notify = True  # the owner hears what is really on record; nothing is promised to the person
-    if not call_insight:  # a call must not overwrite what we know the person needs / the conversation summary
-        contact.need, contact.summary = d.need[:400] or contact.need, d.summary[:600] or contact.summary
-    # Owner wish 2026-12-16: one line under EVERY incoming message — what the assistant understood from it (a machine SMS
-    # is read locally: amount in/out, balance, code-came-hidden, offer). Sealed for private chats like the body.
-    if msg.direction == "in" and not is_missed_call:
-        try:
-            from app.assistant import sms_gist
-            g = sms_gist.gist(contact.name or contact.phone or "", text_in) if one_way else (d.need or "").strip()
-            if g and g.strip("।. ") != (msg_plain or transcript or "").strip("।. "):
-                g = privacy.mask_sensitive(g[:200])
-                if one_way:
-                    d.need = g  # the alert below shows the same plain line
-                msg.meta = {**(msg.meta or {}), "gist": privacy.seal(g) if privacy.is_private(contact, d.category) else g}
-        except Exception:  # noqa: BLE001 - a missing line must never stop the message
-            logger.exception("gist failed")
-        if getattr(d, "w5", None):  # কে/কী/কেন/কার জন্য/কখন/কোথায়/কীভাবে — masked, sealed for private chats
-            w5 = {k: privacy.mask_sensitive(v) for k, v in d.w5.items()}
-            blob = json.dumps(w5, ensure_ascii=False)
-            msg.meta = {**(msg.meta or {}), "w5": privacy.seal(blob) if privacy.is_private(contact, d.category) else blob}
-        if not contact.is_family and brain.is_no_reply_sender(contact, msg_plain):
-            contact.state = "done"  # information from a machine sender, not a person waiting for an answer
-    told = bool(d.notify) and await _notify(db, cfg, contact, d, recent, force=bool(call_insight and call_insight.escalated))
-    if d.reply and d.reason == "urgent" and not told:
-        # the scripted urgent answer says the owner "has been informed": never claim that unless the alert really went out
-        owner = cfg.get("owner_name") or ("he" if d.lang == "en" else "তিনি")
-        d.reply = (f"I received your message. It looks urgent; {owner} will see it as soon as possible." if d.lang == "en"
-                   else f"আপনার বার্তা পেয়েছি। বিষয়টি জরুরি মনে হচ্ছে, {owner} যত দ্রুত সম্ভব দেখবেন।")
-    if told:
-        msg.meta = {**(msg.meta or {}), "notified": True, "notified_p": d.priority}
-        if call_insight:
-            msg.meta = {**msg.meta, "call_alert": {"p": d.priority, "n": call_insight.attempts_burst}}
-    for t in ([] if one_way else d.tasks[:3]):
-        is_cb = "কলব্যাক করুন" in t["title"]
-        if is_cb and await _callback_open_elsewhere(db, contact):
-            continue  # the same number already has an open callback under its other spelling (+880 1312-… vs +8801312…)
-        if _norm_title(t["title"]) in {_norm_title(o) for o in open_titles}:
-            continue  # the same task, written a little differently (spaces, dashes, digits) — one is enough
-        if t["title"] not in open_titles and not (is_cb and any("কলব্যাক করুন" in o for o in open_titles)):
-            due = brain._parse_dt(t.get("due")) if t.get("due") else None
-            # Brain-suggested tasks go through the SAME proposed gate as any
-            # other detected request: the owner confirms (source "confirmed")
-            # or deletes; the brain never creates a live obligation by itself.
-            task = WaTask(contact_id=contact.id, title=t["title"][:300], due_at=due, source=assignments.PROPOSED)
-            db.add(task)
-            await db.flush()
-            _conf = float(getattr(d, "confidence", 0.0) or 0.0)
-            await task_details.set_details(db, task.id, status="proposed", source_msg_id=msg.id,
-                                           confidence="high" if _conf >= 0.8 else "medium" if _conf >= 0.5 else "low",
-                                           assigner_contact_id=contact.id)
-            open_titles.add(t["title"])
-    # Decision trace (metadata only, no message text): why this reply/draft/
-    # silence happened, for the panel and for later audits.
-    _role_id = getattr(d, "role", "") or ""
-    if not _role_id:
-        try:
-            _role_id = str(brain.role_for(contact, d.category, cfg).get("id") or "")
-        except Exception:  # noqa: BLE001
-            _role_id = ""
-    decision_trace = {
-        "confidence": round(float(getattr(d, "confidence", 0.0) or 0.0), 3),
-        "confidence_parts": getattr(d, "confidence_parts", None) or {},
-        "role": _role_id,
-        "roles": [str(x) for x in (getattr(d, "roles", None) or ([_role_id] if _role_id else []))],
-        "gate": {"action": gate_decision.get("action"), "reason": gate_decision.get("reason")},
-        "source": d.source,
-        "provider": (getattr(d, "confidence_parts", None) or {}).get("provider") or (d.source if d.ai_used else None),
-        "ai_used": bool(d.ai_used),
-        "engine": engine,
-        **({"skipped": _skipped} if _skipped else {}),
-    }
-    msg.meta = {**(msg.meta or {}), "priority": d.priority, "kind": d.kind, "reason": d.reason, "note": d.note,
-                "category": d.category, "decision": decision_trace}
-    if privacy.is_private(contact, d.category):  # from now on this person's words sit encrypted in the database
-        await privacy.seal_contact_messages(db, contact.id)
-    await db.commit()
-    await abo_lead(db, cfg, contact, d)
-
-    if not d.reply:
-        # Phase 7: staying silent is itself a logged decision (metadata only).
-        if d.reason not in ("spam", "blocked"):
-            try:
-                await log_silence(db, contact, d.reason)
+                await wa_send.mark_read_and_typing(await wcfg.get_secrets(db), msg.wa_id, typing=True)
             except Exception:  # noqa: BLE001
                 pass
-        if d.reason == "one_way_sms" or (one_way and d.reason == "injection_suspect"):
-            for old_d in (await db.execute(select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.status == "draft",
-                                                                   or_(WaMessage.reason.is_(None), WaMessage.reason.notin_(("owner", "manual")))))).scalars().all():
-                old_d.status = "discarded"
-            if not d.tasks and d.priority >= 3:
-                contact.unread, contact.state = 0, "done"
-            await db.commit()
-            return
-        if d.reason not in ("spam", "blocked") and msg.direction == "in":
-            stale = (await db.execute(select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.status == "draft")
-                                      .order_by(WaMessage.created_at.desc()).limit(1))).scalar_one_or_none()
-            if stale:  # the owner must see that the waiting draft was written BEFORE these newer messages
-                n = int((stale.meta or {}).get("newer", 0)) + 1
-                stale.meta = {**(stale.meta or {}), "newer": n, "note": f"এই খসড়ার পরে আরও {brain.bn_digits(n)}টি বার্তা এসেছে — পাঠানোর আগে চ্যাটটা দেখে নিন"}
-                await db.commit()
-        if via_tg and d.reason not in ("spam", "blocked"):  # nothing to draft, but the owner still hears it on Telegram
-            await _telegram_card(db, contact, msg, plain, None)
-        return
-    recent_out = (await db.execute(select(func.count()).select_from(WaMessage).where(
-        WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.created_at >= now - timedelta(hours=1),
-        WaMessage.status.in_(("sent", "queued", "sending")), WaMessage.reason.notin_(("owner", "manual"))))).scalar_one()
-    # F-17 (restoration 2026-12-15, owner decision 2-ক): past the hourly limit the reply is no longer dropped in
-    # silence — it becomes a draft for the owner with the reason written on it.
-    capped = recent_out >= int(cfg.get("per_sender_hour", 10)) and d.priority > 1
-    reply = d.reply
-    greeted = reply.lstrip().lower().startswith(("আসসালামু", "assalam", "ওয়া আলাইকুম", "wa alaikum", "শুভ", "good "))
-    if not greeted and d.reason not in ("urgent", "identity", "thanks", "salam", "unknown", "emoji") and (d.category == "business" or any(brain.has_any(str(t.get("label", "")), cfg.get("tag_client_words") or []) for t in (contact.tags or []))):
-        _glang = "bn" if any("ঀ" <= ch <= "৿" for ch in reply) else d.lang  # greeting in the reply's own script: never "Good night." before Bangla
-        reply = f"{brain.mood_prefix(now.astimezone(brain.DHAKA), _glang)} {reply}"  # time-aware greeting for clients
-    if contact.profile and d.reason not in brain.PROTECTED and not d.reason.startswith("urgent") and engine in ("combined", "ai"):
-        reply = await brain.polish(db, cfg, reply, contact.profile)
-    mode, mode_rule = explain_mode(cfg, contact)
-    # Phase 4: mode-vs-engine precedence lives in ONE place (brain).
-    mode, engine, _prec_reason = brain.resolve_mode_engine(cfg, contact, mode, engine)
-    if _prec_reason and mode == "draft":
-        mode_rule = _prec_reason
-    if mode == "draft" and d.source == "minimal_ack" and str(mode_rule).startswith("বিভাগ:"):
-        # Owner rule 2026-12-14: a category kept on drafts (family/personal) still gets the short content-free "received";
-        # the global test mode, the channel, the person's own draft choice and Telegram approval are still obeyed.
-        mode, mode_rule = "auto", "সবাইকে ন্যূনতম উত্তর: শুধু 'বার্তা পেয়েছি', আসল উত্তর আপনার"
-    if capped and mode == "auto":
-        mode, mode_rule = "draft", "এক ঘণ্টায় এই ব্যক্তিকে অনেকগুলো উত্তর গেছে — এবারেরটা আপনার দেখার জন্য রাখা হলো"
-    # Phase 4: the confidence gate holds this reply for the owner.
-    if gate_hold and mode == "auto":
-        mode, mode_rule = "draft", f"{brain.hold_reason_bn(gate_decision.get('reason'))} — পাঠানোর আগে আপনি দেখবেন"
-        # Owner rule 2026-12-14: nobody is left without an answer. While the real reply waits for him, the person gets a
-        # short, content-free "received" (never for a hard political/instruction-bait stop, a sender nobody reads, or twice in 3 hours).
-        try:
-            if (gate_decision.get("reason") not in ("injection", "political") and msg.direction == "in"
-                    and not brain.is_no_reply_sender(contact, msg_plain) and not (msg.meta or {}).get("group")
-                    and not ((contact.channel or "whatsapp") == "whatsapp" and not (contact.phone or "").isdigit())
-                    and not brain._recent_out(recent, brain.ACK_REASONS, brain.ACK_MINUTES, now)):
-                ack = brain.minimal_ack(cfg, contact, d.lang, msg_plain)
-                ack_row = WaMessage(contact_id=contact.id, direction="out", kind="text",
-                                 body=privacy.seal(ack) if privacy.is_private(contact, d.category) else ack,
-                                 reason="hold_ack", status="queued", send_after=now + timedelta(seconds=4),
-                                 meta={"source": "minimal_ack", "mode": "auto",
-                                       "note": "আসল উত্তর আপনার অনুমোদনের অপেক্ষায় — মানুষটিকে শুধু 'বার্তা পেয়েছি' জানানো হলো"})
-                db.add(ack_row)
-                await db.commit()
-                asyncio.create_task(_later(ack_row.id, 5))
-        except Exception:  # noqa: BLE001 — the acknowledgement must never stop the draft for the owner
-            logger.exception("minimal ack failed")
-    if mode == "auto" and (contact.channel or "whatsapp") == "whatsapp" and not (contact.phone or "").isdigit():
-        # BSUID/username-only: nothing can be sent to, so hold a draft instead
-        # of queueing a send that can only bounce back.
-        mode, mode_rule = "draft", "WhatsApp username — ফোন নম্বর নেই, তাই খসড়া ধরে রাখা হলো"
-    unanswered = 1
-    for m in recent:  # newest first: how many messages from this person are still unanswered (this one included)
-        if m["direction"] == "out" and m["status"] in ("sent", "queued", "sending"):
-            break
-        if m["direction"] == "in":
-            unanswered += 1
-    why = f"{d.note + ' · ' if d.note else ''}এটি এই ব্যক্তির {brain.bn_digits(unanswered)}-তম অনুত্তরিত বার্তা" + (" (বারবার লিখছেন)" if unanswered >= 3 else " (প্রথম বার)" if unanswered == 1 else "")
-    private_out = privacy.is_private(contact, d.category)
-    stored_reply = privacy.seal(reply) if private_out else reply
-    if mode == "draft":
-        # One draft per person: a new message UPDATES the waiting draft instead of piling up another one.
-        # (never the OWNER's own draft, e.g. one made in F0: those words are his and must not be rewritten by the assistant)
-        waiting = (await db.execute(select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.status == "draft",
-                                                            or_(WaMessage.reason.is_(None), WaMessage.reason.notin_(("owner", "manual"))))
-                                    .order_by(WaMessage.created_at.desc()).limit(1))).scalar_one_or_none()
-        if waiting:
-            # Draft mutated: the old Telegram approval card shows the OLD text,
-            # so its card id must go — approving it must never send unseen words.
-            _wmeta = {k: v for k, v in (waiting.meta or {}).items() if k != "tg_mid"}
-            waiting.body = stored_reply
-            waiting.meta = {**_wmeta, "note": why, "updated": True, "rule": mode_rule, "decision": decision_trace,
-                            **({"held_reason": mode_rule} if mode_rule else {})}
-            await db.commit()
-            if via_tg:
-                await _telegram_card(db, contact, msg, plain, waiting)
-            return
-        # Your own phone's chats (WhatsApp, Messenger, ...) get a draft only when there is something to answer (or the owner explicitly set this person to draft mode).
-        if (contact.channel or "whatsapp") == "notif" and d.priority >= 5 and not brain.is_question(msg_plain or transcript or "") and not via_tg and getattr(contact, "mode", None) != "draft":
-            return
-    delay = random.randint(int(cfg["delay"]["min"]), max(int(cfg["delay"]["min"]), int(cfg["delay"]["max"])))
-    if (contact.channel or "whatsapp") == "whatsapp":
-        delay = min(delay, 6)  # keep WhatsApp replies snappy while typing indicator is visible
-    if d.priority == 1:
-        delay = min(delay, 3 if (contact.channel or "whatsapp") == "whatsapp" else 5)  # fast reply for urgent messages
-    # Phase 7: per-person reply timing — greetings fast, important messages
-    # never faster than the owner's own median reply delay.
-    try:
-        _median = median_delay_from_recent(recent)
-        delay = timing_delay_for(d.reason, d.priority, _median, delay)
-        _pref_timing = str((contact.profile or {}).get("reply_timing") or "").strip()
-        if _pref_timing == "now":
-            delay = min(delay, 5)
-        elif _pref_timing == "later" and d.priority > 1:
-            delay = max(delay, 60)
-    except Exception:  # noqa: BLE001 — timing must never break sending
-        pass
-    out = WaMessage(contact_id=contact.id, direction="out", kind="text", body=stored_reply, reason=d.reason,
-                    status="queued" if mode == "auto" else "draft", send_after=now + timedelta(seconds=delay) if mode == "auto" else None,
-                    meta={"source": d.source, "ai": d.ai_used, "mode": mode, "note": why, "rule": mode_rule,
-                          "decision": decision_trace,
-                          **({"held_reason": mode_rule, "bsuid_only": True}
-                             if (contact.channel or "whatsapp") == "whatsapp" and not (contact.phone or "").isdigit() else
-                             {"held_reason": mode_rule} if mode == "draft" else {})})
-    db.add(out)
-    await db.commit()
-    if mode == "auto":
-        asyncio.create_task(_later(out.id, delay + 1))
-    elif via_tg:
-        await _telegram_card(db, contact, msg, plain, out)
+        raw_body = msg_plain.strip()
+        is_media = msg.kind in ("audio", "image", "video", "doc")
+        # Notification-path labels ("🎤 ভয়েস বার্তা (০:০৫)", "📷 ছবি", "রহিম: 📄 নথি") are placeholders too: without this the
+        # brain read the LABEL instead of what was heard/seen (fixed 2026-12-16).
+        media_placeholder = raw_body in ("", "[ছবি]", "[ভিডিও]", "[ভয়েস]", "[অডিও]", "📷 Photo", "🎥 Video", "🎤 Voice") or (
+            is_media and " · " not in raw_body and bool(_MEDIA_LABEL_RE.match(raw_body)))
+        if is_missed_call or (msg.meta or {}).get("group") or transcript:
+            if transcript and media_placeholder:
+                text_in = transcript
+            elif transcript and is_media:
+                text_in = f"{msg_plain}\n({transcript})"  # caption + what was heard/seen
+            else:
+                text_in = msg_plain
+            burst_n = 1
+        else:
+            text_in, burst_n = ts.grouped_text(recent, msg_plain, msg.created_at, ts.settings_grouping(cfg))
+        privacy.NAMES.set(tuple(n for n in (contact.name, *((contact.profile or {}).get("aliases") or [])) if n))  # masked before any AI call
+        try:  # Master Plan §20 (Round 2): the dialect engine reads the incoming words first — Sylheti gets a
+            # glossary hint into the brain's notes (the "[SYLHETI" prefix is internal: decide never echoes it).
+            from app.assistant.master_plan import dialect as _dialect
+            from app.assistant.master_plan import switches as _mp_switches
 
+            # Owner 2026-12-16: every incoming line votes for this person's own language (Sylheti /
+            # Bangla / English); the brain uses it as their default unless the owner chose one.
+            if (msg.direction or "in") == "in" and not (msg.meta or {}).get("group"):
+                contact.profile = _dialect.learn(contact.profile, msg_plain)
+            if _mp_switches.is_on("dialect_engine", cfg) and (_dialect.detect(text_in) == "sylheti" or _dialect.learned_language(contact.profile) == "sylheti"):
+                notes = notes + ["[SYLHETI] প্রেরক সিলেটি ভাষায় লিখেছেন — সিলেটি ঢঙে অর্থ বুঝুন; উত্তর স্বাভাবিক বাংলায়, প্রয়োজনে সিলেটি আদর মিশিয়ে দিন।"]
+        except Exception:  # noqa: BLE001 — dialect hints must never break the flow
+            _skipped.append("dialect")  # F-23: a silently skipped step is named in the trace
+            pass
+        try:  # Master Plan §13 (Round 2): bi-temporal memory — what we already know about this sender
+            # (still inside its validity window) goes into the brain's context as talking points.
+            from app.assistant.master_plan import memory_crm as _crm
+            from app.assistant.master_plan import switches as _mp_switches
+
+            if _mp_switches.is_on("bitemporal_memory", cfg) and _ai_may_read(cfg, contact):
+                _facts = (contact.profile or {}).get("crm_facts") or []
+                if _facts:
+                    _card = _crm.crm_card({"id": str(contact.id), "name": contact.name or "", "category": contact.category or "",
+                                           "channel": contact.channel or "whatsapp"}, [], _facts, at=now)
+                    if _card["next_talking_points"]:
+                        pts = [privacy.unseal(p) or "" for p in _card["next_talking_points"] if privacy.unseal(p)]
+                        if pts:
+                            notes = notes + ["[CRM] এই ব্যক্তি সম্পর্কে আগের তথ্য: " + "; ".join(pts)]
+        except Exception:  # noqa: BLE001 — memory recall must never break the flow
+            _skipped.append("crm_recall")  # F-23: a silently skipped step is named in the trace
+            pass
+        engine = brain.contact_engine(contact)
+        if engine == "telegram":
+            # Phase 5 (2026-12-08): the Telegram bot decides — no brain/AI reply here. The owner sees the
+            # message on Telegram (via_tg card below) and answers or approves there.
+            d = brain.Decision(priority=3, kind="other", lang=brain.detect_lang(text_in, getattr(contact, "lang", None)),
+                               summary=(text_in or "")[:140], need=(text_in or "")[:100], notify=True, handoff=True,
+                               reason="telegram_engine", note="টেলিগ্রাম বটে পাঠানো হয়েছে — সেখানে সিদ্ধান্ত নিন")
+        else:
+            d = await brain.decide(db, cfg, contact, text_in, msg.kind, transcript, recent, notes)
+        # Phase 2/4 — degradation ladder + proposal approval. The AI leg is only a
+        # PROPOSAL now: exact cache → semantic cache → smart_auto_reply, and the
+        # brain (guard + confidence gate) approves or rejects it. AI never
+        # overrides the brain. When every AI leg fails, the brain's own reply
+        # still goes — with the honest note — instead of silence.
+        _ai_leg_failed = False
+        if d.reply and d.reason not in brain.PROTECTED and (cfg.get("ai") or {}).get("enabled") and engine in ("combined", "ai") and not is_missed_call and _ai_may_read(cfg, contact, d.category):
+            _gate_for_proposal = brain.confidence_gate(d, text_in, cfg)
+            try:
+                from app.assistant import ai_hub as _hub
+                from app.assistant import wa_ai
+
+                _cached: str | None = None
+                _cache_source = ""
+                if not privacy.is_private(contact, d.category):
+                    _safe_in, _ = privacy.pseudonymize(text_in)
+                    # F-15 (restoration 2026-12-15): only a reply made earlier FOR THIS PERSON may be reused. The old exact-key
+                    # lookup could never hit (different key recipe), and the semantic one also accepted replies stored
+                    # without a person (other tasks' JSON, other people's chats).
+                    _cached = _hub.semantic_cache_lookup(_hub._semantic_cache, _safe_in, person=str(contact.id), topic=d.kind,
+                                                         strict_person=True)
+                    _cache_source = "semantic"
+                _guard_pool = " ".join([*notes, text_in, brain.current_status(cfg).get("say", ""), str(cfg.get("reply_by") or ""), d.reply or ""])
+                if _cached and not any(tok in _cached for tok in ("[PERSON_", "[PHONE_", "[EMAIL_", "<PII_")):
+                    _checked = brain.guard_text(_cached, _guard_pool, limit=450)
+                    if _checked and _gate_for_proposal["action"] != "hold":
+                        d.reply = _checked
+                        brain.mark_ai_authored(d, "cache:" + _cache_source)  # F-01: cached AI words are AI words
+                else:
+                    thread_msgs = list(reversed((await db.execute(
+                        select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.status != "draft")
+                        .order_by(WaMessage.created_at.desc()).limit(10)
+                    )).scalars().all()))
+                    open_t = (await db.execute(select(WaTask.title).where(WaTask.contact_id == contact.id, WaTask.is_done == False, WaTask.source != "abandoned").limit(5))).scalars().all()  # noqa: E712
+                    better = await wa_ai.smart_auto_reply(db, contact, cfg, thread_msgs, notes, list(open_t))
+                    if better:
+                        # Brain approval: the proposal must pass guard_text AND
+                        # the confidence gate must not be holding this reply.
+                        _checked = brain.guard_text(better, _guard_pool, limit=450)
+                        if _checked:  # restored ABO critic: status truth, no shop talk to family, unbacked promises held
+                            _checked, _critic_hold = brain.critic_verify_reply(
+                                _checked, body=text_in, facts=" ".join(notes), category=str(d.category or contact.category or ""),
+                                active_status_key=str(brain.current_status(cfg).get("key") or "free"))
+                            if _critic_hold:
+                                d.hold_for_owner = True
+                                d.note = (d.note + " · " if d.note else "") + "AI-র উত্তরে কথা দেওয়া আছে — পাঠানোর আগে আপনি দেখবেন"
+                        if _checked and _gate_for_proposal["action"] != "hold":
+                            d.reply = _checked
+                            brain.mark_ai_authored(d)  # F-01: the final gate now judges the AI's words, not the replaced script
+                        else:
+                            d.note = (d.note + " · " if d.note else "") + "AI প্রস্তাব সহকারীর যাচাইয়ে টেকেনি — সহকারীর উত্তর রাখা হয়েছে"
+                    else:
+                        _ai_leg_failed = True
+            except Exception:  # noqa: BLE001 - safe fallback to brain.decide reply
+                _skipped.append("ai_proposal")  # F-23: a silently skipped step is named in the trace
+                _ai_leg_failed = True
+        if _ai_leg_failed and d.reply:
+            d.note = (d.note + " · " if d.note else "") + "AI এখন ব্যস্ত — সহকারী নিজে উত্তর দিচ্ছে"
+        try:  # N1 (SUMONIX plan): a refund/exchange/warranty/demo/complaint opens a support case — one owner task per case —
+            # and a reply that says such a thing is DONE is held for the owner, whoever wrote it.
+            from app.assistant import support_case
+
+            _case_person = (msg.direction == "in" and not privacy.is_private(contact, d.category)
+                            and not brain.is_no_reply_sender(contact, text_in) and not (msg.meta or {}).get("group")
+                            and (contact.category or "business") in ("business", "customer", "service", "partner", "lead"))
+            if _case_person:
+                _kind = support_case.detect(text_in)
+                if _kind and support_case.open_case(contact, _kind, now):
+                    d.tasks = [*(d.tasks or []), {"title": support_case.task_title(_kind, contact.name or "", text_in), "due": None}]
+                    d.notify, d.priority = True, min(int(d.priority or 3), 3)
+            if support_case.claims_done(d.reply):
+                d.hold_for_owner = True
+                d.note = (d.note + " · " if d.note else "") + "উত্তরে রিফান্ড/বদল/ডেমো 'হয়ে গেছে' বলা ছিল — সিদ্ধান্ত আপনার, তাই পাঠানো হয়নি"
+        except Exception:  # noqa: BLE001 — the case step must never break the flow
+            _skipped.append("support_case")
+        # Phase 4 — decision gate (confidence + style gate + orchestrator risk).
+        # A hold forces a draft + owner notice below (mode override); a validated
+        # send must also pass style_engine.gate().
+        gate_decision = brain.confidence_gate(d, text_in, cfg)
+        gate_hold = gate_decision["action"] == "hold" and bool(d.reply)
+        if gate_hold:
+            try:
+                from app.assistant import brain_orchestrator as _orc
+
+                _risk = _orc.assess_reply(text_in, contact=contact, cfg=cfg)
+                if _risk["blocked"]:
+                    d.note = (d.note + " · " if d.note else "") + "ঝুঁকি বেশি — পাঠানো হয়নি, মালিক দেখবেন"
+                elif _risk["approval_required"]:
+                    d.note = (d.note + " · " if d.note else "") + "অনুমোদন লাগবে — মালিকের কাছে ধরা হলো"
+            except Exception:  # noqa: BLE001 — risk layer must never break the flow
+                _skipped.append("risk_check")  # F-23: a silently skipped step is named in the trace
+                pass
+            d.handoff, d.notify = True, True
+        elif gate_decision["action"] == "validated_send" and d.reply:
+            try:
+                from app.assistant.master_plan import style_engine as _se
+
+                if _se.gate(d.reply, d.confidence, threshold=0.70)["action"] == "draft":
+                    gate_hold = True
+                    d.handoff, d.notify = True, True
+            except Exception:  # noqa: BLE001
+                _skipped.append("style_gate")  # F-23: a silently skipped step is named in the trace
+                pass
+        try:  # shop_chat (owner request 2026-12-14): an order the customer completed in the chat becomes a task + a normal
+            # notification (not an alarm). Read only while an order is open; one task per distinct order.
+            from app.assistant import shop_chat
+
+            if (msg.direction == "in" and shop_chat.order_open(contact.profile, now) and cfg.get("ai", {}).get("enabled")
+                    and not privacy.is_private(contact, d.category)):
+                _thread = list(reversed(recent[:13])) + [{"direction": "in", "body": text_in}]
+                if d.reply:
+                    _thread.append({"direction": "out", "body": d.reply})
+                _order = await shop_chat.read_order(db, _thread)
+                _last = ((contact.profile or {}).get(shop_chat.ORDER_KEY) or {}).get("last_sig")
+                if _order and _order["complete"] and shop_chat.order_sig(_order) != _last:
+                    d.tasks = [*(d.tasks or []), {"title": shop_chat.order_task_title(_order), "due": None}]
+                    d.summary = shop_chat.order_task_title(_order)
+                    d.notify, d.priority = True, min(int(d.priority or 3), 3)
+                    shop_chat.close_order(contact, shop_chat.order_sig(_order), now)
+        except Exception:  # noqa: BLE001 — order reading must never break the flow
+            _skipped.append("shop_order")  # F-23: a silently skipped step is named in the trace
+            pass
+        try:  # Master Plan §13 (Round 2): after the conversation, remember what this person needs —
+            # the same key's older fact is expired at the new one's start, never deleted (bi-temporal).
+            from app.assistant.master_plan import memory_crm as _crm
+            from app.assistant.master_plan import switches as _mp_switches
+
+            if _mp_switches.is_on("bitemporal_memory", cfg) and msg.direction == "in" and _ai_may_read(cfg, contact, d.category):
+                _val = (d.need or d.summary or "")[:160]
+                if _val and not _val.startswith("ব্যক্তিগত বার্তা"):
+                    _prof = dict(contact.profile or {})
+                    _facts = list(_prof.get("crm_facts") or [])
+                    _stored_val = privacy.seal(_val) if privacy.is_private(contact, d.category) else _val
+                    _crm.remember(_facts, f"need:{contact.id}", _stored_val, now)
+                    _prof["crm_facts"] = _facts[-40:]
+                    contact.profile = _prof
+        except Exception:  # noqa: BLE001 — remembering must never break the flow
+            _skipped.append("crm_remember")  # F-23: a silently skipped step is named in the trace
+            pass
+        if burst_n > 1:
+            d.note = (d.note + " · " if d.note else "") + f"{burst_n}টি বার্তা একসঙ্গে পড়ে একটি উত্তর"
+        call_insight = None
+        if is_missed_call:
+            # A missed call is not a sentence: explain it from what the inbox really knows, one alert per burst (call_context.py).
+            wide = [m for m in await recent_messages(db, person_ids, 60) if m["id"] != msg.id]  # the whole person: SMS + WhatsApp + ...
+            tasks = [{"title": t, "due_at": due} for t, due in (await db.execute(
+                select(WaTask.title, WaTask.due_at).where(WaTask.is_done == False, WaTask.source != "abandoned", WaTask.contact_id.in_(person_ids)).limit(10))).all()]  # noqa: E712
+            ins = call_ctx.analyze(cfg, contact, wide, tasks, now, d.priority)
+            if call_ctx.apply(d, ins, cfg, contact=contact, status=brain.current_status(cfg)):
+                call_insight = ins
+        else:
+            late = call_ctx.after_call_note(recent, now)
+            if late:
+                d.note = f"{d.note} · {late}" if d.note else late
+        if msg.direction == "in" and not privacy.is_private(contact):
+            import re as _re
+            _links = _re.findall(r"https?://([^\s/]+)[^\s]*", msg_plain)
+            if _links:  # a link is never opened by the assistant; the owner is told which site it points to
+                d.note = (d.note + " · " if d.note else "") + "লিংক এসেছে (" + ", ".join(dict.fromkeys(_links[:2])) + ") — না খুলেই আপনাকে জানানো হলো"
+            try:  # Master Plan §3গ / §18.2: extract address area & document/bill/warranty due dates
+                from app.assistant.master_plan import digital_life as _dl
+                from app.assistant.master_plan import switches as _mp_switches
+
+                _addr = _dl.parse_address(text_in)
+                if _addr.get("area"):
+                    d.note = (d.note + " · " if d.note else "") + f"📍 এলাকা: {_addr['area']}"
+                if _mp_switches.is_on("document_vault", cfg) and (msg.kind == "doc" or any(k in (text_in or "").lower() for k in ("warranty", "ওয়ারেন্টি", "বিল", "bill", "nid", "passport", "পাসপোর্ট", "টিকিট"))):
+                    _dates = [dt for dt in _dl.extract_dates(text_in, now.astimezone(brain.DHAKA).date()) if dt.get("warn")]
+                    if _dates:
+                        _first = _dates[0]
+                        d.note = (d.note + " · " if d.note else "") + f"📅 তারিখ সতর্কতা ({_first['kind']}): {_first['date']}"
+                        d.notify = True
+            except Exception:  # noqa: BLE001 — vault/address hints must never break the flow
+                _skipped.append("dates_address")  # F-23: a silently skipped step is named in the trace
+                pass
+        plain = msg_plain or transcript or ""  # before sealing: the owner's own Telegram card shows the words
+        via_tg = getattr(contact, "mode", None) == "telegram" or engine == "telegram"
+
+        if (msg.meta or {}).get("late_delivery") and d.reply:  # F-28: arrived a day late — the owner hears it, nobody gets a stale reply
+            d.reply, d.notify = None, True
+            d.note = (d.note + " · " if d.note else "") + "বার্তাটি এক দিনেরও বেশি দেরিতে এসেছে — নিজে উত্তর দেওয়া হয়নি, আপনি দেখে উত্তর দিন"
+        if (msg.meta or {}).get("group"):  # a group chat: you read it, you answer in the group yourself
+            d.reply, d.notify, d.reason, d.note = None, False, "group", "গ্রুপের বার্তা — সহকারী উত্তর লেখে না, আপনি নিজে গ্রুপে উত্তর দেবেন"
+        contact.priority, contact.lang = d.priority, d.lang
+        # A one-way bank/OTP sender keeps its one-way invariants even when a hard
+        # stop pre-empts the brain's one_way_sms reason (e.g. "do not share the
+        # OTP" trips injection_suspect): the owner alert still fires and no reply
+        # is drafted, but the contact must not stay "personal" (sealed as a
+        # family chat) and stale drafts must not linger.
+        one_way = brain.is_one_way_sms(contact, text_in) and not contact.is_family and not (msg.meta or {}).get("group")
+        if d.category and (contact.category in (None, "", "spam", "social") or d.category == "spam" or (d.reason == "one_way_sms" and not contact.is_family) or one_way):
+            contact.category = d.category  # a person sorted as business/personal keeps it until the owner changes it (one-way bank/OTP SMS stays business)
+        open_titles = {t for (t,) in (await db.execute(select(WaTask.title).where(WaTask.is_done == False, WaTask.source != "abandoned", WaTask.contact_id == contact.id))).all()}  # noqa: E712
+        if msg.direction == "in" and not is_missed_call and not (msg.meta or {}).get("group") and d.reason not in ("blocked", "spam"):
+            private = privacy.is_private(contact, d.category)
+            asked = msg_plain or transcript or ""
+            try:
+                from app.assistant import wa_payments
+                await wa_payments.match_inbound_reply(db, contact, text_in)
+                _fraud = await wa_payments.fraud_check_inbound(db, contact, text_in, cfg)  # Master Plan §14: fake payment proofs are flagged
+                if _fraud and _fraud["verdict"] in ("duplicate", "not_found", "amount_mismatch"):
+                    d.notify = True
+                    d.note = (d.note + " · " if d.note else "") + f"⚠ পেমেন্ট যাচাই: {_fraud['note']}"
+            except Exception:  # noqa: BLE001
+                _skipped.append("payment_check")  # F-23: a silently skipped step is named in the trace
+                pass
+            # A one-way sender (bank/OTP/notifier SMS) is a machine: it never gives the owner a task or a fact about a person (B-2, 2026-12-16).
+            if not private and not one_way:  # what a contact says about themselves, kept as an INFERRED fact — WhatsApp Business too (task 12, 2026-12-15)
+                try:
+                    for line in extract_mod.extract(text_in):
+                        prof, fact, _why = memory.add(contact.profile, line, "ai", f"msg:{msg.id}", "low", now)
+                        if fact:
+                            contact.profile = prof
+                            d.note = (d.note + " · " if d.note else "") + "নতুন তথ্য মনে রাখা হয়েছে (অনুমান, নিশ্চিত করুন)"
+                except Exception:  # noqa: BLE001 - learning facts must never break the reply flow
+                    logger.warning("fact extraction failed", exc_info=True)
+            for cand in ([] if one_way else [c for c in assignments.detect(text_in, now) if c["confidence"] in ("high", "medium")]):  # only PROPOSED: the owner confirms
+                title = assignments.proposal_title(contact, cand["title_body"], private)
+                if title not in open_titles:
+                    task = WaTask(contact_id=contact.id, title=title, due_at=cand["due_at"], source=assignments.PROPOSED)
+                    db.add(task)
+                    await db.flush()
+                    await task_details.set_details(db, task.id, status="proposed", source_msg_id=msg.id, confidence=cand["confidence"], assigner_contact_id=contact.id)
+                    open_titles.add(title)
+                    d.note = (d.note + " · " if d.note else "") + "কাজের অনুরোধ ধরা হয়েছে (প্রস্তাবিত, নিশ্চিত করুন)"
+            ob = None if one_way else obligations.detect(text_in, cfg, now)  # domains 3/6: an official matter (dated or undated) or a DATED invitation is not forgotten
+            if ob and (ob["due_at"] is not None or ob["kind"] == "official"):
+                title = obligations.proposal_title(contact, ob["kind"], text_in, private)
+                if title not in open_titles:
+                    task = WaTask(contact_id=contact.id, title=title, due_at=ob["due_at"], source=assignments.PROPOSED)
+                    db.add(task)
+                    await db.flush()
+                    await task_details.set_details(db, task.id, status="proposed", source_msg_id=msg.id, confidence="medium", assigner_contact_id=contact.id)
+                    open_titles.add(title)
+                    d.note = (d.note + " · " if d.note else "") + ("দাপ্তরিক বিষয় ধরা হয়েছে (প্রস্তাবিত, নিশ্চিত করুন)" if ob["kind"] == "official"
+                                                                  else "তারিখসহ দাওয়াত ধরা হয়েছে (প্রস্তাবিত, নিশ্চিত করুন)")
+            if assignments.asks_status(text_in) or assignments.asks_status(asked):
+                rows = (await db.execute(select(WaTask.id, WaTask.title, WaTask.due_at, WaTask.is_done, WaTask.done_at, WaTask.source).where(WaTask.contact_id.in_(person_ids))
+                                         .order_by(WaTask.created_at.desc()).limit(5))).all()
+                extra = await task_details.get_details(db, [r[0] for r in rows])  # the owner's own progress/blocker notes (manual_sql/0003)
+                known = [{"title": t, "due_at": due, "is_done": done, "done_at": at, "source": src, **extra.get(tid, {})} for tid, t, due, done, at, src in rows]
+                d.note = (d.note + " · " if d.note else "") + assignments.status_note(known, now, private)
+                d.notify = True  # the owner hears what is really on record; nothing is promised to the person
+        if not call_insight:  # a call must not overwrite what we know the person needs / the conversation summary
+            contact.need, contact.summary = d.need[:400] or contact.need, d.summary[:600] or contact.summary
+        # Owner wish 2026-12-16: one line under EVERY incoming message — what the assistant understood from it (a machine SMS
+        # is read locally: amount in/out, balance, code-came-hidden, offer). Sealed for private chats like the body.
+        if msg.direction == "in" and not is_missed_call:
+            try:
+                from app.assistant import sms_gist
+                g = sms_gist.gist(contact.name or contact.phone or "", text_in) if one_way else (d.need or "").strip()
+                if g and g.strip("।. ") != (msg_plain or transcript or "").strip("।. "):
+                    g = privacy.mask_sensitive(g[:200])
+                    if one_way:
+                        d.need = g  # the alert below shows the same plain line
+                    msg.meta = {**(msg.meta or {}), "gist": privacy.seal(g) if privacy.is_private(contact, d.category) else g}
+            except Exception:  # noqa: BLE001 - a missing line must never stop the message
+                logger.exception("gist failed")
+            if getattr(d, "w5", None):  # কে/কী/কেন/কার জন্য/কখন/কোথায়/কীভাবে — masked, sealed for private chats
+                w5 = {k: privacy.mask_sensitive(v) for k, v in d.w5.items()}
+                blob = json.dumps(w5, ensure_ascii=False)
+                msg.meta = {**(msg.meta or {}), "w5": privacy.seal(blob) if privacy.is_private(contact, d.category) else blob}
+            if not contact.is_family and brain.is_no_reply_sender(contact, msg_plain):
+                contact.state = "done"  # information from a machine sender, not a person waiting for an answer
+        told = bool(d.notify) and await _notify(db, cfg, contact, d, recent, force=bool(call_insight and call_insight.escalated))
+        if d.reply and d.reason == "urgent" and not told:
+            # the scripted urgent answer says the owner "has been informed": never claim that unless the alert really went out
+            owner = cfg.get("owner_name") or ("he" if d.lang == "en" else "তিনি")
+            d.reply = (f"I received your message. It looks urgent; {owner} will see it as soon as possible." if d.lang == "en"
+                       else f"আপনার বার্তা পেয়েছি। বিষয়টি জরুরি মনে হচ্ছে, {owner} যত দ্রুত সম্ভব দেখবেন।")
+        if told:
+            msg.meta = {**(msg.meta or {}), "notified": True, "notified_p": d.priority}
+            if call_insight:
+                msg.meta = {**msg.meta, "call_alert": {"p": d.priority, "n": call_insight.attempts_burst}}
+        for t in ([] if one_way else d.tasks[:3]):
+            is_cb = "কলব্যাক করুন" in t["title"]
+            if is_cb and await _callback_open_elsewhere(db, contact):
+                continue  # the same number already has an open callback under its other spelling (+880 1312-… vs +8801312…)
+            if _norm_title(t["title"]) in {_norm_title(o) for o in open_titles}:
+                continue  # the same task, written a little differently (spaces, dashes, digits) — one is enough
+            if t["title"] not in open_titles and not (is_cb and any("কলব্যাক করুন" in o for o in open_titles)):
+                due = brain._parse_dt(t.get("due")) if t.get("due") else None
+                # Brain-suggested tasks go through the SAME proposed gate as any
+                # other detected request: the owner confirms (source "confirmed")
+                # or deletes; the brain never creates a live obligation by itself.
+                task = WaTask(contact_id=contact.id, title=t["title"][:300], due_at=due, source=assignments.PROPOSED)
+                db.add(task)
+                await db.flush()
+                _conf = float(getattr(d, "confidence", 0.0) or 0.0)
+                await task_details.set_details(db, task.id, status="proposed", source_msg_id=msg.id,
+                                               confidence="high" if _conf >= 0.8 else "medium" if _conf >= 0.5 else "low",
+                                               assigner_contact_id=contact.id)
+                open_titles.add(t["title"])
+        # Decision trace (metadata only, no message text): why this reply/draft/
+        # silence happened, for the panel and for later audits.
+        _role_id = getattr(d, "role", "") or ""
+        if not _role_id:
+            try:
+                _role_id = str(brain.role_for(contact, d.category, cfg).get("id") or "")
+            except Exception:  # noqa: BLE001
+                _role_id = ""
+        decision_trace = {
+            "confidence": round(float(getattr(d, "confidence", 0.0) or 0.0), 3),
+            "confidence_parts": getattr(d, "confidence_parts", None) or {},
+            "role": _role_id,
+            "roles": [str(x) for x in (getattr(d, "roles", None) or ([_role_id] if _role_id else []))],
+            "gate": {"action": gate_decision.get("action"), "reason": gate_decision.get("reason")},
+            "source": d.source,
+            "provider": (getattr(d, "confidence_parts", None) or {}).get("provider") or (d.source if d.ai_used else None),
+            "ai_used": bool(d.ai_used),
+            "engine": engine,
+            **({"skipped": _skipped} if _skipped else {}),
+        }
+        msg.meta = {**(msg.meta or {}), "priority": d.priority, "kind": d.kind, "reason": d.reason, "note": d.note,
+                    "category": d.category, "decision": decision_trace}
+        if privacy.is_private(contact, d.category):  # from now on this person's words sit encrypted in the database
+            await privacy.seal_contact_messages(db, contact.id)
+        await db.commit()
+        await abo_lead(db, cfg, contact, d)
+
+        if not d.reply:
+            # Phase 7: staying silent is itself a logged decision (metadata only).
+            if d.reason not in ("spam", "blocked"):
+                try:
+                    await log_silence(db, contact, d.reason)
+                except Exception:  # noqa: BLE001
+                    pass
+            if d.reason == "one_way_sms" or (one_way and d.reason == "injection_suspect"):
+                for old_d in (await db.execute(select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.status == "draft",
+                                                                       or_(WaMessage.reason.is_(None), WaMessage.reason.notin_(("owner", "manual")))))).scalars().all():
+                    old_d.status = "discarded"
+                if not d.tasks and d.priority >= 3:
+                    contact.unread, contact.state = 0, "done"
+                await db.commit()
+                return
+            if d.reason not in ("spam", "blocked") and msg.direction == "in":
+                stale = (await db.execute(select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.status == "draft")
+                                          .order_by(WaMessage.created_at.desc()).limit(1))).scalar_one_or_none()
+                if stale:  # the owner must see that the waiting draft was written BEFORE these newer messages
+                    n = int((stale.meta or {}).get("newer", 0)) + 1
+                    stale.meta = {**(stale.meta or {}), "newer": n, "note": f"এই খসড়ার পরে আরও {brain.bn_digits(n)}টি বার্তা এসেছে — পাঠানোর আগে চ্যাটটা দেখে নিন"}
+                    await db.commit()
+            if via_tg and d.reason not in ("spam", "blocked"):  # nothing to draft, but the owner still hears it on Telegram
+                await _telegram_card(db, contact, msg, plain, None)
+            return
+        recent_out = (await db.execute(select(func.count()).select_from(WaMessage).where(
+            WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.created_at >= now - timedelta(hours=1),
+            WaMessage.status.in_(("sent", "queued", "sending")), WaMessage.reason.notin_(("owner", "manual"))))).scalar_one()
+        # F-17 (restoration 2026-12-15, owner decision 2-ক): past the hourly limit the reply is no longer dropped in
+        # silence — it becomes a draft for the owner with the reason written on it.
+        capped = recent_out >= int(cfg.get("per_sender_hour", 10)) and d.priority > 1
+        reply = d.reply
+        greeted = reply.lstrip().lower().startswith(("আসসালামু", "assalam", "ওয়া আলাইকুম", "wa alaikum", "শুভ", "good "))
+        if not greeted and d.reason not in ("urgent", "identity", "thanks", "salam", "unknown", "emoji") and (d.category == "business" or any(brain.has_any(str(t.get("label", "")), cfg.get("tag_client_words") or []) for t in (contact.tags or []))):
+            _glang = "bn" if any("ঀ" <= ch <= "৿" for ch in reply) else d.lang  # greeting in the reply's own script: never "Good night." before Bangla
+            reply = f"{brain.mood_prefix(now.astimezone(brain.DHAKA), _glang)} {reply}"  # time-aware greeting for clients
+        if contact.profile and d.reason not in brain.PROTECTED and not d.reason.startswith("urgent") and engine in ("combined", "ai") and _ai_may_read(cfg, contact, d.category):
+            reply = await brain.polish(db, cfg, reply, contact.profile)
+        # Last guard (owner 2026-12-17): whatever wrote the words (rules, AI, polish), the owner's exact
+        # location — map plus-code, coordinates, map link — never goes out to anyone.
+        reply = privacy.strip_location(reply)
+        mode, mode_rule = explain_mode(cfg, contact)
+        # Phase 4: mode-vs-engine precedence lives in ONE place (brain).
+        mode, engine, _prec_reason = brain.resolve_mode_engine(cfg, contact, mode, engine)
+        if _prec_reason and mode == "draft":
+            mode_rule = _prec_reason
+        if mode == "draft" and d.source == "minimal_ack" and str(mode_rule).startswith("বিভাগ:"):
+            # Owner rule 2026-12-14: a category kept on drafts (family/personal) still gets the short content-free "received";
+            # the global test mode, the channel, the person's own draft choice and Telegram approval are still obeyed.
+            mode, mode_rule = "auto", "সবাইকে ন্যূনতম উত্তর: শুধু 'বার্তা পেয়েছি', আসল উত্তর আপনার"
+        if capped and mode == "auto":
+            mode, mode_rule = "draft", "এক ঘণ্টায় এই ব্যক্তিকে অনেকগুলো উত্তর গেছে — এবারেরটা আপনার দেখার জন্য রাখা হলো"
+        # Phase 4: the confidence gate holds this reply for the owner.
+        if gate_hold and mode == "auto":
+            mode, mode_rule = "draft", f"{brain.hold_reason_bn(gate_decision.get('reason'))} — পাঠানোর আগে আপনি দেখবেন"
+            # Owner rule 2026-12-14: nobody is left without an answer. While the real reply waits for him, the person gets a
+            # short, content-free "received" (never for a hard political/instruction-bait stop, a sender nobody reads, or twice in 3 hours).
+            try:
+                if (gate_decision.get("reason") not in ("injection", "political") and msg.direction == "in"
+                        and not brain.is_no_reply_sender(contact, msg_plain) and not (msg.meta or {}).get("group")
+                        and not ((contact.channel or "whatsapp") == "whatsapp" and not (contact.phone or "").isdigit())
+                        and not brain._recent_out(recent, brain.ACK_REASONS, brain.ACK_MINUTES, now)):
+                    ack = brain.minimal_ack(cfg, contact, d.lang, msg_plain)
+                    ack_row = WaMessage(contact_id=contact.id, direction="out", kind="text",
+                                     body=privacy.seal(ack) if privacy.is_private(contact, d.category) else ack,
+                                     reason="hold_ack", status="queued", send_after=now + timedelta(seconds=4),
+                                     meta={"source": "minimal_ack", "mode": "auto",
+                                           "note": "আসল উত্তর আপনার অনুমোদনের অপেক্ষায় — মানুষটিকে শুধু 'বার্তা পেয়েছি' জানানো হলো"})
+                    db.add(ack_row)
+                    await db.commit()
+                    asyncio.create_task(_later(ack_row.id, 5))
+            except Exception:  # noqa: BLE001 — the acknowledgement must never stop the draft for the owner
+                logger.exception("minimal ack failed")
+        if mode == "auto" and (contact.channel or "whatsapp") == "whatsapp" and not (contact.phone or "").isdigit():
+            # BSUID/username-only: nothing can be sent to, so hold a draft instead
+            # of queueing a send that can only bounce back.
+            mode, mode_rule = "draft", "WhatsApp username — ফোন নম্বর নেই, তাই খসড়া ধরে রাখা হলো"
+        unanswered = 1
+        for m in recent:  # newest first: how many messages from this person are still unanswered (this one included)
+            if m["direction"] == "out" and m["status"] in ("sent", "queued", "sending"):
+                break
+            if m["direction"] == "in":
+                unanswered += 1
+        why = f"{d.note + ' · ' if d.note else ''}এটি এই ব্যক্তির {brain.bn_digits(unanswered)}-তম অনুত্তরিত বার্তা" + (" (বারবার লিখছেন)" if unanswered >= 3 else " (প্রথম বার)" if unanswered == 1 else "")
+        private_out = privacy.is_private(contact, d.category)
+        stored_reply = privacy.seal(reply) if private_out else reply
+        if mode == "draft":
+            # One draft per person: a new message UPDATES the waiting draft instead of piling up another one.
+            # (never the OWNER's own draft, e.g. one made in F0: those words are his and must not be rewritten by the assistant)
+            waiting = (await db.execute(select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.status == "draft",
+                                                                or_(WaMessage.reason.is_(None), WaMessage.reason.notin_(("owner", "manual"))))
+                                        .order_by(WaMessage.created_at.desc()).limit(1))).scalar_one_or_none()
+            if waiting:
+                # Draft mutated: the old Telegram approval card shows the OLD text,
+                # so its card id must go — approving it must never send unseen words.
+                _wmeta = {k: v for k, v in (waiting.meta or {}).items() if k != "tg_mid"}
+                waiting.body = stored_reply
+                waiting.meta = {**_wmeta, "note": why, "updated": True, "rule": mode_rule, "decision": decision_trace,
+                                **({"held_reason": mode_rule} if mode_rule else {})}
+                await db.commit()
+                if via_tg:
+                    await _telegram_card(db, contact, msg, plain, waiting)
+                return
+            # Your own phone's chats (WhatsApp, Messenger, ...) get a draft only when there is something to answer (or the owner explicitly set this person to draft mode).
+            if (contact.channel or "whatsapp") == "notif" and d.priority >= 5 and not brain.is_question(msg_plain or transcript or "") and not via_tg and getattr(contact, "mode", None) != "draft":
+                return
+        delay = random.randint(int(cfg["delay"]["min"]), max(int(cfg["delay"]["min"]), int(cfg["delay"]["max"])))
+        if (contact.channel or "whatsapp") == "whatsapp":
+            delay = min(delay, 6)  # keep WhatsApp replies snappy while typing indicator is visible
+        if d.priority == 1:
+            delay = min(delay, 3 if (contact.channel or "whatsapp") == "whatsapp" else 5)  # fast reply for urgent messages
+        # Phase 7: per-person reply timing — greetings fast, important messages
+        # never faster than the owner's own median reply delay.
+        try:
+            _median = median_delay_from_recent(recent)
+            delay = timing_delay_for(d.reason, d.priority, _median, delay)
+            _pref_timing = str((contact.profile or {}).get("reply_timing") or "").strip()
+            if _pref_timing == "now":
+                delay = min(delay, 5)
+            elif _pref_timing == "later" and d.priority > 1:
+                delay = max(delay, 60)
+        except Exception:  # noqa: BLE001 — timing must never break sending
+            pass
+        out = WaMessage(contact_id=contact.id, direction="out", kind="text", body=stored_reply, reason=d.reason,
+                        status="queued" if mode == "auto" else "draft", send_after=now + timedelta(seconds=delay) if mode == "auto" else None,
+                        meta={"source": d.source, "ai": d.ai_used, "mode": mode, "note": why, "rule": mode_rule,
+                              "decision": decision_trace,
+                              **({"held_reason": mode_rule, "bsuid_only": True}
+                                 if (contact.channel or "whatsapp") == "whatsapp" and not (contact.phone or "").isdigit() else
+                                 {"held_reason": mode_rule} if mode == "draft" else {})})
+        db.add(out)
+        await db.commit()
+        if mode == "auto":
+            asyncio.create_task(_later(out.id, delay + 1))
+        elif via_tg:
+            await _telegram_card(db, contact, msg, plain, out)
+
+    try:
+        await _run()
+    finally:
+        privacy.CALL_CONTEXT.reset(_ctx_tok)
+        privacy.NAMES.reset(_names_tok)
 
 async def _telegram_card(db: AsyncSession, contact: WaContact, msg: WaMessage, text: str, draft: WaMessage | None) -> None:
     from app.assistant.channels import telegram  # local: telegram imports this module

@@ -1,39 +1,68 @@
-import { useCallback, useState } from 'react';
-import { Pressable, View } from 'react-native';
+/**
+ * SUMONIX AI — P1–P5 অ্যালার্ট ও নোটিফিকেশন (1:1 with renderAlerts() in docs/new impliment/sumonix-ai-app-final.html).
+ * Header + "সব পঠিত", the gold "heads-up test" card (in-app previews; P1 can also ring the phone for real),
+ * then every real alert the phone showed as an Android notification card. Kept from the old page:
+ * counts that open the inbox lists, "problems right now", open-its-place on tap, clear history.
+ * "Read" is a time mark kept on the phone — nothing is deleted by it.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
 import { AppText as Text } from '../src/ui/AppText';
-import { AppBadge, AppButton } from '../src/ui/AppSurface';
-import { AppIcon } from '../src/ui/AppIcon';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
-import { Card, EmptyNote, useKit } from '../src/ui/AppKit';
+import { fonts } from '../src/theme';
+import {
+  ContextBadge, GlassCard, HeadsUpCard, NocturneButton, useNocturnePalette,
+} from '../src/ui/nocturne/NocturnePrimitives';
+import type { NocturneContext } from '../src/theme/nocturne';
 import { formatBangladeshDateTime } from '../src/i18n/date-time';
 import { num } from '../src/va/bd';
 import { useHealth } from '../src/va/useHealth';
 import { Page } from '../src/va/Page';
 import { parseOpenPath } from '../src/va/deepLink';
-import { alertHistory, clearAlertHistory, type AlertHistoryItem } from '../modules/va-bridge';
+import { alertHistory, clearAlertHistory, testAlert, type AlertHistoryItem } from '../modules/va-bridge';
 
-const SEV = {
-  critical: { tone: 'danger' as const, bn: 'গুরুতর', en: 'Serious', icon: 'alert-circle' as const },
-  warn: { tone: 'warning' as const, bn: 'সতর্কতা', en: 'Warning', icon: 'alert' as const },
-  info: { tone: 'neutral' as const, bn: 'তথ্য', en: 'Info', icon: 'information-outline' as const },
-};
-const isUrgent = (a: AlertHistoryItem) => /জরুরি|urgent/iu.test(`${a.title} ${a.sub} ${a.target}`);
+const READ_KEY = 'sumonixAlertsReadUntil';
+const isUrgent = (a: AlertHistoryItem) => a.zone === 'danger' || /জরুরি|urgent/iu.test(`${a.title} ${a.sub} ${a.target}`);
 const isWaiting = (a: AlertHistoryItem) => !isUrgent(a) && /অপেক্ষ|waiting|খসড়া|draft|উত্তর বাকি/iu.test(`${a.title} ${a.text} ${a.sub} ${a.target}`);
+const prioOf = (a: AlertHistoryItem) => (isUrgent(a) ? 'P1' : a.zone === 'warning' || a.target === 'p2' ? 'P2' : isWaiting(a) ? 'P3' : 'P4');
+const toneOf = (a: AlertHistoryItem): NocturneContext => (isUrgent(a) ? 'danger' : a.zone === 'warning' ? 'gold' : isWaiting(a) ? 'gold' : 'emerald');
 
-/** The notification centre: what is wrong right now, and below it everything the phone has alerted about. */
+type Preview = { tone: NocturneContext; channel: string; title: string; body: string; act: string; go: string; priv: boolean; prio: string };
+
 export default function AlertsScreen() {
-  const { bn, colors, language } = useKit();
+  const { bn, pal, ctx } = useNocturnePalette();
   const { showSnackbar } = useAppFeedback();
+  const db = useSQLiteContext();
   const { issues, reload } = useHealth();
   const [items, setItems] = useState<AlertHistoryItem[]>([]);
+  const [readUntil, setReadUntil] = useState(0);
   const [confirm, setConfirm] = useState(false);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const load = useCallback(() => { setItems([...alertHistory()].sort((a, b) => b.at - a.at)); }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
+  useEffect(() => {
+    void db.getFirstAsync<{ value: string }>('SELECT value FROM app_preferences WHERE key = ?', READ_KEY)
+      .then((r) => setReadUntil(Number(r?.value) || 0)).catch(() => undefined);
+    return () => { if (timer.current) clearTimeout(timer.current); };
+  }, [db]);
 
-  // Every alert opens its place: the destination stamped on it (its chat,
-  // tasks, digest, … — validated, never an arbitrary route), else the page
-  // a phone-made problem is about, else the right inbox list (never a dead tap).
+  const markAllRead = () => {
+    const at = Date.now();
+    setReadUntil(at);
+    void db.runAsync('INSERT INTO app_preferences (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', READ_KEY, String(at)).catch(() => undefined);
+    showSnackbar(bn ? 'সব অ্যালার্ট পঠিত হয়েছে ✓' : 'All alerts marked read ✓', 'success');
+  };
+  const showPreview = (p: Preview) => {
+    setPreview(p);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => setPreview(null), 6000);
+  };
+
+  // Every alert opens its place: the destination stamped on it (validated, never an arbitrary route),
+  // else the page a phone-made problem is about, else the right inbox list (never a dead tap).
   const open = (a: AlertHistoryItem) => {
     const dest = parseOpenPath(a.open);
     if (dest) { router.push(dest as never); return; }
@@ -43,78 +72,90 @@ export default function AlertsScreen() {
     router.push({ pathname: '/inbox', params: { view: a.target === 'p1' ? 'urgent' : 'waiting' } } as never);
   };
 
-  const groups = [
-    { key: 'urgent', bn: 'জরুরি', en: 'Urgent', items: items.filter(isUrgent) },
-    { key: 'waiting', bn: 'অপেক্ষমাণ', en: 'Waiting', items: items.filter(isWaiting) },
-    { key: 'general', bn: 'সাধারণ', en: 'General', items: items.filter((a) => !isUrgent(a) && !isWaiting(a)) },
-  ];
-  const renderAlert = (a: AlertHistoryItem) => {
-    const urgent = isUrgent(a);
-    return (
-      <Pressable key={`${a.id}-${a.at}`} accessibilityRole="button" accessibilityLabel={`${a.title}. ${a.text}`} onPress={() => open(a)}
-        style={({ pressed }) => ({ opacity: pressed ? 0.88 : 1, padding: 16, minHeight: 72, borderRadius: 26, borderWidth: urgent ? 2 : 1, borderColor: urgent ? colors.danger : colors.border, backgroundColor: colors.surface, gap: 4 })}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <AppIcon name={urgent ? 'alert-octagon-outline' : 'bell-outline'} size={22} color={urgent ? colors.danger : colors.textMuted} />
-          <Text numberOfLines={2} style={{ flex: 1, fontWeight: '700', fontSize: 15, color: urgent ? colors.danger : colors.textPrimary }}>{a.title}</Text>
-          {urgent ? <AppBadge tone="danger" label={bn ? 'জরুরি' : 'Urgent'} /> : null}
-        </View>
-        {a.text ? <Text numberOfLines={3} style={{ color: colors.textSecondary, lineHeight: 21 }}>{a.text}</Text> : null}
-        <Text style={{ color: colors.textMuted, fontSize: 12.5 }}>{[a.sub, formatBangladeshDateTime(new Date(a.at), language)].filter(Boolean).join(' · ')}</Text>
-      </Pressable>
-    );
-  };
+  const urgentN = items.filter(isUrgent).length;
+  const waitingN = items.filter(isWaiting).length;
+  const unread = items.filter((a) => a.at > readUntil).length;
+  const count = (val: number, label: string, tone: NocturneContext | 'default', go?: () => void) => (
+    <GlassCard tone={tone} onPress={go} style={{ flex: 1, alignItems: 'center', paddingVertical: 10 }}>
+      <Text style={[s.stat, { color: tone === 'danger' && val ? ctx.danger.hi : pal.textPrimary }]}>{bn ? num(val, true) : val}</Text>
+      <Text style={[s.meta, { color: pal.textSecondary }]}>{label}</Text>
+    </GlassCard>
+  );
 
   return (
-    <Page title={bn ? 'বিজ্ঞপ্তি' : 'Notifications'} subtitle={bn ? 'জরুরি খবর আগে, তারপর অপেক্ষমাণ ও সাধারণ' : 'Urgent first, then waiting and general'} onRefresh={() => { reload(); load(); }}>
-      <View style={{ flexDirection: 'row', gap: 8 }}>
-        {groups.map((g) => {
-          const box = { flex: 1, minHeight: 68, justifyContent: 'center', alignItems: 'center', padding: 10, borderRadius: 20, backgroundColor: g.key === 'urgent' && g.items.length ? colors.surfaceMuted : colors.surface, borderWidth: 1, borderColor: g.key === 'urgent' && g.items.length ? colors.danger : colors.border } as const;
-          const inner = (
-            <>
-              <Text style={{ fontSize: 22, fontWeight: '800', color: g.key === 'urgent' && g.items.length ? colors.danger : colors.textPrimary }}>{num(g.items.length, bn)}</Text>
-              <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textSecondary }}>{bn ? g.bn : g.en}</Text>
-            </>
-          );
-          // জরুরি / অপেক্ষমাণ বাক্সে চাপলে বার্তার বাক্সের সেই তালিকা খোলে।
-          return g.key === 'urgent' || g.key === 'waiting' ? (
-            <Pressable key={g.key} accessibilityRole="button" accessibilityLabel={`${bn ? g.bn : g.en} ${num(g.items.length, bn)}`} onPress={() => router.push({ pathname: '/inbox', params: { view: g.key } } as never)} style={({ pressed }) => [box, pressed && { opacity: 0.75 }]}>
-              {inner}
-            </Pressable>
-          ) : (
-            <View key={g.key} style={box}>{inner}</View>
-          );
-        })}
+    <Page title={bn ? 'অ্যালার্ট' : 'Alerts'} hideHeader onRefresh={() => { reload(); load(); }}>
+      <View style={s.row}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[s.h2, { color: pal.textPrimary }]}>{bn ? 'P1–P5 অ্যালার্ট ও নোটিফিকেশন' : 'P1–P5 Alerts & Notifications'}</Text>
+          <Text style={[s.meta, { color: pal.textSecondary }]}>{bn ? 'লক-স্ক্রিনে ব্যক্তিগত কথা গোপন থাকে।' : 'Private words stay hidden on the lock screen.'}</Text>
+        </View>
+        <NocturneButton variant="secondary" size="sm" label={bn ? 'সব পঠিত' : 'Mark read'} onPress={markAllRead} />
       </View>
-      <Text style={{ fontWeight: '800', fontSize: 17, color: colors.textPrimary }}>{bn ? 'এখনকার সমস্যা' : 'Problems right now'}</Text>
-      {issues.length === 0 ? <EmptyNote icon="check-circle-outline" text={bn ? 'এখন কোনো সমস্যা নেই ✓' : 'No problems right now ✓'} /> : null}
+
+      {preview ? (
+        <HeadsUpCard tone={preview.tone} metaLeft={preview.channel} metaRight={bn ? 'এখনই' : 'now'} title={preview.title} body={preview.body}
+          actionLabel={preview.act} onAction={() => { setPreview(null); router.push(preview.go as never); }}
+          secondLabel={bn ? 'বন্ধ করুন' : 'Close'} onSecond={() => setPreview(null)} isPrivate={preview.priv} priorityBadge={preview.prio} />
+      ) : null}
+
+      <GlassCard tone="gold" style={{ gap: 7 }}>
+        <Text style={[s.goldHead, { color: '#FBBF24' }]}>▶ {bn ? 'নোটিফিকেশন দেখতে কেমন — পরীক্ষা করুন' : 'Test how a heads-up notification looks'}</Text>
+        <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+          <NocturneButton variant="danger" size="sm" label={bn ? 'P1 জরুরি' : 'P1 urgent'} style={{ flexGrow: 1 }}
+            onPress={() => showPreview({ tone: 'danger', channel: bn ? 'SUMONIX • P1 পরিবার জরুরি' : 'SUMONIX • P1 family urgent', title: bn ? 'পরিবারের কেউ দ্রুত কল করতে বলেছেন' : 'Family asked you to call quickly', body: bn ? 'সংবেদনশীল বার্তা — সহকারী নিজে কোনো পরামর্শ দেয়নি।' : 'Sensitive message — the assistant gave no advice itself.', act: bn ? 'ইনবক্স খুলুন' : 'Open inbox', go: '/inbox?view=urgent', priv: true, prio: 'P1' })} />
+          <NocturneButton variant="gold" size="sm" label={bn ? 'P2 ABO পেমেন্ট' : 'P2 ABO payment'} style={{ flexGrow: 1 }}
+            onPress={() => showPreview({ tone: 'gold', channel: 'ABO ENTERPRISE • Approval', title: bn ? 'পেমেন্টের ছবি যাচাই করুন' : 'Check a payment screenshot', body: bn ? 'একজন গ্রাহক পেমেন্টের ছবি দিয়েছেন — দেখে নিশ্চিত করুন।' : 'A customer sent a payment screenshot — check and confirm.', act: bn ? 'ABO খুলুন' : 'Open ABO', go: '/shop', priv: false, prio: 'P2' })} />
+          <NocturneButton variant="ocean" size="sm" label={bn ? 'লক-স্ক্রিন গোপন' : 'Lock private'} style={{ flexGrow: 1 }}
+            onPress={() => showPreview({ tone: 'ocean', channel: bn ? 'SUMONIX • লক-স্ক্রিন (গোপন)' : 'SUMONIX • lock screen (hidden)', title: bn ? 'নতুন ব্যক্তিগত / পারিবারিক বার্তা' : 'New private / family message', body: bn ? 'লক-স্ক্রিনে বিবরণ গোপন রাখা হয়েছে। আনলক করে দেখুন।' : 'Details hidden on the lock screen. Unlock to see.', act: bn ? 'খুলুন' : 'Open', go: '/', priv: true, prio: 'PRIVATE' })} />
+        </View>
+        <NocturneButton variant="secondary" size="sm" icon="bell" label={bn ? 'ফোনে আসল জরুরি অ্যালার্ম বাজিয়ে দেখুন' : 'Ring the real urgent alarm on the phone'}
+          onPress={() => { testAlert(); showSnackbar(bn ? 'অ্যালার্ম বাজানো হয়েছে' : 'Alarm sent', 'info'); setTimeout(load, 800); }} />
+      </GlassCard>
+
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        {count(urgentN, bn ? 'জরুরি' : 'Urgent', urgentN ? 'danger' : 'default', () => router.push({ pathname: '/inbox', params: { view: 'urgent' } } as never))}
+        {count(waitingN, bn ? 'অপেক্ষমাণ' : 'Waiting', 'default', () => router.push({ pathname: '/inbox', params: { view: 'waiting' } } as never))}
+        {count(unread, bn ? 'না-পড়া' : 'Unread', 'default')}
+      </View>
+
+      <Text style={[s.section, { color: pal.textPrimary }]}>{bn ? 'এখনকার সমস্যা' : 'Problems right now'}</Text>
+      {issues.length === 0 ? <GlassCard tone="emerald"><Text style={[s.body, { color: pal.textPrimary }]}>{bn ? 'এখন কোনো সমস্যা নেই ✓' : 'No problems right now ✓'}</Text></GlassCard> : null}
       {issues.map((i) => {
-        const s = SEV[i.severity];
-        const tint = i.severity === 'critical' ? colors.danger : i.severity === 'warn' ? colors.warning : colors.info;
+        const tone: NocturneContext = i.severity === 'critical' ? 'danger' : i.severity === 'warn' ? 'gold' : 'ocean';
+        const word = i.severity === 'critical' ? (bn ? 'গুরুতর' : 'Serious') : i.severity === 'warn' ? (bn ? 'সতর্কতা' : 'Warning') : (bn ? 'তথ্য' : 'Info');
         return (
-          <Pressable key={i.key} accessibilityRole="button" accessibilityLabel={`${bn ? s.bn : s.en}: ${bn ? i.bn : i.en}`} onPress={() => router.push('/health' as never)} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
-            <Card>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <AppIcon name={s.icon} size={24} color={tint} />
-                <Text style={{ flex: 1, fontWeight: '700', color: colors.textPrimary }}>{bn ? i.bn : i.en}</Text>
-                <AppBadge tone={s.tone} label={bn ? s.bn : s.en} />
-              </View>
-              <Text style={{ marginTop: 6, color: colors.textSecondary, lineHeight: 21 }}>{bn ? i.whyBn : i.whyEn}</Text>
-            </Card>
-          </Pressable>
+          <GlassCard key={i.key} tone={tone} onPress={() => router.push('/health' as never)} accessibilityLabel={`${word}: ${bn ? i.bn : i.en}`}>
+            <View style={s.row}>
+              <Text style={[s.item, { color: pal.textPrimary }]}>{bn ? i.bn : i.en}</Text>
+              <ContextBadge tone={tone} label={word} />
+            </View>
+            <Text style={[s.body, { color: pal.textSecondary, marginTop: 4 }]}>{bn ? i.whyBn : i.whyEn}</Text>
+          </GlassCard>
         );
       })}
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 }}>
-        <Text style={{ fontWeight: '800', fontSize: 17, color: colors.textPrimary }}>{bn ? 'আগের খবর' : 'Past news'}</Text>
-        {items.length > 0 ? <AppButton variant="secondary" icon="trash-can-outline" label={bn ? 'সব মুছুন' : 'Clear all'} onPress={() => setConfirm(true)} /> : null}
+      <View style={[s.row, { marginTop: 6 }]}>
+        <Text style={[s.section, { color: pal.textPrimary }]}>{bn ? 'আগের খবর' : 'Past news'}</Text>
+        {items.length > 0 ? <NocturneButton variant="ghost" size="sm" label={bn ? 'সব মুছুন' : 'Clear all'} onPress={() => setConfirm(true)} /> : null}
       </View>
-      {items.length === 0 ? <EmptyNote icon="bell-outline" text={bn ? 'এখনও কোনো খবর আসেনি' : 'No news yet'} /> : null}
-      {groups.filter((g) => g.items.length > 0).map((g) => (
-        <View key={g.key} style={{ gap: 10 }}>
-          <Text style={{ fontWeight: '800', fontSize: 16, color: g.key === 'urgent' ? colors.danger : colors.textPrimary }}>{bn ? `${g.bn} (${num(g.items.length, bn)})` : `${g.en} (${g.items.length})`}</Text>
-          {g.items.map(renderAlert)}
-        </View>
-      ))}
+      {items.length === 0 ? <GlassCard><Text style={[s.body, { color: pal.textSecondary }]}>{bn ? 'এখনও কোনো খবর আসেনি' : 'No news yet'}</Text></GlassCard> : null}
+      <View style={{ gap: 9 }}>
+        {items.map((a) => (
+          <Pressable key={`${a.id}-${a.at}`} accessibilityRole="button" accessibilityLabel={`${a.title}. ${a.text}`} onPress={() => open(a)}>
+            <HeadsUpCard
+              tone={toneOf(a)}
+              metaLeft={[prioOf(a), a.sub].filter(Boolean).join(' • ')}
+              metaRight={formatBangladeshDateTime(new Date(a.at), bn ? 'bn' : 'en')}
+              title={a.title}
+              body={a.text || (bn ? 'খুলে দেখুন' : 'Open to see')}
+              actionLabel={bn ? 'খুলুন →' : 'Open →'}
+              onAction={() => open(a)}
+              priorityBadge={a.at > readUntil ? (bn ? 'নতুন' : 'New') : undefined}
+              read={a.at <= readUntil}
+            />
+          </Pressable>
+        ))}
+      </View>
 
       <AppConfirmDialog visible={confirm} danger icon="trash-can-outline" title={bn ? 'সব খবরের তালিকা মুছবেন?' : 'Clear the news list?'} description={bn ? 'শুধু এই তালিকা মুছবে। বার্তাগুলো যেমন আছে তেমনই থাকবে।' : 'Only this list is cleared. Your messages stay as they are.'}
         cancelLabel={bn ? 'না' : 'No'} confirmLabel={bn ? 'মুছুন' : 'Clear'} onCancel={() => setConfirm(false)}
@@ -122,3 +163,14 @@ export default function AlertsScreen() {
     </Page>
   );
 }
+
+const s = StyleSheet.create({
+  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  h2: { fontSize: 18, lineHeight: 26, fontFamily: fonts.displayBold },
+  section: { fontSize: 15, lineHeight: 22, fontFamily: fonts.displayBold },
+  goldHead: { fontSize: 11.5, lineHeight: 16, fontFamily: fonts.bold },
+  item: { flex: 1, fontSize: 12.5, lineHeight: 18, fontFamily: fonts.bold },
+  body: { fontSize: 11.8, lineHeight: 17, fontFamily: fonts.medium },
+  meta: { fontSize: 11, lineHeight: 16, fontFamily: fonts.medium },
+  stat: { fontSize: 20, lineHeight: 26, fontFamily: fonts.bold },
+});

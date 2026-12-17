@@ -172,8 +172,8 @@ export function narrowTaskGate(args: {
   return { ok: true };
 }
 
-/** ভয়েস/ছবি কোথায় যাচ্ছে — পাঠানোর আগেই মালিককে সাদা বাংলায় জানানো (Phase 0)। */
-export type MediaRoute = 'on-phone' | 'cloud' | 'cloud-private-blocked';
+/** ভয়েস/ছবি কোথায় যাচ্ছে — পাঠানোর আগেই মালিককে সাদা বাংলায় জানানো (Phase 0 + N9)। */
+export type MediaRoute = 'on-phone' | 'cloud' | 'cloud-private-masked' | 'cloud-private-blocked';
 
 export function mediaRoute(args: {
   kind: 'voice' | 'photo';
@@ -181,9 +181,15 @@ export function mediaRoute(args: {
   onDeviceReady: boolean;
   isPrivate: boolean;
   familyAiOn: boolean;
+  /** পরিবার ও ব্যক্তিগত ভয়েস-ছবি বুঝে লিখে রাখার আলাদা সুইচ (`ai.private_voice`)। */
+  privateVoiceOn?: boolean;
 }): MediaRoute {
-  // ব্যক্তিগত/পরিবারের ভয়েস-ছবি family_ai ছাড়া কখনো ক্লাউডে যায় না।
-  if (args.isPrivate && !args.familyAiOn) return 'cloud-private-blocked';
+  if (args.isPrivate && !args.familyAiOn) {
+    if (args.privateVoiceOn) {
+      return args.onDeviceReady ? 'on-phone' : 'cloud-private-masked';
+    }
+    return 'cloud-private-blocked';
+  }
   if (args.onDeviceReady) return 'on-phone';
   return 'cloud';
 }
@@ -191,6 +197,7 @@ export function mediaRoute(args: {
 export function mediaRouteBn(route: MediaRoute, kind: 'voice' | 'photo'): string {
   const what = kind === 'voice' ? 'ভয়েস' : 'ছবি';
   if (route === 'on-phone') return `${what} যাবে: শুধু এই ফোনেই বোঝা হবে, ইন্টারনেটে যাবে না ✓`;
+  if (route === 'cloud-private-masked') return `${what}: কোড ও গোপন নম্বর ঢেকে শুধু অর্থটুকু বুঝে লক করে রাখা হবে (নিজে উত্তর যাবে না)`;
   if (route === 'cloud-private-blocked') return `${what} যাবে: ব্যক্তিগত চ্যাট — ইন্টারনেটে পাঠানো হবে না, ফোনেই থাকবে`;
   return `${what} বোঝার জন্য অনলাইনে সহকারীর কাছে পাঠানো হবে`;
 }
@@ -199,6 +206,7 @@ export function mediaRouteText(route: MediaRoute, kind: 'voice' | 'photo', bn: b
   if (bn) return mediaRouteBn(route, kind);
   const what = kind === 'voice' ? 'Voice' : 'Photo';
   if (route === 'on-phone') return `${what}: understood on this phone only ✓`;
+  if (route === 'cloud-private-masked') return `${what}: secrets masked & sealed after understanding (no auto-reply)`;
   if (route === 'cloud-private-blocked') return `${what}: private chat — stays on this phone`;
   return `${what}: sent to internet AI (on-phone small brain not ready yet)`;
 }

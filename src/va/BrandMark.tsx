@@ -2,41 +2,75 @@ import { memo } from 'react';
 import { Image, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../ui/AppText';
 import { useAppPreferences } from '../app/AppPreferences';
+import { fonts } from '../theme';
 
 const LOGO = require('../../assets/icon.png');
 
-/** The app's logo and name. Splash, sign-in and About all use this one block, so the brand can never drift between screens. */
-export const BrandMark = memo(function BrandMark({ size = 84, showName = true, light = false }: { size?: number; showName?: boolean; light?: boolean }) {
+/** Preserved original app logo mark (`assets/icon.png`) paired with SUMONIX AI Nocturne Glass typography. */
+export const BrandMark = memo(function BrandMark({
+  size = 78,
+  showName = true,
+  light = false,
+}: {
+  size?: number;
+  showName?: boolean;
+  light?: boolean;
+}) {
   const { colors, language } = useAppPreferences();
   const bn = language === 'bn';
-  const ink = light ? '#FFFFFF' : colors.textPrimary;
+  const ink = light ? '#F8FAFC' : colors.textPrimary;
   return (
     <View style={styles.wrap}>
-      <Image source={LOGO} resizeMode="contain" fadeDuration={0} style={{ width: size, height: size, borderRadius: size * 0.24 }} accessibilityLabel={bn ? 'সুমনের ভার্চুয়াল সহকারী' : "Sumon's Virtual Assistant"} />
+      <View
+        style={[
+          styles.logoFrame,
+          {
+            width: size,
+            height: size,
+            borderRadius: Math.round(size * 0.30),
+          },
+        ]}
+      >
+        <Image
+          source={LOGO}
+          resizeMode="contain"
+          fadeDuration={0}
+          style={{ width: Math.round(size * 0.78), height: Math.round(size * 0.78), borderRadius: Math.round(size * 0.22) }}
+          accessibilityLabel="SUMONIX AI"
+        />
+      </View>
       {showName ? (
         <>
-          <Text style={[styles.name, { color: ink }]}>{bn ? 'সুমনের ভার্চুয়াল সহকারী' : "Sumon's Virtual Assistant"}</Text>
-          <Text style={[styles.tag, { color: light ? 'rgba(255,255,255,0.75)' : colors.textMuted }]}>{bn ? 'সব বার্তা, এক জায়গায়' : 'All your messages, one place'}</Text>
+          <Text style={[styles.name, { color: ink }]}>SUMONIX AI</Text>
+          <Text style={[styles.tag, { color: '#34D399' }]}>
+            {bn ? 'পার্সোনাল মোবাইল ও ABO ENTERPRISE' : 'SYLHETI AUTONOMOUS PERSONAL & ABO AGENT'}
+          </Text>
         </>
       ) : null}
     </View>
   );
 });
 
-/** "Powered by ABO ENTERPRISE" — the maker's line, shown at the foot of splash, sign-in and About. */
 export const PoweredBy = memo(function PoweredBy({ light = false }: { light?: boolean }) {
   const { colors } = useAppPreferences();
-  const ink = light ? 'rgba(255,255,255,0.7)' : colors.textMuted;
+  const ink = light ? 'rgba(248,250,252,0.72)' : colors.textMuted;
   return (
     <Text style={[styles.powered, { color: ink }]}>
-      Powered by <Text style={{ fontWeight: '700', color: light ? '#FFFFFF' : colors.primary }}>ABO ENTERPRISE</Text>
+      Powered by <Text style={{ fontFamily: fonts.bold, color: '#FBBF24' }}>ABO ENTERPRISE</Text>
     </Text>
   );
 });
 
 const styles = StyleSheet.create({
-  wrap: { alignItems: 'center', gap: 10 },
-  name: { fontSize: 22, fontWeight: '700', textAlign: 'center', marginTop: 6 },
-  tag: { fontSize: 14, textAlign: 'center' },
-  powered: { fontSize: 12, textAlign: 'center', letterSpacing: 0.4 },
+  wrap: { alignItems: 'center', gap: 8 },
+  logoFrame: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(16, 185, 129, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(52, 211, 153, 0.42)',
+  },
+  name: { fontSize: 22, fontFamily: fonts.displayExtraBold, letterSpacing: 1, textAlign: 'center', marginTop: 4 },
+  tag: { fontSize: 11.5, fontFamily: fonts.bold, letterSpacing: 0.6, textAlign: 'center' },
+  powered: { fontSize: 11.5, fontFamily: fonts.semibold, textAlign: 'center', letterSpacing: 0.4 },
 });

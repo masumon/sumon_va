@@ -155,10 +155,18 @@ _AI_SELF_TALK = re.compile(
 )
 
 
+def _status_label(st: dict[str, Any]) -> str:
+    """The status name an AI prompt may see. A saved place's name can be a map code or an address —
+    the AI only learns "out", so it can never write where the owner is (owner decision 2026-12-17)."""
+    if st.get("source") == "place":
+        return "বাইরে আছেন"
+    return privacy.strip_location(str(st.get("label") or ""))
+
+
 def _status_say(cfg: dict[str, Any], st: dict[str, Any]) -> str:
     """The status line with the owner's real name in it — the stored template's
     {owner} mark must never reach an AI prompt (the AI copies it into drafts)."""
-    return wcfg.fill_owner_placeholders(str(st.get("say") or ""), cfg)
+    return privacy.strip_location(wcfg.fill_owner_placeholders(str(st.get("say") or ""), cfg))
 
 
 def _norm(t: str) -> str:
@@ -238,7 +246,7 @@ async def suggest_reply(db: AsyncSession, contact_id: uuid.UUID, instruction: st
     user = (f"PROFILE: সম্বোধন={address or c.name or ''}; সুর={p.get('tone', '')}; সম্পর্ক={c.relation or ''}; বৈশিষ্ট্য={p.get('reply_length') or p.get('style', '')}\n"
             f"শেষ বার্তার ধরন: {pat.label} — {pat.hint}\n"
             f"লেখার ধরন: {dw.TONE_HINT[tone] or 'স্বাভাবিক'}\n"
-            f"আমার অবস্থা: {st['label']} ({_status_say(cfg, st)}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"
+            f"আমার অবস্থা: {_status_label(st)} ({_status_say(cfg, st)}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"
             f"বাকি কাজ: {'; '.join(open_tasks) or '—'}\n"
             f"NOTES: {'; '.join(notes) or '—'}\nসুমনের নির্দেশ: {instruction[:300] or '—'}\n"
             + (("আগের খসড়াগুলো সুমনের পছন্দ হয়নি — এগুলোর মতো লিখবে না, অন্য ভাষায় ও অন্যভাবে লেখো:\n" + "\n".join(f"- {a}" for a in avoid) + "\n") if avoid else "")
@@ -350,7 +358,7 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
         + role_line + dna_line + brain.ai_context(cfg, include_roles=False)
     )
     user = (
-        f"অবস্থা: {st['label']} ({_status_say(cfg, st)}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"
+        f"অবস্থা: {_status_label(st)} ({_status_say(cfg, st)}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"
         f"NOTES: {'; '.join(notes) or '—'}\n"
         f"বাকি কাজ: {'; '.join(open_tasks or []) or '—'}\n"
         f"কথোপকথন:\n{thread}"

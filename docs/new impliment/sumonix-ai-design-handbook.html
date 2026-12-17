@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="bn" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#060B14" />
+  <title>SUMONIX AI — Final Polished Master Design Handbook (18 Sections)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Noto+Serif+Bengali:wght@500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <style>
+/* ==================== MASTER NOCTURNE GLASS TOKENS (1:1 SYNC WITH APP) ==================== */
+:root {
+  --font-bn-ui: "Hind Siliguri", "Noto Sans Bengali", system-ui, -apple-system, sans-serif;
+  --font-bn-display: "Noto Serif Bengali", "Hind Siliguri", Georgia, serif;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
+  --nt-bg-outer: #040810;
+  --nt-bg-canvas-1: #060B14;
+  --nt-bg-canvas-2: #0A1522;
+  --nt-bg-canvas-3: #07191A;
+  --nt-glass: rgba(17, 27, 41, 0.64);
+  --nt-glass-deep: rgba(9, 16, 28, 0.86);
+  --nt-glass-border: rgba(148, 163, 184, 0.20);
+  --nt-emerald: #10B981;
+  --nt-emerald-hi: #34D399;
+  --nt-emerald-soft: rgba(16, 185, 129, 0.14);
+  --nt-emerald-border: rgba(16, 185, 129, 0.38);
+  --nt-gold: #F59E0B;
+  --nt-gold-hi: #FBBF24;
+  --nt-gold-soft: rgba(245, 158, 11, 0.14);
+  --nt-gold-border: rgba(245, 158, 11, 0.38);
+  --nt-ocean: #38BDF8;
+  --nt-ocean-bg: rgba(14, 58, 77, 0.48);
+  --nt-ocean-border: rgba(56, 189, 248, 0.34);
+  --nt-danger: #F87171;
+  --nt-danger-bg: rgba(220, 83, 83, 0.15);
+  --nt-danger-border: rgba(248, 113, 113, 0.38);
+  --text-primary: #F8FAFC;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+[data-theme="light"] {
+  --nt-bg-outer: #DCEAEF;
+  --nt-bg-canvas-1: #EDF5F7;
+  --nt-bg-canvas-2: #F1F5FF;
+  --nt-bg-canvas-3: #FCF6E8;
+  --nt-glass: rgba(255, 255, 255, 0.74);
+  --nt-glass-deep: rgba(255, 255, 255, 0.92);
+  --nt-glass-border: rgba(15, 157, 138, 0.22);
+  --text-primary: #0F172A;
+  --text-secondary: #334155;
+  --text-muted: #64748B;
+}
+
+*, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; font-family: var(--font-bn-ui); font-size: 14px; line-height: 1.56;
+  color: var(--text-primary);
+  background: linear-gradient(170deg, var(--nt-bg-canvas-1) 0%, var(--nt-bg-canvas-2) 52%, var(--nt-bg-canvas-3) 100%);
+  min-height: 100dvh; overflow-x: hidden; scroll-behavior: smooth;
+}
+h1, h2, h3, .display-font { font-family: var(--font-bn-display); letter-spacing: 0.01em; }
+button, input, select, textarea { font-family: var(--font-bn-ui); color: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--nt-emerald-hi); outline-offset: 2px; }
+
+/* Living Ambient Background */
+.hb-ambient { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
+.hb-orb { position: absolute; border-radius: 50%; filter: blur(60px); opacity: 0.34; will-change: transform; }
+.hb-orb-1 { width: 340px; height: 340px; top: -80px; left: -60px; background: radial-gradient(circle, #10B981, transparent 70%); animation: orbF 12s ease-in-out infinite; }
+.hb-orb-2 { width: 320px; height: 320px; bottom: -70px; right: -50px; background: radial-gradient(circle, #F59E0B, transparent 70%); animation: orbF 15s ease-in-out infinite reverse; }
+.hb-orb-3 { width: 280px; height: 280px; top: 42%; right: 18%; background: radial-gradient(circle, #0E7490, transparent 70%); animation: orbF 13s ease-in-out infinite; }
+[data-theme="light"] .hb-orb { opacity: 0.22; }
+
+@keyframes orbF { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(24px, -20px) scale(1.08); } }
+@keyframes orbitSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes errShake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+@keyframes bioPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.44); } 50% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); } }
+@keyframes voiceWave { 0%, 100% { transform: scaleY(0.32); } 50% { transform: scaleY(1); } }
+@keyframes fadeSlide { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes shimmerSkel { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+@keyframes headsUpIn { from { opacity: 0; transform: translate(-50%, -22px) scale(0.97); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+@keyframes toastBar { from { width: 100%; } to { width: 0%; } }
+
+/* Shell */
+.hb-shell { display: flex; min-height: 100dvh; position: relative; z-index: 1; }
+.hb-sidebar {
+  width: 292px; flex-shrink: 0; position: sticky; top: 0; height: 100dvh; overflow-y: auto;
+  background: var(--nt-glass-deep); backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+  border-right: 1px solid var(--nt-glass-border); padding: 14px 12px 24px; z-index: 420;
+}
+.hb-sb-lbl { font-size: 10.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); padding: 4px 10px 8px; }
+.hb-nav-btn { width: 100%; display: flex; align-items: center; gap: 9px; padding: 7.5px 10px; margin-bottom: 2px; border-radius: 11px; border: 1px solid transparent; background: transparent; color: var(--text-secondary); font-size: 12.4px; font-weight: 600; text-align: left; min-height: 35px; }
+.hb-nav-btn:hover { background: rgba(16, 185, 129, 0.09); color: var(--text-primary); }
+.hb-nav-btn.active { background: linear-gradient(125deg, rgba(16, 185, 129, 0.18), rgba(14, 58, 77, 0.26)); border-color: var(--nt-emerald-border); color: var(--nt-emerald-hi); font-weight: 700; }
+.hb-nav-ic { width: 20px; text-align: center; font-size: 12px; color: var(--nt-emerald-hi); flex-shrink: 0; }
+
+.hb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.hb-topbar {
+  position: sticky; top: 0; z-index: 200; min-height: 58px;
+  padding: calc(8px + var(--safe-top)) 16px 8px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  background: var(--nt-glass-deep); backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+  border-bottom: 1px solid var(--nt-glass-border);
+}
+.hb-content { max-width: 980px; width: 100%; margin: 0 auto; padding: 18px 16px calc(68px + var(--safe-bottom)); display: flex; flex-direction: column; gap: 18px; }
+.hb-backdrop { position: fixed; inset: 0; z-index: 400; background: rgba(4, 8, 16, 0.62); backdrop-filter: blur(4px); }
+.hb-menu-toggle { display: none; }
+@media (max-width: 880px) {
+  .hb-menu-toggle { display: inline-flex; }
+  .hb-sidebar { position: fixed; left: 0; top: 0; bottom: 0; transform: translateX(-105%); transition: transform 0.24s var(--ease-out); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65); }
+  .hb-sidebar.open { transform: translateX(0); }
+}
+
+/* Primitives */
+.card {
+  background: linear-gradient(155deg, rgba(20, 32, 48, 0.70) 0%, rgba(11, 20, 33, 0.66) 100%);
+  border: 1px solid var(--nt-glass-border); border-radius: 18px; padding: 16px;
+  box-shadow: 0 12px 28px -10px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  scroll-margin-top: 74px;
+}
+[data-theme="light"] .card { background: rgba(255, 255, 255, 0.80); box-shadow: 0 8px 22px -8px rgba(15, 23, 42, 0.10); }
+.hero-banner { border-radius: 22px; padding: 20px 18px; background: linear-gradient(142deg, rgba(16, 185, 129, 0.18) 0%, rgba(15, 25, 39, 0.78) 55%, rgba(245, 158, 11, 0.16) 100%); border: 1px solid var(--nt-emerald-border); }
+[data-theme="light"] .hero-banner { background: linear-gradient(142deg, rgba(16, 185, 129, 0.14), rgba(255, 255, 255, 0.90) 55%, rgba(245, 158, 11, 0.14)); }
+
+.sec-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-bottom: 8px; }
+.sec-pill.emerald { background: var(--nt-emerald-soft); color: var(--nt-emerald-hi); border: 1px solid var(--nt-emerald-border); }
+.sec-pill.gold { background: var(--nt-gold-soft); color: var(--nt-gold-hi); border: 1px solid var(--nt-gold-border); }
+.sec-pill.ocean { background: var(--nt-ocean-bg); color: #7DD3FC; border: 1px solid var(--nt-ocean-border); }
+.sec-pill.danger { background: var(--nt-danger-bg); color: var(--nt-danger); border: 1px solid var(--nt-danger-border); }
+[data-theme="light"] .sec-pill.ocean { color: #0369A1; background: rgba(14, 116, 144, 0.12); }
+
+.sec-title { margin: 0 0 6px; font-size: 19px; font-weight: 700; line-height: 1.3; }
+.sec-sub { margin: 0 0 12px; font-size: 12.8px; color: var(--text-secondary); }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 640px) { .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .grid-2 { grid-template-columns: 1fr; } }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 13px; min-height: 36px; border-radius: 12px; font-size: 12.2px; font-weight: 700; border: 1px solid transparent; transition: transform 0.15s ease; }
+.btn:active { transform: scale(0.97); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: linear-gradient(135deg, rgba(16, 185, 129, 0.30), rgba(5, 150, 105, 0.48)); color: #ECFDF5; border-color: rgba(52, 211, 153, 0.54); }
+[data-theme="light"] .btn-primary { background: linear-gradient(135deg, #10B981, #059669); color: #fff; }
+.btn-secondary { background: var(--nt-glass); color: var(--text-primary); border-color: var(--nt-glass-border); }
+.btn-gold { background: linear-gradient(135deg, #F59E0B, #D97706); color: #060B14; border-color: rgba(251, 191, 36, 0.55); }
+.btn-ocean { background: var(--nt-ocean-bg); color: #E0F2FE; border-color: var(--nt-ocean-border); }
+.btn-danger { background: var(--nt-danger-bg); color: var(--nt-danger); border-color: var(--nt-danger-border); }
+
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; font-size: 10.8px; font-weight: 700; white-space: nowrap; border: 1px solid transparent; }
+.badge-emerald { background: var(--nt-emerald-soft); color: var(--nt-emerald-hi); border-color: var(--nt-emerald-border); }
+.badge-gold { background: var(--nt-gold-soft); color: var(--nt-gold-hi); border-color: var(--nt-gold-border); }
+.badge-ocean { background: var(--nt-ocean-bg); color: #BAE6FD; border-color: var(--nt-ocean-border); }
+.badge-danger { background: var(--nt-danger-bg); color: var(--nt-danger); border-color: var(--nt-danger-border); }
+.badge-muted { background: rgba(148, 163, 184, 0.14); color: var(--text-secondary); border-color: rgba(148, 163, 184, 0.25); }
+
+.action-card { display: flex; align-items: center; gap: 12px; padding: 11px 13px; border-radius: 16px; }
+.action-card.gold { background: linear-gradient(125deg, rgba(245, 158, 11, 0.16), rgba(17, 27, 41, 0.66) 65%); border: 1px solid var(--nt-gold-border); }
+.action-card.emerald { background: linear-gradient(125deg, rgba(16, 185, 129, 0.16), rgba(17, 27, 41, 0.66) 65%); border: 1px solid var(--nt-emerald-border); }
+[data-theme="light"] .action-card.gold, [data-theme="light"] .action-card.emerald { background: rgba(255, 255, 255, 0.88); }
+.sq-ic { width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px; }
+.sq-ic.gold { background: var(--nt-gold-soft); color: var(--nt-gold-hi); border: 1px solid var(--nt-gold-border); }
+.sq-ic.emerald { background: var(--nt-emerald-soft); color: var(--nt-emerald-hi); border: 1px solid var(--nt-emerald-border); }
+.glow-line { height: 1.5px; width: 48%; margin: 12px auto; background: linear-gradient(90deg, transparent, #10B981, transparent); box-shadow: 0 0 10px rgba(16, 185, 129, 0.5); }
+
+.switch { position: relative; display: inline-flex; width: 42px; height: 24px; flex-shrink: 0; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch-slider { position: absolute; inset: 0; background: rgba(148, 163, 184, 0.32); border-radius: 99px; cursor: pointer; transition: 0.2s; }
+.switch-slider::before { content: ""; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: 0.2s; }
+.switch input:checked + .switch-slider { background: var(--nt-emerald); }
+.switch input:checked + .switch-slider::before { transform: translateX(18px); }
+
+.tbl-wrap { width: 100%; overflow-x: auto; border-radius: 14px; border: 1px solid var(--nt-glass-border); }
+table { width: 100%; border-collapse: collapse; font-size: 12.2px; min-width: 440px; }
+th, td { padding: 9px 11px; text-align: left; border-bottom: 1px solid rgba(148, 163, 184, 0.15); }
+th { background: rgba(16, 185, 129, 0.10); color: var(--nt-emerald-hi); font-size: 11.2px; font-weight: 700; }
+tr:last-child td { border-bottom: none; }
+
+.code-block { background: #040810; color: #BAE6FD; border: 1px solid rgba(56, 189, 248, 0.30); border-radius: 14px; padding: 12px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11.4px; line-height: 1.55; overflow-x: auto; white-space: pre; }
+.swatch { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 14px; border: 1px solid var(--nt-glass-border); background: var(--nt-glass); text-align: left; }
+.swatch-box { width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; border: 1px solid rgba(255, 255, 255, 0.25); }
+.slim-prog { width: 116px; height: 4px; border-radius: 99px; background: rgba(148, 163, 184, 0.24); overflow: hidden; }
+.slim-prog > div { height: 100%; background: linear-gradient(90deg, #F59E0B, #34D399); transition: width 0.3s ease; }
+
+.input, .select { width: 100%; min-height: 38px; padding: 8px 11px; border-radius: 11px; border: 1px solid var(--nt-glass-border); background: var(--nt-glass); color: var(--text-primary); }
+.input:focus, .select:focus { outline: none; border-color: var(--nt-emerald); box-shadow: 0 0 0 3px var(--nt-emerald-soft); }
+.btn-bio-demo { width: 100%; min-height: 40px; border-radius: 12px; border: 1.5px solid var(--nt-emerald-border); background: var(--nt-emerald-soft); color: var(--nt-emerald-hi); font-weight: 700; font-size: 12.5px; animation: bioPulse 2.4s ease-in-out infinite; }
+.err-shake { animation: errShake 0.34s ease; border-color: #F87171 !important; }
+
+/* Specimens: Phone, Skeleton, Voice, Notifications, Lifecycle, Fade, Swipe, Sheet, Toast */
+.mini-phone { max-width: 320px; margin: 0 auto; border-radius: 26px; padding: 10px; border: 2px solid var(--nt-emerald-border); background: linear-gradient(170deg, #060B14, #0A1522 55%, #07191A); color: #F8FAFC; }
+.mini-bar { display: flex; align-items: center; justify-content: space-between; padding: 7px 10px; border-radius: 12px; background: rgba(17, 27, 41, 0.8); border: 1px solid rgba(148, 163, 184, 0.2); font-size: 11px; margin-bottom: 8px; }
+.mini-dock { display: flex; align-items: center; justify-content: space-around; padding: 6px; border-radius: 18px; background: rgba(10, 18, 30, 0.88); border: 1px solid rgba(52, 211, 153, 0.26); margin-top: 10px; font-size: 10px; }
+.mini-orb { width: 36px; height: 36px; border-radius: 13px; transform: translateY(-10px); background: linear-gradient(135deg, #10B981, #0E7490 55%, #F59E0B); border: 1.5px solid rgba(251, 191, 36, 0.5); display: flex; align-items: center; justify-content: center; font-weight: 800; color: #fff; }
+
+.skel { height: 12px; border-radius: 99px; background: linear-gradient(90deg, rgba(148,163,184,0.12) 25%, rgba(52,211,153,0.22) 50%, rgba(148,163,184,0.12) 75%); background-size: 200% 100%; animation: shimmerSkel 1.6s linear infinite; }
+
+.and-notif { border-radius: 18px; padding: 12px 13px; background: linear-gradient(155deg, rgba(17, 27, 41, 0.90), rgba(9, 16, 28, 0.94)); border: 1px solid var(--nt-glass-border); display: flex; flex-direction: column; gap: 6px; }
+[data-theme="light"] .and-notif { background: rgba(255, 255, 255, 0.94); }
+.and-notif.accent-emerald { border-color: var(--nt-emerald-border); border-left: 3.5px solid #10B981; }
+.and-notif.accent-gold { border-color: var(--nt-gold-border); border-left: 3.5px solid #F59E0B; }
+.and-notif.accent-ocean { border-color: var(--nt-ocean-border); border-left: 3.5px solid #38BDF8; }
+.and-notif.accent-danger { border-color: var(--nt-danger-border); border-left: 3.5px solid #F87171; }
+.and-notif-meta { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--text-muted); font-weight: 600; }
+.and-notif-title { font-family: var(--font-bn-display); font-size: 14px; font-weight: 700; margin: 0; }
+.and-notif-body { font-size: 12px; color: var(--text-secondary); margin: 0; }
+
+.lc-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.lc-tab { padding: 6px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 700; border: 1px solid var(--nt-glass-border); background: var(--nt-glass); color: var(--text-secondary); }
+.lc-tab.active { background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(14, 58, 77, 0.38)); border-color: var(--nt-emerald-border); color: var(--nt-emerald-hi); }
+.lc-stage { border-radius: 20px; padding: 18px; min-height: 200px; border: 1px solid var(--nt-emerald-border); background: linear-gradient(170deg, #050911, #0A1522 55%, #07191A); color: #F8FAFC; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+.lc-ring { width: 64px; height: 64px; border-radius: 50%; border: 2.5px solid rgba(148, 163, 184, 0.2); border-top-color: #34D399; border-right-color: #FBBF24; animation: orbitSpin 1.8s linear infinite; display: flex; align-items: center; justify-content: center; margin-bottom: 10px; }
+
+.voice-demo-bars { display: inline-flex; align-items: center; gap: 4px; height: 30px; }
+.voice-demo-bars span { width: 4px; height: 26px; border-radius: 99px; background: #34D399; animation: voiceWave 0.9s ease-in-out infinite; }
+.fade-card-demo { animation: fadeSlide 0.35s var(--ease-out) both; }
+
+.swipe-stage { position: relative; height: 62px; border-radius: 16px; overflow: hidden; border: 1px solid var(--nt-emerald-border); background: var(--nt-emerald-soft); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; user-select: none; touch-action: pan-y; }
+.swipe-card { position: absolute; inset: 0; border-radius: 15px; background: linear-gradient(135deg, #101C2E, #0C232A); border: 1px solid rgba(148, 163, 184, 0.3); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; transition: transform 0.22s var(--ease-out); cursor: grab; color: #F8FAFC; }
+.swipe-card.dragging { transition: none; cursor: grabbing; }
+
+.sheet-bg { position: fixed; inset: 0; z-index: 600; background: rgba(4, 8, 16, 0.65); backdrop-filter: blur(5px); display: flex; align-items: flex-end; justify-content: center; }
+.sheet-panel { width: 100%; max-width: 460px; border-top-left-radius: 24px; border-top-right-radius: 24px; background: var(--nt-glass-deep); border: 1px solid var(--nt-glass-border); padding: 12px 18px 26px; backdrop-filter: blur(24px); }
+.hb-headsup { position: fixed; top: calc(12px + var(--safe-top)); left: 50%; transform: translateX(-50%); width: calc(100% - 24px); max-width: 404px; z-index: 980; animation: headsUpIn 0.28s var(--ease-out) both; }
+.toast-wrap { position: fixed; top: 68px; right: 14px; z-index: 950; display: flex; flex-direction: column; gap: 6px; pointer-events: none; max-width: 320px; }
+.toast-item { position: relative; overflow: hidden; background: rgba(9, 16, 28, 0.96); color: #F8FAFC; border: 1px solid var(--nt-emerald-border); border-radius: 13px; padding: 10px 13px 12px; font-size: 12.2px; box-shadow: 0 12px 28px rgba(0, 0, 0, 0.48); }
+.toast-bar { position: absolute; left: 0; bottom: 0; height: 2.5px; background: linear-gradient(90deg, #F59E0B, #34D399); animation: toastBar 2.6s linear forwards; }
+
+.hidden, #hb-backdrop.hidden, #hb-headsup.hidden, #hb-sheet.hidden { display: none !important; visibility: hidden !important; pointer-events: none !important; }
+  </style>
+</head>
+<body>
+  <div class="hb-ambient" aria-hidden="true"><div class="hb-orb hb-orb-1"></div><div class="hb-orb hb-orb-2"></div><div class="hb-orb hb-orb-3"></div></div>
+  <div id="hb-backdrop" class="hb-backdrop hidden"></div>
+
+  <div class="hb-shell">
+    <aside class="hb-sidebar" id="hb-sidebar" aria-label="Master Handbook Navigation">
+      <div class="hb-sb-lbl">SUMONIX FINAL HANDBOOK (18)</div>
+      <nav id="hb-nav"></nav>
+    </aside>
+
+    <div class="hb-main">
+      <header class="hb-topbar">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <button type="button" class="btn btn-secondary hb-menu-toggle" id="hb-open-sb" style="padding:5px 10px;">☰</button>
+          <div style="min-width:0;">
+            <div class="display-font" style="font-weight:700;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">SUMONIX AI — Final Polished Design Handbook</div>
+            <div style="font-size:10.5px;color:#34D399;font-weight:700;">18-Section AI Agent Blueprint • 1:1 Synced With App</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button type="button" class="btn btn-secondary" id="hb-theme-btn" style="min-height:32px;padding:4px 10px;font-size:11.5px;">☀ / 🌙</button>
+          <button type="button" class="btn btn-primary" id="hb-copy-spec" style="min-height:32px;padding:4px 10px;font-size:11.5px;">Copy AI Spec</button>
+        </div>
+      </header>
+
+      <main class="hb-content">
+        <section class="hero-banner">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
+            <span class="sec-pill emerald" style="margin:0;">● FINAL POLISHED MASTER • 18 SECTIONS</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:11px;color:#FBBF24;font-weight:700;" id="qa-pct">0/24 Acceptance</span>
+              <div class="slim-prog"><div id="qa-bar" style="width:8%;"></div></div>
+            </div>
+          </div>
+          <h1 style="margin:0 0 6px;font-size:22px;line-height:1.3;">SUMONIX AI — পূর্ণাঙ্গ অ্যান্ড্রয়েড ডিজাইন সিস্টেম ও AI এজেন্ট ব্লুপ্রিন্ট</h1>
+          <p style="margin:0;font-size:13px;color:var(--text-secondary);">
+            <strong>SUMONIX_AI_MASTER_INSTRUCTIONS_BN.md</strong> এবং <strong>sumonix-ai-app-final.html</strong>-এর হুবহু ১:১ ফাইনাল পলিশড ব্লুপ্রিন্ট—স্পেসিং, হায়ারার্কি, ফেড/অ্যানিমেশন, বাটন, কার্ড, বেন্টো গ্রিড, সার্কেল ও বার চার্ট, লগইন পেজ, টোস্ট, ডায়ালগ, Live Voice, Coexistence, P1–P5 নোটিফিকেশন এবং ২৪-দফা Acceptance QA সহ।
+          </p>
+        </section>
+
+        <!-- 01 -->
+        <section class="card" id="s1">
+          <span class="sec-pill emerald">01 • ✦ ডিজাইন পরিচিতি ও ৪-রঙের Context শৃঙ্খলা</span>
+          <h2 class="sec-title">Nocturne Glass Dark-First + Context Isolation</h2>
+          <p class="sec-sub">একই WhatsApp নম্বরে সব মেসেজ এলেও চোখে দেখেই Context আলাদা বোঝার জন্য ৪-রঙের কঠোর টোকেন শৃঙ্খলা বাধ্যতামূলক।</p>
+          <div class="grid-2">
+            <div class="card" style="padding:11px;border-color:var(--nt-emerald-border);"><strong style="color:#34D399;">Emerald (#10B981) — Personal &amp; Sylheti Core</strong><div style="font-size:11.8px;color:var(--text-secondary);margin-top:2px;">মালিকের সিলেটি চ্যাট, Live Voice, ব্যক্তিগত টাস্ক, Completed স্ট্যাটাস।</div></div>
+            <div class="card" style="padding:11px;border-color:var(--nt-ocean-border);"><strong style="color:#7DD3FC;">Ocean Sky (#38BDF8) — Family &amp; Private Vault</strong><div style="font-size:11.8px;color:var(--text-secondary);margin-top:2px;">মা, বাবা, স্ত্রী, আত্মীয়, মাস্কড ভল্ট ও <code>VISIBILITY_PRIVATE</code> লক-স্ক্রিন।</div></div>
+            <div class="card" style="padding:11px;border-color:var(--nt-gold-border);"><strong style="color:#FBBF24;">Amber Gold (#F59E0B) — ABO ENTERPRISE</strong><div style="font-size:11.8px;color:var(--text-secondary);margin-top:2px;">১৪ বিজনেস ইন্টেন্ট, পণ্য/স্টক, অর্ডার-টু-রিফান্ড, চার্ট ও Approval Gate।</div></div>
+            <div class="card" style="padding:11px;border-color:var(--nt-danger-border);"><strong style="color:#F87171;">Crimson (#F87171) — P1 Urgent &amp; Blocked Risk</strong><div style="font-size:11.8px;color:var(--text-secondary);margin-top:2px;">জরুরি স্বাস্থ্য অ্যালার্ট, ফিশিং/OTP স্প্যাম ও Blocked অ্যাকশন।</div></div>
+          </div>
+        </section>
+
+        <!-- 02 -->
+        <section class="card" id="s2">
+          <span class="sec-pill gold">02 • ▣ মোবাইল অ্যানাটমি ও ৫-ট্যাব অরবিটাল ডক</span>
+          <h2 class="sec-title">এক-হাতে ব্যবহারযোগ্য অ্যান্ড্রয়েড স্ক্রিন আর্কিটেকচার</h2>
+          <div class="grid-2" style="align-items:center;">
+            <div class="mini-phone">
+              <div class="mini-bar"><span>☰ <strong>ওনার কমান্ড</strong> <span style="color:#34D399;">•</span></span><span>EN ✦ 🔍 ☀ 🔔</span></div>
+              <div style="display:flex;gap:6px;justify-content:center;margin-bottom:7px;font-size:9.5px;"><span class="badge badge-emerald">Voice</span><span class="badge badge-gold">ABO</span><span class="badge badge-danger">P1</span><span class="badge badge-ocean">ভল্ট</span></div>
+              <div style="padding:10px;border-radius:14px;background:rgba(16,185,129,0.15);border:1px solid rgba(52,211,153,0.34);font-size:10.5px;margin-bottom:7px;display:flex;justify-content:space-between;align-items:center;"><span><strong>সিলেটি ব্রিফিং</strong><br/>Live Voice + ৫০০ QA</span><strong style="color:#34D399;border:2px solid #34D399;border-radius:50%;padding:6px 5px;font-size:10px;">75%</strong></div>
+              <div style="padding:9px;border-radius:12px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.34);font-size:10px;"><strong>Approval Queue + Circle Chart</strong></div>
+              <div class="mini-dock"><span>হোম</span><span>ইনবক্স</span><div class="mini-orb">✦</div><span>ABO</span><span>কন্ট্রোল</span></div>
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>Zone</th><th>Exact Pixel / Inset Spec</th></tr></thead>
+                <tbody>
+                  <tr><td>Top App Bar</td><td><code>58px</code> + <code>safe-top</code>, Context dot, Self-Guide <code>✦</code>, Search, Bell</td></tr>
+                  <tr><td>Pulse Rail</td><td><code>50×50px</code> gradient ring tiles (<code>17px</code> radius), <code>10px</code> gap</td></tr>
+                  <tr><td>Scroll Body</td><td><code>padding: 13px 13px calc(98px + safe-bottom)</code></td></tr>
+                  <tr><td>Bottom Dock</td><td><code>62px</code> height, <code>24px</code> radius, floating <code>12px + safe-bottom</code></td></tr>
+                  <tr><td>Central Orb</td><td><code>54×54px</code>, <code>20px</code> radius, <code>translateY(-16px)</code></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 03 -->
+        <section class="card" id="s3">
+          <span class="sec-pill emerald">03 • ◇ কালার ও Design Tokens</span>
+          <h2 class="sec-title">একীভূত কালার টোকেন (ট্যাপ করে Hex কপি করুন)</h2>
+          <div class="grid-3" id="swatch-grid"></div>
+        </section>
+
+        <!-- 04 -->
+        <section class="card" id="s4">
+          <span class="sec-pill ocean">04 • Aa বাংলা টাইপোগ্রাফি ও হায়ারার্কি</span>
+          <h2 class="sec-title">Noto Serif Bengali (Display) + Hind Siliguri (UI)</h2>
+          <div class="card" style="margin-bottom:10px;padding:12px;">
+            <div class="display-font" style="font-size:20px;font-weight:800;margin-bottom:4px;">Noto Serif Bengali — শিরোনাম, পেজ হেডিং ও নোটিফিকেশন টাইটেল</div>
+            <div style="font-size:13px;color:var(--text-secondary);">Hind Siliguri — চ্যাট বাবল, বাটন, ট্যাব, ফর্ম ইনপুট, চার্ট লেবেল, ব্যাজ ও সংখ্যার জন্য পরিষ্কার UI ফন্ট।</div>
+          </div>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>Hierarchy Level</th><th>Font</th><th>Size / Weight</th><th>Line-Height</th></tr></thead>
+              <tbody>
+                <tr><td>H1 Hero Display</td><td>Noto Serif Bengali</td><td><code>20–24px</code> / 800</td><td>1.25–1.30</td></tr>
+                <tr><td>H2 Section / Header</td><td>Noto Serif Bengali</td><td><code>15.5–19px</code> / 700</td><td>1.20–1.30</td></tr>
+                <tr><td>Card / Action Title</td><td>Noto Serif Bengali</td><td><code>13.8–14.5px</code> / 700</td><td>1.30</td></tr>
+                <tr><td>Body &amp; Chat Text</td><td>Hind Siliguri</td><td><code>13px</code> / 500</td><td>1.54</td></tr>
+                <tr><td>Buttons, Tabs, Chips</td><td>Hind Siliguri</td><td><code>11.5–12.5px</code> / 700</td><td>1.20</td></tr>
+                <tr><td>Eyebrow / Meta / Badge</td><td>Hind Siliguri</td><td><code>10–11px</code> / 600–800</td><td>1.25 (কখনো Serif নয়)</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 05 -->
+        <section class="card" id="s5">
+          <span class="sec-pill gold">05 • ▤ স্পেসিং (4px/8px), রেডিয়াস ও Z-Index ম্যাপ</span>
+          <h2 class="sec-title">প্রফেশনাল স্পেসিং রিদম ও লেয়ারিং সিস্টেম</h2>
+          <div class="grid-2">
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>Token</th><th>Exact Value</th><th>Where Used</th></tr></thead>
+                <tbody>
+                  <tr><td><code>--sp-1 / --sp-2</code></td><td><code>4px / 8px</code></td><td>Icon gaps, micro chips</td></tr>
+                  <tr><td><code>--sp-3 / --sp-4</code></td><td><code>12px / 16px</code></td><td>Card padding, page edges</td></tr>
+                  <tr><td><code>--rad-btn / --rad-act</code></td><td><code>12px / 16px</code></td><td>Buttons, square-icon cards</td></tr>
+                  <tr><td><code>--rad-card / --rad-hero</code></td><td><code>18px / 22px</code></td><td>Glass cards, Bento Hero</td></tr>
+                  <tr><td><code>--rad-dock</code></td><td><code>24px</code></td><td>Floating Dock &amp; Sheets</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>UI Layer</th><th>Z-Index</th><th>Behavior</th></tr></thead>
+                <tbody>
+                  <tr><td>Ambient Orbs &amp; Stars</td><td><code>0</code></td><td>pointer-events: none</td></tr>
+                  <tr><td>Top App Bar</td><td><code>120</code></td><td>Sticky frosted blur</td></tr>
+                  <tr><td>Floating Orbital Dock</td><td><code>250</code></td><td>Raised AI Orb</td></tr>
+                  <tr><td>Drawer Backdrop / Nav</td><td><code>400 / 420</code></td><td>84% width, max 308px</td></tr>
+                  <tr><td>Bottom Sheet Modal</td><td><code>600</code></td><td>Swipe-down dismiss</td></tr>
+                  <tr><td>Setup / Splash / Logout</td><td><code>820 / 900 / 910</code></td><td>Full-screen lifecycle</td></tr>
+                  <tr><td>Heads-Up / Toast</td><td><code>940 / 950</code></td><td>Top floating alerts</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 06 -->
+        <section class="card" id="s6">
+          <span class="sec-pill emerald">06 • ▧ Card System, Bento Grid ও 38px Square-Icon Cards</span>
+          <h2 class="sec-title">কমপ্যাক্ট ফ্রস্টেড গ্লাস কার্ড ও গ্লোয়িং ডিভাইডার</h2>
+          <div class="grid-2" style="margin-bottom:10px;">
+            <div class="action-card gold">
+              <span class="sq-ic gold">★</span>
+              <div>
+                <div style="font-size:10.5px;color:#FBBF24;font-weight:700;">দ্রুত লগ • ভুলে না যেতে</div>
+                <div class="display-font" style="font-size:14px;font-weight:700;">নতুন কাজ সংরক্ষণ করো (Gold)</div>
+              </div>
+            </div>
+            <div class="action-card emerald">
+              <span class="sq-ic emerald">↗</span>
+              <div>
+                <div style="font-size:10.5px;color:#34D399;font-weight:700;">সেলফ-গাইডেন্স • সিলেটি সহায়ক</div>
+                <div class="display-font" style="font-size:14px;font-weight:700;">অ্যাপ ও ওয়েবসাইট গাইড (Emerald)</div>
+              </div>
+            </div>
+          </div>
+          <div class="glow-line"></div>
+          <div style="text-align:center;font-size:11.5px;color:var(--text-muted);">↑ Asymmetric Bento: <code>grid-template-columns: 1.08fr 0.92fr</code> + Glowing Center Divider</div>
+        </section>
+
+        <!-- 07 -->
+        <section class="card" id="s7">
+          <span class="sec-pill gold">07 • ◉ Buttons, Honest Status Badges &amp; Controls</span>
+          <h2 class="sec-title">গ্লাস বাটন স্টেট, ৬টি Honest Status ও সুইচ কন্ট্রোল</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+            <button type="button" class="btn btn-primary">✦ Primary Emerald</button>
+            <button type="button" class="btn btn-gold">Amber Gold</button>
+            <button type="button" class="btn btn-ocean">Ocean Teal</button>
+            <button type="button" class="btn btn-secondary">Secondary Glass</button>
+            <button type="button" class="btn btn-danger">Danger Soft</button>
+            <button type="button" class="btn btn-primary" disabled>Disabled (45%)</button>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <span class="badge badge-emerald">● Completed</span>
+            <span class="badge badge-gold">● Awaiting Approval</span>
+            <span class="badge badge-ocean">● Pending</span>
+            <span class="badge badge-muted">● Draft</span>
+            <span class="badge badge-danger">● Blocked</span>
+            <span class="badge badge-danger">✕ Failed</span>
+            <label style="display:inline-flex;align-items:center;gap:7px;margin-left:auto;font-size:12px;font-weight:700;">
+              <span>Toggle Switch</span>
+              <span class="switch"><input type="checkbox" checked /><span class="switch-slider"></span></span>
+            </label>
+          </div>
+        </section>
+
+        <!-- 08 -->
+        <section class="card" id="s8">
+          <span class="sec-pill ocean">08 • 🔐 Login Page, Forms ও Validation States</span>
+          <h2 class="sec-title">লগইন ফর্ম, Show/Hide পাসওয়ার্ড, এরর শেক ও বায়োমেট্রিক পালস</h2>
+          <div class="grid-2">
+            <div class="card" style="padding:12px;">
+              <div style="font-size:11.5px;font-weight:700;color:#34D399;margin-bottom:8px;">লাইভ ইন্টারেক্টিভ লগইন প্রিভিউ</div>
+              <input class="input" id="hb-login-em" value="owner@sumonix.local" style="margin-bottom:8px;" />
+              <div style="display:flex;gap:6px;margin-bottom:8px;">
+                <input class="input" id="hb-login-pw" type="password" value="sumonix2026" />
+                <button type="button" class="btn btn-secondary" id="hb-pw-eye" style="min-height:38px;">দেখুন</button>
+              </div>
+              <div style="display:flex;gap:6px;margin-bottom:8px;">
+                <button type="button" class="btn btn-primary" id="hb-shake-test" style="flex:1;">Test Error Shake</button>
+              </div>
+              <button type="button" class="btn-bio-demo" id="hb-bio-test">🛡️ বায়োমেট্রিক আনলক পালস</button>
+            </div>
+            <ul style="margin:0;padding-left:18px;font-size:12.4px;color:var(--text-secondary);display:grid;gap:6px;align-content:center;">
+              <li><strong>৩টি স্লাইডিং ট্যাব:</strong> সাইন ইন, নতুন প্রোফাইল ও পিন রিসেট।</li>
+              <li><strong>Focus Glow:</strong> <code>border: #10B981</code> + <code>box-shadow: 0 0 0 3px rgba(16,185,129,0.14)</code>।</li>
+              <li><strong>Invalid Shake:</strong> <code>0.34s errShake</code> + <code>#F87171</code> বর্ডার ও ইনলাইন এরর টেক্সট।</li>
+              <li><strong>Biometric CTA:</strong> <code>2.4s bioPulse</code> অরা + ১-ক্লিক কুইক ওনার প্রবেশ।</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- 09 -->
+        <section class="card" id="s9">
+          <span class="sec-pill emerald">09 • ◔ সার্কেল চার্ট, বার চার্ট, গ্রিড ও ডেটা টেবিল</span>
+          <h2 class="sec-title">SVG Chrono Ring, Multi-Segment Donut ও সাপ্তাহিক বার চার্ট</h2>
+          <div class="grid-3" style="align-items:center;">
+            <!-- Chrono Circle Ring -->
+            <div class="card" style="text-align:center;padding:12px;">
+              <svg width="84" height="84" viewBox="0 0 66 66" style="display:block;margin:0 auto 6px;">
+                <circle cx="33" cy="33" r="26" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="5.5"/>
+                <circle cx="33" cy="33" r="26" fill="none" stroke="#34D399" stroke-width="5.5" stroke-linecap="round" stroke-dasharray="163" stroke-dashoffset="40" transform="rotate(-90 33 33)"/>
+                <text x="33" y="37" text-anchor="middle" font-size="13" font-weight="800" fill="#34D399">75%</text>
+              </svg>
+              <strong style="font-size:12px;">Chrono Circle Ring</strong>
+              <div style="font-size:10.5px;color:var(--text-muted);"><code>r=26, C=163</code></div>
+            </div>
+            <!-- Multi-Segment Donut Chart -->
+            <div class="card" style="text-align:center;padding:12px;">
+              <svg width="84" height="84" viewBox="0 0 88 88" style="display:block;margin:0 auto 6px;">
+                <circle cx="44" cy="44" r="30" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="9"/>
+                <circle cx="44" cy="44" r="30" fill="none" stroke="#F59E0B" stroke-width="9" stroke-dasharray="90 98" stroke-dashoffset="0" transform="rotate(-90 44 44)"/>
+                <circle cx="44" cy="44" r="30" fill="none" stroke="#10B981" stroke-width="9" stroke-dasharray="53 135" stroke-dashoffset="-90" transform="rotate(-90 44 44)"/>
+                <circle cx="44" cy="44" r="30" fill="none" stroke="#38BDF8" stroke-width="9" stroke-dasharray="34 154" stroke-dashoffset="-143" transform="rotate(-90 44 44)"/>
+                <circle cx="44" cy="44" r="30" fill="none" stroke="#F87171" stroke-width="9" stroke-dasharray="11 177" stroke-dashoffset="-177" transform="rotate(-90 44 44)"/>
+                <text x="44" y="48" text-anchor="middle" font-size="12" font-weight="800" fill="currentColor">100%</text>
+              </svg>
+              <strong style="font-size:12px;">Context Donut Chart</strong>
+              <div style="font-size:10.5px;color:var(--text-muted);">ABO • Pers • Fam • Risk</div>
+            </div>
+            <!-- Weekly Bar Chart -->
+            <div class="card" style="padding:12px;">
+              <svg viewBox="0 0 220 96" style="width:100%;height:auto;display:block;">
+                <rect x="8" y="48" width="22" height="34" rx="6" fill="#10B981"/>
+                <rect x="42" y="30" width="22" height="52" rx="6" fill="#10B981"/>
+                <rect x="76" y="40" width="22" height="42" rx="6" fill="#38BDF8"/>
+                <rect x="110" y="18" width="22" height="64" rx="6" fill="#F59E0B"/>
+                <rect x="144" y="28" width="22" height="54" rx="6" fill="#10B981"/>
+                <rect x="178" y="10" width="22" height="72" rx="6" fill="#34D399"/>
+                <text x="19" y="93" text-anchor="middle" font-size="8.5" fill="#94A3B8">শনি</text>
+                <text x="53" y="93" text-anchor="middle" font-size="8.5" fill="#94A3B8">রবি</text>
+                <text x="87" y="93" text-anchor="middle" font-size="8.5" fill="#94A3B8">সোম</text>
+                <text x="121" y="93" text-anchor="middle" font-size="8.5" fill="#94A3B8">মঙ্গল</text>
+                <text x="155" y="93" text-anchor="middle" font-size="8.5" fill="#94A3B8">বুধ</text>
+                <text x="189" y="93" text-anchor="middle" font-size="8.5" fill="#94A3B8">বৃহঃ</text>
+              </svg>
+              <div style="text-align:center;font-size:11.5px;font-weight:700;margin-top:4px;">ABO সাপ্তাহিক বার চার্ট</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 10 -->
+        <section class="card" id="s10">
+          <span class="sec-pill gold">10 • ◌ Toast, Bottom Sheet Dialog, Empty &amp; Skeleton</span>
+          <h2 class="sec-title">ফিডব্যাক, কাউন্টডাউন টোস্ট, ডায়ালগ ও শিমার লোডিং</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+            <button type="button" class="btn btn-primary" id="hb-demo-toast">🔔 কাউন্টডাউন টোস্ট দেখুন</button>
+            <button type="button" class="btn btn-secondary" id="hb-demo-sheet">▤ বটম শিট ডায়ালগ খুলুন</button>
+          </div>
+          <div class="grid-2">
+            <div class="card" style="padding:12px;">
+              <div style="font-size:11px;font-weight:700;color:#34D399;margin-bottom:8px;">Skeleton Loading Shimmer</div>
+              <div class="skel" style="width:60%;margin-bottom:7px;"></div>
+              <div class="skel" style="width:92%;margin-bottom:7px;"></div>
+              <div class="skel" style="width:45%;"></div>
+            </div>
+            <div class="card" style="padding:12px;border-style:dashed;text-align:center;">
+              <div style="font-size:13px;font-weight:700;">Empty State Pattern</div>
+              <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">কোনো পেন্ডিং অনুমোদন বা আনরিড মেসেজ না থাকলে শান্ত ড্যাশড বর্ডার কার্ড।</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 11 -->
+        <section class="card" id="s11">
+          <span class="sec-pill emerald">11 • 🎤 সিলেটি Live Voice ও Self-Guidance UI Spec</span>
+          <h2 class="sec-title">Pause/Turn Detection, Barge-in ও Voice↔Text ধারাবাহিকতা</h2>
+          <div class="grid-2" style="align-items:center;">
+            <div class="card" style="text-align:center;background:linear-gradient(155deg,rgba(16,185,129,0.16),rgba(9,16,28,0.82));border-color:var(--nt-emerald-border);">
+              <div class="voice-demo-bars" style="margin-bottom:8px;"><span style="animation-delay:0s;"></span><span style="animation-delay:0.15s;"></span><span style="animation-delay:0.3s;"></span><span style="animation-delay:0.1s;"></span><span style="animation-delay:0.25s;"></span></div>
+              <div class="display-font" style="font-size:15px;font-weight:700;">সিলেটি Live Voice Orb</div>
+              <div style="font-size:11.5px;color:var(--text-secondary);margin-top:4px;">States: <code>idle → listening → pause-wait → speaking</code></div>
+            </div>
+            <ul style="margin:0;padding-left:18px;font-size:12.4px;color:var(--text-secondary);display:grid;gap:5px;">
+              <li>স্বাভাবিক বিরতি (Pause/শ্বাস/“মানে”, “ইয়ে”)-তে ব্যবহারকারীকে থামিয়ে দেবে না।</li>
+              <li>মাঝপথে নতুন কথা বললে <strong>Barge-in Interrupt</strong> সক্রিয় হবে।</li>
+              <li><strong>WhatsApp Call ≠ App Live Voice:</strong> অ্যাপের Live Voice-কে কখনো WhatsApp Call হিসেবে দাবি নয়।</li>
+            </ul>
+          </div>
+        </section>
+
+        <!-- 12 -->
+        <section class="card" id="s12">
+          <span class="sec-pill gold">12 • 💬 WhatsApp Meta Coexistence &amp; ABO Approval Gate</span>
+          <h2 class="sec-title">৫-মোড কন্ট্রোল, Event Direction ও Screenshot ≠ Paid</h2>
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>Control / Rule</th><th>Exact Behavior</th></tr></thead>
+              <tbody>
+                <tr><td>5 Contact Modes</td><td><code>Auto Reply</code> | <code>Draft Approval</code> | <code>Notify Only</code> | <code>Pause</code> | <code>Owner Taking Over</code></td></tr>
+                <tr><td>Event Separation</td><td><code>Customer Incoming</code> (left glass) | <code>AI Connector Sent</code> (right emerald) | <code>Owner App Sent</code> (right gold)</td></tr>
+                <tr><td>Coexistence Boundary</td><td>সরাসরি Meta Graph/Cloud API নয়; বিদ্যমান Connector/Bridge ও Capability Matrix অনুসরণ।</td></tr>
+                <tr><td>ABO Approval Gate</td><td><code>Draft ≠ Confirmed</code>, <code>Screenshot ≠ Verified Paid</code>; Refund/Cancel মালিকের অনুমোদন ছাড়া নয়।</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- 13 -->
+        <section class="card" id="s13">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <span class="sec-pill danger" style="margin:0;">13 • 🔔 P1–P5 Android Notification UI/UX ও বাংলা ফন্ট নীতি</span>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-danger" id="hb-hu-p1" style="min-height:30px;padding:4px 10px;font-size:11px;">▶ P1 Family</button>
+              <button type="button" class="btn btn-gold" id="hb-hu-abo" style="min-height:30px;padding:4px 10px;font-size:11px;">▶ P2 ABO</button>
+              <button type="button" class="btn btn-ocean" id="hb-hu-priv" style="min-height:30px;padding:4px 10px;font-size:11px;">▶ Lock Private</button>
+            </div>
+          </div>
+          <h2 class="sec-title">চ্যানেল কালার, VISIBILITY_PRIVATE ও বাংলা ফন্ট নিয়মাবলি</h2>
+          <div class="grid-2" style="margin-bottom:10px;">
+            <div class="and-notif accent-danger">
+              <div class="and-notif-meta"><span><strong style="color:#F87171;">● P1</strong> SUMONIX • পরিবার জরুরি</span><span>এখনই</span></div>
+              <div class="and-notif-title">মা দ্রুত কল করতে বলেছেন</div>
+              <p class="and-notif-body">AI চিকিৎসা পরামর্শ দেয়নি—সম্মান জানিয়ে তোমাকে অ্যালার্ট করেছে।</p>
+            </div>
+            <div class="and-notif accent-ocean">
+              <div class="and-notif-meta"><span><strong style="color:#38BDF8;">🔒</strong> SUMONIX • লক-স্ক্রিন (PRIVATE)</span><span>সুরক্ষিত</span></div>
+              <div class="and-notif-title">নতুন পারিবারিক / ভল্ট বার্তা</div>
+              <p class="and-notif-body">NID, মামলা, ব্যাংক ও পারিবারিক বিবরণ লক-স্ক্রিনে লুকানো (<code>VISIBILITY_PRIVATE</code>)।</p>
+            </div>
+          </div>
+          <div class="code-block">// Android NotificationCompat (Kotlin) — Nocturne Glass &amp; VISIBILITY_PRIVATE
+val builder = NotificationCompat.Builder(ctx, "sumonix_family_p1")
+    .setSmallIcon(R.drawable.ic_sumonix_mono)           // 24dp white monochrome vector
+    .setColor(Color.parseColor("#38BDF8"))              // #10B981 Personal | #F59E0B ABO | #F87171 P1
+    .setContentTitle("নতুন পারিবারিক রিমাইন্ডার")          // <= 38 chars Bangla (Noto Serif Bengali in-app)
+    .setContentText("বিস্তারিত দেখতে আনলক করুন।")          // Hind Siliguri in-app, OS default in system tray
+    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+    .setPriority(NotificationCompat.PRIORITY_HIGH)
+    .setAutoCancel(true)</div>
+        </section>
+
+        <!-- 14 -->
+        <section class="card" id="s14">
+          <span class="sec-pill emerald">14 • ✦ End-to-End Lifecycle ও লিভিং ব্যাকগ্রাউন্ড</span>
+          <h2 class="sec-title">Splash → Login → 4-Step Setup → Main App → Animated Logout</h2>
+          <div class="lc-tabs">
+            <button type="button" class="lc-tab active" data-lc="splash">১. Splash</button>
+            <button type="button" class="lc-tab" data-lc="auth">২. Login &amp; Bio</button>
+            <button type="button" class="lc-tab" data-lc="setup">৩. 4-Step Setup</button>
+            <button type="button" class="lc-tab" data-lc="app">৪. Main Shell</button>
+            <button type="button" class="lc-tab" data-lc="logout">৫. Secure Logout</button>
+          </div>
+          <div class="lc-stage" id="lc-stage"></div>
+        </section>
+
+        <!-- 15 -->
+        <section class="card" id="s15">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <span class="sec-pill ocean" style="margin:0;">15 • ✧ Fade, Stagger Motion ও Reduced Motion</span>
+            <button type="button" class="btn btn-secondary" id="hb-replay-fade" style="min-height:30px;padding:4px 10px;font-size:11px;">▶ ফেড রিপ্লে করুন</button>
+          </div>
+          <h2 class="sec-title">স্ট্যাগারড কার্ড এন্ট্রান্স ও ইজিং কার্ভ</h2>
+          <p class="sec-sub">স্ট্যান্ডার্ড কার্ভ: <code>cubic-bezier(0.22, 1, 0.36, 1)</code> • স্ট্যাগার ডেলি: <code>0ms, 35ms, 70ms, 105ms</code> • ট্যাপ ফিডব্যাক: <code>scale(0.97)</code>।</p>
+          <div class="grid-3" id="fade-demo-grid">
+            <div class="card fade-card-demo" style="padding:11px;animation-delay:0ms;border-color:var(--nt-emerald-border);"><strong style="color:#34D399;">Card 1 (0ms)</strong><div style="font-size:11px;color:var(--text-muted);">translateY(10px → 0)</div></div>
+            <div class="card fade-card-demo" style="padding:11px;animation-delay:90ms;border-color:var(--nt-gold-border);"><strong style="color:#FBBF24;">Card 2 (90ms)</strong><div style="font-size:11px;color:var(--text-muted);">opacity(0 → 1)</div></div>
+            <div class="card fade-card-demo" style="padding:11px;animation-delay:180ms;border-color:var(--nt-ocean-border);"><strong style="color:#7DD3FC;">Card 3 (180ms)</strong><div style="font-size:11px;color:var(--text-muted);">Reduced Motion Safe</div></div>
+          </div>
+        </section>
+
+        <!-- 16 -->
+        <section class="card" id="s16">
+          <span class="sec-pill ocean">16 • ↔ Swipe Gestures &amp; Android System UI</span>
+          <h2 class="sec-title">টাচ থ্রেশহোল্ড, লাইভ সোয়াইপ ও নেটিভ ম্যাপিং</h2>
+          <p class="sec-sub">Left Edge <code>&lt; 28px</code> + <code>dx &gt; 62px</code> → Drawer | Open Drawer <code>dx &lt; -60px</code> → Close | Sheet Handle <code>dy &gt; 75px</code> → Dismiss | Task Row <code>dx &gt; 72px</code> → Complete।</p>
+          <div class="swipe-stage">
+            <span style="font-size:11.5px;font-weight:700;color:#34D399;">✓ সম্পন্ন (Right)</span>
+            <span style="font-size:11.5px;font-weight:700;color:#FBBF24;">অ্যাকশন (Left) ←</span>
+            <div class="swipe-card" id="live-swipe">
+              <div><div style="font-size:13px;font-weight:700;">এই কার্ডটি ডানে বা বামে সোয়াইপ করুন</div><div style="font-size:11px;color:#94A3B8;">Touch ও Mouse সাপোর্টেড</div></div>
+              <span class="badge badge-ocean">↔</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 17 -->
+        <section class="card" id="s17">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <span class="sec-pill gold" style="margin:0;">17 • {} Ready CSS / Android Rules for AI Agents</span>
+            <button type="button" class="btn btn-primary" id="copy-master-code" style="min-height:30px;padding:4px 10px;font-size:11px;">📋 Copy Spec</button>
+          </div>
+          <h2 class="sec-title">AI কোডিং এজেন্টের জন্য অপরিবর্তনীয় নিয়মাবলি</h2>
+          <div class="code-block" id="master-code">/* SUMONIX AI — Final Polished Design &amp; Architecture Guardrails (Source of Truth)
+ * 1. Product Identity: Always "SUMONIX AI" (Sylheti Personal Agent + ABO ENTERPRISE Unit).
+ * 2. Coexistence Boundary: NEVER migrate to direct Meta Graph/Cloud API; use existing Connector.
+ * 3. Context Isolation: Personal (#10B981), Family (#38BDF8), ABO (#F59E0B), P1 Risk (#F87171).
+ * 4. Honest Statuses: Completed | Pending | Awaiting Approval | Failed | Blocked | Draft.
+ *    NEVER mark Draft as Confirmed, or Payment Screenshot as Verified Paid.
+ * 5. Spacing &amp; Motion: 4px/8px grid, cubic-bezier(0.22, 1, 0.36, 1), prefers-reduced-motion safe.
+ * 6. CSS Visibility Guard: NEVER put `display: flex !important` on IDs toggled by `.hidden`.
+ * 7. Lifecycle: Splash -> Login/Bio -> Full-Screen 4-Step Setup (App Hidden) -> Main -> Logout.
+ * 8. Notifications: VISIBILITY_PRIVATE for Family/Vault; Noto Serif Bengali title + Hind Siliguri body.
+ */
+:root {
+  --font-bn-display: "Noto Serif Bengali", Georgia, serif;
+  --font-bn-ui: "Hind Siliguri", system-ui, sans-serif;
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px;
+  --nt-bg-canvas-1: #060B14; --nt-bg-canvas-2: #0A1522; --nt-bg-canvas-3: #07191A;
+  --nt-emerald: #10B981; --nt-gold: #F59E0B; --nt-ocean: #38BDF8; --nt-danger: #F87171;
+}</div>
+        </section>
+
+        <!-- 18 -->
+        <section class="card" id="s18">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span class="sec-pill emerald" style="margin:0;">18 • ✓ ২৪-দফা চূড়ান্ত Product Acceptance Checklist (Section 37)</span>
+            <button type="button" class="btn btn-secondary" id="qa-all-btn" style="min-height:30px;padding:4px 10px;font-size:11px;">Toggle All</button>
+          </div>
+          <h2 class="sec-title">প্রোডাকশন রিলিজের আগে ২৪টি বাধ্যতামূলক যাচাইকরণ শর্ত</h2>
+          <div id="qa-list" style="display:grid;gap:6px;"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Interactive Bottom Sheet Demo -->
+  <div id="hb-sheet" class="sheet-bg hidden" role="dialog" aria-modal="true">
+    <div class="sheet-panel">
+      <div style="width:44px;height:4px;border-radius:99px;background:rgba(148,163,184,0.45);margin:0 auto 12px;"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <strong class="display-font" style="font-size:16px;">Nocturne Glass Bottom Sheet</strong>
+        <button type="button" class="btn btn-secondary" id="hb-sh-x" style="min-height:30px;padding:3px 9px;">✕</button>
+      </div>
+      <p style="margin:0 0 14px;font-size:13px;color:var(--text-secondary);">অ্যান্ড্রয়েড অ্যাপের সব কনফার্মেশন, সার্চ, গাইড ও কন্ট্রোল মেনু এই একই গ্লাস বটম শিট প্যাটার্নে চলবে।</p>
+      <button type="button" class="btn btn-primary" id="hb-sh-ok" style="width:100%;">বুঝতে পেরেছি ✓</button>
+    </div>
+  </div>
+
+  <div id="hb-headsup" class="hb-headsup hidden" role="alert"></div>
+  <div class="toast-wrap" id="hb-toasts" aria-live="polite"></div>
+
+  <script>
+const ACCEPTANCE_ITEMS = ["Product Identity সর্বত্র SUMONIX AI।", "মালিকের সঙ্গে স্বাভাবিক সিলেটি Text Conversation।", "Live Voice Conversation, Pause/Turn Detection ও Speech Response—বাস্তবে সমর্থিত পরিবেশে।", "Voice Note, Text, Image ও Document-এর সমর্থিত ইনপুট বোঝা।", "WhatsApp Business App ব্যবহার অক্ষুণ্ণ রেখে Coexistence Connector দিয়ে সংযোগ।", "Agent সরাসরি Meta Graph/Cloud API-কে নিজস্ব WhatsApp Transport হিসেবে ব্যবহার করছে না।", "বিদ্যমান Connector/Bridge-এর Incoming ও Outgoing Flow যাচাই করা হয়েছে।", "একই নম্বরে Personal, Family, Social ও Business Context পৃথক করা।", "স্ত্রী, মা, বাবা, ভাই, বোন, আত্মীয়, বন্ধু, ক্লায়েন্ট ও অপরিচিত Contact-এর উপযোগী আচরণ।", "মালিকের কথার ধরন, হাসি-তামাশা, Emoji ও Reaction-এর যথাযথ ব্যবহার—সমর্থিত হলে।", "ABO ENTERPRISE-এর ওয়েবসাইট, পণ্য, সেবা, সফটওয়্যার ও প্রকৃত Business Data বোঝা।", "SUMONIX AI অ্যাপের প্রকৃত ফিচার ও ব্যবহারপদ্ধতি ব্যাখ্যা।", "Customer Order, Demo, Software Inquiry, Confirmation, Payment, Delivery, Return, Refund, Exchange ও Complaint Workflow।", "সাধারণ কাজের Autonomous Execution এবং গুরুত্বপূর্ণ কাজে Owner Approval।", "P1–P5 Priority, জরুরি Alert ও Daily Summary।", "Contact/Conversation অনুযায়ী Auto Reply, Draft Approval, Notify Only ও Pause।", "Owner Message, Customer Message ও AI Message-এর Event Separation।", "Duplicate Reply Prevention, Retry ও Failure Reporting।", "Memory, RAG, Knowledge Management ও অনুমোদিত Feedback Learning।", "Cloud/Local Model Fallback এবং Context/Task Continuity।", "Personal Data, Business Data, NID, Case, OTP, Password ও Financial Data Protection।", "প্রতিটি গুরুত্বপূর্ণ Action-এর বাস্তব Status ও Audit Trail।", "Unsupported Feature-কে Supported বলে দাবি না করা।", "এই ডকুমেন্টের ৫০০টি বাস্তব Scenario Regression/Acceptance Test হিসেবে পরীক্ষা করা।"];
+
+const SECTIONS = [
+  ["s1", "✦", "১. আইডেন্টিটি ও Context রঙ"],
+  ["s2", "▣", "২. মোবাইল অ্যানাটমি ও ডক"],
+  ["s3", "◇", "৩. কালার ও Design Tokens"],
+  ["s4", "Aa", "৪. বাংলা টাইপোগ্রাফি ও হায়ারার্কি"],
+  ["s5", "▤", "৫. স্পেসিং, রেডিয়াস ও Z-Index"],
+  ["s6", "▧", "৬. Card System ও Bento Grid"],
+  ["s7", "◉", "৭. বাটন, Honest Status ও কন্ট্রোল"],
+  ["s8", "🔐", "৮. Login পেজ ও Validation"],
+  ["s9", "◔", "৯. সার্কেল ও বার চার্ট"],
+  ["s10", "◌", "১০. Toast, Sheet ও Skeleton"],
+  ["s11", "🎤", "১১. সিলেটি Live Voice UI"],
+  ["s12", "💬", "১২. Coexistence ও ABO Gate"],
+  ["s13", "🔔", "১৩. P1–P5 Android Notifications"],
+  ["s14", "✦", "১৪. Splash → Logout লাইফসাইকেল"],
+  ["s15", "✧", "১৫. Fade ও Stagger মোশন"],
+  ["s16", "↔", "১৬. Swipe ও System UI"],
+  ["s17", "{}", "১৭. AI Agent Rules ও Code"],
+  ["s18", "✓", "১৮. ২৪-দফা Acceptance QA"]
+];
+
+const TOKENS = [
+  ["#040810", "Outer Surround", "--nt-bg-outer"],
+  ["#060B14", "Canvas Top", "--nt-bg-canvas-1"],
+  ["#0A1522", "Canvas Mid", "--nt-bg-canvas-2"],
+  ["#07191A", "Canvas Bottom", "--nt-bg-canvas-3"],
+  ["#10B981", "Personal Emerald", "--nt-emerald"],
+  ["#34D399", "Mint Highlight", "--nt-emerald-hi"],
+  ["#F59E0B", "ABO Amber Gold", "--nt-gold"],
+  ["#FBBF24", "Gold Bright", "--nt-gold-hi"],
+  ["#38BDF8", "Family Ocean", "--nt-ocean"],
+  ["#F87171", "P1 Urgent / Risk", "--nt-danger"]
+];
+
+const QA_KEY = "sumonix_master_hb_qa_v2";
+let qa = (() => {
+  try { const r = JSON.parse(localStorage.getItem(QA_KEY)); if (Array.isArray(r) && r.length === 24) return r; } catch (e) {}
+  return new Array(24).fill(false);
+})();
+
+function toast(msg) {
+  const w = document.getElementById("hb-toasts");
+  const el = document.createElement("div");
+  el.className = "toast-item";
+  el.innerHTML = `<span>${msg}</span><div class="toast-bar"></div>`;
+  w.appendChild(el);
+  setTimeout(() => { el.style.opacity = "0"; el.style.transition = "opacity 0.2s"; setTimeout(() => el.remove(), 220); }, 2650);
+}
+
+function openSb() { document.getElementById("hb-sidebar").classList.add("open"); document.getElementById("hb-backdrop").classList.remove("hidden"); }
+function closeSb() { document.getElementById("hb-sidebar").classList.remove("open"); document.getElementById("hb-backdrop").classList.add("hidden"); }
+
+function renderNav() {
+  const nav = document.getElementById("hb-nav");
+  nav.innerHTML = SECTIONS.map(([id, ic, lbl], i) => `<button type="button" class="hb-nav-btn ${i === 0 ? "active" : ""}" data-j="${id}"><span class="hb-nav-ic">${ic}</span><span>${lbl}</span></button>`).join("");
+  nav.querySelectorAll("[data-j]").forEach(b => {
+    b.onclick = () => {
+      nav.querySelectorAll(".hb-nav-btn").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+      const t = document.getElementById(b.dataset.j); if (t) t.scrollIntoView({ behavior: "smooth", block: "start" });
+      closeSb();
+    };
+  });
+}
+
+function renderSwatches() {
+  const g = document.getElementById("swatch-grid");
+  g.innerHTML = TOKENS.map(([hex, n, t]) => `<button type="button" class="swatch" data-hex="${hex}"><span class="swatch-box" style="background:${hex};"></span><div><div style="font-size:12px;font-weight:700;">${n}</div><div style="font-size:10.5px;color:#34D399;">${hex} • ${t}</div></div></button>`).join("");
+  g.querySelectorAll("[data-hex]").forEach(b => { b.onclick = () => { if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.hex).catch(() => {}); toast("Copied " + b.dataset.hex); }; });
+}
+
+function renderQA() {
+  const done = qa.filter(Boolean).length;
+  const pct = Math.round((done / 24) * 100);
+  document.getElementById("qa-pct").textContent = `${done}/24 Acceptance`;
+  document.getElementById("qa-bar").style.width = Math.max(4, pct) + "%";
+  const list = document.getElementById("qa-list");
+  list.innerHTML = ACCEPTANCE_ITEMS.map((txt, i) => `
+    <label style="display:flex;align-items:flex-start;gap:9px;padding:8px 10px;border-radius:11px;background:rgba(148,163,184,0.08);cursor:pointer;font-size:12.4px;">
+      <input type="checkbox" data-qa="${i}" ${qa[i] ? "checked" : ""} style="margin-top:3px;" />
+      <span style="flex:1;"><strong>${i + 1}.</strong> ${txt}</span>
+      <span class="badge ${qa[i] ? "badge-emerald" : "badge-muted"}" style="font-size:9.8px;">${qa[i] ? "Verified" : "Pending"}</span>
+    </label>
+  `).join("");
+  list.querySelectorAll("[data-qa]").forEach(cb => {
+    cb.onchange = () => { qa[Number(cb.dataset.qa)] = cb.checked; try { localStorage.setItem(QA_KEY, JSON.stringify(qa)); } catch (e) {} renderQA(); };
+  });
+}
+
+let huT = null;
+function fireHU(cfg) {
+  const box = document.getElementById("hb-headsup");
+  if (huT) clearTimeout(huT);
+  box.classList.remove("hidden");
+  box.innerHTML = `<div class="and-notif ${cfg.acc}"><div class="and-notif-meta"><span><strong style="color:${cfg.clr};">●</strong> ${cfg.ch}</span><button type="button" id="hu-x" style="border:none;background:transparent;color:var(--text-muted);">✕</button></div><div class="and-notif-title">${cfg.t}</div><p class="and-notif-body">${cfg.b}</p></div>`;
+  const hide = () => { box.classList.add("hidden"); box.innerHTML = ""; if (huT) clearTimeout(huT); };
+  document.getElementById("hu-x").onclick = hide;
+  huT = setTimeout(hide, 4500);
+}
+
+const LC_MAP = {
+  splash: `<div class="lc-ring"><span style="font-size:18px;">✦</span></div><strong>SUMONIX AI</strong><div style="font-size:11.5px;color:#34D399;margin:4px 0 8px;">সিলেটি ব্রেইন ও Coexistence কানেক্টর যাচাই হচ্ছে...</div><div class="slim-prog" style="width:170px;"><div style="width:74%;"></div></div>`,
+  auth: `<div style="width:100%;max-width:280px;text-align:left;"><div style="font-size:11px;color:#FBBF24;font-weight:700;margin-bottom:6px;">● Sign In / Register / Reset + Biometric Pulse</div><input class="input" id="lc-inp" placeholder="owner@sumonix.local" style="margin-bottom:8px;" /><button type="button" class="btn btn-primary" id="lc-shk" style="width:100%;min-height:34px;">Test Error Shake</button></div>`,
+  setup: `<div style="width:100%;max-width:290px;"><div class="slim-prog" style="width:100%;margin-bottom:10px;"><div style="width:50%;"></div></div><strong>Step 2/4 • Meta Coexistence Boundary</strong><div style="font-size:11.5px;color:#CBD5E1;margin-top:4px;">Main App সম্পূর্ণ লুকানো থাকে যতক্ষণ না ৪-ধাপের সেটআপ শেষ হয়।</div></div>`,
+  app: `<div style="width:100%;max-width:290px;"><span class="badge badge-emerald" style="margin-bottom:8px;">● Main Android Shell</span><div style="font-size:12.5px;color:#E2E8F0;">৪টি লিভিং অরব + স্টার শিমার + ৫-ট্যাব অরবিটাল ডক + সেন্ট্রাল Live Voice Orb।</div></div>`,
+  logout: `<div class="lc-ring" style="border-top-color:#F59E0B;"><span style="font-size:18px;color:#34D399;">↻</span></div><strong>নিরাপদে সাইন আউট হচ্ছে...</strong><div style="font-size:11.5px;color:#CBD5E1;margin-top:4px;">Confirm Sheet → Vault Lock (1.04s) → Auth Screen</div>`
+};
+function drawLC(k) {
+  const st = document.getElementById("lc-stage");
+  st.innerHTML = LC_MAP[k] || LC_MAP.splash;
+  const b = document.getElementById("lc-shk");
+  if (b) b.onclick = () => { const i = document.getElementById("lc-inp"); i.classList.remove("err-shake"); void i.offsetWidth; i.classList.add("err-shake"); };
+}
+
+document.getElementById("hb-open-sb").onclick = openSb;
+document.getElementById("hb-backdrop").onclick = closeSb;
+document.getElementById("hb-theme-btn").onclick = () => {
+  const cur = document.documentElement.getAttribute("data-theme");
+  document.documentElement.setAttribute("data-theme", cur === "dark" ? "light" : "dark");
+  toast(cur === "dark" ? "Light Preview" : "Nocturne Dark");
+};
+const copySpec = () => { const t = document.getElementById("master-code").textContent; if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {}); toast("Master AI Agent Spec Copied ✓"); };
+document.getElementById("hb-copy-spec").onclick = copySpec;
+document.getElementById("copy-master-code").onclick = copySpec;
+document.getElementById("qa-all-btn").onclick = () => { const allOn = qa.every(Boolean); qa = new Array(24).fill(!allOn); try { localStorage.setItem(QA_KEY, JSON.stringify(qa)); } catch (e) {} renderQA(); };
+
+// Section 8 Login Live Specimen
+document.getElementById("hb-pw-eye").onclick = () => {
+  const p = document.getElementById("hb-login-pw");
+  p.type = p.type === "password" ? "text" : "password";
+  document.getElementById("hb-pw-eye").textContent = p.type === "password" ? "দেখুন" : "লুকান";
+};
+document.getElementById("hb-shake-test").onclick = () => {
+  const em = document.getElementById("hb-login-em");
+  em.classList.remove("err-shake"); void em.offsetWidth; em.classList.add("err-shake");
+  toast("Invalid Input Shake Triggered!");
+};
+document.getElementById("hb-bio-test").onclick = () => toast("✓ Biometric Fingerprint Pulse Verified!");
+
+// Section 10 Toast & Sheet Demo
+document.getElementById("hb-demo-toast").onclick = () => toast("✓ Nocturne Glass Countdown Toast Active!");
+const sh = document.getElementById("hb-sheet");
+document.getElementById("hb-demo-sheet").onclick = () => sh.classList.remove("hidden");
+document.getElementById("hb-sh-x").onclick = () => sh.classList.add("hidden");
+document.getElementById("hb-sh-ok").onclick = () => sh.classList.add("hidden");
+sh.onclick = (e) => { if (e.target === sh) sh.classList.add("hidden"); };
+
+// Section 13 Heads-Up Simulator
+document.getElementById("hb-hu-p1").onclick = () => fireHU({ acc: "accent-danger", clr: "#F87171", ch: "SUMONIX • P1 পরিবার জরুরি", t: "মা দ্রুত কল করতে বলেছেন", b: "AI চিকিৎসা পরামর্শ দেয়নি—সম্মান জানিয়ে অ্যালার্ট পাঠিয়েছে।" });
+document.getElementById("hb-hu-abo").onclick = () => fireHU({ acc: "accent-gold", clr: "#FBBF24", ch: "ABO ENTERPRISE • P2 Approval", t: "পেমেন্ট স্ক্রিনশট যাচাই (#ABO-2041)", b: "স্ক্রিনশট একা পেমেন্টের প্রমাণ নয়—যাচাই করে Paid করুন।" });
+document.getElementById("hb-hu-priv").onclick = () => fireHU({ acc: "accent-ocean", clr: "#38BDF8", ch: "SUMONIX • VISIBILITY_PRIVATE", t: "নতুন ব্যক্তিগত / পারিবারিক বার্তা", b: "লক-স্ক্রিনে সংবেদনশীল তথ্য গোপন রাখা হয়েছে।" });
+
+// Section 14 Lifecycle Tabs
+document.querySelectorAll("[data-lc]").forEach(b => {
+  b.onclick = () => { document.querySelectorAll("[data-lc]").forEach(x => x.classList.remove("active")); b.classList.add("active"); drawLC(b.dataset.lc); };
+});
+
+// Section 15 Fade & Stagger Replay
+document.getElementById("hb-replay-fade").onclick = () => {
+  document.querySelectorAll("#fade-demo-grid .fade-card-demo").forEach(el => {
+    el.style.animation = "none"; void el.offsetWidth; el.style.animation = "";
+  });
+};
+
+// Section 16 Live Swipe Card
+const sw = document.getElementById("live-swipe");
+let sx = 0, dx = 0, drag = false;
+const st = x => { sx = x; dx = 0; drag = true; sw.classList.add("dragging"); };
+const mv = x => { if (!drag) return; dx = Math.max(-115, Math.min(115, x - sx)); sw.style.transform = `translateX(${dx}px)`; };
+const en = () => { if (!drag) return; drag = false; sw.classList.remove("dragging"); if (dx > 70) toast("✓ Swipe Right (dx > 72px → Task Complete)"); else if (dx < -65) toast("⚡ Swipe Left (dx < -60px → Action)"); sw.style.transform = "translateX(0)"; };
+sw.addEventListener("touchstart", e => st(e.touches[0].clientX), { passive: true });
+sw.addEventListener("touchmove", e => mv(e.touches[0].clientX), { passive: true });
+sw.addEventListener("touchend", en);
+sw.addEventListener("mousedown", e => st(e.clientX));
+window.addEventListener("mousemove", e => mv(e.clientX));
+window.addEventListener("mouseup", en);
+
+renderNav(); renderSwatches(); renderQA(); drawLC("splash");
+  </script>
+</body>
+</html>
