@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
-import { AppIcon } from '../src/ui/AppIcon';
+import { AppIcon, type IconName } from '../src/ui/AppIcon';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { formatBangladeshNumber } from '../src/i18n/date-time';
 import { fonts } from '../src/theme';
@@ -321,7 +321,7 @@ export default function HomeScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              <ContextBadge tone="emerald" label={bn ? '✦ আজকের সারাংশ' : '✦ Today at a glance'} />
+              <ContextBadge tone="emerald" label={bn ? 'আজকের সারাংশ' : 'Today at a glance'} />
               <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'অবস্থা বদলান' : 'Change status'} onPress={() => setStatusOpen(true)}>
                 <ContextBadge tone="gold" label={`${nowLabel ?? (bn ? 'ফ্রি আছি' : 'Free')} ▾`} />
               </Pressable>
@@ -457,13 +457,16 @@ export default function HomeScreen() {
           {o ? (
             <GlassCard onPress={() => go('/digest')} style={{ gap: 7 }}>
               <SectionTitle title={bn ? 'আজ সহকারী যা করেছে' : 'What the assistant did today'} />
-              {[
-                typeof o.sent_today === 'number' ? (bn ? `💬 আজ ${n(o.sent_today)}টি উত্তর পাঠিয়েছে` : `💬 Sent ${o.sent_today} replies today`) : null,
-                o.drafts > 0 ? (bn ? `✏️ ${n(o.drafts)}টি উত্তর লিখে আপনার অনুমতির অপেক্ষায়` : `✏️ ${o.drafts} replies waiting for your OK`) : (bn ? '✏️ অনুমতির অপেক্ষায় কোনো উত্তর নেই' : '✏️ No replies waiting'),
-                held > 0 ? (bn ? `🔕 ${n(held)}টি জরুরি জানান চুপ রাখা ছিল${heldReason ? ` (${heldReason})` : ''}` : `🔕 ${held} urgent alerts were held`) : null,
-                o.failed_24h > 0 ? (bn ? `⚠️ ${n(o.failed_24h)}টি বার্তা যায়নি — চাপুন, দেখুন` : `⚠️ ${o.failed_24h} messages failed`) : null,
-              ].filter((x): x is string => !!x).map((t) => (
-                <Text key={t} style={[s.body, { color: pal.textPrimary }]}>{t}</Text>
+              {([
+                typeof o.sent_today === 'number' ? { icon: 'message-reply-text-outline', tone: ctx.emerald.base, t: bn ? `আজ ${n(o.sent_today)}টি উত্তর পাঠিয়েছে` : `Sent ${o.sent_today} replies today` } : null,
+                { icon: 'pencil-outline', tone: ctx.gold.base, t: o.drafts > 0 ? (bn ? `${n(o.drafts)}টি উত্তর আপনার অনুমতির অপেক্ষায়` : `${o.drafts} replies waiting for your OK`) : (bn ? 'অনুমতির অপেক্ষায় কোনো উত্তর নেই' : 'No reply is waiting for your OK') },
+                held > 0 ? { icon: 'bell-off-outline', tone: pal.textMuted, t: bn ? `${n(held)}টি জরুরি খবর চুপ রাখা ছিল${heldReason ? ` (${heldReason})` : ''}` : `${held} urgent alerts were held` } : null,
+                o.failed_24h > 0 ? { icon: 'alert-circle-outline', tone: ctx.danger.base, t: bn ? `${n(o.failed_24h)}টি বার্তা যায়নি — চাপুন, দেখুন` : `${o.failed_24h} messages failed` } : null,
+              ] as ({ icon: IconName; tone: string; t: string } | null)[]).filter((x): x is { icon: IconName; tone: string; t: string } => !!x).map((x) => (
+                <View key={x.t} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <AppIcon name={x.icon} size={17} color={x.tone} />
+                  <Text style={[s.body, { color: pal.textPrimary, flex: 1 }]}>{x.t}</Text>
+                </View>
               ))}
             </GlassCard>
           ) : null}

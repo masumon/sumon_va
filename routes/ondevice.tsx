@@ -74,7 +74,7 @@ export default function OnDeviceScreen() {
         setProgress(bn ? 'সত্যি কাজ করে কি না পরীক্ষা হচ্ছে…' : 'Testing that it really answers…');
         const t = await runSelfTest(db);
         showSnackbar(t.ok
-          ? (bn ? `✓ ${m.labelBn} পরীক্ষায় পাস — ফোনের বুদ্ধি যুক্ত হয়েছে` : `✓ ${m.labelEn} passed the test and is connected`)
+          ? (bn ? `${m.labelBn} পরীক্ষায় পাস — ফোনের বুদ্ধি যুক্ত হয়েছে` : `${m.labelEn} passed the test and is connected`)
           : (bn ? `${t.whyBn}। আবার নামিয়ে দেখুন।` : 'The phone brain did not pass the test, so it was not connected.'), t.ok ? 'success' : 'danger');
       } else {
         showSnackbar(installFailBn(res.code), 'danger');

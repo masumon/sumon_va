@@ -146,7 +146,7 @@ export default function F0Screen() {
       // No internet / slow: the phone's own assistant answers if it is installed and on (one fails, the other catches).
       const local = isReachError(e) ? await localAnswer(db, cmd).catch(() => null) : null;
       if (local) {
-        setRes({ intent: 'ai_answer', answer: (bn ? '📴 ইন্টারনেট ছাড়া ফোনের সহকারী বলছে: ' : '📴 Offline answer: ') + local, items: [], choices: [], draft: null });
+        setRes({ intent: 'ai_answer', answer: (bn ? 'ইন্টারনেট ছাড়া ফোনের সহকারী বলছে: ' : 'Offline answer: ') + local, items: [], choices: [], draft: null });
         setText('');
       } else showSnackbar(e instanceof Error ? e.message : '', errTone(e));
     }

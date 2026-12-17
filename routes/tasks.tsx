@@ -200,9 +200,9 @@ export default function TasksScreen() {
         <Text style={[s.cardTitle, { color: pal.textPrimary }]}>{bn ? 'কাজ সাজানো' : 'Organise tasks'}</Text>
         <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
           <NocturneButton variant="secondary" size="sm" icon="ai" label={bn ? 'সহকারী দিয়ে সাজান' : 'Organise with AI'} disabled={busy} style={{ flexGrow: 1 }}
-            onPress={() => void act(async () => { const r = await va.smartOrganizeTasks(); showSnackbar(bn ? `✓ ${num(r.confirmed, true)}টি কাজ নিশ্চিত ও সাজানো হয়েছে` : `Organized ${r.confirmed} tasks`, 'success'); })} />
+            onPress={() => void act(async () => { const r = await va.smartOrganizeTasks(); showSnackbar(bn ? `${num(r.confirmed, true)}টি কাজ নিশ্চিত ও সাজানো হয়েছে` : `Organized ${r.confirmed} tasks`, 'success'); })} />
           <NocturneButton variant="secondary" size="sm" label={bn ? '৭ দিনের পুরোনো কাজ বন্ধ' : 'Close 7-day-old'} disabled={busy} style={{ flexGrow: 1 }}
-            onPress={() => void act(async () => { const r = await va.cleanOldTasks(7); showSnackbar(bn ? `✓ ${num(r.closed, true)}টি পুরোনো কাজ বন্ধ হয়েছে` : `Closed ${r.closed} old tasks`, 'success'); })} />
+            onPress={() => void act(async () => { const r = await va.cleanOldTasks(7); showSnackbar(bn ? `${num(r.closed, true)}টি পুরোনো কাজ বন্ধ হয়েছে` : `Closed ${r.closed} old tasks`, 'success'); })} />
         </View>
       </GlassCard>
 

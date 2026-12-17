@@ -167,8 +167,8 @@ export function ModuleScreen({ mod }: { mod: ModuleDef }) {
                     clearApiCache();
                     await info.reload();
                     showSnackbar(r.owner_set
-                      ? (bn ? `✓ Telegram বট যুক্ত হয়েছে: @${r.bot ?? ''}` : `✓ Telegram connected: @${r.bot ?? ''}`)
-                      : (bn ? `✓ বট যুক্ত হয়েছে: @${r.bot ?? ''}। এবার বটকে /id লিখে সংখ্যাটা উপরের ঘরে বসিয়ে আবার “সংযোগ করুন” চাপুন।` : `✓ Bot connected: @${r.bot ?? ''}. Now write /id to the bot and save the number above.`), 'success');
+                      ? (bn ? `Telegram বট যুক্ত হয়েছে: @${r.bot ?? ''}` : `Telegram connected: @${r.bot ?? ''}`)
+                      : (bn ? `বট যুক্ত হয়েছে: @${r.bot ?? ''}। এবার বটকে /id লিখে সংখ্যাটা উপরের ঘরে বসিয়ে আবার “সংযোগ করুন” চাপুন।` : `Bot connected: @${r.bot ?? ''}. Now write /id to the bot and save the number above.`), 'success');
                   })
                   .catch((e) => showSnackbar(e instanceof Error ? e.message : '', errTone(e)))
                   .finally(() => setTgConnecting(false));

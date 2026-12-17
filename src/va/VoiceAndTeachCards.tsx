@@ -44,7 +44,7 @@ export function VoiceSettingsCard({
       const played = res.audio_b64 ? await playAudioBase64(res.audio_b64, res.mime || 'audio/mpeg') : { ok: false, error: '' };
       if (played.ok) {
         showSnackbar(
-          bn ? `✓ ${cur.gender === 'female' ? 'নবনীতা' : 'প্রদীপ'} কণ্ঠ বাজছে (${kb} KB)` : `✓ Voice playing (${kb} KB)`,
+          bn ? `${cur.gender === 'female' ? 'নবনীতা' : 'প্রদীপ'} কণ্ঠ বাজছে (${kb} KB)` : `Voice playing (${kb} KB)`,
           'success',
         );
       } else {

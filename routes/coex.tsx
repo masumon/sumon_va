@@ -189,7 +189,7 @@ export default function ShopAndPaymentsScreen() {
                         accessibilityRole="button"
                         onPress={() => {
                           void Clipboard.setStringAsync(item.snippet).then(() =>
-                            showSnackbar(bn ? `✓ কপি হয়েছে: ${item.name}` : `✓ Copied: ${item.name}`, 'success'),
+                            showSnackbar(bn ? `কপি হয়েছে: ${item.name}` : `Copied: ${item.name}`, 'success'),
                           );
                         }}
                         style={({ pressed }) => [

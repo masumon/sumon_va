@@ -79,7 +79,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
 
   const copyText = async (val: string, label: string) => {
     await Clipboard.setStringAsync(val);
-    showSnackbar(bn ? `✓ কপি হয়েছে: ${label}` : `✓ Copied: ${label}`, 'success');
+    showSnackbar(bn ? `কপি হয়েছে: ${label}` : `Copied: ${label}`, 'success');
   };
 
   const openQrPair = () => {

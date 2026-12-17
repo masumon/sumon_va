@@ -224,7 +224,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
         const local = await localAnswer(db, text).catch(() => null);
         if (!alive.current) return;
         if (local) {
-          setTurns((t) => [...t, { who: 'ai', text: (bn ? '📴 ইন্টারনেট ছাড়া ফোনের সহকারী বলছে: ' : '📴 Offline answer: ') + local }]);
+          setTurns((t) => [...t, { who: 'ai', text: (bn ? 'ইন্টারনেট ছাড়া ফোনের সহকারী বলছে: ' : 'Offline answer: ') + local }]);
           void say(local);
           return;
         }
