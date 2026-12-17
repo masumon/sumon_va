@@ -55,6 +55,7 @@ class PollService : Service() {
       return START_NOT_STICKY
     }
     Presence.start(this)
+    FcmTokenSync.syncCurrentToken(this)
     if (!running) {
       running = true
       alive = true

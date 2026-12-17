@@ -192,9 +192,32 @@ def _contact(c: WaContact, preview: str | None = None, draft_id: Any = None, dra
 
 
 def _tag(m: WaMessage) -> str | None:
-    """A small label for messages that are not ordinary new ones."""
+    """A small label for special messages and transparent reply-origin badge (Cloud AI / Local LLM / Brain rules / Combined)."""
     meta = m.meta or {}
-    return "মুছে ফেলা হয়েছে" if meta.get("revoked") else "এডিট করা হয়েছে" if meta.get("edited") else "পুরনো চ্যাট" if m.status == "imported" else None
+    if meta.get("revoked"):
+        return "মুছে ফেলা হয়েছে"
+    if meta.get("edited"):
+        return "এডিট করা হয়েছে"
+    if m.status == "imported":
+        return "পুরনো চ্যাট"
+    if m.direction == "out" and (m.reason or "") not in ("", "owner", "manual") and meta.get("delivery") != "manual":
+        src = str(meta.get("source") or "").lower()
+        eng = str(meta.get("engine") or "").lower()
+        ai_on = bool(meta.get("ai"))
+        if src in ("local_llm", "on_phone", "local"):
+            return "ফোনের লোকাল AI"
+        if ai_on and (eng == "combined" or src == "combined"):
+            return "ক্লাউড AI + ব্রেইন সমন্বয়ে"
+        if ai_on or src in ("ai", "cloud"):
+            return "ক্লাউড AI"
+        if src == "minimal_ack":
+            return "ব্রেইন (অপেক্ষা বার্তা)"
+        if src in ("rules", "brain", "faq", "pattern") or eng in ("rules", "brain") or (m.reason or "") in (
+            "salam", "ask1", "ask2", "ask3", "ask4", "thanks", "unknown", "urgent", "voice", "media_ack", "hold_ack",
+        ):
+            return "ব্রেইন ও নিয়ম"
+        return "সহকারী"
+    return None
 
 
 def _w5(raw: Any) -> dict[str, str] | None:

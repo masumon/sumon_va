@@ -30,7 +30,11 @@ Done, verified (tsc 0 errors, 195/195 frontend Jest, 1,829/1,829 backend pytest,
 - Bangladesh time & sensor auto-status (`server/app/assistant/presence.py`): auto-selects `driving` (moving), `sleeping` (still 22:00–06:00), `prayer` (BD Fajr/Dhuhr/Jumma/Asr/Maghrib/Isha when idle/still), `busy` (still 10:00–20:00), plus saved GPS places (`timectx.detect_place`).
 - Real-phone permission & service audit: all runtime permissions (`READ/SEND/RECEIVE_SMS`, `POST_NOTIFICATIONS`, `USE_FULL_SCREEN_INTENT`, `READ_CALL_LOG`, `CALL_PHONE`, `ACCESS_FINE_LOCATION`, `ACTIVITY_RECOGNITION`, `RECORD_AUDIO`, `BLUETOOTH_CONNECT`, `READ_CONTACTS`) = GRANTED; battery exemption = whitelisted; `VaNotificationListener`, `PollService`, `VaAutoSendService` = all running.
 - Real WhatsApp auto-reply verified live (03:19 am inbound → 03:20 am auto-reply sent).
-- Assistant persona & 2–4 turn discovery (`server/app/assistant/wa_brain.py`, `server/app/assistant/wa_config.py`): introduces itself professionally as owner's virtual assistant, reflects current status (sleeping/prayer/driving/busy), asks clarifying questions (max_questions=4) over 2–4 turns before creating tasks/drafts. All 1,829 backend tests passed.
-- Server FCM token endpoint added (`POST /api/v1/device/fcm-token` in `server/app/api/v1/routes/inbox.py`).
-STILL OPTIONAL:
-- Firebase Push Wake: needs fresh `firebase login` (or `android/app/google-services.json` + Render `FCM_PROJECT_ID` & `FCM_SERVICE_ACCOUNT_JSON`).
+- Assistant persona & 2–4 turn discovery (`server/app/assistant/wa_brain.py`, `server/app/assistant/wa_config.py`): introduces itself professionally as owner's virtual assistant, reflects current status (sleeping/prayer/driving/busy), understands Sylheti/Sylheti Banglish/BD Banglish/Bangla/English, handles voice-to-voice replies (`wa_voice_tts.py`), and asks clarifying questions (`max_questions=4`) over 2–4 turns before creating tasks/drafts.
+- Transparent reply-origin badge (`server/app/api/v1/routes/wa_assistant.py`): every assistant reply in chat clearly displays its origin (`ফোনের লোকাল AI`, `ক্লাউড AI`, `ক্লাউড AI + ব্রেইন সমন্বয়ে`, `ব্রেইন ও নিয়ম`, or `ব্রেইন (অপেক্ষা বার্তা)`).
+- Firebase Push Wake wired end-to-end:
+  - Firebase project `sumonix-ai` created in Chrome for `com.masumon.sumonva`; `google-services.json` installed locally (gitignored).
+  - Android: `VaFirebaseMessagingService.kt` + `FcmTokenSync` uploads the phone's FCM token to `POST /api/v1/device/fcm-token` and wakes `PollService` on high-priority FCM push.
+  - Server: `/device/fcm-token` + `alerts.py` (supports both file path and raw JSON string in `FCM_SERVICE_ACCOUNT_JSON`).
+STILL TO DO ON RENDER DASHBOARD (1-minute secret paste):
+- Set `FCM_PROJECT_ID=sumonix-ai` and `FCM_SERVICE_ACCOUNT_JSON` (from local `E:\download\sumonix-ai-firebase-adminsdk-fbsvc-72c9a1fd9f.json`) on Render so server-side push wake fires.

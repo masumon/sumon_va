@@ -111,8 +111,14 @@
         <action android:name="expo.modules.vabridge.WATCHDOG" />
       </intent-filter>
     </receiver>
-    <!-- Phase 10: FCM wake receiver — OFF until Firebase is configured (see FcmWakeReceiver.kt).
-         Without google-services.json + firebase-messaging nothing ever sends this intent, so it stays inert. -->
+    <!-- Phase 10: FCM wake receiver + FirebaseMessagingService for instant wake from Vivo/Doze. -->
+    <service
+      android:name="expo.modules.vabridge.VaFirebaseMessagingService"
+      android:exported="false">
+      <intent-filter>
+        <action android:name="com.google.firebase.MESSAGING_EVENT" />
+      </intent-filter>
+    </service>
     <receiver android:name="expo.modules.vabridge.FcmWakeReceiver" android:enabled="false" android:exported="false">
       <intent-filter>
         <action android:name="expo.modules.vabridge.FCM_WAKE" />

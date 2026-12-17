@@ -271,8 +271,12 @@ async def send_fcm_wake(db: AsyncSession, *, title: str, body: str, data: dict[s
     except ImportError:
         return {"ok": False, "reason": "fcm_auth_unavailable"}
     def _refresh_token() -> str:
-        creds = service_account.Credentials.from_service_account_file(
-            creds_path, scopes=["https://www.googleapis.com/auth/firebase.messaging"])
+        if creds_path.lstrip().startswith("{"):
+            creds = service_account.Credentials.from_service_account_info(
+                json.loads(creds_path), scopes=["https://www.googleapis.com/auth/firebase.messaging"])
+        else:
+            creds = service_account.Credentials.from_service_account_file(
+                creds_path, scopes=["https://www.googleapis.com/auth/firebase.messaging"])
         creds.refresh(_GARequest())
         return str(creds.token or "")
 

@@ -37,3 +37,7 @@ tools/ship.log
 
 expo-env.d.ts
 # @end expo-cli
+
+# Firebase local config & private keys (never commit)
+android/app/google-services.json
+*-firebase-adminsdk-*.json
