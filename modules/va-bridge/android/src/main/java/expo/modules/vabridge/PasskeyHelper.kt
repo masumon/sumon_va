@@ -27,7 +27,7 @@ import java.util.concurrent.TimeUnit
  * Every function returns a map: ok (Boolean), name (String?), error (String?), cancelled (Boolean?). Never throws.
  */
 object PasskeyHelper {
-  private const val NO_PASSKEY = "এই ফোনে পাসকি এখনও বানানো হয়নি — অন্যভাবে ঢুকে “পাসকি বানান” চাপুন"
+  private const val NO_PASSKEY = "এই ফোনে আঙুল দিয়ে ঢোকা এখনো চালু করা হয়নি — পাসওয়ার্ড দিয়ে ঢুকে সেটিংস থেকে চালু করুন"
   private const val NO_NET = "ইন্টারনেট নেই বা সার্ভারে পৌঁছানো যাচ্ছে না"
   private const val BAD_SERVER = "সার্ভার ভুল উত্তর দিয়েছে"
 
@@ -61,7 +61,7 @@ object PasskeyHelper {
     try {
       val r = Http.call(c, "POST", "/device/passkey/options", "{}", auth = false, baseOverride = clean)
       if (r.code == 0) return fail(NO_NET)
-      if (r.code !in 200..299) return fail(detail(r.body).ifEmpty { "পাসকি শুরু করা যায়নি (${r.code})" })
+      if (r.code !in 200..299) return fail(detail(r.body).ifEmpty { "শুরু করা যায়নি (${r.code})" })
       val j = unwrap(r.body)
       val options = optionsText(j) ?: return fail(BAD_SERVER)
       val challengeToken = j.optString("token")
@@ -81,7 +81,7 @@ object PasskeyHelper {
       }
       if (!latch.await(120, TimeUnit.SECONDS)) return fail("সময় শেষ হয়ে গেছে, আবার চেষ্টা করুন")
       box.error?.let { return mapGetError(it) }
-      val cred = box.value?.credential as? PublicKeyCredential ?: return fail("পাসকি পাওয়া যায়নি")
+      val cred = box.value?.credential as? PublicKeyCredential ?: return fail("আঙুলের ছাপ পাওয়া যায়নি")
 
       val body = JSONObject().put("token", challengeToken).put("credential", JSONObject(cred.authenticationResponseJson))
         .put("name", name.take(80)).put("app_version", appVersion(c))
@@ -98,11 +98,11 @@ object PasskeyHelper {
           mapOf("ok" to true, "name" to owner)
         }
         v.code == 0 -> fail(NO_NET)
-        v.code == 401 -> fail(detail(v.body).ifEmpty { "এই পাসকি চেনা যায়নি" })
+        v.code == 401 -> fail(detail(v.body).ifEmpty { "এই আঙুলের ছাপ চেনা যায়নি" })
         else -> fail(detail(v.body).ifEmpty { "লগইন হয়নি (${v.code})" })
       }
     } catch (e: Exception) {
-      return fail("পাসকি দিয়ে ঢোকা যায়নি")
+      return fail("আঙুল দিয়ে ঢোকা যায়নি")
     }
   }
 
@@ -114,7 +114,7 @@ object PasskeyHelper {
     try {
       val r = Http.call(c, "POST", "/device/passkey/register/options", "{}", auth = true, baseOverride = clean)
       if (r.code == 0) return fail(NO_NET)
-      if (r.code !in 200..299) return fail(detail(r.body).ifEmpty { "পাসকি শুরু করা যায়নি (${r.code})" })
+      if (r.code !in 200..299) return fail(detail(r.body).ifEmpty { "শুরু করা যায়নি (${r.code})" })
       val j = unwrap(r.body)
       val options = optionsText(j) ?: return fail(BAD_SERVER)
       val challengeToken = j.optString("token")
@@ -137,7 +137,7 @@ object PasskeyHelper {
       }
       if (!latch.await(120, TimeUnit.SECONDS)) return fail("সময় শেষ হয়ে গেছে, আবার চেষ্টা করুন")
       box.error?.let { return mapCreateError(it) }
-      val reg = box.value ?: return fail("পাসকি বানানো যায়নি")
+      val reg = box.value ?: return fail("আঙুল দিয়ে ঢোকা চালু করা যায়নি")
 
       val body = JSONObject().put("token", challengeToken).put("credential", JSONObject(reg))
       val v = Http.call(c, "POST", "/device/passkey/register/verify", body.toString(), auth = true, baseOverride = clean)
@@ -145,11 +145,11 @@ object PasskeyHelper {
         v.code in 200..299 -> mapOf("ok" to true)
         v.code == 0 -> fail(NO_NET)
         v.code == 401 -> fail("ফোনের লগইন শেষ — আবার লগইন করুন")
-        v.code == 409 -> fail("এই পাসকি আগেই বানানো আছে")
-        else -> fail(detail(v.body).ifEmpty { "পাসকি সংরক্ষণ হয়নি (${v.code})" })
+        v.code == 409 -> fail("এই ফোনে আঙুল দিয়ে ঢোকা আগেই চালু আছে")
+        else -> fail(detail(v.body).ifEmpty { "আঙুল দিয়ে ঢোকা চালু হয়নি (${v.code})" })
       }
     } catch (e: Exception) {
-      return fail("পাসকি বানানো যায়নি")
+      return fail("আঙুল দিয়ে ঢোকা চালু করা যায়নি")
     }
   }
 
@@ -157,7 +157,7 @@ object PasskeyHelper {
   private fun why(e: Exception, fallback: String): String {
     val msg = ((e as? GetCredentialException)?.errorMessage ?: (e as? CreateCredentialException)?.errorMessage ?: e.message ?: "").toString()
     return if (msg.contains("RP ID", ignoreCase = true) || msg.contains("50152"))
-      "গুগল এখনও সার্ভারের সাথে অ্যাপের যোগ যাচাই করতে পারেনি। ৩০-৬০ মিনিট পর আবার চেষ্টা করুন, না হলে ফোনের Google Play services-এর ক্যাশ পরিষ্কার করুন"
+      "Google এখনো পুরোনো খবর ধরে আছে। ঠিক করতে: ফোনের সেটিংস → অ্যাপ → Google Play services → জায়গা → ক্যাশ মুছুন। তারপর ফোন একবার বন্ধ করে চালু করে আবার চাপুন।"
     else if (msg.isNotBlank()) fallback + " (" + msg.take(70) + ")"
     else fallback
   }
@@ -165,15 +165,15 @@ object PasskeyHelper {
   private fun mapGetError(e: Exception): Map<String, Any> = when (e) {
     is GetCredentialCancellationException -> cancelled()
     is NoCredentialException -> fail(NO_PASSKEY)
-    is GetCredentialException -> fail(why(e, "পাসকি দিয়ে ঢোকা যায়নি, আবার চেষ্টা করুন"))
-    else -> fail("পাসকি দিয়ে ঢোকা যায়নি")
+    is GetCredentialException -> fail(why(e, "আঙুল দিয়ে ঢোকা যায়নি, আবার চেষ্টা করুন"))
+    else -> fail("আঙুল দিয়ে ঢোকা যায়নি")
   }
 
   private fun mapCreateError(e: Exception): Map<String, Any> = when (e) {
     is CreateCredentialCancellationException -> cancelled()
     is CreatePublicKeyCredentialDomException ->
-      if (e.domError is InvalidStateError) fail("এই ফোনে পাসকি আগেই বানানো আছে") else fail(why(e, "পাসকি বানানো যায়নি"))
-    is CreateCredentialException -> fail(why(e, "পাসকি বানানো যায়নি, আবার চেষ্টা করুন"))
-    else -> fail("পাসকি বানানো যায়নি")
+      if (e.domError is InvalidStateError) fail("এই ফোনে আঙুল দিয়ে ঢোকা আগেই চালু আছে") else fail(why(e, "আঙুল দিয়ে ঢোকা চালু করা যায়নি"))
+    is CreateCredentialException -> fail(why(e, "আঙুল দিয়ে ঢোকা চালু করা যায়নি, আবার চেষ্টা করুন"))
+    else -> fail("আঙুল দিয়ে ঢোকা চালু করা যায়নি")
   }
 }

@@ -101,7 +101,6 @@ export const MENU: MenuSection[] = [
       { href: '/channels', icon: 'apps', bn: 'WhatsApp Business ও Telegram বট', en: 'WhatsApp Business & Telegram bot', hintBn: 'সংযোগ চালু বা বন্ধ', hintEn: 'Turn the connection on or off' },
       { href: '/setup', icon: 'shield-check-outline', bn: 'অনুমতি', en: 'Permissions', hintBn: 'ফোনের অনুমতি', hintEn: 'Phone permissions' },
       { href: '/vivo-setup', icon: 'cellphone-cog', bn: 'ফোনের সাজানো (Vivo)', en: 'Phone setup (Vivo)', hintBn: 'অ্যাপ যাতে বন্ধ না হয়', hintEn: 'So the app keeps running' },
-      { href: '/lock-setup', icon: 'cellphone-lock', bn: 'অ্যাপের তালা', en: 'App lock', hintBn: 'PIN দিয়ে সুরক্ষা', hintEn: 'Protected with a PIN' },
       { href: '/health', icon: 'heart-pulse', bn: 'সব ঠিক আছে কি না', en: 'Is everything OK?', hintBn: 'সমস্যা থাকলে এক চাপে ঠিক করুন', hintEn: 'Find and fix problems' },
       { href: '/simulate', icon: 'flask-outline', bn: 'উত্তর পরীক্ষা', en: 'Test a reply', hintBn: 'পাঠানোর আগে দেখে নিন', hintEn: 'See it before anything is sent' },
       { href: '/tour', icon: 'school-outline', bn: 'এক নজরে দেখুন', en: 'Quick tour', hintBn: 'ছোট্ট পরিচিতি', hintEn: 'A short introduction' },

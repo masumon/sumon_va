@@ -78,7 +78,10 @@ function AppNavigator() {
       {/* Android already shrinks the window for the keyboard (adjustResize in the manifest),
           so behaviour="padding" there would shift the content a second time. iOS still needs it.
           (Matches the pattern already used in src/va/VoiceConversation.tsx.) */}
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* Android 15+ draws edge-to-edge and no longer shrinks the screen for the keyboard (adjustResize is
+          ignored), so a box low on the page hid under the keyboard. There we lift the page ourselves;
+          on older Android the system still does it, so nothing is added (no double gap). */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' || (Platform.OS === 'android' && Number(Platform.Version) >= 35) ? 'padding' : undefined}>
         <Stack
           screenOptions={{
             headerShown: false,

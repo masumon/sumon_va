@@ -12,7 +12,6 @@ import { Hero } from '../src/va/Hero';
 import { Page } from '../src/va/Page';
 import { HERO_BAD, HERO_OK, HERO_WARN } from '../src/va/bd';
 import { startService } from '../modules/va-bridge';
-import { PhoneSwitchesCard } from '../src/va/PhoneSwitchesCard';
 
 const SEV = { critical: { tone: 'danger' as const, bn: 'গুরুতর', en: 'Serious', icon: 'alert-circle' as const }, warn: { tone: 'warning' as const, bn: 'সতর্কতা', en: 'Warning', icon: 'alert' as const }, info: { tone: 'neutral' as const, bn: 'তথ্য', en: 'Info', icon: 'information-outline' as const } };
 
@@ -66,7 +65,6 @@ export default function HealthScreen() {
         );
       })}
 
-      <PhoneSwitchesCard onChanged={reload} />
 
       <Card icon="connection" title={bn ? 'সংযোগের বিবরণ' : 'Connection details'} onPress={() => router.push('/setup' as never)}>
         <Text>{bn ? 'পেছনে চলা সংযোগ: ' : 'Updating in background: '}{bridge.serviceAlive ? (bn ? 'চালু' : 'running') : (bn ? 'বন্ধ' : 'stopped')}</Text>

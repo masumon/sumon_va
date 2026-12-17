@@ -1,28 +1,31 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { AppText as Text } from '../src/ui/AppText';
-import { AppButton } from '../src/ui/AppSurface';
-import { Card, Field, ToggleRow, useKit } from '../src/ui/AppKit';
+import { AppIcon } from '../src/ui/AppIcon';
+import { useKit } from '../src/ui/AppKit';
 import { useAppFeedback } from '../src/ui/AppFeedback';
+import { NocturneSwitch } from '../src/ui/nocturne/NocturnePrimitives';
 import { useAppPreferences } from '../src/app/AppPreferences';
+import { fonts } from '../src/theme';
 import { Page } from '../src/va/Page';
-import { Hero } from '../src/va/Hero';
 import { SERVER } from '../src/va/config';
 import { openBiometricEnroll, passkeyRegister } from '../modules/va-bridge';
 import { useAppActive } from '../src/va/hooks';
+import { GlassInput, Pill, Section, useKitColors } from '../src/va/ui/Kit';
 
-/** Right after sign-in: lock the app with a PIN (and the fingerprint/face the phone already has). Skippable, but recommended. */
+/** Once, right after sign-in: lock the app with a PIN (+ the phone's fingerprint/face). Skippable. Later changes live in Settings. */
 export default function LockSetupScreen() {
-  const { bn, colors } = useKit();
+  const { bn } = useKit();
+  const { pal, ctx } = useKitColors();
   const p = useAppPreferences();
   const { showSnackbar } = useAppFeedback();
   const [pin, setPin] = useState('');
   const [again, setAgain] = useState('');
   const [bio, setBio] = useState<boolean | null>(null);
   const appActive = useAppActive();
-  // সেটিংস থেকে ফিরে এলে আবার দেখা হয় — আঙুলের ছাপ সেট করা হলে টগলটি জেগে ওঠে।
+  // Asked again when the owner comes back from the phone's settings, so the switch wakes up once a fingerprint is added.
   useEffect(() => {
     let alive = true;
     void (async () => {
@@ -41,44 +44,61 @@ export default function LockSetupScreen() {
     try {
       const r = await passkeyRegister(SERVER);
       if (r.ok) { setPasskeyDone(true); showSnackbar(bn ? 'হয়ে গেছে' : 'Done', 'success'); }
-      else if (!r.cancelled) showSnackbar(r.error || (bn ? 'বানানো যায়নি, আবার চেষ্টা করুন' : 'Could not create it, please try again'), 'danger');
-    } catch { showSnackbar(bn ? 'বানানো যায়নি, আবার চেষ্টা করুন' : 'Could not create it, please try again', 'danger'); } finally { setPkBusy(false); }
+      else if (!r.cancelled) showSnackbar(r.error || (bn ? 'হয়নি, আবার চেষ্টা করুন' : 'It did not work, please try again'), 'danger');
+    } catch { showSnackbar(bn ? 'হয়নি, আবার চেষ্টা করুন' : 'It did not work, please try again', 'danger'); } finally { setPkBusy(false); }
   };
 
   const ok = pin.length >= 4 && pin === again;
   const save = async () => {
     await p.setAppLockPin(pin);
-    showSnackbar(bn ? 'অ্যাপের তালা চালু হয়েছে' : 'App lock is on', 'success');
+    showSnackbar(bn ? 'তালা চালু হয়েছে' : 'Lock is on', 'success');
     router.replace('/tour' as never);
   };
 
   return (
-    <Page title={bn ? 'অ্যাপের তালা' : 'App lock'} subtitle={bn ? 'PIN দিয়ে সুরক্ষা' : 'Protected with a PIN'} bottomPadding={48}>
-      <Hero icon="cellphone-lock" eyebrow={bn ? 'সুরক্ষা' : 'Safety'} title={bn ? 'আপনার বার্তা শুধু আপনিই দেখবেন' : 'Only you can see your messages'} subtitle={bn ? 'কী করবেন: একটি PIN ঠিক করুন। অ্যাপ খুলতে প্রতিবার এই PIN বা আঙুলের ছাপ লাগবে।' : 'Set a PIN. Opening the app will need this PIN or your fingerprint.'} />
-      <Card icon="lock-outline" title={bn ? 'PIN ঠিক করুন' : 'Set a PIN'}>
-        <Text style={{ opacity: 0.75, marginBottom: 6 }}>{bn ? '৪ থেকে ৮ সংখ্যার একটি PIN দিন। PIN লেখার সময় দেখা যাবে না।' : 'A 4–8 digit PIN, needed each time the app opens.'}</Text>
-        <Field label="PIN" value={pin} onChangeText={(v) => setPin(v.replace(/\D/g, '').slice(0, 8))} keyboardType="numeric" secure autoFocus />
-        <Field label={bn ? 'একই PIN আবার লিখুন' : 'Repeat the PIN'} value={again} onChangeText={(v) => setAgain(v.replace(/\D/g, '').slice(0, 8))} keyboardType="numeric" secure />
-        {again.length > 0 && pin !== again ? <Text style={{ color: colors.danger, marginTop: 6, fontWeight: '700' }}>{bn ? 'দুটো PIN মিলছে না, আবার লিখুন' : 'The two PINs do not match'}</Text> : null}
-      </Card>
-      <Card>
-        <ToggleRow icon="fingerprint" label={bn ? 'আঙুলের ছাপ বা মুখ দিয়ে খোলা' : 'Open with fingerprint / face'}
-          hint={bio === false ? (bn ? 'এই ফোনে আঙুলের ছাপ বা ফেস আনলক সেট করা নেই। নিচের বোতামে ফোনের সেটিংসে গিয়ে সেট করুন।' : 'No fingerprint or face is set up on this phone yet. Set it up in phone settings with the button below.') : (bn ? 'চালু থাকলে অ্যাপ খুলতে PIN-এর বদলে আঙুলের ছাপ বা মুখ চলবে; বন্ধ করলে শুধু PIN লাগবে।' : 'When on, fingerprint/face opens the app instead of the PIN; when off, only the PIN works.')}
-          value={bio === true && p.appLockBiometric} onChange={(v) => { if (bio === true) void p.setAppLockBiometric(v); }} />
-        {bio === false ? (
-          <View style={{ marginTop: 10 }}>
-            <AppButton variant="secondary" icon="fingerprint" label={bn ? 'ফোনের সেটিংসে আঙুলের ছাপ সেট করুন' : 'Set up fingerprint in phone settings'} onPress={() => {
-              if (!openBiometricEnroll()) showSnackbar(bn ? 'ফোনের সেটিংস খোলা যায়নি — সেটিংস → নিরাপত্তা থেকে নিজে সেট করুন' : 'Could not open phone settings — set it up from Settings → Security', 'danger');
-            }} />
+    <Page title={bn ? 'অ্যাপে তালা দিন' : 'Lock the app'} subtitle={bn ? 'আপনার বার্তা শুধু আপনিই দেখবেন' : 'Only you will see your messages'} bottomPadding={48}>
+      <View style={{ gap: 12 }}>
+        <View style={[st.hero, { backgroundColor: ctx.emerald.soft, borderColor: ctx.emerald.border }]}>
+          <AppIcon name="shield-lock-outline" size={40} color={ctx.emerald.base} />
+          <Text style={[st.heroText, { color: pal.textSecondary }]}>{bn ? 'প্রতিবার অ্যাপ খুলতে PIN বা আঙুল লাগবে। পরে সেটিংস থেকে বদলাতে পারবেন।' : 'The app will ask for a PIN or fingerprint each time. You can change it later in Settings.'}</Text>
+        </View>
+
+        <Section icon="dialpad" title={bn ? '৪–৮ সংখ্যার PIN' : 'A 4–8 digit PIN'}>
+          <GlassInput value={pin} onChangeText={(v) => setPin(v.replace(/\D/g, '').slice(0, 8))} keyboardType="number-pad" secure autoFocus placeholder="PIN" />
+          <GlassInput value={again} onChangeText={(v) => setAgain(v.replace(/\D/g, '').slice(0, 8))} keyboardType="number-pad" secure placeholder={bn ? 'একই PIN আবার' : 'Same PIN again'} />
+          {again.length > 0 && pin !== again ? <Text style={[st.hint, { color: ctx.danger.base }]}>{bn ? 'দুটো PIN মিলছে না' : 'The two PINs do not match'}</Text> : null}
+        </Section>
+
+        <Section icon="fingerprint">
+          <View style={st.row}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[st.title, { color: pal.textPrimary }]}>{bn ? 'আঙুল বা মুখ দিয়ে খোলা' : 'Open with fingerprint or face'}</Text>
+              <Text style={[st.hint, { color: pal.textMuted }]}>{bio === false ? (bn ? 'এই ফোনে এখনো আঙুলের ছাপ দেওয়া নেই।' : 'No fingerprint set up on this phone yet.') : (bn ? 'PIN-এর বদলে আঙুল বা মুখ চলবে।' : 'Use it instead of the PIN.')}</Text>
+            </View>
+            <NocturneSwitch value={bio === true && p.appLockBiometric} disabled={bio !== true} onChange={(v) => void p.setAppLockBiometric(v)} accessibilityLabel={bn ? 'আঙুল বা মুখ দিয়ে খোলা' : 'Open with fingerprint or face'} />
           </View>
-        ) : null}
-      </Card>
-      <Card icon="fingerprint" title={bn ? 'সাইন-ইনে আঙুলের ছাপ (না করলেও চলবে)' : 'Fingerprint sign-in (optional)'}>
-        <Text style={{ opacity: 0.75, marginBottom: 8 }}>{bn ? 'সাইন-ইনে আঙুলের ছাপ — শুধু পরের বার সাইন-ইন করার সময় আঙুলের ছাপ চলবে। অ্যাপের তালা খুলতে এটা কাজ করে না; তালা খুলতে ওপরের সুইচ চালু থাকলে PIN-এর বদলে ফোনের আঙুলের ছাপ বা মুখ চলবে।' : 'Fingerprint sign-in — only for signing in next time with your fingerprint. It does not unlock the app; to unlock the app, the switch above lets your fingerprint or face work instead of the PIN.'}</Text>
-        <AppButton variant="secondary" icon="fingerprint" loading={pkBusy} disabled={passkeyDone} label={passkeyDone ? (bn ? 'চালু আছে' : 'On') : (bn ? 'এই ফোনে চালু করুন' : 'Turn it on for this phone')} accessibilityLabel={bn ? 'সাইন-ইনে আঙুলের ছাপ এই ফোনে চালু করুন' : 'Turn on fingerprint sign-in for this phone'} onPress={() => void makePasskey()} />
-      </Card>
-      <AppButton label={bn ? 'তালা চালু করুন' : 'Turn on the lock'} icon="shield-lock-outline" disabled={!ok} onPress={() => void save()} />
-      <AppButton variant="ghost" label={bn ? 'এখন নয়' : 'Not now'} onPress={() => router.replace('/tour' as never)} />
+          {bio === false ? (
+            <Pill tone="neutral" icon="cog-outline" label={bn ? 'ফোনে আঙুলের ছাপ দিন' : 'Add a fingerprint on the phone'} onPress={() => {
+              if (!openBiometricEnroll()) showSnackbar(bn ? 'খোলা যায়নি — ফোনের সেটিংস → নিরাপত্তা থেকে দিন' : 'Could not open — use phone Settings → Security', 'info');
+            }} />
+          ) : null}
+        </Section>
+
+        <Section icon="account-key-outline" title={bn ? 'আঙুল দিয়ে ঢোকা (না করলেও চলবে)' : 'Sign in with fingerprint (optional)'} hint={bn ? 'পরের বার পাসওয়ার্ড ছাড়াই আঙুল দিয়ে ঢুকতে পারবেন।' : 'Next time you can sign in with your fingerprint, no password.'}>
+          <Pill tone="neutral" icon={passkeyDone ? 'check' : 'fingerprint'} loading={pkBusy} disabled={passkeyDone || pkBusy} label={passkeyDone ? (bn ? 'চালু আছে' : 'On') : (bn ? 'এই ফোনে চালু করুন' : 'Turn on for this phone')} onPress={() => void makePasskey()} />
+        </Section>
+
+        <Pill tone="primary" icon="shield-lock-outline" label={bn ? 'তালা দিন' : 'Lock the app'} disabled={!ok} onPress={() => void save()} />
+        <Pill tone="soft" icon="arrow-right" label={bn ? 'এখন নয়' : 'Not now'} onPress={() => router.replace('/tour' as never)} />
+      </View>
     </Page>
   );
 }
+
+const st = StyleSheet.create({
+  hero: { alignItems: 'center', gap: 10, padding: 18, borderRadius: 20, borderWidth: 1 },
+  heroText: { fontSize: 13.5, lineHeight: 21, fontFamily: fonts.medium, textAlign: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  title: { fontSize: 14, lineHeight: 20, fontFamily: fonts.bold },
+  hint: { fontSize: 12.5, lineHeight: 18, fontFamily: fonts.medium },
+});

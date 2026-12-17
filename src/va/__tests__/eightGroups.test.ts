@@ -15,7 +15,7 @@ const ROOT = join(__dirname, '..', '..', '..');
 const ROUTES = join(ROOT, 'routes');
 
 /** Pages that are opened from inside other pages, never from the menu (on purpose). */
-const NOT_IN_MENU = new Set(['/contact', '/login', '/pair', '/more', '/+not-found']);
+const NOT_IN_MENU = new Set(['/contact', '/login', '/pair', '/more', '/+not-found', '/lock-setup']);
 
 function pageFiles(): string[] {
   return readdirSync(ROUTES)
