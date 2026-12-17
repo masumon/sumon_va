@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 VOICE_MODES = ("TEXT_ONLY", "VOICE_ONLY", "TEXT_AND_VOICE")
 VOICE_GENDERS = ("male", "female")
 TTS_FALLBACK_REASON_BN = "ভয়েস তৈরি করা যায়নি — তাই লেখা হিসেবে উত্তর দেওয়া হয়েছে।"
+EDGE_ATTEMPT_TIMEOUT_SEC = 5.0
 MAX_VOICE_BYTES = 512 * 1024  # hard cap for a WhatsApp voice note we generate
 _MIN_AUDIO_BYTES = 256  # anything at/below this is an empty/error stub, not speech
 _MAX_TTS_SOURCE_BYTES = 8 * 1024 * 1024  # bound provider MP3 buffering before conversion
@@ -183,11 +184,18 @@ async def _edge_tts_mp3(clean: str, voice: str, rate: str | None = None, pitch: 
         kwargs["pitch"] = pitch
     comm = edge_tts.Communicate(clean, voice, **kwargs)
     buf = io.BytesIO()
-    async for chunk in comm.stream():
-        if chunk["type"] == "audio":
-            buf.write(chunk["data"])
-            if buf.tell() > _MAX_TTS_SOURCE_BYTES:
-                return None
+
+    async def _pull() -> bool:
+        async for chunk in comm.stream():
+            if chunk["type"] == "audio":
+                buf.write(chunk["data"])
+                if buf.tell() > _MAX_TTS_SOURCE_BYTES:
+                    return False
+        return True
+
+    # one attempt never hangs a caller (the owner's live voice talk waits for this): a normal answer takes ~1.5 s
+    if not await asyncio.wait_for(_pull(), timeout=EDGE_ATTEMPT_TIMEOUT_SEC):
+        return None
     data = buf.getvalue()
     return data if len(data) > _MIN_AUDIO_BYTES else None
 

@@ -145,19 +145,19 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
   const currentSpec = pageSpecForPathname(pathname) ?? NOCTURNE_PAGES.home;
 
   const controlItems: { href: string; icon: NocturneIconName; label: string; tone: NocturneContext }[] = [
-    { href: '/profile', icon: 'users', label: bn ? 'সম্পর্ক ও কন্টাক্ট' : 'Contacts & Relations', tone: 'ocean' },
-    { href: '/tasks', icon: 'check', label: bn ? 'টাস্ক ও ভল্ট' : 'Tasks & Vault', tone: 'emerald' },
-    { href: '/ai-audit', icon: 'cpu', label: bn ? 'ব্রেইন ও ফলব্যাক' : 'Brain & Coex', tone: 'emerald' },
-    { href: '/simulate', icon: 'list', label: bn ? '৫০০ Scenario' : '500 Scenarios', tone: 'gold' },
-    { href: '/alerts', icon: 'bell', label: bn ? 'P1–P5 অ্যালার্ট' : 'P1–P5 Alerts', tone: 'danger' },
-    { href: '/settings', icon: 'settings', label: bn ? 'সেটিংস ও গাইড' : 'Settings & Guide', tone: 'ocean' },
+    { href: '/profile', icon: 'users', label: bn ? 'মানুষ ও সম্পর্ক' : 'People', tone: 'ocean' },
+    { href: '/tasks', icon: 'check', label: bn ? 'কাজ ও গোপন খাতা' : 'Tasks & notes', tone: 'emerald' },
+    { href: '/ai-audit', icon: 'cpu', label: bn ? 'সহকারী কী পারে' : 'What it can do', tone: 'emerald' },
+    { href: '/simulate', icon: 'list', label: bn ? '৫০০ পরীক্ষা' : '500 tests', tone: 'gold' },
+    { href: '/alerts', icon: 'bell', label: bn ? 'জরুরি খবর' : 'Urgent alerts', tone: 'danger' },
+    { href: '/settings', icon: 'settings', label: bn ? 'সেটিংস' : 'Settings', tone: 'ocean' },
   ];
 
   const guideQuestions = [
     'অ্যাপের অপশন কোথায়?',
     'ABO ওয়েবসাইটে কী সুবিধা আছে?',
-    'Coexistence স্ট্যাটাস কী?',
-    'দোকানোত মাল আছে নি?',
+    'WhatsApp Business চালু আছে কি?',
+    'দোকানে কোন মাল আছে?',
   ];
 
   return (
@@ -165,8 +165,8 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
       {/* 1. Control & Brain Center Sheet (5th bottom dock tab) */}
       <NocturneSheet
         visible={controlOpen}
-        title={bn ? 'কন্ট্রোল ও ব্রেইন সেন্টার' : 'Control & Brain Center'}
-        subtitle={bn ? 'পার্সোনাল, প্রাইভেসি, Coexistence ও ৫০০ টেস্ট' : 'Personal, Privacy, Coexistence & 500 Tests'}
+        title={bn ? 'নিয়ন্ত্রণ' : 'Control'}
+        subtitle={bn ? 'সব দরকারি পাতা এক জায়গায়' : 'All key pages in one place'}
         onClose={closeOverlays}
       >
         <View style={styles.grid2}>
@@ -207,8 +207,8 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
       {/* 2. Global Search Sheet */}
       <NocturneSheet
         visible={searchOpen}
-        title={bn ? 'গ্লোবাল সার্চ' : 'Global Search'}
-        subtitle={bn ? 'কথোপকথন, অর্ডার, ৫০০ Scenario ও অ্যাপ গাইড খুঁজুন' : 'Search chats, contacts, 500 scenarios & screens'}
+        title={bn ? 'খুঁজুন' : 'Search'}
+        subtitle={bn ? 'মানুষ, কথা, অর্ডার বা পাতা খুঁজুন' : 'Find people, chats, orders or pages'}
         onClose={closeOverlays}
       >
         <View style={[styles.searchBox, { backgroundColor: pal.glass, borderColor: pal.glassBorder }]}>
@@ -216,7 +216,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder={bn ? 'যেমন: মা, ৩৩W, Coexistence, Refund' : 'e.g. Mother, Order, Coexistence, Refund...'}
+            placeholder={bn ? 'যেমন: মা, অর্ডার, ফেরত' : 'e.g. Mother, order, refund'}
             placeholderTextColor={pal.textMuted}
             style={[styles.searchInput, { color: pal.textPrimary }]}
             autoFocus
@@ -327,7 +327,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
       <NocturneSheet
         visible={logoutPromptOpen}
         title={bn ? 'নিরাপদে সাইন আউট করবেন?' : 'Secure Sign Out?'}
-        subtitle={bn ? 'ভল্ট ও ওয়ার্কস্পেস লক' : 'Lock Vault & Workspaces'}
+        subtitle={bn ? 'আপনার সব তথ্য তালাবদ্ধ হবে' : 'Your data will be locked'}
         onClose={closeOverlays}
       >
         <Text style={{ fontSize: 13, lineHeight: 19, color: pal.textSecondary, fontFamily: fonts.medium, marginBottom: 14 }}>
@@ -407,13 +407,13 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
 
                 {setupStep === 2 ? (
                   <>
-                    <ContextBadge tone="gold" label={bn ? 'ধাপ ২/৪ • Meta Coexistence সীমা' : 'Step 2/4 • Coexistence Boundary'} />
+                    <ContextBadge tone="gold" label={bn ? 'ধাপ ২/৪ • WhatsApp Business' : 'Step 2/4 • WhatsApp Business'} />
                     <Text style={[styles.obHeading, { color: pal.textPrimary }]}>
                       {bn ? 'WhatsApp Business App অক্ষুণ্ণ থাকবে' : 'Keep WhatsApp Business App Intact'}
                     </Text>
                     <View style={{ gap: 10, marginTop: 6 }}>
                       <GlassCard tone="emerald">
-                        <Text style={{ color: '#34D399', fontFamily: fonts.bold, fontSize: 13 }}>✓ Coexistence Connector ব্যবহার</Text>
+                        <Text style={{ color: '#34D399', fontFamily: fonts.bold, fontSize: 13 }}>✓ WhatsApp Business অ্যাপ আগের মতোই চলবে</Text>
                         <Text style={{ color: pal.textSecondary, fontSize: 12, marginTop: 3 }}>
                           একই নম্বরে App ও AI একসাথে চলবে; সরাসরি Meta Graph/Cloud API মাইগ্রেশন হবে না।
                         </Text>
@@ -459,14 +459,14 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
                     </Text>
                     <Text style={[styles.obDesc, { color: pal.textSecondary }]}>
                       {bn
-                        ? 'হোম কমান্ড, সার্কেল ও বার চার্ট, Coexistence ইনবক্স, সিলেটি Live Voice, ABO Business Unit ও ৫০০ Scenario টেস্ট সুইট—সব প্রস্তুত।'
-                        : 'Home Command, Circle/Bar charts, Coexistence Inbox, Sylheti Live Voice, ABO Business Unit & 500 Scenarios ready.'}
+                        ? 'হোম, ইনবক্স, সিলেটি কথা বলা, ABO দোকান ও ৫০০ পরীক্ষা — সব প্রস্তুত।'
+                        : 'Home, inbox, Sylheti voice, ABO shop & 500 tests — all ready.'}
                     </Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                      <ContextBadge tone="emerald" label="P1–P5 Alerts" />
-                      <ContextBadge tone="gold" label="ABO 14 Intents" />
+                      <ContextBadge tone="emerald" label={bn ? 'জরুরি খবর' : 'Urgent alerts'} />
+                      <ContextBadge tone="gold" label={bn ? 'ABO-র ১৪ ধরনের প্রশ্ন' : 'ABO: 14 question types'} />
                       <ContextBadge tone="ocean" label="5-Mode Per Contact" />
-                      <ContextBadge tone="emerald" label="500 Scenarios" />
+                      <ContextBadge tone="emerald" label={bn ? '৫০০ পরীক্ষা' : '500 tests'} />
                     </View>
                   </>
                 ) : null}

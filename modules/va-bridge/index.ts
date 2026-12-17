@@ -138,6 +138,7 @@ type Native = {
   startVoiceInput(lang: string): Promise<{ ok: boolean; text?: string; error?: string }>;
   startLiveListen?(lang: string, pauseMs: number): Promise<{ ok: boolean; text?: string; error?: string }>;
   stopLiveListen?(): boolean;
+  setSpeechVoice?(gender: string): boolean;
   cancelLiveListen?(): boolean;
   thermalStatus(): number;
   isFcmWakeAvailable(): boolean;
@@ -218,6 +219,8 @@ export function onInboxChanged(listener: () => void): () => void {
  *  than pauseMs keeps listening. ok:false + error 'no_permission' / 'no_service' → fall back to startVoiceInput. */
 export const startLiveListen = (lang = 'bn-BD', pauseMs = 2600): Promise<{ ok: boolean; text?: string; error?: string }> =>
   native?.startLiveListen ? native.startLiveListen(lang, pauseMs) : Promise.resolve({ ok: false, error: 'no_service' });
+/** Which of the phone's own Bangla voices to use when the server voice is not there: 'female' or 'male'. */
+export const setSpeechVoice = (gender: 'female' | 'male'): void => { try { native?.setSpeechVoice?.(gender); } catch { /* older build */ } };
 /** "I have finished": hand back what was heard so far. */
 export const stopLiveListen = (): void => { try { native?.stopLiveListen?.(); } catch { /* not running */ } };
 /** Close the mic without using the words (screen closed). */

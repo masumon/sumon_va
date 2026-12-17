@@ -143,9 +143,9 @@ export default function InboxScreen() {
       <GlassCard tone="emerald" style={{ paddingVertical: 10, paddingHorizontal: 12, gap: 3 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
           <Text style={{ fontSize: 12, fontFamily: fonts.bold, color: ctx.emerald.hi, flexShrink: 1 }}>
-            {bn ? '● Meta Coexistence Connector সক্রিয়' : '● Meta Coexistence Connector active'}
+            {bn ? '● WhatsApp Business যুক্ত আছে' : '● WhatsApp Business connected'}
           </Text>
-          <NocturneButton size="sm" variant="secondary" label="Capability Matrix" onPress={() => router.push('/ai-audit' as never)} />
+          <NocturneButton size="sm" variant="secondary" label={bn ? 'কী কী পারে' : 'What it can do'} onPress={() => router.push('/ai-audit' as never)} />
         </View>
         <Text style={{ fontSize: 11, lineHeight: 16, fontFamily: fonts.medium, color: pal.textSecondary }}>
           {bn ? 'একই WhatsApp নম্বরে App + AI সহাবস্থান • WhatsApp Call ও Voice Note আলাদা।' : 'App + AI on the same WhatsApp number • Calls and voice notes kept apart.'}

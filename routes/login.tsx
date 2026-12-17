@@ -331,12 +331,12 @@ export default function LoginScreen() {
           <Text style={[styles.tagline, { color: pal.textPrimary }]}>
             {bn
               ? 'মালিকের কথা বুঝবে, সিলেটিতে কথা বলবে, ব্যবসা সামলাবে এবং জরুরি বিষয় সাথে সাথে জানাবে।'
-              : 'Understands the owner in natural Sylheti, runs ABO ENTERPRISE via Coexistence, and escalates urgent alerts.'}
+              : 'Understands the owner in natural Sylheti, runs ABO ENTERPRISE on WhatsApp Business, and escalates urgent alerts.'}
           </Text>
           <View style={styles.badgeRow}>
             <ContextBadge tone="emerald" label={bn ? 'সিলেটি Live Voice' : 'Sylheti Live Voice'} />
-            <ContextBadge tone="gold" label="Meta Coexistence" />
-            <ContextBadge tone="ocean" label={bn ? '৫০০ পরিস্থিতি' : '500 Scenarios'} />
+            <ContextBadge tone="gold" label="WhatsApp Business" />
+            <ContextBadge tone="ocean" label={bn ? '৫০০ পরিস্থিতি' : '500 Tests'} />
           </View>
         </HeroBento>
 

@@ -33,6 +33,24 @@ class VaBridgeModule : Module() {
   @Volatile private var activeTts: android.speech.tts.TextToSpeech? = null
   @Volatile private var activeTtsSco: Boolean = false
   private var liveVoice: LiveVoice? = null
+  @Volatile private var speechGender: String = "female"
+
+  /** The phone's own Bangla voice in the gender the owner chose (Google's voice names carry it: …-bnf-… / …-bnm-…). */
+  private fun pickBanglaVoice(tts: android.speech.tts.TextToSpeech): android.speech.tts.Voice? {
+    val all = try { tts.voices?.toList().orEmpty() } catch (_: Exception) { emptyList() }
+    val bn = all.filter { it.locale.language == "bn" && !it.features.orEmpty().contains("notInstalled") }
+    if (bn.isEmpty()) return null
+    android.util.Log.i("VaVoice", "bangla voices: " + bn.joinToString { it.name })
+    val wantF = speechGender != "male"
+    fun genderHit(n: String): Boolean {
+      val x = n.lowercase()
+      return if (wantF) Regex("(^|[-_])(bnf|f|female)([-_]|$)|bnf").containsMatchIn(x) else Regex("(^|[-_])(bnm|m|male)([-_]|$)|bnm").containsMatchIn(x)
+    }
+    fun score(v: android.speech.tts.Voice): Int =
+      (if (genderHit(v.name)) 100 else 0) + (if (v.locale.country.equals("BD", true)) 20 else 0) +
+        (if (!v.isNetworkConnectionRequired) 5 else 0) + v.quality / 100
+    return bn.maxByOrNull { score(it) }
+  }
 
   private fun live(): LiveVoice = liveVoice ?: LiveVoice(ctx.applicationContext) { ev ->
     try { sendEvent("voiceLive", ev) } catch (_: Exception) {}
@@ -487,6 +505,8 @@ class VaBridgeModule : Module() {
             })
             val res = mine.setLanguage(java.util.Locale.forLanguageTag("bn-BD"))
             if (res < 0) mine.setLanguage(java.util.Locale.ENGLISH)
+            else pickBanglaVoice(mine)?.let { v -> try { mine.setVoice(v) } catch (_: Exception) {} }
+            mine.setSpeechRate(0.97f)
             val rc = mine.speak(msg, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "va-brief-" + System.currentTimeMillis())
             if (rc == android.speech.tts.TextToSpeech.ERROR) {
               cleanup()
@@ -798,6 +818,7 @@ class VaBridgeModule : Module() {
       live().start(lang, pauseMs.toLong()) { promise.resolve(it) }
     }
     Function("stopLiveListen") { liveVoice?.stop(); true }
+    Function("setSpeechVoice") { gender: String -> speechGender = if (gender == "male") "male" else "female"; true }
     Function("cancelLiveListen") { liveVoice?.cancel(); true }
     OnActivityResult { _, payload ->
       if (payload.requestCode == VOICE_REQ_CODE) {

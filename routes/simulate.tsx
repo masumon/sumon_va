@@ -70,8 +70,8 @@ export default function SimulateScreen() {
     <Page title={bn ? '৫০০ পরিস্থিতি পরীক্ষা' : '500 scenario tests'} subtitle={bn ? 'সহকারী কী করত — কারো কাছে কিছু যায় না' : 'What the assistant would do — nothing is sent'} back={bn ? 'হোম' : 'Home'}>
       <NocturneTabs<Tab>
         items={[
-          { key: 'scenarios', label: bn ? '৫০০ Scenario (৫০ গ্রুপ)' : '500 Scenarios (50 groups)' },
-          { key: 'accept', label: `Acceptance QA (${bn ? num(doneAcc, true) : doneAcc}/${bn ? '২৪' : 24})` },
+          { key: 'scenarios', label: bn ? '৫০০ পরীক্ষা (৫০ ভাগ)' : '500 tests (50 groups)' },
+          { key: 'accept', label: `${bn ? 'চূড়ান্ত তালিকা' : 'Final checklist'} (${bn ? num(doneAcc, true) : doneAcc}/${bn ? '২৪' : 24})` },
           { key: 'free', label: bn ? 'নিজে লিখে' : 'Write own' },
         ]}
         value={tab}
@@ -109,13 +109,13 @@ function Scenarios() {
     <View style={{ gap: 8 }}>
       <View style={[s.search, { borderColor: pal.glassBorder, backgroundColor: pal.glassDeep }]}>
         <NocturneIcon name="search" size={16} color={pal.textMuted} />
-        <TextInput value={q} onChangeText={setQ} placeholder={bn ? '৫০ গ্রুপ বা ৫০০ Scenario খুঁজুন...' : 'Search 50 groups or 500 scenarios...'} placeholderTextColor={pal.textMuted}
+        <TextInput value={q} onChangeText={setQ} placeholder={bn ? 'বিষয় বা মানুষ লিখে খুঁজুন…' : 'Search a topic or person…'} placeholderTextColor={pal.textMuted}
           style={[s.searchInput, { color: pal.textPrimary }]} />
       </View>
       {filtered.map((g) => (
         <GlassCard key={g.g} onPress={() => setOpen(g)} accessibilityLabel={g.t}>
           <View style={[s.row, { marginBottom: 4 }]}>
-            <ContextBadge tone="gold" label={bn ? `গ্রুপ ${num(g.g, true)} • ${num(g.s, true)}–${num(g.e, true)}` : `Group ${g.g} • Scenario ${g.s}–${g.e}`} />
+            <ContextBadge tone="gold" label={bn ? `ভাগ ${num(g.g, true)} • ${num(g.s, true)}–${num(g.e, true)}` : `Group ${g.g} • Tests ${g.s}–${g.e}`} />
             <ContextBadge tone="ocean" label={g.who} />
           </View>
           <Text style={[s.title, { color: pal.textPrimary }]}>{g.t}</Text>
@@ -125,7 +125,7 @@ function Scenarios() {
       {filtered.length === 0 ? <GlassCard><Text style={[s.body, { color: pal.textSecondary }]}>{bn ? 'কিছু পাওয়া যায়নি।' : 'Nothing found.'}</Text></GlassCard> : null}
 
       <NocturneSheet visible={!!open} title={open ? `${bn ? 'গ্রুপ' : 'Group'} ${bn ? num(open.g, true) : open.g}: ${open.t}` : ''}
-        subtitle={open ? (bn ? `পরিস্থিতি ${num(open.s, true)}–${num(open.e, true)} • প্রেরক: ${open.who}` : `Scenario ${open.s}–${open.e} • Sender: ${open.who}`) : ''}
+        subtitle={open ? (bn ? `পরিস্থিতি ${num(open.s, true)}–${num(open.e, true)} • প্রেরক: ${open.who}` : `Tests ${open.s}–${open.e} • From: ${open.who}`) : ''}
         onClose={() => setOpen(null)}>
         {open ? (
           <View style={{ gap: 6, paddingTop: 10 }}>
@@ -137,7 +137,7 @@ function Scenarios() {
                   <GlassCard style={{ padding: 9, margin: 0, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                     <View style={{ flex: 1, minWidth: 0 }}>
                       <Text style={[s.item, { color: pal.textPrimary }]}>#{bn ? num(open.s + i, true) : open.s + i} • {tp}</Text>
-                      <Text style={[s.meta, { color: pal.textMuted }]}>{i === 5 || i === 8 ? (bn ? 'জরুরি খবর বা আপনার অনুমোদন লাগবে' : 'P1/P2 alert or your approval applies') : (bn ? 'স্বাভাবিক উত্তর, আগের কথা মনে রেখে' : 'Normal reply, context kept')}</Text>
+                      <Text style={[s.meta, { color: pal.textMuted }]}>{i === 5 || i === 8 ? (bn ? 'জরুরি খবর বা আপনার অনুমোদন লাগবে' : 'Urgent alert or your OK needed') : (bn ? 'স্বাভাবিক উত্তর, আগের কথা মনে রেখে' : 'Normal reply, context kept')}</Text>
                     </View>
                     <NocturneButton variant="secondary" size="sm" disabled={runIdx !== null} label={runIdx === i ? '…' : (bn ? 'পরীক্ষা' : 'Test')} onPress={() => void run(open, i)} />
                   </GlassCard>
@@ -160,7 +160,7 @@ function Acceptance({ acc, done, onToggle }: { acc: boolean[]; done: number; onT
     <View style={{ gap: 6 }}>
       <GlassCard tone="emerald" style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <View style={{ flex: 1 }}>
-          <Text style={[s.title, { color: pal.textPrimary }]}>Product Acceptance Checklist</Text>
+          <Text style={[s.title, { color: pal.textPrimary }]}>{bn ? 'অ্যাপ ঠিক আছে কি না — চূড়ান্ত তালিকা' : 'Final app checklist'}</Text>
           <Text style={[s.meta, { color: pal.textSecondary }]}>{bn ? 'সেকশন ৩৭ — ২৪টি চূড়ান্ত যাচাইকরণ শর্ত' : '24 final acceptance conditions — tick after you check'}</Text>
         </View>
         <SvgCircleRing pct={pct} color="#FBBF24" size={56} label={bn ? `${num(pct, true)}%` : `${pct}%`} />

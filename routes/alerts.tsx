@@ -86,7 +86,7 @@ export default function AlertsScreen() {
     <Page title={bn ? 'অ্যালার্ট' : 'Alerts'} hideHeader onRefresh={() => { reload(); load(); }}>
       <View style={s.row}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[s.h2, { color: pal.textPrimary }]}>{bn ? 'P1–P5 অ্যালার্ট ও নোটিফিকেশন' : 'P1–P5 Alerts & Notifications'}</Text>
+          <Text style={[s.h2, { color: pal.textPrimary }]}>{bn ? 'জরুরি খবর ও নোটিফিকেশন' : 'Urgent alerts & notifications'}</Text>
           <Text style={[s.meta, { color: pal.textSecondary }]}>{bn ? 'Nocturne Glass টোকেন ও VISIBILITY_PRIVATE সুরক্ষা।' : 'Private words stay hidden on the lock screen.'}</Text>
         </View>
         <NocturneButton variant="secondary" size="sm" label={bn ? 'সব পঠিত' : 'Mark read'} onPress={markAllRead} />
@@ -99,11 +99,11 @@ export default function AlertsScreen() {
       ) : null}
 
       <GlassCard tone="gold" style={{ gap: 7 }}>
-        <Text style={[s.goldHead, { color: '#FBBF24' }]}>▶ {bn ? 'লাইভ Android Heads-Up নোটিফিকেশন টেস্ট করুন' : 'Test how a heads-up notification looks'}</Text>
+        <Text style={[s.goldHead, { color: '#FBBF24' }]}>▶ {bn ? 'নোটিফিকেশন দেখতে কেমন, পরীক্ষা করুন' : 'Test how a heads-up notification looks'}</Text>
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-          <NocturneButton variant="danger" size="sm" label={bn ? 'P1 মা জরুরি' : 'P1 Mother urgent'} style={{ flexGrow: 1 }}
-            onPress={() => showPreview({ tone: 'danger', channel: bn ? 'SUMONIX • P1 পরিবার জরুরি' : 'SUMONIX • P1 family urgent', title: bn ? 'মা দ্রুত কল করতে বলেছেন' : 'Mother asked you to call quickly', body: bn ? 'সংবেদনশীল স্বাস্থ্য বার্তা — AI চিকিৎসা পরামর্শ দেয়নি।' : 'Sensitive health message — the AI gave no medical advice.', act: bn ? 'ইনবক্স খুলুন' : 'Open inbox', go: '/inbox?view=urgent', priv: true, prio: 'P1' })} />
-          <NocturneButton variant="gold" size="sm" label={bn ? 'P2 ABO পেমেন্ট' : 'P2 ABO payment'} style={{ flexGrow: 1 }}
+          <NocturneButton variant="danger" size="sm" label={bn ? 'মা — খুব জরুরি' : 'Mother — very urgent'} style={{ flexGrow: 1 }}
+            onPress={() => showPreview({ tone: 'danger', channel: bn ? 'SUMONIX • পরিবার, খুব জরুরি' : 'SUMONIX • family, very urgent', title: bn ? 'মা দ্রুত কল করতে বলেছেন' : 'Mother asked you to call quickly', body: bn ? 'সংবেদনশীল স্বাস্থ্য বার্তা — AI চিকিৎসা পরামর্শ দেয়নি।' : 'Sensitive health message — the AI gave no medical advice.', act: bn ? 'ইনবক্স খুলুন' : 'Open inbox', go: '/inbox?view=urgent', priv: true, prio: 'P1' })} />
+          <NocturneButton variant="gold" size="sm" label={bn ? 'ABO পেমেন্ট — জরুরি' : 'ABO payment — urgent'} style={{ flexGrow: 1 }}
             onPress={() => showPreview({ tone: 'gold', channel: 'ABO ENTERPRISE • Approval', title: bn ? 'পেমেন্ট স্ক্রিনশট যাচাই (#ABO-2041)' : 'Payment screenshot check (#ABO-2041)', body: bn ? 'করিম স্টোর ৳৪,৫০০ স্ক্রিনশট দিয়েছেন — যাচাই করে Paid করুন।' : 'Karim Store sent a ৳4,500 screenshot — verify, then mark Paid.', act: bn ? 'ABO খুলুন' : 'Open ABO', go: '/shop', priv: false, prio: 'P2' })} />
           <NocturneButton variant="ocean" size="sm" label="Lock Private" style={{ flexGrow: 1 }}
             onPress={() => showPreview({ tone: 'ocean', channel: bn ? 'SUMONIX • লক-স্ক্রিন (Redacted)' : 'SUMONIX • lock screen (Redacted)', title: bn ? 'নতুন ব্যক্তিগত / পারিবারিক বার্তা' : 'New private / family message', body: bn ? 'লক-স্ক্রিনে ব্যক্তিগত বিবরণ গোপন রাখা হয়েছে। আনলক করে দেখুন।' : 'Details hidden on the lock screen. Unlock to see.', act: bn ? 'আনলক' : 'Unlock', go: '/', priv: true, prio: 'PRIVATE' })} />

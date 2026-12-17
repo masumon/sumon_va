@@ -221,13 +221,13 @@ export default function HomeScreen() {
     ? (bn ? 'দেখে নিচ্ছি…' : 'Checking…')
     : power === 'stopped' ? (bn ? 'সহকারী থামানো আছে' : 'Assistant stopped')
       : power === 'off' ? (bn ? 'সহকারী বন্ধ' : 'Assistant off')
-        : auto ? (bn ? 'Coexistence সচল • নিজে উত্তর' : 'Coexistence active • Auto reply')
-          : (bn ? 'Coexistence সচল • অনুমতিতে উত্তর' : 'Coexistence active • Approval');
+        : auto ? (bn ? 'সহকারী চালু • নিজে উত্তর দিচ্ছে' : 'Assistant on • Replying by itself')
+          : (bn ? 'সহকারী চালু • আপনার অনুমতিতে উত্তর' : 'Assistant on • Replies after your OK');
 
   const summary = !o
     ? (bn ? 'আপনার বার্তাগুলো দেখে নিচ্ছি…' : 'Checking your messages…')
     : bn
-      ? `আসসালামু আলাইকুম ${first ? `${first} ` : ''}ভাই! আজ WhatsApp-এ সহকারী ${n(sent)}টি উত্তর পাঠাইছে — ${n(decisions.length)}টি অনুমোদন বাকি, ${n(o.waiting)}টি বার্তার উত্তর বাকি এবং ${bizHome.data?.available ? `ABO-তে ${n(bizHome.data.pending_orders ?? 0)}টি অর্ডার চলমান।` : `${n(o.tasks_open)}টি কাজ চলমান।`}`
+      ? `আসসালামু আলাইকুম ${first ? `${first} ` : ''}ভাই! আজ WhatsApp-এ সহকারী ${n(sent)}টি উত্তর পাঠিয়েছে — ${n(decisions.length)}টি অনুমোদন বাকি, ${n(o.waiting)}টি বার্তার উত্তর বাকি এবং ${bizHome.data?.available ? `ABO-তে ${n(bizHome.data.pending_orders ?? 0)}টি অর্ডার চলমান।` : `${n(o.tasks_open)}টি কাজ চলমান।`}`
       : `${first ? `${first}, ` : ''}today the assistant sent ${sent} replies — ${decisions.length} approvals pending, ${o.waiting} waiting, ${o.tasks_open} open tasks.`;
 
   const { reload: reloadOverview } = overview;
@@ -268,14 +268,14 @@ export default function HomeScreen() {
   };
 
   const rail: PulseRailNode[] = [
-    { id: 'voice', label: 'Live Voice', icon: 'mic', grad: ['#10B981', '#F59E0B'], fg: '#34D399', onPress: () => setVoiceOpen(true) },
+    { id: 'voice', label: bn ? 'কথা বলুন' : 'Talk', icon: 'mic', grad: ['#10B981', '#F59E0B'], fg: '#34D399', onPress: () => setVoiceOpen(true) },
     { id: 'inbox', label: bn ? 'ইনবক্স' : 'Inbox', icon: 'whatsapp', grad: ['#10B981', '#34D399'], fg: '#34D399', pip: o?.waiting, onPress: () => go('/inbox') },
-    { id: 'abo', label: 'ABO Gold', icon: 'store', grad: ['#F59E0B', '#D97706'], fg: '#FBBF24', onPress: () => go('/shop') },
-    { id: 'alerts', label: 'P1–P5', icon: 'bell', grad: ['#F87171', '#F59E0B'], fg: '#F87171', pip: urgentTotal, onPress: () => go('/alerts') },
+    { id: 'abo', label: bn ? 'দোকান' : 'Shop', icon: 'store', grad: ['#F59E0B', '#D97706'], fg: '#FBBF24', onPress: () => go('/shop') },
+    { id: 'alerts', label: bn ? 'জরুরি' : 'Urgent', icon: 'bell', grad: ['#F87171', '#F59E0B'], fg: '#F87171', pip: urgentTotal, onPress: () => go('/alerts') },
     { id: 'contacts', label: bn ? 'সম্পর্ক' : 'Relations', icon: 'users', grad: ['#0E7490', '#38BDF8'], fg: '#7DD3FC', onPress: () => go('/profile') },
-    { id: 'tasks', label: bn ? 'ভল্ট' : 'Vault', icon: 'shield', grad: ['#0E7490', '#10B981'], fg: '#34D399', pip: o?.tasks_late, onPress: () => go('/tasks') },
-    { id: 'brain', label: 'Coex', icon: 'cpu', grad: ['#10B981', '#0E7490'], fg: '#34D399', onPress: () => go('/ai-audit') },
-    { id: 'tests', label: '500 QA', icon: 'list', grad: ['#F59E0B', '#38BDF8'], fg: '#FBBF24', onPress: () => go('/simulate') },
+    { id: 'tasks', label: bn ? 'কাজ' : 'Tasks', icon: 'shield', grad: ['#0E7490', '#10B981'], fg: '#34D399', pip: o?.tasks_late, onPress: () => go('/tasks') },
+    { id: 'brain', label: bn ? 'বুদ্ধি' : 'Brain', icon: 'cpu', grad: ['#10B981', '#0E7490'], fg: '#34D399', onPress: () => go('/ai-audit') },
+    { id: 'tests', label: bn ? 'পরীক্ষা' : 'Tests', icon: 'list', grad: ['#F59E0B', '#38BDF8'], fg: '#FBBF24', onPress: () => go('/simulate') },
   ];
 
   const p1First = o?.alerts_held?.items?.[0] ?? null;
@@ -301,7 +301,7 @@ export default function HomeScreen() {
       {urgentTotal > 0 ? (
         <GlassCard tone="danger" onPress={() => go('/alerts')} style={{ gap: 4 }}>
           <View style={s.secRow}>
-            <ContextBadge tone="danger" label={bn ? `P1 জরুরি অ্যালার্ট (${n(urgentTotal)})` : `P1 urgent (${urgentTotal})`} />
+            <ContextBadge tone="danger" label={bn ? `জরুরি খবর (${n(urgentTotal)})` : `Urgent (${urgentTotal})`} />
             <NocturneButton size="sm" variant="danger" label={bn ? 'সব দেখুন' : 'See all'} onPress={() => go('/alerts')} />
           </View>
           <Text numberOfLines={1} style={[s.cardTitle, { color: pal.textPrimary }]}>
@@ -320,7 +320,7 @@ export default function HomeScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              <ContextBadge tone="emerald" label={bn ? '✦ আজকের সিলেটি ব্রিফিং' : '✦ Daily Sylheti Briefing'} />
+              <ContextBadge tone="emerald" label={bn ? '✦ আজকের সারাংশ' : '✦ Today at a glance'} />
               <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'অবস্থা বদলান' : 'Change status'} onPress={() => setStatusOpen(true)}>
                 <ContextBadge tone="gold" label={`${nowLabel ?? (bn ? 'ফ্রি আছি' : 'Free')} ▾`} />
               </Pressable>
@@ -338,8 +338,8 @@ export default function HomeScreen() {
           <SvgCircleRing pct={handledPct} color="#34D399" size={68} />
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <NocturneButton size="sm" variant="primary" icon="mic" style={{ flex: 1 }} label={bn ? 'Live Voice চালু' : 'Start Live Voice'} onPress={() => setVoiceOpen(true)} />
-          <NocturneButton size="sm" variant="gold" style={{ flex: 1 }} label={bn ? '৫০০ Scenario' : '500 Scenarios'} onPress={() => go('/simulate')} />
+          <NocturneButton size="sm" variant="primary" icon="mic" style={{ flex: 1 }} label={bn ? 'কথা বলুন' : 'Talk to assistant'} onPress={() => setVoiceOpen(true)} />
+          <NocturneButton size="sm" variant="gold" style={{ flex: 1 }} label={bn ? 'সব কাজ দেখুন' : 'See tasks'} onPress={() => go('/tasks')} />
         </View>
       </HeroBento>
 
@@ -358,12 +358,12 @@ export default function HomeScreen() {
         <GlassCard tone="emerald" onPress={() => go('/inbox')} style={s.bentoTall}>
           <View style={s.secRow}>
             <SquareIconBox icon="whatsapp" tone="emerald" size={34} />
-            <ContextBadge tone="emerald" label="Coexistence" />
+            <ContextBadge tone="emerald" label={bn ? 'ব্যবসার নম্বর' : 'Business number'} />
           </View>
           <View style={{ marginVertical: 10 }}>
             <Text style={[s.bigNum, { color: pal.textPrimary }]}>{o ? n(o.waiting) : '…'}</Text>
-            <Text style={[s.cardTitle, { color: pal.textPrimary }]}>{bn ? 'উত্তর বাকি WhatsApp' : 'WhatsApp waiting'}</Text>
-            <Text style={[s.meta, { color: pal.textSecondary }]}>{waWatched ? (bn ? 'একই নম্বর • বার্তা শুনছে' : 'Same number • listening') : (bn ? 'অনুমতি বাকি' : 'Needs setup')}</Text>
+            <Text style={[s.cardTitle, { color: pal.textPrimary }]}>{bn ? 'উত্তর বাকি' : 'Waiting for reply'}</Text>
+            <Text style={[s.meta, { color: pal.textSecondary }]}>{waWatched ? (bn ? 'WhatsApp Business • চালু' : 'WhatsApp Business • on') : (bn ? 'চালু করা বাকি' : 'Not set up yet')}</Text>
           </View>
           <Text style={[s.link, { color: ctx.emerald.hi }]}>{bn ? 'ইনবক্স খুলুন →' : 'Open inbox →'}</Text>
         </GlassCard>
@@ -372,16 +372,16 @@ export default function HomeScreen() {
             <View style={{ flex: 1 }}>
               <Text style={[s.miniEye, { color: ctx.gold.hi }]}>{bn ? 'অনুমোদন বাকি' : 'Awaiting Approval'}</Text>
               <Text style={[s.miniNum, { color: pal.textPrimary }]}>{n(decisions.length)}</Text>
-              <Text style={[s.miniSub, { color: pal.textMuted }]}>{bn ? 'মালিকের সিদ্ধান্ত' : "Owner's decision"}</Text>
+              <Text style={[s.miniSub, { color: pal.textMuted }]}>{bn ? 'আপনার সিদ্ধান্ত লাগবে' : 'Needs your decision'}</Text>
             </View>
             <SquareIconBox icon="shield" tone="gold" size={34} />
           </GlassCard>
           <GlassCard tone="ocean" onPress={() => go('/tasks')} style={s.bentoMini}>
             <View style={{ flex: 1 }}>
-              <Text style={[s.miniEye, { color: ctx.ocean.hi }]}>{bn ? 'কাজ ও ভল্ট' : 'Tasks & Vault'}</Text>
+              <Text style={[s.miniEye, { color: ctx.ocean.hi }]}>{bn ? 'বাকি কাজ' : 'Open tasks'}</Text>
               <Text style={[s.miniNum, { color: pal.textPrimary }]}>{o ? n(o.tasks_open) : '…'}</Text>
               <Text style={[s.miniSub, { color: (o?.tasks_late ?? 0) > 0 ? ctx.danger.hi : pal.textMuted }]}>
-                {(o?.tasks_late ?? 0) > 0 ? (bn ? `${n(o!.tasks_late)}টি দেরি` : `${o!.tasks_late} late`) : (bn ? 'সোয়াইপ করে সম্পন্ন' : 'Swipe to finish')}
+                {(o?.tasks_late ?? 0) > 0 ? (bn ? `${n(o!.tasks_late)}টি দেরি` : `${o!.tasks_late} late`) : (bn ? 'সময়মতো চলছে' : 'On time')}
               </Text>
             </View>
             <SquareIconBox icon="check" tone="ocean" size={34} />
@@ -392,8 +392,8 @@ export default function HomeScreen() {
       {/* Context split donut — real contact counts */}
       <GlassCard style={{ gap: 8 }}>
         <SectionTitle
-          title={bn ? 'Context বিভাজন (সার্কেল চার্ট)' : 'Context split (circle chart)'}
-          right={<NocturneButton size="sm" variant="secondary" label={bn ? 'ABO চার্ট →' : 'ABO charts →'} onPress={() => go('/shop')} />}
+          title={bn ? 'কারা কথা বলছেন' : 'Who is talking'}
+          right={<NocturneButton size="sm" variant="secondary" label={bn ? 'দোকান →' : 'Shop →'} onPress={() => go('/shop')} />}
         />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
           <SvgMultiDonut
@@ -418,7 +418,7 @@ export default function HomeScreen() {
       {/* Owner approval queue */}
       <GlassCard style={{ gap: 8 }}>
         <SectionTitle
-          title={bn ? 'মালিকের অনুমোদন তালিকা' : 'Owner Approval Queue'}
+          title={bn ? 'আপনার অনুমতির অপেক্ষায়' : 'Waiting for your OK'}
           right={<ContextBadge tone="gold" label={bn ? `${n(decisions.length)} বাকি` : `${decisions.length} Pending`} />}
         />
         {decisions.length === 0 ? (

@@ -4,6 +4,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText as Text, AppTextInput as TextInput } from '../ui/AppText';
 import { AppIcon } from '../ui/AppIcon';
+import { fonts } from '../theme';
 import { useAppPreferences } from '../app/AppPreferences';
 import { va, VaError, type F0Result } from './api';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -14,8 +15,21 @@ import {
   voicePanelState, type AssistantVoice,
 } from './voiceSession';
 import {
-  cancelLiveListen, onAudioState, onVoiceLive, playAudioBase64, speakBriefing, startLiveListen, startVoiceInput, stopAudio, stopLiveListen,
+  cancelLiveListen, onAudioState, onVoiceLive, playAudioBase64, setSpeechVoice, speakBriefing, startLiveListen, startVoiceInput, stopAudio, stopLiveListen,
 } from '../../modules/va-bridge';
+
+// The server's Bangladeshi voice must never keep him waiting: at most this long, and after a failure the phone's own
+// voice is used straight away for a while (a free voice service can refuse the server for some time).
+const SERVER_VOICE_WAIT_MS = 6000;
+const SERVER_VOICE_REST_MS = 10 * 60 * 1000;
+let serverVoiceRestUntil = 0;
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('timeout')), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); });
+  });
+}
 
 /**
  * "কথা বলুন" — a one-to-one talk with the assistant, like with any voice assistant (owner 2026-12-17).
@@ -58,6 +72,9 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   const [step, setStep] = useState('');
   const [voice, setVoice] = useState<AssistantVoice>('female');
   const [level] = useState(() => new Animated.Value(0));
+  // Soft or far voice: the mic hears only a whisper for a while and no words come — say so kindly, keep listening.
+  const [quiet, setQuiet] = useState(false);
+  const loudAt = useRef(0);
   const scrollRef = useRef<ScrollView>(null);
   const alive = useRef(true);
   // One auto-listen per open (see voiceSession.ts). The ref survives re-renders and
@@ -92,15 +109,25 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     void readPref(db, PREF_TALK_VOICE).then((v) => { if (v === 'male' || v === 'female') setVoice(v); }).catch(() => {});
   }, [db]);
 
+  useEffect(() => { setSpeechVoice(voice); }, [voice]);
+
   // Real voice level and the words understood so far, straight from the phone's speech service.
   useEffect(() => onVoiceLive((ev) => {
     if (!alive.current) return;
     if (ev.type === 'level' && typeof ev.level === 'number') {
       Animated.timing(level, { toValue: ev.level, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+      const now = Date.now();
+      if (ev.level > 0.34) { loudAt.current = now; setQuiet(false); }
+      else if (now - loudAt.current > 3500) setQuiet(true);
     } else if (ev.type === 'partial' && typeof ev.text === 'string') {
       setLiveText(ev.text);
+      loudAt.current = Date.now();
+      setQuiet(false);
+    } else if (ev.type === 'ready') {
+      loudAt.current = Date.now();
     } else if (ev.type === 'end') {
       level.setValue(0);
+      setQuiet(false);
     }
   }), [level]);
 
@@ -122,7 +149,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   useEffect(() => {
     const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: !reduceMotion }), 60);
     return () => clearTimeout(t);
-  }, [turns, pending, reduceMotion, liveText]);
+  }, [turns, pending, reduceMotion, liveText, note]);
 
   const say = useCallback(async (raw: string) => {
     const text = spokenOf(raw);
@@ -131,14 +158,19 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     setStep(''); // the speaking panel itself says how to interrupt
     // 1) the Bangladeshi voice the owner chose (server, Edge neural voice)
     try {
-      const v = await va.voicePreview(text, voice);
+      if (Date.now() < serverVoiceRestUntil) throw new Error('resting');
+      const v = await withTimeout(va.voicePreview(text, voice), SERVER_VOICE_WAIT_MS);
       if (!alive.current) return;
+      if (!v?.audio_b64) serverVoiceRestUntil = Date.now() + SERVER_VOICE_REST_MS;
       if (v?.audio_b64) {
         const r = await playAudioBase64(v.audio_b64, v.mime || 'audio/mpeg');
         // armed only after this clip has started, so an older clip's "stopped" can never end this turn early
         if (r.ok) { playingServerVoice.current = true; return; } // afterSpeaking runs when the audio really ends (onAudioState)
       }
-    } catch { /* no internet / voice not made: the phone's own voice below */ }
+    } catch (e) {
+      // no internet / voice not made / too slow: the phone's own voice below, and skip the server voice for a while
+      if (!(e instanceof Error && e.message === 'resting')) serverVoiceRestUntil = Date.now() + SERVER_VOICE_REST_MS;
+    }
     if (!alive.current) return;
     // 2) the phone's own voice — it says when it starts, not when it ends, so the turn is held for about as long as the words take
     const ok = await speakBriefing(text, false);
@@ -247,8 +279,16 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     setStep('');
     const live = await canListenLive();
     if (!alive.current) return;
-    const v = live ? await startLiveListen(bn ? 'bn-BD' : 'en-US', 2600) : await startVoiceInput(bn ? 'bn-BD' : 'en-US');
+    const began = Date.now();
+    let v = live ? await startLiveListen(bn ? 'bn-BD' : 'en-US', 2600) : await startVoiceInput(bn ? 'bn-BD' : 'en-US');
     if (!alive.current) return;
+    // Right after the permission pop-up (or a busy speech service) the first start can fail at once: try once more.
+    if (live && !v.ok && !v.text && Date.now() - began < 1500 && v.error !== 'cancelled' && v.error !== 'no_permission' && v.error !== 'no_service') {
+      await new Promise((r) => setTimeout(r, 500));
+      if (!alive.current) return;
+      v = await startLiveListen(bn ? 'bn-BD' : 'en-US', 2600);
+      if (!alive.current) return;
+    }
     if (live && !v.ok && (v.error === 'no_service' || v.error === 'no_permission')) {
       liveMode.current = false; // this phone cannot listen inside the app: use the pop-up from now on
       setState('idle');
@@ -330,72 +370,80 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   }, [db, voice]);
 
   const basePanel = voicePanelState(state, bn);
-  const panel = step && state !== 'listening' ? { ...basePanel, hint: step } : basePanel;
-  const panelIcon = state === 'listening' ? 'ear-hearing' : state === 'thinking' ? 'brain' : state === 'speaking' ? 'volume-high' : 'microphone-outline';
+  const panel = state === 'listening' && quiet && !liveText
+    ? { ...basePanel, hint: bn ? 'আওয়াজ খুব আস্তে আসছে — ফোনটা একটু কাছে এনে বলুন' : 'Your voice is very soft — bring the phone a little closer' }
+    : step && state !== 'listening' ? { ...basePanel, hint: step } : basePanel;
+  const tone = state === 'speaking' ? N.gold : state === 'thinking' ? N.ocean : N.emerald;
+  const chipsDisabled = state === 'thinking' || state === 'listening' || state === 'speaking';
+  const sendTyped = () => { const t = draftText.trim(); if (t) { talkOn.current = false; setDraftText(''); setTyping(false); void ask(t); } };
+  const micLabel = state === 'speaking' ? (bn ? 'থামান, আমি বলি' : 'Stop, let me talk')
+    : state === 'listening' ? (bn ? 'বলা শেষ' : 'Done')
+      : state === 'thinking' ? (bn ? 'কাজ করছি…' : 'Working…') : (bn ? 'কথা বলুন' : 'Talk');
 
   return (
     <Modal visible={visible} animationType={reduceMotion ? 'none' : 'slide'} statusBarTranslucent onRequestClose={end}>
-      <LinearGradient colors={['#07503C', '#04271E']} start={{ x: 0, y: 0 }} end={{ x: 0.4, y: 1 }} style={styles.fill}>
+      <LinearGradient colors={[N.bg1, N.bg2, N.bg3]} start={{ x: 0, y: 0 }} end={{ x: 0.3, y: 1 }} style={styles.fill}>
         <KeyboardAvoidingView
-          style={[styles.fill, { paddingTop: insets.top + 16, paddingBottom: insets.bottom + 16, paddingLeft: insets.left + 18, paddingRight: insets.right + 18 }]}
+          style={[styles.fill, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 16, paddingRight: insets.right + 16 }]}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={styles.top}>
-            <View style={styles.pill}>
-              <Text style={styles.pillText}>{voiceListenPill(bn)}</Text>
+          {/* top bar: what this is · the voice · close */}
+          <View style={styles.topBar}>
+            <View style={styles.liveBadge}>
+              <View style={[styles.liveDot, { backgroundColor: state === 'idle' ? N.muted : tone }]} />
+              <Text style={styles.liveBadgeText} numberOfLines={1}>{bn ? 'Live Voice · SUMONIX AI' : 'Live Voice · SUMONIX AI'}</Text>
             </View>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={bn ? `কণ্ঠ বদলান — এখন ${voiceLabel(voice, true)}` : `Change voice — now ${voiceLabel(voice, false)}`}
               onPress={switchVoice}
-              style={({ pressed }) => [styles.voiceTile, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.glassPill, pressed && styles.pressed]}
             >
-              <AppIcon name={voice === 'female' ? 'face-woman-outline' : 'face-man-outline'} size={20} color="#FFFFFF" />
-              <Text style={styles.voiceTileText}>{voiceLabel(voice, bn)}</Text>
+              <AppIcon name={voice === 'female' ? 'face-woman-outline' : 'face-man-outline'} size={18} color={N.text} />
+              <Text style={styles.glassPillText}>{voiceLabel(voice, bn)}</Text>
             </Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'কথা শেষ করুন' : 'End'} onPress={end} style={({ pressed }) => [styles.closeTile, pressed && styles.pressed]}>
-              <AppIcon name="close" size={23} color="#FFFFFF" />
+            <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'কথা শেষ করুন' : 'End'} onPress={end} style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}>
+              <AppIcon name="close" size={22} color={N.text} />
             </Pressable>
           </View>
 
-          <Orb active={state === 'listening' || state === 'speaking'} live={state === 'listening'} level={level} reduceMotion={reduceMotion} lime={design.lime} limeInk={design.limeInk} icon={panelIcon} />
-          <Text style={styles.name}>SUMONIX AI</Text>
-          {/* অবস্থা এক নজরে: বড় করে শুনছি/ভাবছি/বলছি, নিচে এখন কী করতে হবে। */}
-          <View style={[styles.stateBanner, state !== 'idle' && styles.stateBannerActive]} accessibilityLiveRegion="polite">
-            <View style={[styles.stateDot, { backgroundColor: state === 'idle' ? 'rgba(255,255,255,0.45)' : design.lime }]} />
-            <Text style={styles.stateTitle}>{panel.title}</Text>
-            <Text style={styles.stateHint}>{panel.hint}</Text>
+          {/* the orb: follows his voice while listening, breathes while speaking */}
+          <View style={styles.stage}>
+            <Orb state={state} level={level} reduceMotion={reduceMotion} />
+            <Text style={styles.stateTitle} accessibilityLiveRegion="polite">{panel.title}</Text>
+            <Text style={[styles.stateHint, state === 'listening' && quiet && !liveText && { color: N.gold }]} numberOfLines={2}>{panel.hint}</Text>
           </View>
-          <Waveform active={state !== 'idle'} live={state === 'listening'} level={level} reduceMotion={reduceMotion} lime={design.lime} />
 
           <ScrollView
             ref={scrollRef}
             style={styles.transcript}
-            contentContainerStyle={{ paddingVertical: 8 }}
+            contentContainerStyle={styles.transcriptInner}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
-            {turns.length === 0 ? (
+            {turns.length === 0 && !liveText ? (
               <View style={[styles.bubble, styles.bubbleAi]}>
-                <Text style={styles.bubbleWho}>{bn ? 'সহকারী' : 'Assistant'}</Text>
-                <Text style={styles.bubbleTextAi}>
-                  {bn
-                    ? 'আসসালামু আলাইকুম। বলুন — আজকের জরুরি, কে অপেক্ষা করছে, বা আপনার কাজের কথা জিজ্ঞেস করুন।'
-                    : 'Assalamu alaikum. Please speak — ask about what is urgent, who is waiting, or your tasks.'}
+                <Text style={styles.bubbleText}>
+                  {bn ? 'আসসালামু আলাইকুম সুমন ভাই। বলুন — আজকের জরুরি, কে অপেক্ষা করছে, বা কোনো কাজের কথা।' : 'Assalamu alaikum. Ask me what is urgent, who is waiting, or about any task.'}
                 </Text>
               </View>
             ) : turns.map((t, i) => (
-              <View key={i} style={[styles.bubble, t.who === 'me' ? styles.bubbleMe : styles.bubbleAi]}>
-                <Text style={[styles.bubbleWho, t.who === 'me' && { color: design.limeInk }]}>{t.who === 'me' ? (bn ? 'আপনি' : 'You') : (bn ? 'সহকারী' : 'Assistant')}</Text>
-                <Text style={t.who === 'me' ? [styles.bubbleTextMe, { color: design.limeInk }] : styles.bubbleTextAi}>{t.text}</Text>
-              </View>
+              t.who === 'me' ? (
+                <LinearGradient key={i} colors={['rgba(14,58,77,0.9)', 'rgba(16,185,129,0.45)']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.bubble, styles.bubbleMe]}>
+                  <Text style={styles.bubbleText}>{t.text}</Text>
+                </LinearGradient>
+              ) : (
+                <View key={i} style={[styles.bubble, styles.bubbleAi]}>
+                  <Text style={styles.bubbleText}>{t.text}</Text>
+                </View>
+              )
             ))}
 
             {state === 'listening' && liveText ? (
-              // his words while he is still speaking — the same as a typed message, only live
+              // his words while he is still speaking
               <View style={[styles.bubble, styles.bubbleMe, styles.bubbleLive]} accessibilityLiveRegion="polite">
-                <Text style={[styles.bubbleWho, { color: design.limeInk }]}>{bn ? 'আপনি · বলছেন…' : 'You · speaking…'}</Text>
-                <Text style={[styles.bubbleTextMe, { color: design.limeInk }]}>{liveText}</Text>
+                <Text style={styles.bubbleText}>{liveText}</Text>
+                <Text style={styles.liveTag}>{bn ? 'বলছেন…' : 'speaking…'}</Text>
               </View>
             ) : null}
 
@@ -407,21 +455,23 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
                 onPress={() => void ask(`${asked} #${c.contact_id}`)}
                 style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
               >
+                <AppIcon name="account-outline" size={18} color={N.emerald} />
                 <Text style={styles.choiceText}>{c.label}</Text>
               </Pressable>
             ))}
 
             {pending?.draft ? (
-              <View style={[styles.bubble, styles.bubbleAi, styles.draftBox]}>
-                <Text style={styles.bubbleWho}>{bn ? 'পাঠানোর আগে দেখে নিন' : 'Check before sending'}</Text>
-                <Text style={styles.bubbleTextAi}>{bn ? `কাকে: ${pending.draft.to}` : `To: ${pending.draft.to}`}</Text>
-                <Text style={[styles.bubbleTextAi, { marginTop: 4 }]}>{pending.draft.body}</Text>
+              <View style={styles.draftCard}>
+                <Text style={styles.draftEyebrow}>{bn ? 'পাঠানোর আগে দেখে নিন' : 'Check before sending'}</Text>
+                <Text style={styles.draftTo}>{bn ? `কাকে: ${pending.draft.to}` : `To: ${pending.draft.to}`}</Text>
+                <Text style={styles.bubbleText}>{pending.draft.body}</Text>
                 {pending.draft.warnings.map((w, i) => (
-                  <Text key={i} style={[styles.bubbleTextAi, { marginTop: 4, color: '#F2D98C' }]}>{w}</Text>
+                  <Text key={i} style={styles.draftWarn}>{w}</Text>
                 ))}
                 <View style={styles.draftRow}>
-                  <Pressable accessibilityRole="button" onPress={() => void decideDraft(true)} style={({ pressed }) => [styles.draftSend, { backgroundColor: design.lime }, pressed && styles.pressed]}>
-                    <Text style={[styles.draftSendText, { color: design.limeInk }]}>{bn ? 'পাঠান' : 'Send'}</Text>
+                  <Pressable accessibilityRole="button" onPress={() => void decideDraft(true)} style={({ pressed }) => [styles.draftSend, pressed && styles.pressed]}>
+                    <AppIcon name="send" size={18} color="#04120C" />
+                    <Text style={styles.draftSendText}>{bn ? 'পাঠান' : 'Send'}</Text>
                   </Pressable>
                   <Pressable accessibilityRole="button" onPress={() => void decideDraft(false)} style={({ pressed }) => [styles.draftSkip, pressed && styles.pressed]}>
                     <Text style={styles.draftSkipText}>{bn ? 'পাঠাবেন না' : 'Do not send'}</Text>
@@ -429,243 +479,251 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
                 </View>
               </View>
             ) : null}
-            {note ? <Text accessibilityLiveRegion="polite" style={styles.note}>{note}</Text> : null}
+            {note ? (
+              <View style={styles.noteBox} accessibilityLiveRegion="polite">
+                <AppIcon name="information-outline" size={18} color={N.gold} />
+                <Text style={styles.noteText}>{note}</Text>
+              </View>
+            ) : null}
           </ScrollView>
 
-          <View style={styles.chips}>
-            {(bn ? SUGGESTIONS_BN : SUGGESTIONS_EN).map((c) => {
-              const chipsDisabled = state === 'thinking' || state === 'listening' || state === 'speaking';
-              return (
-              <Pressable
-                key={c}
-                accessibilityRole="button"
-                accessibilityLabel={c}
-                accessibilityState={{ disabled: chipsDisabled }}
-                disabled={chipsDisabled}
-                onPress={() => void ask(c)}
-                style={({ pressed }) => [styles.chip, chipsDisabled && { opacity: 0.5 }, pressed && styles.pressed]}
-              >
-                <Text style={styles.chipText}>{c}</Text>
-              </Pressable>
-              );
-            })}
-          </View>
-
           {typing ? (
-            <View style={styles.typingRow}>
+            <View style={styles.composer}>
               <TextInput
                 value={draftText}
                 onChangeText={setDraftText}
                 autoFocus
-                placeholder={bn ? 'এখানে লিখুন…' : 'Type here…'}
-                placeholderTextColor="#94A3B8"
+                placeholder={bn ? 'লিখে বলুন…' : 'Type here…'}
+                placeholderTextColor={N.muted}
                 returnKeyType="send"
-                onSubmitEditing={() => { const t = draftText.trim(); if (t) { talkOn.current = false; setDraftText(''); setTyping(false); void ask(t); } }}
+                onSubmitEditing={sendTyped}
                 accessibilityLabel={bn ? 'লিখে বলুন' : 'Type your message'}
-                style={styles.typingInput}
+                style={styles.composerInput}
               />
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={bn ? 'পাঠান' : 'Send'}
                 accessibilityState={{ disabled: !draftText.trim() }}
                 disabled={!draftText.trim()}
-                onPress={() => { const t = draftText.trim(); if (t) { talkOn.current = false; setDraftText(''); setTyping(false); void ask(t); } }}
-                style={({ pressed }) => [styles.typingSend, { backgroundColor: design.lime }, !draftText.trim() && { opacity: 0.5 }, pressed && styles.pressed]}
+                onPress={sendTyped}
+                style={({ pressed }) => [styles.composerSend, !draftText.trim() && { opacity: 0.45 }, pressed && styles.pressed]}
               >
-                <AppIcon name="send" size={20} color={design.limeInk} />
+                <AppIcon name="send" size={20} color="#04120C" />
               </Pressable>
             </View>
-          ) : null}
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chipRowInner} keyboardShouldPersistTaps="handled">
+              {(bn ? SUGGESTIONS_BN : SUGGESTIONS_EN).map((c) => (
+                <Pressable
+                  key={c}
+                  accessibilityRole="button"
+                  accessibilityLabel={c}
+                  accessibilityState={{ disabled: chipsDisabled }}
+                  disabled={chipsDisabled}
+                  onPress={() => void ask(c)}
+                  style={({ pressed }) => [styles.chip, chipsDisabled && { opacity: 0.45 }, pressed && styles.pressed]}
+                >
+                  <Text style={styles.chipText}>{c}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
 
+          {/* controls: type · TALK · sound · end — one row, the mic is the one main action */}
           <View style={styles.controls}>
-            <ControlButton
-              icon={state === 'speaking' ? 'stop' : state === 'listening' ? 'check' : 'microphone'}
-              label={state === 'speaking' ? (bn ? 'থামান, আমি বলি' : 'Stop, let me talk') : state === 'listening' ? (bn ? 'বলা শেষ' : 'Done') : state === 'thinking' ? (bn ? 'কাজ করছি…' : 'Working') : (bn ? 'চাপুন, তারপর বলুন' : 'Tap, then speak')}
-              big
-              on={state === 'idle' || state === 'listening'}
-              // While the server works the mic does nothing — shown as unavailable, never a live-looking dead button.
-              disabled={state === 'thinking'}
-              lime={design.lime}
-              limeInk={design.limeInk}
-              onPress={() => void listen()}
+            <RoundButton
+              icon="keyboard-outline"
+              label={bn ? 'লিখুন' : 'Type'}
+              on={typing}
+              onPress={() => { if (stateRef.current === 'listening') { talkOn.current = false; cancelLiveListen(); } setTyping((v) => !v); }}
             />
-            <ControlButton
+            <RoundButton
               icon={speaker ? 'volume-high' : 'volume-off'}
               label={speaker ? (bn ? 'শব্দ' : 'Sound') : (bn ? 'নিঃশব্দ' : 'Muted')}
               on={speaker}
-              lime={design.lime}
-              limeInk={design.limeInk}
               onPress={() => { if (speaker) { playingServerVoice.current = false; stopAudio(); if (stateRef.current === 'speaking') { talkOn.current = false; setState('idle'); setStep(''); } } setSpeaker((v) => !v); }}
             />
-            <ControlButton
-              icon="keyboard-outline"
-              label={bn ? 'লিখে বলুন' : 'Type'}
-              on={typing}
-              lime={design.lime}
-              limeInk={design.limeInk}
-              onPress={() => { if (stateRef.current === 'listening') { talkOn.current = false; cancelLiveListen(); } setTyping((v) => !v); }}
-            />
-            <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'শেষ করুন' : 'End'} onPress={end} style={({ pressed }) => [styles.control, styles.controlEnd, pressed && styles.pressed]}>
-              <AppIcon name="phone-hangup" size={25} color="#FFFFFF" />
-              <Text style={styles.controlText}>{bn ? 'শেষ করুন' : 'End'}</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={micLabel}
+              accessibilityState={{ disabled: state === 'thinking' }}
+              disabled={state === 'thinking'}
+              onPress={() => void listen()}
+              style={({ pressed }) => [styles.micWrap, state === 'thinking' && { opacity: 0.6 }, pressed && styles.pressed]}
+            >
+              <LinearGradient
+                colors={state === 'speaking' ? [N.gold, '#D97706'] : state === 'listening' ? ['#34D399', '#0E7490'] : [N.emerald, '#0E7490']}
+                start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                style={styles.mic}
+              >
+                <AppIcon name={state === 'speaking' ? 'stop' : state === 'listening' ? 'check' : 'microphone'} size={34} color="#FFFFFF" />
+              </LinearGradient>
+              <Text style={styles.micLabel} numberOfLines={1}>{micLabel}</Text>
             </Pressable>
+            <RoundButton icon="phone-hangup" label={bn ? 'শেষ' : 'End'} danger onPress={end} />
           </View>
-          <Text style={styles.footNote}>
-            {voiceListenHint(bn)}
-          </Text>
-          <Text style={styles.footNote}>
-            {bn ? 'Voice, Text ও History একই Context-এ যুক্ত। এটি অ্যাপের Live Voice Interface — WhatsApp Call নয়।' : 'Voice, text and history share one context. This is the app’s Live Voice — not a WhatsApp call.'}
-          </Text>
+          <Text style={styles.footNote}>{voiceListenHint(bn)}</Text>
         </KeyboardAvoidingView>
       </LinearGradient>
     </Modal>
   );
 }
 
-function ControlButton({ icon, label, on, big = false, disabled = false, lime, limeInk, onPress }: {
-  icon: 'microphone' | 'stop' | 'check' | 'volume-high' | 'volume-off' | 'keyboard-outline';
-  label: string; on: boolean; big?: boolean; disabled?: boolean; lime: string; limeInk: string; onPress: () => void;
+// Nocturne tokens (sumonix-ai-app-final.html): this screen is a call-like space, so it is always the dark canvas.
+const N = {
+  bg1: '#060B14', bg2: '#0A1522', bg3: '#07191A',
+  glass: 'rgba(17, 27, 41, 0.62)', glassDeep: 'rgba(9, 16, 28, 0.84)', border: 'rgba(148, 163, 184, 0.20)',
+  text: '#F8FAFC', soft: '#CBD5E1', muted: '#94A3B8',
+  emerald: '#10B981', emeraldHi: '#34D399', ocean: '#38BDF8', gold: '#F59E0B', danger: '#F87171',
+} as const;
+
+function RoundButton({ icon, label, on = false, danger = false, onPress }: {
+  icon: 'keyboard-outline' | 'volume-high' | 'volume-off' | 'phone-hangup'; label: string; on?: boolean; danger?: boolean; onPress: () => void;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected: on, disabled }}
+      accessibilityState={{ selected: on }}
       accessibilityLabel={label}
-      disabled={disabled}
       onPress={onPress}
-      style={({ pressed }) => [styles.control, big && styles.controlBig, on && { backgroundColor: lime, borderColor: lime }, disabled && { opacity: 0.55 }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.roundWrap, pressed && styles.pressed]}
     >
-      <AppIcon name={icon} size={big ? 34 : 25} color={on ? limeInk : '#FFFFFF'} />
-      <Text numberOfLines={2} style={[styles.controlText, big && styles.controlTextBig, on && { color: limeInk }]}>{label}</Text>
+      <View style={[styles.round, on && styles.roundOn, danger && styles.roundDanger]}>
+        <AppIcon name={icon} size={24} color={danger ? '#FFFFFF' : on ? N.emeraldHi : N.text} />
+      </View>
+      <Text style={styles.roundLabel} numberOfLines={1}>{label}</Text>
     </Pressable>
   );
 }
 
-function Orb({ active, live, level, reduceMotion, lime, limeInk, icon }: {
-  active: boolean; live: boolean; level: Animated.Value; reduceMotion: boolean; lime: string; limeInk: string; icon: 'ear-hearing' | 'brain' | 'volume-high' | 'microphone-outline';
-}) {
+/** The design's orb (emerald → ocean → gold glow) with five white voice bars inside. */
+function Orb({ state, level, reduceMotion }: { state: 'idle' | 'listening' | 'thinking' | 'speaking'; level: Animated.Value; reduceMotion: boolean }) {
   const [pulse] = useState(() => new Animated.Value(0));
+  const [bars] = useState(() => Array.from({ length: 5 }, () => new Animated.Value(0.35)));
+  const live = state === 'listening';
+  const moving = state === 'speaking' || state === 'thinking';
   useEffect(() => {
-    if (!active || live || reduceMotion) { pulse.setValue(0); return undefined; } // while listening the rings follow his real voice instead
-    const loop = Animated.loop(
-      Animated.timing(pulse, { toValue: 1, duration: 1600, easing: Easing.out(Easing.ease), useNativeDriver: true }),
-    );
+    if (reduceMotion || state === 'idle') { pulse.setValue(0); return undefined; }
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(pulse, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      Animated.timing(pulse, { toValue: 0, duration: 1400, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+    ]));
     loop.start();
     return () => loop.stop();
-  }, [active, live, pulse, reduceMotion]);
-  const voiceRing = (k: number) => ({
-    opacity: level.interpolate({ inputRange: [0, 1], outputRange: [0.25, 0.9] }),
-    transform: [{ scale: level.interpolate({ inputRange: [0, 1], outputRange: [0.9, 0.9 + k] }) }],
-  });
-  const ring = (offset: number) => ({
-    opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.85, 0] }),
-    transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.86 + offset, 1.14 + offset] }) }],
-  });
-  return (
-    <View style={styles.orbWrap} accessible={false} importantForAccessibility="no-hide-descendants">
-      <Animated.View style={[styles.ring, live && !reduceMotion ? voiceRing(0.32) : ring(0)]} />
-      <Animated.View style={[styles.ring, styles.ringInner, live && !reduceMotion ? voiceRing(0.2) : ring(-0.08)]} />
-      <Animated.View style={[styles.orb, { backgroundColor: lime }, live && !reduceMotion ? { transform: [{ scale: level.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] } : null]}>
-        <AppIcon name={icon} size={52} color={limeInk} />
-      </Animated.View>
-    </View>
-  );
-}
-
-// fixed per-bar heights so the live bars look like a voice, not a flat block
-const BAR_SHAPE = Array.from({ length: 28 }, (_, i) => 0.45 + 0.55 * Math.abs(Math.sin(i * 1.7)));
-
-function Waveform({ active, live, level, reduceMotion, lime }: { active: boolean; live: boolean; level: Animated.Value; reduceMotion: boolean; lime: string }) {
-  const [bars] = useState(() => Array.from({ length: 28 }, () => new Animated.Value(0.3)));
+  }, [pulse, reduceMotion, state]);
   useEffect(() => {
-    if (!active || live || reduceMotion) {
-      bars.forEach((b) => b.setValue(0.3));
-      return undefined;
-    }
-    const loops = bars.map((b, i) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.delay(i * 45),
-          Animated.timing(b, { toValue: 1, duration: 450, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-          Animated.timing(b, { toValue: 0.22, duration: 450, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-        ]),
-      ),
-    );
+    if (reduceMotion || !moving) { bars.forEach((b) => b.setValue(0.35)); return undefined; }
+    const loops = bars.map((b, i) => Animated.loop(Animated.sequence([
+      Animated.delay(i * 120),
+      Animated.timing(b, { toValue: state === 'thinking' ? 0.6 : 1, duration: state === 'thinking' ? 600 : 420, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+      Animated.timing(b, { toValue: 0.3, duration: state === 'thinking' ? 600 : 420, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+    ])));
     loops.forEach((l) => l.start());
     return () => loops.forEach((l) => l.stop());
-  }, [active, live, bars, reduceMotion]);
+  }, [bars, moving, reduceMotion, state]);
+  const ringScale = live && !reduceMotion
+    ? level.interpolate({ inputRange: [0, 1], outputRange: [1, 1.35] })
+    : pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] });
+  const ringOpacity = live && !reduceMotion
+    ? level.interpolate({ inputRange: [0, 1], outputRange: [0.25, 0.75] })
+    : pulse.interpolate({ inputRange: [0, 1], outputRange: [state === 'idle' ? 0.18 : 0.35, state === 'idle' ? 0.18 : 0.1] });
+  const SHAPE = [0.55, 0.85, 1, 0.8, 0.6];
   return (
-    <View style={styles.wave} accessible={false} importantForAccessibility="no-hide-descendants">
-      {bars.map((b, i) => (
-        <Animated.View
-          key={i}
-          style={[styles.waveBar, { backgroundColor: lime, opacity: active ? 1 : 0.45, transform: [{ scaleY: live && !reduceMotion ? level.interpolate({ inputRange: [0, 1], outputRange: [0.18, BAR_SHAPE[i] ?? 1] }) : b }] }]}
-        />
-      ))}
+    <View style={styles.orbWrap} accessible={false} importantForAccessibility="no-hide-descendants">
+      <Animated.View style={[styles.orbRing, { opacity: ringOpacity, transform: [{ scale: ringScale }] }]} />
+      <LinearGradient colors={['#34D399', '#0E7490', '#F59E0B']} locations={[0, 0.55, 1]} start={{ x: 0.2, y: 0.15 }} end={{ x: 0.95, y: 1 }} style={styles.orb}>
+        <View style={styles.orbShine} />
+        <View style={styles.bars}>
+          {bars.map((b, i) => (
+            <Animated.View
+              key={i}
+              style={[styles.bar, {
+                transform: [{ scaleY: live && !reduceMotion ? level.interpolate({ inputRange: [0, 1], outputRange: [0.25, SHAPE[i] ?? 1] }) : b }],
+              }]}
+            />
+          ))}
+        </View>
+      </LinearGradient>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  pill: { flex: 1, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', borderRadius: 999, paddingVertical: 8, paddingHorizontal: 12 },
-  pillText: { color: '#DFF2E4', fontSize: 12.5, fontWeight: '700' },
-  voiceTile: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 48, paddingHorizontal: 12, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.13)' },
-  voiceTileText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' },
-  bubbleLive: { opacity: 0.85, borderStyle: 'dashed', borderWidth: 1, borderColor: 'rgba(255,255,255,0.35)' },
-  closeTile: { width: 48, height: 48, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.13)', alignItems: 'center', justifyContent: 'center' },
-  pressed: { opacity: 0.72 },
-  orbWrap: { width: 154, height: 154, marginTop: 18, marginBottom: 8, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', flexShrink: 1 },
-  ring: { position: 'absolute', width: 154, height: 154, borderRadius: 77, borderWidth: 2, borderColor: 'rgba(200,241,105,0.35)' },
-  ringInner: { width: 122, height: 122, borderRadius: 61, borderColor: 'rgba(200,241,105,0.22)' },
+  pressed: { opacity: 0.75 },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  liveBadge: {
+    flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, paddingHorizontal: 14, borderRadius: 999,
+    backgroundColor: 'rgba(16, 185, 129, 0.14)', borderWidth: 1, borderColor: 'rgba(16, 185, 129, 0.38)',
+  },
+  liveDot: { width: 9, height: 9, borderRadius: 5 },
+  liveBadgeText: { color: N.emeraldHi, fontSize: 13, fontFamily: fonts.bold, flexShrink: 1 },
+  glassPill: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, height: 44, paddingHorizontal: 12, borderRadius: 999,
+    backgroundColor: N.glass, borderWidth: 1, borderColor: N.border,
+  },
+  glassPillText: { color: N.text, fontSize: 12.5, fontFamily: fonts.semibold },
+  iconBtn: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: N.glass, borderWidth: 1, borderColor: N.border },
+  stage: { alignItems: 'center', paddingTop: 18, paddingBottom: 8 },
+  orbWrap: { width: 168, height: 168, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
+  orbRing: { position: 'absolute', width: 150, height: 150, borderRadius: 75, borderWidth: 2, borderColor: N.emeraldHi, backgroundColor: 'rgba(16, 185, 129, 0.10)' },
   orb: {
-    width: 112, height: 112, borderRadius: 56, alignItems: 'center', justifyContent: 'center',
-    shadowColor: '#000000', shadowOpacity: 0.32, shadowRadius: 22, shadowOffset: { width: 0, height: 12 }, elevation: 10,
+    width: 118, height: 118, borderRadius: 59, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+    shadowColor: N.emerald, shadowOpacity: 0.6, shadowRadius: 26, shadowOffset: { width: 0, height: 0 }, elevation: 14,
   },
-  name: { color: '#FFFFFF', textAlign: 'center', fontSize: 24, fontWeight: '800' },
-  stateBanner: {
-    alignSelf: 'center', flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center',
-    gap: 8, marginTop: 10, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 999,
-    backgroundColor: 'rgba(255,255,255,0.10)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', maxWidth: '100%',
+  orbShine: { position: 'absolute', top: 10, left: 18, width: 52, height: 30, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.22)' },
+  bars: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 40 },
+  bar: { width: 5, height: 36, borderRadius: 3, backgroundColor: '#FFFFFF' },
+  stateTitle: { color: N.text, fontSize: 21, lineHeight: 30, fontFamily: fonts.displayBold, textAlign: 'center' },
+  stateHint: { color: N.soft, fontSize: 13.5, lineHeight: 20, fontFamily: fonts.medium, textAlign: 'center', marginTop: 2, maxWidth: 320 },
+  transcript: { flex: 1, minHeight: 80 },
+  transcriptInner: { paddingVertical: 10, gap: 9 },
+  bubble: { maxWidth: '88%', paddingVertical: 10, paddingHorizontal: 13, borderRadius: 18 },
+  bubbleAi: { alignSelf: 'flex-start', backgroundColor: N.glass, borderWidth: 1, borderColor: N.border, borderTopLeftRadius: 5 },
+  bubbleMe: { alignSelf: 'flex-end', borderBottomRightRadius: 5, borderWidth: 1, borderColor: 'rgba(56, 189, 248, 0.34)', overflow: 'hidden' },
+  bubbleLive: { backgroundColor: 'rgba(14, 58, 77, 0.55)', borderStyle: 'dashed' },
+  bubbleText: { color: N.text, fontSize: 15, lineHeight: 23, fontFamily: fonts.regular },
+  liveTag: { color: N.emeraldHi, fontSize: 11, fontFamily: fonts.bold, marginTop: 3, textAlign: 'right' },
+  choice: {
+    alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingHorizontal: 14, borderRadius: 14,
+    backgroundColor: 'rgba(16, 185, 129, 0.12)', borderWidth: 1, borderColor: 'rgba(16, 185, 129, 0.38)',
   },
-  stateBannerActive: { backgroundColor: 'rgba(200,241,105,0.16)', borderColor: 'rgba(200,241,105,0.45)' },
-  stateDot: { width: 10, height: 10, borderRadius: 5 },
-  stateTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '800' },
-  stateHint: { color: '#CBD5E1', fontSize: 13.5, fontWeight: '600' },
-  wave: { height: 42, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, marginVertical: 6 },
-  waveBar: { width: 5, height: 36, borderRadius: 3 },
-  transcript: { flex: 1, minHeight: 92 },
-  bubble: { maxWidth: '86%', paddingVertical: 12, paddingHorizontal: 14, borderRadius: 22, marginVertical: 4 },
-  bubbleMe: { backgroundColor: '#10B981', alignSelf: 'flex-end', borderBottomRightRadius: 7 },
-  bubbleAi: { backgroundColor: 'rgba(255,255,255,0.13)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', alignSelf: 'flex-start', borderBottomLeftRadius: 7 },
-  bubbleWho: { color: '#FFFFFF', opacity: 0.72, fontSize: 11.5, fontWeight: '800', marginBottom: 3 },
-  bubbleTextAi: { color: '#FFFFFF', fontSize: 15.5, lineHeight: 24 },
-  bubbleTextMe: { fontSize: 15.5, lineHeight: 24 },
-  choice: { alignSelf: 'flex-start', minHeight: 48, justifyContent: 'center', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.16)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', paddingHorizontal: 16, marginVertical: 4 },
-  choiceText: { color: '#FFFFFF', fontSize: 14.5, fontWeight: '700' },
-  draftBox: { maxWidth: '100%', alignSelf: 'stretch' },
-  draftRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
-  draftSend: { flex: 1, minHeight: 52, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  draftSendText: { fontSize: 15.5, fontWeight: '800' },
-  draftSkip: { flex: 1, minHeight: 52, borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.14)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', alignItems: 'center', justifyContent: 'center' },
-  draftSkipText: { color: '#FFFFFF', fontSize: 15.5, fontWeight: '800' },
-  note: { color: '#F2D98C', fontSize: 14, lineHeight: 21, marginVertical: 6 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 10 },
-  chip: { minHeight: 48, justifyContent: 'center', borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.13)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.18)', paddingHorizontal: 15, maxWidth: '100%', flexShrink: 1 },
-  chipText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '700', textAlign: 'center' },
-  typingRow: { flexDirection: 'row', gap: 8, marginBottom: 12, alignItems: 'center' },
-  typingInput: { flex: 1, minWidth: 0, minHeight: 54, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)', backgroundColor: 'rgba(255,255,255,0.13)', color: '#FFFFFF', paddingHorizontal: 17, fontSize: 16 },
-  typingSend: { width: 54, height: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
-  controls: { flexDirection: 'row', gap: 10 },
-  control: {
-    flex: 1, minHeight: 76, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.12)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 9, paddingHorizontal: 4,
+  choiceText: { color: N.text, fontSize: 14, fontFamily: fonts.semibold },
+  draftCard: { alignSelf: 'stretch', padding: 14, borderRadius: 18, backgroundColor: N.glassDeep, borderWidth: 1, borderColor: 'rgba(245, 158, 11, 0.38)', gap: 4 },
+  draftEyebrow: { color: N.gold, fontSize: 12, fontFamily: fonts.bold },
+  draftTo: { color: N.soft, fontSize: 13, fontFamily: fonts.semibold },
+  draftWarn: { color: '#FCD34D', fontSize: 13, lineHeight: 19, fontFamily: fonts.medium },
+  draftRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  draftSend: { flex: 1, minHeight: 48, borderRadius: 14, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', backgroundColor: N.emeraldHi },
+  draftSendText: { color: '#04120C', fontSize: 15, fontFamily: fonts.bold },
+  draftSkip: { flex: 1, minHeight: 48, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: N.glass, borderWidth: 1, borderColor: N.border },
+  draftSkipText: { color: N.text, fontSize: 15, fontFamily: fonts.semibold },
+  noteBox: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', padding: 12, borderRadius: 14, backgroundColor: 'rgba(245, 158, 11, 0.12)', borderWidth: 1, borderColor: 'rgba(245, 158, 11, 0.32)' },
+  noteText: { flex: 1, color: '#FDE68A', fontSize: 13.5, lineHeight: 20, fontFamily: fonts.medium },
+  chipRow: { flexGrow: 0, marginBottom: 10 },
+  chipRowInner: { gap: 8, paddingRight: 8 },
+  chip: { minHeight: 40, justifyContent: 'center', borderRadius: 999, paddingHorizontal: 14, backgroundColor: N.glass, borderWidth: 1, borderColor: N.border },
+  chipText: { color: N.text, fontSize: 13, fontFamily: fonts.semibold },
+  composer: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10, padding: 5, paddingLeft: 14, borderRadius: 20,
+    backgroundColor: N.glass, borderWidth: 1, borderColor: N.border,
   },
-  // The mic is the one main action on this screen: wider and taller than the others.
-  controlBig: { flex: 1.8, minHeight: 92 },
-  controlTextBig: { fontSize: 15, lineHeight: 20 },
-  controlEnd: { backgroundColor: '#E5484D', borderColor: '#E5484D' },
-  controlText: { color: '#FFFFFF', fontSize: 12.5, lineHeight: 16, fontWeight: '800', textAlign: 'center' },
-  footNote: { color: '#94A3B8', textAlign: 'center', fontSize: 12.5, lineHeight: 19, marginTop: 10 },
+  composerInput: { flex: 1, minWidth: 0, minHeight: 44, color: N.text, fontSize: 15.5, fontFamily: fonts.regular },
+  composerSend: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: N.emeraldHi },
+  controls: {
+    flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingVertical: 10, paddingHorizontal: 12,
+    borderRadius: 26, backgroundColor: N.glassDeep, borderWidth: 1, borderColor: N.border,
+  },
+  roundWrap: { alignItems: 'center', gap: 5, width: 64 },
+  round: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', backgroundColor: N.glass, borderWidth: 1, borderColor: N.border },
+  roundOn: { backgroundColor: 'rgba(16, 185, 129, 0.16)', borderColor: 'rgba(16, 185, 129, 0.45)' },
+  roundDanger: { backgroundColor: '#DC2626', borderColor: '#DC2626' },
+  roundLabel: { color: N.soft, fontSize: 11.5, fontFamily: fonts.semibold },
+  micWrap: { alignItems: 'center', gap: 5, minWidth: 92 },
+  mic: {
+    width: 74, height: 74, borderRadius: 37, alignItems: 'center', justifyContent: 'center',
+    shadowColor: N.emerald, shadowOpacity: 0.55, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 10,
+  },
+  micLabel: { color: N.text, fontSize: 13, fontFamily: fonts.bold },
+  footNote: { color: N.muted, textAlign: 'center', fontSize: 11.5, lineHeight: 17, marginTop: 8, fontFamily: fonts.regular },
 });

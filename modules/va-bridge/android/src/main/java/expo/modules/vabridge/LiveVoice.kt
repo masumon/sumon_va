@@ -77,8 +77,9 @@ class LiveVoice(
       putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
       putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, ctx.packageName)
       // Ask the service to wait out a breath (many services honour it; the restart below covers the rest).
-      putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, pauseMs)
-      putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, pauseMs)
+      // Google's service reads these as Integer (a Long is silently ignored — seen on the owner's phone 2026-12-17)
+      putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, pauseMs.toInt())
+      putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, pauseMs.toInt())
     }
     try { r.startListening(intent) } catch (_: Exception) { finish("no_service") }
   }

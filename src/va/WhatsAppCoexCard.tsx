@@ -107,7 +107,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
             {st.history_state?.messages ? (
               <AppBadge
                 tone="primary"
-                label={bn ? `পুরোনো বার্তা: ${n(st.history_state.messages)}টি` : `Synced: ${st.history_state.messages}`}
+                label={bn ? `পুরোনো বার্তা: ${n(st.history_state.messages)}টি` : `Old messages: ${st.history_state.messages}`}
               />
             ) : null}
           </View>

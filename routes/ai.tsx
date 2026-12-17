@@ -25,7 +25,7 @@ const PROVIDER_NAME: Record<ProviderKey, { bn: string; en: string }> = {
   sambanova: { bn: 'SambaNova (ফ্রি)', en: 'SambaNova (Free)' },
   openrouter: { bn: 'OpenRouter (ফ্রি)', en: 'OpenRouter (Free)' },
   zai: { bn: 'Z.AI GLM (ফ্রি)', en: 'Z.AI GLM (Free)' },
-  llm7: { bn: 'LLM7 (ফ্রি)', en: 'LLM7 (Free)' },
+  llm7: { bn: 'ফ্রি অনলাইন বুদ্ধি (৭)', en: 'Free online AI (7)' },
   siliconflow: { bn: 'SiliconFlow (ফ্রি)', en: 'SiliconFlow (Free)' },
   ovh: { bn: 'OVH (ফ্রি)', en: 'OVH (Free)' },
   opencode: { bn: 'OpenCode Zen (ফ্রি)', en: 'OpenCode Zen (Free)' },

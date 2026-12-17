@@ -55,9 +55,9 @@ export default function BrainScreen() {
   const { bn } = useNocturnePalette();
   const [tab, setTab] = useState<Tab>('coexistence');
   return (
-    <Page title={bn ? 'ব্রেইন' : 'Brain'} subtitle={bn ? 'সংযোগের সীমা, বিকল্প পথ, মেমোরি ও হিসাব' : 'Limits, fallback, memory & audit'} back={bn ? 'হোম' : 'Home'}>
+    <Page title={bn ? 'সহকারী কী কী পারে' : 'What it can do'} subtitle={bn ? 'সংযোগ, বিকল্প বুদ্ধি, স্মৃতি ও হিসাব' : 'Connection, backup brain, memory & history'} back={bn ? 'হোম' : 'Home'}>
       <NocturneTabs<Tab>
-        items={[{ key: 'coexistence', label: 'Coexistence Matrix' }, { key: 'fallback', label: 'Fallback Chain' }, { key: 'memory', label: 'Memory & Audit' }]}
+        items={[{ key: 'coexistence', label: bn ? 'কী কী পারে' : 'What it can do' }, { key: 'fallback', label: bn ? 'বিকল্প বুদ্ধি' : 'Backup brain' }, { key: 'memory', label: bn ? 'স্মৃতি ও হিসাব' : 'Memory & history' }]}
         value={tab}
         onChange={setTab}
       />
@@ -71,9 +71,9 @@ function Matrix() {
   return (
     <View style={{ gap: 8 }}>
       <GlassCard tone="emerald">
-        <Text style={[s.cardTitle, { color: ctx.emerald.hi }]}>{bn ? 'Meta Coexistence Boundary (সেকশন ৩৫)' : 'Meta Coexistence Boundary (Section 35)'}</Text>
+        <Text style={[s.cardTitle, { color: ctx.emerald.hi }]}>{bn ? 'WhatsApp Business-এ কী হয়, কী হয় না' : 'What works on WhatsApp Business'}</Text>
         <Text style={[s.body, { color: pal.textSecondary, marginTop: 4 }]}>
-          {bn ? 'SUMONIX AI সরাসরি Meta Graph/Cloud API-কে নিজস্ব WhatsApp Transport করে না; বিদ্যমান Connector/Bridge-এর প্রমাণিত Capability Matrix অনুসরণ করে।' : 'The assistant does only what this list proves; what is unsupported is never shown as done.'}
+          {bn ? 'সহকারী শুধু সেটুকুই করে যা পরীক্ষা করে প্রমাণিত; যা হয় না, তা কখনো হয়েছে বলে দেখায় না।' : 'The assistant does only what this list proves; what is unsupported is never shown as done.'}
         </Text>
       </GlassCard>
       {CAPS.map(([cap, st, note]) => (
@@ -120,7 +120,7 @@ function Fallback() {
     <View style={{ gap: 8 }}>
       <GlassCard tone="gold">
         <View style={[s.row, { marginBottom: 6 }]}>
-          <Text style={[s.cardTitle, { color: pal.textPrimary, flex: 1 }]}>Cloud → Local → Rules Fallback</Text>
+          <Text style={[s.cardTitle, { color: pal.textPrimary, flex: 1 }]}>{bn ? 'অনলাইন বুদ্ধি → ফোনের বুদ্ধি → নিয়ম' : 'Online → Phone → Rules'}</Text>
           <NocturneButton variant="gold" size="sm" disabled={busy} label={busy ? (bn ? 'দেখছি…' : 'Checking…') : (bn ? 'Failover টেস্ট' : 'Failover test')}
             onPress={() => {
               setBusy(true);
@@ -128,7 +128,7 @@ function Fallback() {
                 .catch((e) => showSnackbar(e instanceof Error ? e.message : '', errTone(e))).finally(() => setBusy(false));
             }} />
         </View>
-        <Text style={[s.body, { color: pal.textSecondary }]}>{bn ? 'Provider বদলালেও Context, Message ID ও Pending Task অক্ষুণ্ণ থাকে।' : 'Switching provider keeps the context, message ID and pending tasks intact.'}</Text>
+        <Text style={[s.body, { color: pal.textSecondary }]}>{bn ? 'এক বুদ্ধি থেকে আরেকটায় গেলেও কথার খেই আর বাকি কাজ হারায় না।' : 'Switching provider keeps the context, message ID and pending tasks intact.'}</Text>
       </GlassCard>
       <Status loading={hub.loading && !hub.data} error={hub.data ? null : hub.error} onRetry={hub.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {stages.map((st, i) => (
@@ -197,7 +197,7 @@ function MemoryAudit() {
       </GlassCard>
 
       <GlassCard style={{ gap: 8 }}>
-        <Text style={[s.cardTitle, { color: pal.textPrimary }]}>Action Audit Trail</Text>
+        <Text style={[s.cardTitle, { color: pal.textPrimary }]}>{bn ? 'কোন কাজ কখন হলো' : 'What was done, when'}</Text>
         <Text style={[s.meta, { color: pal.textSecondary }]}>{bn ? 'বাইরের বুদ্ধির কাছে কী গেছে — শুধু হিসাব; আপনার আসল লেখা এখানে কখনো আসে না।' : 'What went to outside AI — counts only, never your words.'}</Text>
         <Status loading={audit.loading && !d} error={d ? null : (missing ? null : audit.error)} onRetry={audit.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
         {missing ? <Text style={[s.body, { color: pal.textSecondary }]}>{bn ? 'এই হিসাবের খাতা এখনো তৈরি হয়নি — তৈরি হলে এখানে দেখা যাবে।' : 'This record is not built yet.'}</Text> : null}

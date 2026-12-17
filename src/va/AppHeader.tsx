@@ -66,7 +66,7 @@ export function AppHeader() {
   const inner = !isCore && info !== null && info.pathname === pathname ? info : null;
 
   const title = inner?.title ?? (spec ? (bn ? spec.bn : spec.en) : titleFor(pathname, bn));
-  const subtitle = inner?.subtitle ?? (spec ? (bn ? spec.subBn : spec.subEn) : (bn ? 'সিলেটি প্রাইমারি • Coexistence' : 'Sylheti Core • Coexistence'));
+  const subtitle = inner?.subtitle ?? (spec ? (bn ? spec.subBn : spec.subEn) : (bn ? 'আপনার ব্যক্তিগত সহকারী' : 'Your personal assistant'));
   const ws: NocturneContext = spec?.ws ?? 'emerald';
   const dotTok = CONTEXT_TOKENS[ws];
 

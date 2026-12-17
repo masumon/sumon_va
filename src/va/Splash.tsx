@@ -15,9 +15,9 @@ import { fonts } from '../theme';
 const LOGO = require('../../assets/icon.png');
 
 const STAGES: [number, string][] = [
-  [28, 'সিলেটি Language Core চালু হচ্ছে...'],
-  [58, 'Meta Coexistence Connector যাচাই হচ্ছে...'],
-  [86, 'Personal ও ABO Context পৃথকীকরণ সম্পন্ন...'],
+  [28, 'সিলেটি ভাষা চালু হচ্ছে…'],
+  [58, 'WhatsApp Business যুক্ত করা হচ্ছে…'],
+  [86, 'ব্যক্তিগত ও ব্যবসার কথা আলাদা করা হলো…'],
   [100, 'SUMONIX AI প্রস্তুত!'],
 ];
 

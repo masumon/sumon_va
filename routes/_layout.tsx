@@ -11,10 +11,6 @@ import { HindSiliguri_400Regular } from '@expo-google-fonts/hind-siliguri/400Reg
 import { HindSiliguri_500Medium } from '@expo-google-fonts/hind-siliguri/500Medium';
 import { HindSiliguri_600SemiBold } from '@expo-google-fonts/hind-siliguri/600SemiBold';
 import { HindSiliguri_700Bold } from '@expo-google-fonts/hind-siliguri/700Bold';
-import { NotoSerifBengali_500Medium } from '@expo-google-fonts/noto-serif-bengali/500Medium';
-import { NotoSerifBengali_600SemiBold } from '@expo-google-fonts/noto-serif-bengali/600SemiBold';
-import { NotoSerifBengali_700Bold } from '@expo-google-fonts/noto-serif-bengali/700Bold';
-import { NotoSerifBengali_800ExtraBold } from '@expo-google-fonts/noto-serif-bengali/800ExtraBold';
 import { AppProviders } from '../src/app/AppProviders';
 import { useAppPreferences } from '../src/app/AppPreferences';
 import { AppErrorBoundary } from '../src/ui/AppErrorBoundary';
@@ -103,9 +99,8 @@ function AppNavigator() {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    // Nocturne type: Hind Siliguri for every UI text, Noto Serif Bengali for titles (design handbook §04).
+    // One clean professional face for every text, titles in its bold weight (owner 2026-12-17).
     HindSiliguri_400Regular, HindSiliguri_500Medium, HindSiliguri_600SemiBold, HindSiliguri_700Bold,
-    NotoSerifBengali_500Medium, NotoSerifBengali_600SemiBold, NotoSerifBengali_700Bold, NotoSerifBengali_800ExtraBold,
   });
   // Never let a slow or failed font load trap the app on a blank splash.
   const [fontTimedOut, setFontTimedOut] = useState(false);

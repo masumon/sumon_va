@@ -2,7 +2,7 @@
 // Dark-first (#060B14 / #0A1522 / #07191A) + Light Preview (#EDF5F7 / #FFFFFF).
 // 4-Color Context Isolation: Emerald (#10B981 Personal/Sylheti), Ocean (#38BDF8 Family/Vault),
 // Amber Gold (#F59E0B ABO ENTERPRISE), Crimson (#F87171 P1 Urgent/Blocked).
-// Display Font: Noto Serif Bengali · UI Font: Hind Siliguri.
+// One clean sans face everywhere (owner 2026-12-17: "ফন্ট আরোও প্রফেশনাল"): Hind Siliguri, titles in its bold weights.
 
 export const brand = {
   deepGreen: '#09101C',
@@ -23,10 +23,10 @@ export const fonts = {
   medium: 'HindSiliguri_500Medium',
   semibold: 'HindSiliguri_600SemiBold',
   bold: 'HindSiliguri_700Bold',
-  displayMedium: 'NotoSerifBengali_500Medium',
-  displaySemibold: 'NotoSerifBengali_600SemiBold',
-  displayBold: 'NotoSerifBengali_700Bold',
-  displayExtraBold: 'NotoSerifBengali_800ExtraBold',
+  displayMedium: 'HindSiliguri_600SemiBold',
+  displaySemibold: 'HindSiliguri_600SemiBold',
+  displayBold: 'HindSiliguri_700Bold',
+  displayExtraBold: 'HindSiliguri_700Bold',
   numRegular: 'HindSiliguri_400Regular',
   numMedium: 'HindSiliguri_500Medium',
   numSemibold: 'HindSiliguri_600SemiBold',

@@ -208,7 +208,7 @@ export default function F0Screen() {
             <Text style={bodyText}>
               {bn ? 'আসসালামু আলাইকুম ভাই! সিলেটি, বাংলা বা English-এ কও — মিসড কল, কার উত্তর বাকি, কাজ, দোকান — যা লাগে আমি দেখি।' : 'Hello! Ask in Sylheti, Bangla or English — missed calls, who is waiting, tasks, shop.'}
             </Text>
-            <Text style={metaText}>{bn ? 'সেন্ট্রাল ব্রেইন' : 'Central Brain'}</Text>
+            <Text style={metaText}>{bn ? 'সহকারী' : 'Assistant'}</Text>
           </View>
         ) : null}
         {past.map((pp, i) => (
@@ -250,7 +250,7 @@ export default function F0Screen() {
                 ))}
               </View>
             ) : null}
-            <Text style={metaText}>{bn ? 'সেন্ট্রাল ব্রেইন • যাচাই করা তথ্য' : 'Central Brain • Verified source'}</Text>
+            <Text style={metaText}>{bn ? 'সহকারী • যাচাই করা তথ্য' : 'Assistant • Checked facts'}</Text>
           </View>
         ) : null}
       </View>

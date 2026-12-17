@@ -46,7 +46,8 @@ function hasBengali(node: unknown): boolean {
 const WEIGHT_FILES: Record<string, Record<number, string>> = {
   HindSiliguri: { 400: 'HindSiliguri_400Regular', 500: 'HindSiliguri_500Medium', 600: 'HindSiliguri_600SemiBold', 700: 'HindSiliguri_700Bold' },
   // Titles: only the cuts the layout loads (500–800); a lighter request still gets the 500 file.
-  NotoSerifBengali: { 400: 'NotoSerifBengali_500Medium', 500: 'NotoSerifBengali_500Medium', 600: 'NotoSerifBengali_600SemiBold', 700: 'NotoSerifBengali_700Bold' },
+  // titles once used a serif face; any leftover request for it now gets the same clean sans as the rest
+  NotoSerifBengali: { 400: 'HindSiliguri_500Medium', 500: 'HindSiliguri_600SemiBold', 600: 'HindSiliguri_600SemiBold', 700: 'HindSiliguri_700Bold' },
 };
 function realWeightFont(family: string | undefined, weight: unknown): string | null {
   if (!family || weight === undefined) return null;
