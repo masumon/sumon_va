@@ -4,7 +4,7 @@ Done: swipe 'done' pane hidden till pulled (inbox, tasks); 4 tiles per row; help
 Checked on phone: settings switch saves+reloads, keyboard lifts boxes (Android 15), GPS place works, all helper pages open.
 Auto-reply rules checked (explain_mode): business/new number = auto; family/personal = draft (auto only with family_ai); per-person draft; Telegram off = nothing; phone in hand = draft; spam = no reply.
 STILL TO DO:
-1. Owner: Render Manual Deploy, then retest fingerprint sign-in (error 50152).
-2. Owner decides: turn the assistant main switch ON (it auto-replies to real customers).
+1. DONE: deployed 04a980b; fingerprint sign-in works on the phone (50152 fixed by get_login_creds).
+2. DONE: main switch ON (owner OK 2026-12-18); family auto-reply is ON too (family_ai).
 3. On phone after the new build: F0 photo/receipt reading, on-phone AI self-test (ondevice), "all permissions at once" walk-through, alarm test button.
 4. Optional polish: BackupCard/SmsHistoryCard old look; digest server text emoji (☀️) and "মেয়াদোত্তীর্ণ"; vivo-setup ✓ in titles.
