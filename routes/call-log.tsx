@@ -23,7 +23,7 @@ type Filter = 'all' | 'missed' | 'answered';
 
 /** কলের হিসাব: who called, who was missed, and how long each answered call lasted. Search and filter on the phone. */
 export default function CallLogScreen() {
-  const { bn, colors, language } = useKit();
+  const { bn, colors, language, pal } = useKit();
   const st = useLoad(() => va.callLog(30), 'call-log', 20000);
   const d = st.data;
   const [query, setQuery] = useState('');
@@ -50,7 +50,7 @@ export default function CallLogScreen() {
             placeholder={bn ? 'নাম দিয়ে খুঁজুন…' : 'Search by name…'}
             placeholderTextColor={colors.textMuted}
             accessibilityLabel={bn ? 'কল খুঁজুন' : 'Search calls'}
-            style={{ minHeight: 56, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, color: colors.textPrimary, paddingHorizontal: 20, fontSize: 15.5 }}
+            style={{ minHeight: 56, borderRadius: 999, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glass, color: colors.textPrimary, paddingHorizontal: 20, fontSize: 15.5 }}
           />
           <ChipGroup<Filter>
             options={['all', 'missed', 'answered']}
@@ -71,7 +71,7 @@ export default function CallLogScreen() {
                   const ch = bn ? (CH_BN[it.channel] ?? 'অন্য মাধ্যম') : it.channel;
                   return (
                     <Pressable key={`${it.at}-${i}`} accessibilityRole="button" accessibilityLabel={it.name} onPress={() => router.push({ pathname: '/inbox', params: { view: 'all' } } as never)} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12 }, pressed && { opacity: 0.7 }]}>
-                      <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
+                      <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: pal.glass, alignItems: 'center', justifyContent: 'center' }}>
                         <AppIcon name={it.missed ? 'phone-missed' : 'phone-outline'} size={24} color={it.missed ? colors.danger : colors.primary} />
                       </View>
                       <View style={{ flex: 1, minWidth: 0 }}>

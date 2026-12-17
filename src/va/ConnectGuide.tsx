@@ -21,7 +21,7 @@ const WAIT_S = 90;
 const nowMs = () => Date.now(); // outside the component: only ever called from a button press
 
 export function ConnectGuide({ mod, channels, received, pending = false, onTested }: { mod: ModuleDef; channels: ChannelsInfo | null; received: number; pending?: boolean; onTested: () => void }) {
-  const { bn, colors } = useKit();
+  const { bn, colors, pal } = useKit();
   const { showSnackbar } = useAppFeedback();
   const [bridge, setBridge] = useState(getStatus());
   const [testing, setTesting] = useState(false);
@@ -95,7 +95,7 @@ export function ConnectGuide({ mod, channels, received, pending = false, onTeste
       </View>
       <Text style={{ fontSize: 14, lineHeight: 20, color: colors.textSecondary, marginBottom: 6 }}>{bn ? 'কী করবেন: নিচের ধাপগুলো একে একে শেষ করুন, তারপর সংযোগ পরীক্ষা করুন।' : 'Finish the steps below, then test the connection.'}</Text>
       {checks.map((c) => (
-        <View key={c.key} style={{ flexDirection: 'row', gap: 10, paddingVertical: 8, alignItems: 'flex-start', borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        <View key={c.key} style={{ flexDirection: 'row', gap: 10, paddingVertical: 8, alignItems: 'flex-start', borderBottomWidth: 1, borderBottomColor: pal.glassBorder }}>
           <AppIcon name={pending && !c.ok ? 'progress-clock' : c.ok ? 'check-circle' : 'close-circle-outline'} size={22} color={pending && !c.ok ? colors.textMuted : c.ok ? colors.success : c.key === 'received' || c.key === 'battery' ? colors.warning : colors.danger} />
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 15, lineHeight: 21, fontWeight: '700', color: colors.textPrimary }}>{bn ? c.bn : c.en}</Text>
@@ -108,7 +108,7 @@ export function ConnectGuide({ mod, channels, received, pending = false, onTeste
       <View style={{ marginTop: 10, gap: 8 }}>
         <AppButton label={testing ? (bn ? `অপেক্ষা করছি… ${num(left * 3, bn)} সেকেন্ড বাকি` : `Waiting… ${left * 3} s left`) : (bn ? 'সংযোগ পরীক্ষা করুন' : 'Test connection')} icon="radar" disabled={testing} onPress={() => void start()} />
         {testing ? (
-          <View style={{ padding: 14, borderRadius: 20, backgroundColor: colors.surfaceMuted, gap: 6 }}>
+          <View style={{ padding: 14, borderRadius: 20, backgroundColor: pal.glass, gap: 6 }}>
             <Text style={{ fontWeight: '600' }}>{bn ? 'এখন যা করবেন:' : 'Do this now:'}</Text>
             <Text style={{ lineHeight: 22 }}>{bn ? `অন্য কোনো ফোন বা অ্যাকাউন্ট থেকে ${mod.bn}-এ আপনাকে একটা বার্তা পাঠান (বা কাউকে পাঠাতে বলুন)। বার্তা এলেই এখানে “ঠিক আছে ✓” দেখাবে।` : `Send yourself a message on ${mod.en} from another phone or account. As soon as it arrives this shows “OK ✓”.`}</Text>
             <AppButton variant="ghost" label={bn ? 'পরীক্ষা থামান' : 'Stop the test'} onPress={() => { setTesting(false); setLeft(0); }} />
@@ -116,7 +116,7 @@ export function ConnectGuide({ mod, channels, received, pending = false, onTeste
         ) : null}
         {result === 'ok' ? <Text style={{ fontSize: 14.5, lineHeight: 20, color: colors.success, fontWeight: '700' }}>{bn ? 'ঠিক আছে। বার্তা বার্তার বাক্সে পৌঁছেছে।' : 'All good. The message reached your messages.'}</Text> : null}
         {result === 'fail' ? (
-          <View style={{ padding: 14, borderRadius: 20, backgroundColor: colors.surfaceMuted }}>
+          <View style={{ padding: 14, borderRadius: 20, backgroundColor: pal.glass }}>
             <Text style={{ fontSize: 15, color: colors.danger, fontWeight: '700' }}>{bn ? 'কোনো বার্তা আসেনি' : 'No message arrived'}</Text>
             <Text style={{ marginTop: 4, lineHeight: 21 }}>
               {missing.length ? (bn ? `আগে এগুলো ঠিক করুন: ${missing.map((m) => m.bn).join(', ')}` : `Fix these first: ${missing.map((m) => m.en).join(', ')}`)

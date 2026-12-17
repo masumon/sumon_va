@@ -73,7 +73,7 @@ export default function PendingScreen() {
         onRetry={pend.reload}
         retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'}
         empty={!loading && !pend.error && !!data && allKnownEmpty}
-        emptyTitle={bn ? 'কিছু বাকি নেই ✓' : 'Nothing pending ✓'}
+        emptyTitle={bn ? 'কিছু বাকি নেই' : 'Nothing pending'}
         emptyHint={bn ? 'সব উত্তর গেছে, সব কাজ শেষ। নতুন কিছু এলে এখানে দেখা যাবে।' : 'Everything is answered and done. New items will appear here.'}
       />
       {data ? PENDING_SECTIONS.map((key) => {
@@ -88,7 +88,7 @@ export default function PendingScreen() {
               </Text>
             ) : section.count === 0 ? (
               <Text style={{ fontSize: 14, lineHeight: 22, color: colors.textSecondary }}>
-                {bn ? 'এখানে কিছু বাকি নেই ✓' : 'Nothing here ✓'}
+                {bn ? 'এখানে কিছু বাকি নেই' : 'Nothing here'}
               </Text>
             ) : (
               <View style={{ gap: 4 }}>

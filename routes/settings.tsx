@@ -80,7 +80,7 @@ function PasskeyCard() {
     setBusy(true);
     try {
       const r = await passkeyRegister(SERVER);
-      if (r.ok) showSnackbar(bn ? 'হয়ে গেছে ✓ — পরের বার আঙুলের ছাপ বা মুখ দিয়ে ঢুকতে পারবেন' : 'Fingerprint sign-in created ✓', 'success');
+      if (r.ok) showSnackbar(bn ? 'হয়ে গেছে ✓ — পরের বার আঙুলের ছাপ বা মুখ দিয়ে ঢুকতে পারবেন' : 'Fingerprint sign-in created', 'success');
       else if (!r.cancelled) showSnackbar(r.error || (bn ? 'বানানো যায়নি, আবার চেষ্টা করুন' : 'Could not create fingerprint sign-in'), 'danger');
     } finally { setBusy(false); }
   };
@@ -175,7 +175,7 @@ export default function SettingsScreen() {
     })();
   }, []);
 
-  const saved = () => showSnackbar(bn ? 'সেটিংস সংরক্ষিত ✓' : 'Settings saved ✓', 'success');
+  const saved = () => showSnackbar(bn ? 'সেটিংস সংরক্ষিত' : 'Settings saved', 'success');
   const saveCfg = async (patch: Record<string, unknown>) => {
     try { await va.saveAssistantConfig(patch); await acfg.reload(); saved(); }
     catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); }
@@ -279,8 +279,8 @@ export default function SettingsScreen() {
       <GlassCard tone="ocean" style={{ gap: 8 }}>
         <Title color="#7DD3FC">{bn ? 'সুরক্ষা' : 'Safety'}</Title>
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-          <ContextBadge tone={p.appLockEnabled ? 'emerald' : 'gold'} label={p.appLockEnabled ? (bn ? 'তালা চালু ✓' : 'Lock on ✓') : (bn ? 'তালা বন্ধ' : 'Lock off')} />
-          <ContextBadge tone={p.blockScreenshots ? 'emerald' : 'muted'} label={p.blockScreenshots ? (bn ? 'স্ক্রিনশট লুকানো ✓' : 'Screen hidden ✓') : (bn ? 'স্ক্রিনশট খোলা' : 'Screen visible')} />
+          <ContextBadge tone={p.appLockEnabled ? 'emerald' : 'gold'} label={p.appLockEnabled ? (bn ? 'তালা চালু' : 'Lock on') : (bn ? 'তালা বন্ধ' : 'Lock off')} />
+          <ContextBadge tone={p.blockScreenshots ? 'emerald' : 'muted'} label={p.blockScreenshots ? (bn ? 'স্ক্রিনশট লুকানো' : 'Screen hidden') : (bn ? 'স্ক্রিনশট খোলা' : 'Screen visible')} />
         </View>
         <Row title={bn ? 'ছবি তোলা ও সাম্প্রতিক অ্যাপে লুকান' : 'Hide from screenshots and recents'} hint={bn ? 'চালু থাকলে ব্যাংক ও ব্যক্তিগত চ্যাটের স্ক্রিনশট কেউ তুলতে পারবে না।' : 'Nobody can capture your chats.'} value={p.blockScreenshots} onChange={(v) => void p.setBlockScreenshots(v)} />
         <Row last title={bn ? 'আঙুলের ছাপ বা মুখ দিয়ে খোলা' : 'Open with fingerprint / face'}

@@ -154,7 +154,7 @@ export function Section({
 
 /** The chat's text box (glass, one look for every field on the screen). */
 export function GlassInput({
-  value, onChangeText, placeholder, multiline, accessibilityLabel, autoFocus,
+  value, onChangeText, placeholder, multiline, accessibilityLabel, autoFocus, secure, keyboardType, label,
 }: {
   value: string;
   onChangeText: (v: string) => void;
@@ -162,9 +162,14 @@ export function GlassInput({
   multiline?: boolean;
   accessibilityLabel?: string;
   autoFocus?: boolean;
+  /** Hidden while typing (passwords, secret keys). */
+  secure?: boolean;
+  keyboardType?: 'default' | 'phone-pad' | 'number-pad' | 'email-address' | 'url';
+  /** Small title above the box. */
+  label?: string;
 }) {
   const k = useChatColors();
-  return (
+  const box = (
     <TextInput
       value={value}
       onChangeText={onChangeText}
@@ -172,9 +177,20 @@ export function GlassInput({
       placeholderTextColor={k.pal.textMuted}
       multiline={multiline}
       autoFocus={autoFocus}
-      accessibilityLabel={accessibilityLabel ?? placeholder}
+      secureTextEntry={secure}
+      autoCapitalize={secure || keyboardType === 'url' || keyboardType === 'email-address' ? 'none' : undefined}
+      autoCorrect={secure ? false : undefined}
+      keyboardType={keyboardType}
+      accessibilityLabel={accessibilityLabel ?? label ?? placeholder}
       style={[s.input, { color: k.pal.textPrimary, borderColor: k.pal.glassBorder, backgroundColor: k.pal.glassDeep }, multiline && { minHeight: 84, textAlignVertical: 'top' }]}
     />
+  );
+  if (!label) return box;
+  return (
+    <View style={{ gap: 5 }}>
+      <Text style={[s.hint, { color: k.pal.textSecondary }]}>{label}</Text>
+      {box}
+    </View>
   );
 }
 

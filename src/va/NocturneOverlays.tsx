@@ -506,7 +506,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
               <Text style={styles.logoutIcon}>{logoutDone ? '✓' : '↻'}</Text>
             </View>
             <Text style={styles.logoutTitle}>
-              {logoutDone ? (bn ? 'নিরাপদে লক সম্পন্ন ✓' : 'Session Locked ✓') : (bn ? 'নিরাপদে সাইন আউট হচ্ছে...' : 'Signing out securely...')}
+              {logoutDone ? (bn ? 'নিরাপদে লক সম্পন্ন' : 'Session Locked') : (bn ? 'নিরাপদে সাইন আউট হচ্ছে...' : 'Signing out securely...')}
             </Text>
             <Text style={styles.logoutSub}>
               {bn ? 'ব্যক্তিগত ভল্ট ও ওয়ার্কস্পেস লক করা হচ্ছে।' : 'Locking private vault & workspaces.'}

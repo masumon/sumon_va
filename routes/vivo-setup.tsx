@@ -19,7 +19,7 @@ import { VIVO_STEPS, fcmNoteBn, vivoStepDone, type VivoStepKey } from '../src/va
  * সিস্টেম সেটিংস খোলা যায় সেখানে "খুলুন" বোতাম। জোর করে কিছু চাওয়া হয় না।
  */
 export default function VivoSetupScreen() {
-  const { bn, colors } = useKit();
+  const { bn, colors, pal } = useKit();
   const db = useSQLiteContext();
   const { showSnackbar } = useAppFeedback();
   const [doneManual, setDoneManual] = useState<VivoStepKey[]>([]);
@@ -86,10 +86,10 @@ export default function VivoSetupScreen() {
       <Hero icon="cellphone-cog" eyebrow={bn ? 'ফোনের সাজানো' : 'Phone setup'} title={bn ? 'একবার করে নিলেই হবে' : 'Do it once'} subtitle={bn ? 'কী করবেন: নিচের ধাপগুলো একটা একটা করে শেষ করুন, তাহলে অ্যাপ না খুললেও সহকারী চলতে থাকবে।' : 'Finish the steps below one by one, and the assistant keeps working even if you do not open the app.'} />
       <Card title={bn ? `হয়েছে ${num(doneCount, bn)}টি / মোট ${num(VIVO_STEPS.length, bn)}টি` : `${doneCount} of ${VIVO_STEPS.length} done`}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-          <View style={{ flex: 1, height: 8, borderRadius: 999, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}>
+          <View style={{ flex: 1, height: 8, borderRadius: 999, backgroundColor: pal.glass, overflow: 'hidden' }}>
             <View style={{ width: `${Math.round((doneCount / VIVO_STEPS.length) * 100)}%`, height: '100%', borderRadius: 999, backgroundColor: allVerified ? colors.success : colors.primary }} />
           </View>
-          <AppBadge tone={allVerified ? 'success' : 'warning'} label={allVerified ? (bn ? 'সব প্রস্তুত ✓' : 'All ready ✓') : allDone ? (bn ? `সব টিক ✓ · ${num(manualDoneCount, bn)}টি যাচাই হয়নি` : `All ticked ✓ · ${manualDoneCount} unverified`) : (bn ? `আর ${num(VIVO_STEPS.length - doneCount, bn)}টি বাকি` : `${VIVO_STEPS.length - doneCount} left`)} />
+          <AppBadge tone={allVerified ? 'success' : 'warning'} label={allVerified ? (bn ? 'সব প্রস্তুত' : 'All ready') : allDone ? (bn ? `সব টিক ✓ · ${num(manualDoneCount, bn)}টি যাচাই হয়নি` : `All ticked ✓ · ${manualDoneCount} unverified`) : (bn ? `আর ${num(VIVO_STEPS.length - doneCount, bn)}টি বাকি` : `${VIVO_STEPS.length - doneCount} left`)} />
         </View>
         {allDone && !allVerified ? (
           <Text style={{ marginBottom: 8, fontSize: 12.5, lineHeight: 18, color: colors.warning }}>
@@ -100,7 +100,7 @@ export default function VivoSetupScreen() {
           {bn ? 'Vivo ফোন ব্যাটারি বাঁচাতে পেছনে চলা অ্যাপ বন্ধ করে দেয়। নিচের ধাপগুলো করে নিলে ২–৩ দিন অ্যাপ না খুললেও WhatsApp আর SMS চলবে।' : 'Vivo phones kill background apps to save battery. Do these steps once and WhatsApp (assistant path) and SMS keep working for 2–3 days without opening the app.'}
         </Text>
         <Text style={{ marginTop: 6, fontSize: 12.5, color: colors.textMuted }}>
-          {bn ? `পেছনে চলা সংযোগ: ${bridge.serviceAlive ? 'চলছে ✓' : 'এখন বন্ধ আছে'}` : `Updating service: ${bridge.serviceAlive ? 'running ✓' : 'stopped — open the app to start updating again'}`}
+          {bn ? `পেছনে চলা সংযোগ: ${bridge.serviceAlive ? 'চলছে' : 'এখন বন্ধ আছে'}` : `Updating service: ${bridge.serviceAlive ? 'running' : 'stopped — open the app to start updating again'}`}
         </Text>
       </Card>
       {VIVO_STEPS.map((s) => {
@@ -128,7 +128,7 @@ export default function VivoSetupScreen() {
                 <AppButton variant="secondary" icon="cog-outline" label={bn ? 'অ্যাপের তথ্য খুলুন' : 'Open app info'} onPress={() => { if (!openAppSettings()) showSnackbar(bn ? 'অ্যাপের তথ্যের পাতা খোলা যায়নি' : 'Could not open app info', 'danger'); }} />
               ) : null}
               {auto === null ? (
-                <AppButton variant={done ? 'secondary' : 'primary'} label={done ? (bn ? '✓ করেছি' : '✓ Done') : (bn ? 'করেছি, টিক দিন' : 'Mark done')} onPress={() => toggleManual(s.key, !done)} />
+                <AppButton variant={done ? 'secondary' : 'primary'} label={done ? (bn ? 'করেছি' : 'Done') : (bn ? 'করেছি, টিক দিন' : 'Mark done')} onPress={() => toggleManual(s.key, !done)} />
               ) : (
                 <Text style={{ alignSelf: 'center', fontSize: 13, fontWeight: '700', color: done ? colors.success : colors.warning }}>
                   {done ? s.doneLabelBn : (bn ? 'এখনো ছাড় পাওয়া যায়নি — বোতামে খুলে করুন' : 'Not exempt yet — open with the button')}

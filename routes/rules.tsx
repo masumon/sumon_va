@@ -16,7 +16,10 @@ import { num } from '../src/va/bd';
 import { SegmentedTabs } from '../src/va/SegmentedTabs';
 import { TeachAndSylhetiCards, VoiceSettingsCard } from '../src/va/VoiceAndTeachCards';
 import { activeRoleIds, rolePatch, toggleRole } from '../src/va/roles';
-import { fonts, typography } from '../src/theme';
+import { fonts } from '../src/theme';
+import { AppIcon } from '../src/ui/AppIcon';
+import { NocturneSwitch } from '../src/ui/nocturne/NocturnePrimitives';
+import { RoundIcon, useKitColors } from '../src/va/ui/Kit';
 
 type RulesTab = 'main' | 'categories' | 'speed' | 'spam';
 const SECS = ['10', '20', '40', '60', '120'] as const;
@@ -31,7 +34,8 @@ const URGENT_PER_DAY = ['3', '5', '10', '20'] as const;
 
 /** 4-Tab Rules & Control Center: Main & Calls · Categories & Names · Speed & Reminders · Spam & Limits. */
 export default function RulesScreen() {
-  const { bn, colors } = useKit();
+  const { bn } = useKit();
+  const { pal, ctx } = useKitColors();
   const { showSnackbar } = useAppFeedback();
   const [tab, setTab] = useState<RulesTab>('main');
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config');
@@ -85,8 +89,9 @@ export default function RulesScreen() {
           >
             {stopped ? (
               <Pressable accessibilityRole="button" onPress={() => router.push('/master-plan' as never)}
-                style={({ pressed }) => [{ minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(52, 211, 153, 0.54)', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(16, 185, 129, 0.34)' }, pressed && { opacity: 0.85 }]}>
-                <Text style={{ fontSize: 13, fontFamily: fonts.bold, color: '#ECFDF5' }}>{bn ? '▶ আবার চালান' : '▶ Resume'}</Text>
+                style={({ pressed }) => [{ minHeight: 44, flexDirection: 'row', gap: 6, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(52, 211, 153, 0.54)', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(16, 185, 129, 0.34)' }, pressed && { opacity: 0.85 }]}>
+                <AppIcon name="play" size={18} color="#ECFDF5" />
+                <Text style={{ fontSize: 13, fontFamily: fonts.bold, color: '#ECFDF5' }}>{bn ? 'আবার চালান' : 'Resume'}</Text>
               </Pressable>
             ) : (
             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -159,7 +164,7 @@ export default function RulesScreen() {
                         onPress={() => {
                           setSendingReport(true);
                           void va.sendOwnerReport()
-                            .then((r) => showSnackbar(r.whatsapp_queued ? (bn ? '✓ রিপোর্ট WhatsApp-এ পাঠানোর জন্য দেওয়া হয়েছে' : 'Report queued for WhatsApp') : (bn && r.note_bn ? r.note_bn : r.telegram ? (bn ? '✓ রিপোর্ট Telegram-এ পাঠানো হয়েছে' : 'Report sent to Telegram') : (bn ? 'রিপোর্ট নম্বরে যায়নি' : 'Report not sent to the number')), r.whatsapp_queued || r.telegram ? 'success' : 'info'))
+                            .then((r) => showSnackbar(r.whatsapp_queued ? (bn ? 'রিপোর্ট WhatsApp-এ পাঠানোর জন্য দেওয়া হয়েছে' : 'Report queued for WhatsApp') : (bn && r.note_bn ? r.note_bn : r.telegram ? (bn ? 'রিপোর্ট Telegram-এ পাঠানো হয়েছে' : 'Report sent to Telegram') : (bn ? 'রিপোর্ট নম্বরে যায়নি' : 'Report not sent to the number')), r.whatsapp_queued || r.telegram ? 'success' : 'info'))
                             .catch((e: unknown) => showSnackbar(e instanceof Error ? e.message : '', errTone(e)))
                             .finally(() => setSendingReport(false));
                         }}
@@ -177,31 +182,26 @@ export default function RulesScreen() {
                   {(c.custom_roles ?? []).map((r) => {
                     const active = activeRoleIds(c).includes(r.id);
                     return (
-                      <View key={r.id} style={{ padding: 14, borderRadius: 18, borderWidth: 1, borderColor: active ? colors.primary : colors.border, backgroundColor: active ? colors.primaryTint : colors.surfaceMuted, gap: 4 }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                          <Text style={[typography.callout, { color: active ? colors.primary : colors.textPrimary, flex: 1 }]}>{r.name}{active ? (bn ? ' (চালু আছে ✓)' : ' (On ✓)') : ''}</Text>
-                          <View style={{ flexDirection: 'row', gap: 6 }}>
-                            <Pressable
-                              accessibilityRole="switch"
-                              accessibilityState={{ checked: active }}
-                              accessibilityLabel={bn ? `${r.name} ভূমিকা ${active ? 'বন্ধ' : 'চালু'} করুন` : `Turn ${r.name} ${active ? 'off' : 'on'}`}
-                              onPress={() => {
-                                const next = toggleRole(activeRoleIds(c), r.id);
-                                if (next.blockedLast) { showSnackbar(bn ? 'অন্তত একটি ভূমিকা চালু রাখুন' : 'Keep at least one role on', 'info'); return; }
-                                void save(rolePatch(next.ids));
-                              }}
-                              style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: active ? colors.surface : colors.primary, borderWidth: active ? 1 : 0, borderColor: colors.primary }}
-                            >
-                              <Text style={[typography.label, { color: active ? colors.primary : colors.onPrimary }]}>{active ? (bn ? 'বন্ধ করুন' : 'Turn off') : (bn ? 'চালু করুন' : 'Turn on')}</Text>
-                            </Pressable>
-                            {!r.builtin ? (
-                              <Pressable accessibilityRole="button" onPress={() => setDropRole(r)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.danger }}>
-                                <Text style={[typography.label, { color: colors.danger }]}>{bn ? 'মুছুন' : 'Delete'}</Text>
-                              </Pressable>
-                            ) : null}
+                      <View key={r.id} style={{ padding: 13, borderRadius: 16, borderWidth: 1, borderColor: active ? ctx.emerald.border : pal.glassBorder, backgroundColor: active ? ctx.emerald.soft : pal.glass, gap: 6 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                          <View style={{ width: 36, height: 36, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: pal.glass, borderColor: active ? ctx.emerald.border : pal.glassBorder }}>
+                            <AppIcon name={r.builtin ? 'account-tie-outline' : 'account-edit-outline'} size={18} color={active ? ctx.emerald.base : pal.textMuted} />
                           </View>
+                          <Text style={{ flex: 1, fontSize: 14.5, lineHeight: 20, fontFamily: fonts.bold, color: pal.textPrimary }}>{r.name}</Text>
+                          {!r.builtin ? (
+                            <RoundIcon icon="trash-can-outline" tone="danger" size={36} accessibilityLabel={bn ? `${r.name} মুছুন` : `Delete ${r.name}`} onPress={() => setDropRole(r)} />
+                          ) : null}
+                          <NocturneSwitch
+                            value={active}
+                            accessibilityLabel={bn ? `${r.name} ভূমিকা চালু বা বন্ধ` : `Turn ${r.name} on or off`}
+                            onChange={() => {
+                              const next = toggleRole(activeRoleIds(c), r.id);
+                              if (next.blockedLast) { showSnackbar(bn ? 'অন্তত একটি ভূমিকা চালু রাখুন' : 'Keep at least one role on', 'info'); return; }
+                              void save(rolePatch(next.ids));
+                            }}
+                          />
                         </View>
-                        <Text style={{ fontSize: 12, color: colors.textSecondary }}>{r.instruction}</Text>
+                        <Text style={{ fontSize: 12.5, lineHeight: 19, fontFamily: fonts.regular, color: pal.textSecondary }}>{r.instruction}</Text>
                       </View>
                     );
                   })}

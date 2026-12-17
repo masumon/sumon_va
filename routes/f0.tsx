@@ -189,7 +189,7 @@ export default function F0Screen() {
     <Page title={bn ? 'সহকারীকে বলুন' : 'Tell the assistant'} hideHeader>
       {/* HTML .chat-subbar */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <ContextBadge tone="emerald" label={bn ? '● মালিকের চ্যাট: সিলেটি প্রাইমারি' : '● Owner chat: Sylheti primary'} />
+        <ContextBadge tone="emerald" label={bn ? 'মালিকের চ্যাট: সিলেটি প্রাইমারি' : 'Owner chat: Sylheti primary'} />
         <NocturneButton size="sm" variant="primary" icon="mic" label="Live Voice" onPress={() => setVoiceOpen(true)} />
       </View>
 
@@ -278,7 +278,7 @@ export default function F0Screen() {
             style={{ minHeight: 80, maxHeight: 200, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glassDeep, color: pal.textPrimary, fontSize: 13, fontFamily: fonts.medium, textAlignVertical: 'top' }}
           />
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <NocturneButton style={{ flex: 1 }} size="sm" variant="primary" icon="send" label={busy ? (bn ? 'পাঠাচ্ছি…' : 'Sending…') : (bn ? '✓ অনুমোদন দিয়ে পাঠান' : '✓ Approve & send')} disabled={busy || !body.trim()} onPress={() => void approve()} />
+            <NocturneButton style={{ flex: 1 }} size="sm" variant="primary" icon="send" label={busy ? (bn ? 'পাঠাচ্ছি…' : 'Sending…') : (bn ? 'অনুমোদন দিয়ে পাঠান' : 'Approve & send')} disabled={busy || !body.trim()} onPress={() => void approve()} />
             <NocturneButton size="sm" variant="danger" label={bn ? 'বাতিল' : 'Discard'} disabled={busy} onPress={() => void discard()} />
           </View>
         </GlassCard>

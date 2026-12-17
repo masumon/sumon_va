@@ -33,7 +33,7 @@ const STATUS: Record<Fact['status'], { bn: string; en: string } | null> = {
 
 /** A compact card that starts closed: the header is one 48 dp button. */
 function Fold({ title, count, hint, children }: { title: string; count?: number; hint?: string; children: ReactNode }) {
-  const { colors, bn } = useKit();
+  const { colors, bn, pal } = useKit();
   const [open, setOpen] = useState(false);
   return (
     <Card>
@@ -51,7 +51,7 @@ function Fold({ title, count, hint, children }: { title: string; count?: number;
 }
 
 function Muted({ children }: { children: ReactNode }) {
-  const { colors } = useKit();
+  const { colors, pal } = useKit();
   return <Text style={{ ...typography.caption, color: colors.textMuted }}>{children}</Text>;
 }
 
@@ -117,7 +117,7 @@ function SamePerson({ contactId }: { contactId: string }) {
 
 /** "Remembered facts" — what the assistant keeps about this person; the owner can add, correct, delete. */
 function Facts({ contactId }: { contactId: string }) {
-  const { bn, colors } = useKit();
+  const { bn, colors, pal } = useKit();
   const { showSnackbar } = useAppFeedback();
   const facts = useLoad(() => va.facts(contactId), `facts:${contactId}`);
   const [adding, setAdding] = useState('');
@@ -141,7 +141,7 @@ function Facts({ contactId }: { contactId: string }) {
       {list.map((f) => {
         const st = STATUS[f.status];
         return (
-          <View key={f.id} style={{ gap: spacing.xs, padding: spacing.md, borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted }}>
+          <View key={f.id} style={{ gap: spacing.xs, padding: spacing.md, borderRadius: 20, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glass }}>
             {editId === f.id ? (
               <>
                 <Field label="" value={editText} onChangeText={setEditText} multiline />
@@ -238,7 +238,7 @@ function appNameOf(key: string): string | null {
 }
 
 export function SamePersonBanner({ contactId }: { contactId: string }) {
-  const { bn, colors } = useKit();
+  const { bn, colors, pal } = useKit();
   const { showSnackbar } = useAppFeedback();
   const sugg = useLoad(() => va.identitySuggestions(contactId), `identity-sugg:${contactId}`);
   const [link, setLink] = useState<IdentitySuggestion | null>(null);
@@ -269,7 +269,7 @@ export function SamePersonBanner({ contactId }: { contactId: string }) {
     }
   };
   return (
-    <View style={{ marginHorizontal: 12, marginTop: 6, marginBottom: spacing.sm, padding: spacing.md, borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: spacing.xs }}>
+    <View style={{ marginHorizontal: 12, marginTop: 6, marginBottom: spacing.sm, padding: spacing.md, borderRadius: 12, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glass, gap: spacing.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
         <AppIcon name="account-multiple-outline" size={20} color={colors.textPrimary} />
         <Text style={{ flex: 1, fontWeight: '700', color: colors.textPrimary }}>

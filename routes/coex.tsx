@@ -20,7 +20,7 @@ type PayMethod = 'বিকাশ' | 'নগদ' | 'রকেট' | 'ব্য�
 const PAY_METHODS: readonly PayMethod[] = ['বিকাশ', 'নগদ', 'রকেট', 'ব্যাংক'];
 
 function paymentBadge(state: string, bn: boolean): { label: string; tone: 'primary' | 'success' | 'warning' | 'danger' | 'neutral' } {
-  if (state === 'VERIFIED') return { label: bn ? 'নিশ্চিত ✓' : 'Checked ✓', tone: 'success' };
+  if (state === 'VERIFIED') return { label: bn ? 'নিশ্চিত' : 'Checked', tone: 'success' };
   if (state === 'CUSTOMER_CONFIRMED') return { label: bn ? 'গ্রাহক হ্যাঁ বলেছেন' : 'Customer confirmed', tone: 'primary' };
   if (state === 'CUSTOMER_DENIED') return { label: bn ? 'গ্রাহক না বলেছেন' : 'Customer denied', tone: 'danger' };
   if (state === 'CANCELLED') return { label: bn ? 'বাতিল' : 'Cancelled', tone: 'neutral' };
@@ -37,7 +37,7 @@ function paymentBadge(state: string, bn: boolean): { label: string; tone: 'prima
  * (WhatsApp Cloud setup lives inside /m/whatsapp; Voice, Teach & Sylheti live inside /rules.)
  */
 export default function ShopAndPaymentsScreen() {
-  const { bn, colors, language } = useKit();
+  const { bn, colors, language, pal } = useKit();
   const { showSnackbar } = useAppFeedback();
   const [tab, setTab] = useState<BizTab>('shop');
   const [busy, setBusy] = useState(false);
@@ -140,7 +140,7 @@ export default function ShopAndPaymentsScreen() {
                   icon="sync"
                   label={bn ? 'তালিকা এখনই হালনাগাদ করুন' : 'Update list now'}
                   loading={busy}
-                  onPress={() => void act(() => va.syncAboCache(), bn ? '✓ দোকানের তালিকা হালনাগাদ হয়েছে' : '✓ Catalog updated')}
+                  onPress={() => void act(() => va.syncAboCache(), bn ? 'দোকানের তালিকা হালনাগাদ হয়েছে' : 'Catalog updated')}
                 />
 
                 <View style={styles.toggleGroup}>
@@ -149,20 +149,20 @@ export default function ShopAndPaymentsScreen() {
                     label={bn ? 'ব্যবসায়িক চ্যাটে দোকানের তথ্য ব্যবহার' : 'Use shop facts in business chats'}
                     hint={bn ? 'ব্যক্তিগত ও পরিবারের চ্যাটে দোকানের কোনো তথ্য কখনোই যাবে না।' : 'Strictly blocked from personal & family chats.'}
                     value={Boolean(st.abo?.enabled)}
-                    onChange={(v) => void act(() => va.saveAssistantConfig({ abo: { ...(st.abo || {}), enabled: v, info: v } }), bn ? '✓ সংরক্ষণ হয়েছে' : '✓ Saved')}
+                    onChange={(v) => void act(() => va.saveAssistantConfig({ abo: { ...(st.abo || {}), enabled: v, info: v } }), bn ? 'সংরক্ষণ হয়েছে' : 'Saved')}
                   />
                   <ToggleRow
                     icon="tag-outline"
                     label={bn ? 'গ্রাহক দাম চাইলে সংরক্ষিত দাম বলা' : 'Quote saved prices when asked'}
                     hint={bn ? 'শুধু সংরক্ষিত সঠিক দাম বলবে, আন্দাজে কিছু বলবে না।' : 'Only quotes checked stored prices.'}
                     value={Boolean(st.abo?.prices)}
-                    onChange={(v) => void act(() => va.saveAssistantConfig({ abo: { ...(st.abo || {}), prices: v } }), bn ? '✓ সংরক্ষণ হয়েছে' : '✓ Saved')}
+                    onChange={(v) => void act(() => va.saveAssistantConfig({ abo: { ...(st.abo || {}), prices: v } }), bn ? 'সংরক্ষণ হয়েছে' : 'Saved')}
                   />
                   <ToggleRow
                     icon="autorenew"
                     label={bn ? '৬ ঘণ্টা পরপর স্বয়ংক্রিয় হালনাগাদ' : 'Auto-refresh every 6 hours'}
                     value={st.abo?.auto_sync !== false}
-                    onChange={(v) => void act(() => va.saveAssistantConfig({ abo: { ...(st.abo || {}), auto_sync: v } }), bn ? '✓ সংরক্ষণ হয়েছে' : '✓ Saved')}
+                    onChange={(v) => void act(() => va.saveAssistantConfig({ abo: { ...(st.abo || {}), auto_sync: v } }), bn ? 'সংরক্ষণ হয়েছে' : 'Saved')}
                   />
                 </View>
               </Card>
@@ -180,7 +180,7 @@ export default function ShopAndPaymentsScreen() {
                       icon="package-variant"
                       text={bn ? 'এখনো কোনো পণ্য আনা হয়নি। ওপরের বাটনে চেপে তালিকা আনুন।' : 'No items stored yet. Tap refresh above.'}
                       action={bn ? 'এখনই আনুন' : 'Refresh'}
-                      onAction={() => void act(() => va.syncAboCache(), bn ? '✓ তালিকা হালনাগাদ হয়েছে' : '✓ Updated')}
+                      onAction={() => void act(() => va.syncAboCache(), bn ? 'তালিকা হালনাগাদ হয়েছে' : 'Updated')}
                     />
                   ) : (
                     catalogRows.map((item: QuickCatalogItem) => (
@@ -195,8 +195,8 @@ export default function ShopAndPaymentsScreen() {
                         style={({ pressed }) => [
                           styles.rowCard,
                           {
-                            borderColor: colors.border,
-                            backgroundColor: colors.surface,
+                            borderColor: pal.glassBorder,
+                            backgroundColor: pal.glass,
                             borderRadius: 18,
                             opacity: pressed ? 0.85 : 1,
                           },
@@ -239,7 +239,7 @@ export default function ShopAndPaymentsScreen() {
                         setPayTarget('');
                         setPayAmount('');
                         setPayNote('');
-                      }, bn ? '✓ পেমেন্ট যাচাই প্রস্তুত হয়েছে' : '✓ Payment check created')
+                      }, bn ? 'পেমেন্ট যাচাই প্রস্তুত হয়েছে' : 'Payment check created')
                     }
                   />
                 </View>
@@ -261,8 +261,8 @@ export default function ShopAndPaymentsScreen() {
                           style={({ pressed }) => [
                             styles.payCard,
                             {
-                              borderColor: colors.border,
-                              backgroundColor: colors.surface,
+                              borderColor: pal.glassBorder,
+                              backgroundColor: pal.glass,
                               borderRadius: 18,
                             },
                             pressed && { opacity: 0.85 },
@@ -283,11 +283,11 @@ export default function ShopAndPaymentsScreen() {
 
                           <View style={styles.payActions}>
                             {p.state === 'PENDING_APPROVAL' && p.contact_id ? (
-                              <AppButton icon="send" label={bn ? 'জিজ্ঞাসা পাঠান' : 'Send Ask'} loading={busy} onPress={() => void act(() => va.paymentApprove(p.id), bn ? '✓ জিজ্ঞাসা পাঠানো হয়েছে' : '✓ Sent')} />
+                              <AppButton icon="send" label={bn ? 'জিজ্ঞাসা পাঠান' : 'Send Ask'} loading={busy} onPress={() => void act(() => va.paymentApprove(p.id), bn ? 'জিজ্ঞাসা পাঠানো হয়েছে' : 'Sent')} />
                             ) : null}
                             {p.state !== 'VERIFIED' && p.state !== 'CANCELLED' ? (
                               <>
-                                <AppButton variant="secondary" icon="check" label={bn ? 'টাকা পেয়েছি ✓' : 'Mark Paid ✓'} loading={busy} onPress={() => void act(() => va.paymentResolve(p.id, 'verify'), bn ? '✓ নিশ্চিত করা হয়েছে' : '✓ Checked')} />
+                                <AppButton variant="secondary" icon="check" label={bn ? 'টাকা পেয়েছি' : 'Mark Paid'} loading={busy} onPress={() => void act(() => va.paymentResolve(p.id, 'verify'), bn ? 'নিশ্চিত করা হয়েছে' : 'Checked')} />
                                 <AppButton variant="ghost" icon="close" label={bn ? 'বাতিল' : 'Cancel'} loading={busy} onPress={() => void act(() => va.paymentResolve(p.id, 'cancel'), bn ? 'বাতিল করা হয়েছে' : 'Cancelled')} />
                               </>
                             ) : null}

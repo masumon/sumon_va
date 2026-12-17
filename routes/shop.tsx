@@ -20,6 +20,7 @@ import { va, errTone, type AboEvent, type QuickCatalogItem } from '../src/va/api
 import { useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
 import { bd } from '../src/va/bd';
+import { HelperLinks } from '../src/va/ui/HelperLinks';
 
 type Tab = 'orders' | 'charts' | 'catalog' | 'intents' | 'website';
 const TONE: Record<string, 'danger' | 'gold' | 'emerald'> = { red: 'danger', yellow: 'gold', green: 'emerald' };
@@ -355,6 +356,7 @@ export default function AboScreen() {
           ) : null}
         </View>
       ) : null}
+      <HelperLinks group="shop" here="/shop" />
     </Page>
   );
 }

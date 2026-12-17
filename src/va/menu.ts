@@ -88,6 +88,7 @@ export const MENU: MenuSection[] = [
       { href: '/alerts', icon: 'bell-outline', bn: 'জরুরি খবর', en: 'Alerts', hintBn: 'জরুরি খবর সবার আগে', hintEn: 'Urgent news first' },
       { href: '/sent-audit', icon: 'send-check', bn: 'যা পাঠানো হয়েছে', en: 'What was sent', hintBn: 'সহকারীর পাঠানো বার্তা', hintEn: 'Messages the assistant sent' },
       { href: '/ai-audit', icon: 'shield-lock-outline', bn: 'সহকারী কী করেছে', en: 'What the assistant did', hintBn: 'সিদ্ধান্ত ও গোপনীয়তার হিসাব', hintEn: 'Decisions and privacy counts' },
+      { href: '/trust', icon: 'shield-check-outline', bn: 'সহকারী কতটা ঠিক', en: 'How right it is', hintBn: 'কত উত্তর না বদলে গেছে, কী শিখেছে', hintEn: 'Accuracy and what it learned' },
     ],
   },
   {

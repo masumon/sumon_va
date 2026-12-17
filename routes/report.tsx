@@ -15,7 +15,7 @@ const DAYS = ['7', '14', '30'] as const;
 
 /** How the assistant did: how many messages came, how many it answered, how many drafts you approved. */
 export default function ReportScreen() {
-  const { bn, colors, language } = useKit();
+  const { bn, colors, language, pal } = useKit();
   const [days, setDays] = useState<(typeof DAYS)[number]>('7');
   const rep = useLoad(() => va.report(Number(days)), `report-${days}`, 60000);
   const n = (v: number) => formatBangladeshNumber(v, language);
@@ -55,7 +55,7 @@ export default function ReportScreen() {
             {d.per_day.length === 0 ? <Text style={{ opacity: 0.7 }}>{bn ? 'এখনো কোনো তথ্য নেই। বার্তা এলে এখানে দেখাবে।' : 'No data yet. It will appear here as messages arrive.'}</Text> : d.per_day.map((x) => (
               <Pressable key={x.day} accessibilityRole="button" onPress={() => router.push('/sent-audit' as never)} style={({ pressed }) => [{ marginBottom: 8 }, pressed && { opacity: 0.7 }]}>
                 <Text style={{ fontSize: 12, opacity: 0.7 }}>{formatDayKey(x.day, language)} · {bn ? `${n(x.in)} এসেছে, ${n(x.out)} গেছে` : `${x.in} in, ${x.out} out`}</Text>
-                <View style={{ height: 10, borderRadius: 999, backgroundColor: colors.surfaceMuted, overflow: 'hidden', flexDirection: 'row' }}>
+                <View style={{ height: 10, borderRadius: 999, backgroundColor: pal.glass, overflow: 'hidden', flexDirection: 'row' }}>
                   {/* Each bar is a share of that day's own total, so the two together never overflow the row. */}
                   <View style={{ width: `${(x.in + x.out) > 0 ? (x.in / (x.in + x.out)) * 100 : 0}%`, backgroundColor: colors.primary }} />
                   <View style={{ width: `${(x.in + x.out) > 0 ? (x.out / (x.in + x.out)) * 100 : 0}%`, backgroundColor: colors.success }} />

@@ -24,6 +24,7 @@ import { PERMISSIONS } from '../src/va/permissions';
 import { HELD_P45_BN, HELD_P45_EN, PRESENCE, assistantPower, displayName } from '../src/va/labels';
 import { getStatus, testAlert } from '../modules/va-bridge';
 import { VoiceConversationModal } from '../src/va/VoiceConversation';
+import { HelperLinks } from '../src/va/ui/HelperLinks';
 
 /**
  * SUMONIX AI — হোম / ওনার কমান্ড (1:1 with renderHome() in docs/new impliment/sumonix-ai-app-final.html):
@@ -264,7 +265,7 @@ export default function HomeScreen() {
     void run(async () => {
       const until = key === 'free' || !mins ? null : new Date(Date.now() + mins * 60_000).toISOString();
       await va.saveAssistantConfig({ status: { key, until, custom: '' } });
-    }, bn ? '✓ আপনার অবস্থা বদলানো হয়েছে' : '✓ Status updated');
+    }, bn ? 'আপনার অবস্থা বদলানো হয়েছে' : 'Status updated');
   };
 
   const rail: PulseRailNode[] = [
@@ -425,7 +426,7 @@ export default function HomeScreen() {
           <Text style={[s.empty, { color: (family.loading || urgent.loading || drafts.loading) && !drafts.data ? pal.textMuted : ctx.emerald.hi }]}>
             {(family.loading || urgent.loading || drafts.loading) && !family.data && !urgent.data && !drafts.data
               ? (bn ? 'দেখে নিচ্ছি…' : 'Checking…')
-              : (bn ? '✓ কোনো অনুমোদন বাকি নেই।' : '✓ Nothing waiting for approval.')}
+              : (bn ? 'কোনো অনুমোদন বাকি নেই।' : 'Nothing waiting for approval.')}
           </Text>
         ) : (
           <View style={{ gap: 8 }}>
@@ -477,7 +478,7 @@ export default function HomeScreen() {
                   : power === 'stopped' ? (bn ? 'থামানো আছে — বার্তা শুধু জমা হচ্ছে' : 'Stopped — only collecting')
                     : !o.enabled ? (bn ? 'বন্ধ — বার্তা শুধু জমা হচ্ছে' : 'Off — collecting safely')
                       : auto ? (bn ? 'চালু — নিজে উত্তর ও খসড়া দিচ্ছে' : 'On — replying') : (bn ? 'শুধু খসড়া — আপনার অনুমোদনে উত্তর যাবে' : 'Drafts only'),
-                badge: !o ? (bn ? 'অপেক্ষা' : 'Wait') : power === 'stopped' ? (bn ? 'থামানো' : 'Stopped') : !o.enabled ? (bn ? 'বন্ধ' : 'Off') : auto ? (bn ? 'চালু ✓' : 'On ✓') : (bn ? 'খসড়া' : 'Drafts'),
+                badge: !o ? (bn ? 'অপেক্ষা' : 'Wait') : power === 'stopped' ? (bn ? 'থামানো' : 'Stopped') : !o.enabled ? (bn ? 'বন্ধ' : 'Off') : auto ? (bn ? 'চালু' : 'On') : (bn ? 'খসড়া' : 'Drafts'),
                 ok: power === 'auto' || power === 'drafts',
                 href: power === 'stopped' ? '/master-plan' : auto ? '/rules' : '/trust',
               },
@@ -485,7 +486,7 @@ export default function HomeScreen() {
                 icon: 'whatsapp' as const,
                 label: 'WhatsApp Business (Co Existence)',
                 value: waWatched ? (bn ? 'যুক্ত ও বার্তা শুনছে' : 'Connected & listening') : (bn ? 'অনুমতি বা সুইচ চালু বাকি' : 'Needs setup'),
-                badge: waWatched ? (bn ? 'সচল ✓' : 'Live ✓') : (bn ? 'বাকি' : 'Setup'),
+                badge: waWatched ? (bn ? 'সচল' : 'Live') : (bn ? 'বাকি' : 'Setup'),
                 ok: waWatched,
                 href: '/m/whatsapp-business',
               },
@@ -503,7 +504,7 @@ export default function HomeScreen() {
                 icon: 'cellphone-check' as const,
                 label: bn ? 'ফোনে পেছনে চলা সেবা' : 'Keeps running on phone',
                 value: !setupNeeded && bridge.serviceAlive ? (bn ? 'চলছে — অ্যাপ না খুললেও সচল থাকবে' : 'Running in background') : (bn ? 'অনুমতি বা ব্যাটারি সেটিং ঠিক করুন' : 'Check permissions'),
-                badge: !setupNeeded && bridge.serviceAlive ? (bn ? 'চলছে ✓' : 'Live ✓') : (bn ? 'ঠিক করুন' : 'Fix'),
+                badge: !setupNeeded && bridge.serviceAlive ? (bn ? 'চলছে' : 'Live') : (bn ? 'ঠিক করুন' : 'Fix'),
                 ok: !setupNeeded && bridge.serviceAlive,
                 href: '/setup',
               },
@@ -559,7 +560,7 @@ export default function HomeScreen() {
           <GlassCard onPress={() => go('/rules')} style={{ gap: 3 }}>
             <Text style={[s.cardTitle, { color: pal.textPrimary }]}>{bn ? 'আমার অবস্থা ও নিয়ম ›' : 'My status & rules ›'}</Text>
             <Text style={[s.meta, { color: pal.textSecondary }]}>
-              {bn ? `ফোন হাতে থাকলে খসড়া: ${(c?.presence_draft_when_active ?? true) ? 'চালু ✓' : 'বন্ধ'} · কল উত্তর: ${(c?.call_tactical_reply ?? true) ? 'চালু ✓' : 'বন্ধ'}` : `Draft when holding phone: ${(c?.presence_draft_when_active ?? true) ? 'On ✓' : 'Off'} · Call reply: ${(c?.call_tactical_reply ?? true) ? 'On ✓' : 'Off'}`}
+              {bn ? `ফোন হাতে থাকলে খসড়া: ${(c?.presence_draft_when_active ?? true) ? 'চালু' : 'বন্ধ'} · কল উত্তর: ${(c?.call_tactical_reply ?? true) ? 'চালু' : 'বন্ধ'}` : `Draft when holding phone: ${(c?.presence_draft_when_active ?? true) ? 'On' : 'Off'} · Call reply: ${(c?.call_tactical_reply ?? true) ? 'On' : 'Off'}`}
               {o?.presence && o.presence.state !== 'unknown' ? ` · ${bn ? PRESENCE[o.presence.state].bn : PRESENCE[o.presence.state].en}` : ''}
             </Text>
             <Text style={[s.link, { color: ctx.emerald.hi }]}>
@@ -579,7 +580,7 @@ export default function HomeScreen() {
             icon="whatsapp"
             disabled={busy}
             label={bn ? 'আজকের রিপোর্ট আমার WhatsApp-এ পাঠান' : "Send today's report to my WhatsApp"}
-            onPress={() => void run(() => va.sendOwnerReport(), bn ? '✓ রিপোর্ট WhatsApp-এ পাঠানোর জন্য দেওয়া হয়েছে — না গেলে তবেই SMS যাবে' : '✓ Report queued for WhatsApp (SMS only if it fails)')}
+            onPress={() => void run(() => va.sendOwnerReport(), bn ? 'রিপোর্ট WhatsApp-এ পাঠানোর জন্য দেওয়া হয়েছে — না গেলে তবেই SMS যাবে' : 'Report queued for WhatsApp (SMS only if it fails)')}
           />
         </View>
       ) : null}
@@ -622,8 +623,8 @@ export default function HomeScreen() {
                     style={{ flex: 1 }}
                     variant={o.enabled ? 'primary' : 'danger'}
                     disabled={busy}
-                    label={o.enabled ? (bn ? '● সহকারী চালু' : '● On') : (bn ? '○ বন্ধ' : '○ Off')}
-                    onPress={() => void run(() => va.saveAssistantConfig({ enabled: !o.enabled }), !o.enabled ? (bn ? '✓ সহকারী চালু হয়েছে' : '✓ Assistant on') : (bn ? 'সহকারী বন্ধ করা হয়েছে' : 'Assistant off'))}
+                    label={o.enabled ? (bn ? 'সহকারী চালু' : 'On') : (bn ? 'বন্ধ' : 'Off')}
+                    onPress={() => void run(() => va.saveAssistantConfig({ enabled: !o.enabled }), !o.enabled ? (bn ? 'সহকারী চালু হয়েছে' : 'Assistant on') : (bn ? 'সহকারী বন্ধ করা হয়েছে' : 'Assistant off'))}
                   />
                   <NocturneButton
                     style={{ flex: 1 }}
@@ -633,7 +634,7 @@ export default function HomeScreen() {
                     onPress={() => void run(async () => {
                       if (!auto && !o.enabled) await va.saveAssistantConfig({ enabled: true });
                       await va.killSwitch(auto);
-                    }, !auto ? (bn ? '✓ নিজে উত্তর চালু' : '✓ Auto reply on') : (bn ? 'শুধু খসড়া চালু' : 'Drafts only'))}
+                    }, !auto ? (bn ? 'নিজে উত্তর চালু' : 'Auto reply on') : (bn ? 'শুধু খসড়া চালু' : 'Drafts only'))}
                   />
                 </View>
               )}
@@ -641,6 +642,8 @@ export default function HomeScreen() {
           ) : null}
         </View>
       </NocturneSheet>
+
+      <HelperLinks group="home" here="/" />
 
       <VoiceConversationModal visible={voiceOpen} onClose={() => setVoiceOpen(false)} />
     </Page>

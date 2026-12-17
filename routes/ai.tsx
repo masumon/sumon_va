@@ -1,15 +1,17 @@
 import { useState } from 'react';
-import { Linking, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { AppText as Text, AppTextInput } from '../src/ui/AppText';
-import { AppBadge, AppButton } from '../src/ui/AppSurface';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
-import { Card, ChipGroup, EmptyNote, Field, MoreBox, ToggleRow, useKit } from '../src/ui/AppKit';
+import { useKit } from '../src/ui/AppKit';
+import { AppIcon } from '../src/ui/AppIcon';
+import { NocturneSwitch } from '../src/ui/nocturne/NocturnePrimitives';
+import { fonts } from '../src/theme';
+import { Choices, GlassInput, Pill, RoundIcon, Section, Tag, useKitColors, type TagTone } from '../src/va/ui/Kit';
 import { formatBangladeshDateTime, formatBangladeshNumber } from '../src/i18n/date-time';
 import { va, VaError, type HubConn } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
-import { Hero, HeroStat } from '../src/va/Hero';
 import { Page, Status } from '../src/va/Page';
 import { num } from '../src/va/bd';
 import { guideOf } from '../src/va/aiGuides';
@@ -44,10 +46,17 @@ const PROVIDER_NAME: Record<ProviderKey, { bn: string; en: string }> = {
   custom: { bn: 'অন্য (ঠিকানাসহ)', en: 'Other (with address)' },
 };
 const CAPS = ['0', '20', '50', '100', '300'] as const;
-const STATUS: Record<HubConn['status'], { bn: string; en: string; tone: 'success' | 'warning' | 'danger' | 'neutral' }> = {
-  ok: { bn: 'চলছে ✓', en: 'Working ✓', tone: 'success' }, limit: { bn: 'এই মুহূর্তে সীমা শেষ', en: 'Limit reached for now', tone: 'warning' },
-  bad: { bn: 'চলছে না', en: 'Not working', tone: 'danger' }, error: { bn: 'ত্রুটি', en: 'Error', tone: 'danger' }, new: { bn: 'পরীক্ষা বাকি', en: 'Not tested', tone: 'neutral' },
+const STATUS: Record<HubConn['status'], { bn: string; en: string; tone: TagTone; icon: 'check-circle' | 'timer-sand' | 'close-circle' | 'help-circle-outline' }> = {
+  ok: { bn: 'চলছে', en: 'Working', tone: 'emerald', icon: 'check-circle' }, limit: { bn: 'বিশ্রামে', en: 'Resting', tone: 'gold', icon: 'timer-sand' },
+  bad: { bn: 'চলছে না', en: 'Not working', tone: 'danger', icon: 'close-circle' }, error: { bn: 'সমস্যা', en: 'Problem', tone: 'danger', icon: 'close-circle' }, new: { bn: 'পরীক্ষা বাকি', en: 'Not tested', tone: 'ocean', icon: 'help-circle-outline' },
 };
+const JOBS = [
+  ['chat', 'chat-processing-outline', 'দ্রুত উত্তর', 'Fast chat'],
+  ['writing', 'pencil-outline', 'বাংলা খসড়া', 'Writing drafts'],
+  ['vision', 'image-outline', 'ছবি ও ভয়েস', 'Photo & voice'],
+  ['translate', 'translate', 'অনুবাদ', 'Translation'],
+  ['json', 'brain', 'বার্তা বোঝা', 'Message analysis'],
+] as const;
 
 function humanizeAiError(raw: string, bn: boolean): string {
   if (!bn || !raw) return raw;
@@ -61,7 +70,10 @@ function humanizeAiError(raw: string, bn: boolean): string {
 
 /** AI connections, as in the admin: add keys, test them, set the order (free before paid), and try a real answer. */
 export default function AiScreen() {
-  const { bn, language, colors } = useKit();
+  const { bn, language } = useKit();
+  const { pal, ctx } = useKitColors();
+  const [moreProviders, setMoreProviders] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const { showSnackbar } = useAppFeedback();
   const hub = useLoad(() => va.aiHub(), 'ai-hub', 60000);
   const [provider, setProvider] = useState<ProviderKey>('auto');
@@ -108,148 +120,210 @@ export default function AiScreen() {
     finally { clearTimeout(timer); setSlow(false); setBusy(null); }
   };
 
+  const ink = { color: pal.textPrimary };
+  const sub2 = { color: pal.textSecondary };
+  const muted = { color: pal.textMuted };
+  const total = hubConns?.length ?? 0;
+  const stats = [
+    { icon: 'check-circle-outline' as const, tone: 'emerald' as const, value: num(workingCount ?? 0, bn), label: bn ? 'চলছে' : 'Working' },
+    { icon: 'timer-sand' as const, tone: 'gold' as const, value: num(limitCount, bn), label: bn ? 'বিশ্রামে' : 'Resting' },
+    { icon: 'close-circle-outline' as const, tone: 'danger' as const, value: num(downCount, bn), label: bn ? 'বন্ধ' : 'Down' },
+    { icon: 'chart-line' as const, tone: 'ocean' as const, value: formatBangladeshNumber(h?.today?.count ?? 0, language), label: bn ? 'আজ ব্যবহার' : 'Used today', go: '/ai-audit' },
+  ];
+
   return (
-    <Page title={bn ? 'সহকারীর বুদ্ধি (চাবি)' : 'AI connection (keys)'} subtitle={bn ? 'সহকারীর বুদ্ধির সংযোগ — চাবি লুকানো থাকে' : 'The assistant’s brain — keys stay hidden'} back={bn ? 'আরও সেটিং' : 'More settings'} onRefresh={hub.reload} refreshing={hub.loading && !!h}>
+    <Page title={bn ? 'সহকারীর বুদ্ধি' : 'AI connection'} subtitle={bn ? 'কোন বুদ্ধি দিয়ে সহকারী ভাবে — চাবি লুকানো থাকে' : 'The assistant’s brain — keys stay hidden'} back={bn ? 'সেটিং' : 'Settings'} onRefresh={hub.reload} refreshing={hub.loading && !!h}>
       <Status loading={hub.loading && !h} error={h ? null : hub.error} onRetry={hub.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
-      {busy && slow ? <Text style={{ opacity: 0.8, textAlign: 'center' }}>{bn ? 'সময় লাগছে, একটু অপেক্ষা করুন…' : 'Taking a while, please wait…'}</Text> : null}
+      {busy && slow ? (
+        <View style={[st.row, { justifyContent: 'center' }]}>
+          <AppIcon name="timer-sand" size={16} color={ctx.gold.base} />
+          <Text style={[st.small, sub2]}>{bn ? 'সময় লাগছে, একটু অপেক্ষা করুন…' : 'Taking a while, please wait…'}</Text>
+        </View>
+      ) : null}
       {h ? (
-        <>
-          <Hero icon="brain" eyebrow={bn ? 'সহকারীর বুদ্ধি' : 'AI connection'} title={workingCount ? (bn ? `${num(workingCount, true)}টি বুদ্ধির চাবি সচল আছে` : `${workingCount} AI working`) : workingCount === 0 ? (bn ? 'সহকারীর বুদ্ধি চলছে না' : 'No AI working') : (bn ? 'বুদ্ধির অবস্থা জানা যায়নি' : 'AI status unknown')} subtitle={bn ? 'একটা ব্যস্ত হলে সহকারী নিজে অন্যটায় চলে যাবে। চাবি এখানে দেখানো হয় না।' : 'If one is busy, the assistant moves to the next by itself. Keys are never shown here.'}>
-            <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
-              <HeroStat value={formatBangladeshNumber(h.today?.count ?? 0, language)} label={bn ? 'আজকের ব্যবহার' : 'Used today'} onPress={() => router.push('/ai-audit' as never)} />
-              <HeroStat value={formatBangladeshNumber(h.today?.paid ?? 0, language)} label={bn ? 'টাকা দিয়ে ব্যবহার' : 'Paid use'} onPress={() => router.push('/ai-audit' as never)} />
-              <HeroStat value={formatBangladeshNumber(hubConns?.length ?? 0, language)} label={bn ? 'সংযোগ' : 'Connections'} />
+        <View style={{ gap: 12 }}>
+          <View style={[st.summary, { backgroundColor: workingCount ? ctx.emerald.soft : ctx.danger.soft, borderColor: workingCount ? ctx.emerald.border : ctx.danger.border }]}>
+            <View style={[st.bigIcon, { backgroundColor: pal.glass, borderColor: workingCount ? ctx.emerald.border : ctx.danger.border }]}>
+              <AppIcon name="brain" size={26} color={workingCount ? ctx.emerald.base : ctx.danger.base} />
             </View>
-          </Hero>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[st.big, ink]}>{workingCount ? (bn ? 'সহকারীর বুদ্ধি চলছে' : 'The AI is working') : workingCount === 0 ? (bn ? 'সহকারীর বুদ্ধি চলছে না' : 'No AI working') : (bn ? 'অবস্থা জানা যায়নি' : 'Status unknown')}</Text>
+              <Text style={[st.small, sub2]}>{bn ? 'একটা ব্যস্ত হলে নিজে থেকেই পরেরটায় চলে যায়।' : 'If one is busy, it moves to the next by itself.'}</Text>
+            </View>
+          </View>
+
           {hubConns ? (
-            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-              <AppBadge tone="success" label={bn ? `✓ সচল ${num(workingCount ?? 0, true)}টি` : `✓ Working ${workingCount ?? 0}`} />
-              {limitCount > 0 ? <AppBadge tone="warning" label={bn ? `বিশ্রামে ${num(limitCount, true)}টি` : `Resting ${limitCount}`} /> : null}
-              {downCount > 0 ? <AppBadge tone="danger" label={bn ? `বন্ধ/খারাপ ${num(downCount, true)}টি` : `Down ${downCount}`} /> : null}
+            <View style={st.statRow}>
+              {stats.map((t) => (
+                <Pressable key={t.label} disabled={!t.go} accessibilityRole={t.go ? 'button' : undefined} accessibilityLabel={`${t.label} ${t.value}`}
+                  onPress={() => t.go && router.push(t.go as never)}
+                  style={({ pressed }) => [st.stat, { backgroundColor: pal.glass, borderColor: pal.glassBorder }, pressed && { opacity: 0.85 }]}>
+                  <AppIcon name={t.icon} size={20} color={ctx[t.tone].base} />
+                  <Text style={[st.statValue, ink]} numberOfLines={1}>{t.value}</Text>
+                  <Text style={[st.tiny, muted]} numberOfLines={1}>{t.label}</Text>
+                </Pressable>
+              ))}
             </View>
           ) : null}
-          {aiStatusLine ? <Text numberOfLines={1} style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }}>{aiStatusLine}</Text> : null}
-          <Card icon="hand-pointing-right" title={bn ? 'কী করবেন' : 'What to do'}>
-            <Text style={{ color: colors.textSecondary, fontSize: 14.5, lineHeight: 22 }}>{bn ? 'নিচে প্রতিটি সংযোগের অবস্থা দেখুন। নতুন চাবি যোগ করতে হলে সবার নিচের “নতুন বুদ্ধির চাবি যোগ করুন” অংশে যান — ধাপে ধাপে বলা আছে।' : 'See each connection below. To add a new key, use “Add a new AI key” at the bottom — every step is explained.'}</Text>
-          </Card>
-          {h.last_error?.text ? <Card icon="alert-circle-outline" title={bn ? 'শেষ সমস্যা' : 'Last problem'} onPress={() => router.push('/health' as never)}><Text style={{ opacity: 0.85 }}>{humanizeAiError(h.last_error.text, bn)}</Text></Card> : null}
+          {aiStatusLine && !hubConns ? <Text numberOfLines={1} style={[st.small, ink]}>{aiStatusLine}</Text> : null}
 
-          {hubConns && hubConns.length > 0 && h.best ? (
-            <Card icon="auto-fix" title={bn ? 'কোন কাজে কোন চাবি এখন সেরা' : 'Best AI for each job'}>
-              <Text style={{ fontSize: 12.5, color: colors.textSecondary, marginBottom: 6 }}>
-                {bn ? 'একটি চাবির সীমা শেষ হলে বা বন্ধ থাকলে সঙ্গে সঙ্গে পরের চাবি কাজ করবে। প্রতি ২০ মিনিটে নিজে থেকেই পরীক্ষা হয়।' : 'If one AI hits a limit or fails, the next takes over automatically. It is checked every 20 minutes.'}
-              </Text>
-              {([
-                ['chat', bn ? 'দ্রুত উত্তর ও চ্যাট' : '💬 Fast chat'],
-                ['writing', bn ? 'বাংলা খসড়া লেখা' : '✍️ Writing drafts'],
-                ['vision', bn ? 'ছবি ও ভয়েস বোঝা' : '📷 Photo & voice'],
-                ['translate', bn ? 'অনুবাদ ও ভাষা' : '🌐 Translation'],
-                ['json', bn ? 'বার্তা ও কাজ বোঝা' : '🧠 Message analysis'],
-              ] as const).map(([tk, lbl]) => (
-                <View key={tk} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, paddingVertical: 4, borderTopWidth: 1, borderTopColor: colors.border }}>
-                  <Text style={{ fontSize: 12.5, color: colors.textPrimary }}>{lbl}</Text>
-                  <Text numberOfLines={1} style={{ fontSize: 12, color: colors.primary, flexShrink: 1, textAlign: 'right' }}>{h.best?.[tk] || (bn ? 'অপেক্ষমাণ' : 'Pending')}</Text>
+          {h.last_error?.text ? (
+            <Section tone="danger" icon="alert-circle-outline" title={bn ? 'শেষ সমস্যা' : 'Last problem'} hint={humanizeAiError(h.last_error.text, bn)}>
+              <Pill tone="neutral" icon="stethoscope" label={bn ? 'সব ঠিক আছে কি না দেখুন' : 'Check health'} onPress={() => router.push('/health' as never)} />
+            </Section>
+          ) : null}
+
+          {total > 0 && h.best ? (
+            <Section icon="auto-fix" title={bn ? 'কোন কাজে কোনটা এখন সেরা' : 'Best AI for each job'} hint={bn ? 'প্রতি ২০ মিনিটে নিজে থেকেই পরীক্ষা হয়।' : 'Checked every 20 minutes.'}>
+              {JOBS.map(([tk, icon, lbn, len]) => (
+                <View key={tk} style={st.row}>
+                  <View style={[st.jobIcon, { backgroundColor: ctx.ocean.soft, borderColor: ctx.ocean.border }]}>
+                    <AppIcon name={icon} size={16} color={ctx.ocean.base} />
+                  </View>
+                  <Text style={[st.label, ink, { flex: 1 }]}>{bn ? lbn : len}</Text>
+                  <Text numberOfLines={1} style={[st.small, { color: ctx.emerald.base, flexShrink: 1, textAlign: 'right' }]}>{h.best?.[tk] || (bn ? 'অপেক্ষমাণ' : 'Pending')}</Text>
                 </View>
               ))}
-            </Card>
+            </Section>
           ) : null}
 
-          {(hubConns?.length ?? 0) === 0 ? <EmptyNote icon="key-outline" text={bn ? 'এখনও কোনো বুদ্ধির চাবি নেই। নিচে যোগ করুন। বিনা খরচের চাবি দিয়ে শুরু করতে পারেন।' : 'No AI key yet. Add one below — a free Gemini or Groq key is a good start.'} /> : null}
-          {(hubConns?.length ?? 0) > 1 ? <Text style={{ opacity: 0.75, fontSize: 12 }}>{bn ? 'ওপরে তুললে আগে ব্যবহার হবে, নিচে নামালে পরে।' : 'Move up to use it earlier, down to use it later.'}</Text> : null}
+          {total === 0 ? (
+            <Section tone="gold" icon="key-outline" hint={bn ? 'এখনও কোনো বুদ্ধির চাবি নেই। নিচে যোগ করুন — বিনা খরচের চাবি দিয়েই শুরু করা যায়।' : 'No AI key yet. Add one below — a free key is a good start.'} />
+          ) : null}
+
+          {total > 0 ? (
+            <View style={st.headRow}>
+              <AppIcon name="format-list-numbered" size={18} color={pal.textSecondary} />
+              <Text style={[st.head, ink, { flex: 1 }]}>{bn ? 'সংযোগগুলো (ক্রম অনুযায়ী)' : 'Connections (in order)'}</Text>
+              <RoundIcon icon="flash" tone="primary" size={40} accessibilityLabel={bn ? 'সবগুলো একসাথে পরীক্ষা করুন' : 'Test all together'} disabled={busy === 'all'} onPress={() => void act('all', () => va.aiTestAll(), bn ? 'সব পরীক্ষা হয়েছে' : 'All tested')} />
+            </View>
+          ) : null}
           {(hubConns ?? []).map((c, i) => {
-            const st = STATUS[c.status];
+            const s = STATUS[c.status];
             return (
-              <Card key={c.id} title={`${bn ? num(i + 1, true) : i + 1}. ${c.label || c.provider}`}>
-                <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
-                  <AppBadge tone={st.tone} label={bn ? st.bn : st.en} />
-                  <AppBadge tone={c.tier === 'free' ? 'success' : 'warning'} label={c.tier === 'free' ? (bn ? 'ফ্রি' : 'Free') : (bn ? 'টাকা লাগে' : 'Paid')} />
-                  <AppBadge tone="neutral" label={bn ? `আজ ${num(c.used_today, true)}টি` : `${c.used_today} today`} />
+              <View key={c.id} style={[st.card, { backgroundColor: pal.glass, borderColor: c.enabled ? ctx[s.tone].border : pal.glassBorder, opacity: c.enabled ? 1 : 0.75 }]}>
+                <View style={st.row}>
+                  <View style={[st.order, { backgroundColor: ctx[s.tone].soft, borderColor: ctx[s.tone].border }]}>
+                    <Text style={[st.label, { color: ctx[s.tone].base }]}>{num(i + 1, bn)}</Text>
+                  </View>
+                  <Text style={[st.name, ink, { flex: 1 }]} numberOfLines={1}>{c.label || c.provider}</Text>
+                  <NocturneSwitch value={c.enabled} onChange={(v) => void act(c.id, () => va.aiPatch(c.id, { enabled: v }))} accessibilityLabel={bn ? 'এই সংযোগ চালু রাখুন' : 'Keep this connection on'} />
                 </View>
-                <Text style={{ opacity: 0.7, fontSize: 12 }}>{c.hint}{c.checked_at ? ` · ${bn ? 'পরীক্ষা' : 'tested'} ${formatBangladeshDateTime(c.checked_at, language)}` : ''}</Text>
-                {c.note ? <Text style={{ color: st.tone === 'danger' ? colors.danger : st.tone === 'success' ? colors.success : st.tone === 'warning' ? colors.warning : colors.textMuted, fontSize: 12, marginTop: 4 }}>{c.note.replace(/^\d+(?=টি (?:বুদ্ধি|মডেল))/, (d) => num(Number(d), bn))}</Text> : null}
-                {c.last_error ? <Text style={{ opacity: 0.65, fontSize: 12, marginTop: 2 }}>{bn ? 'শেষ অবস্থা: ' : 'Last error: '}{humanizeAiError(c.last_error, bn)}</Text> : null}
-                <ToggleRow label={bn ? 'এই সংযোগ চালু রাখুন' : 'Keep this connection on'} value={c.enabled} onChange={(v) => void act(c.id, () => va.aiPatch(c.id, { enabled: v }))} />
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
-                  <AppButton variant="secondary" label={bn ? 'পরীক্ষা করুন' : 'Test'} icon="flash-outline" loading={busy === c.id} onPress={() => void act(c.id, () => va.aiTest(c.id), bn ? 'পরীক্ষা হয়েছে' : 'Tested')} />
-                  <AppButton variant="secondary" label="↑" accessibilityLabel={bn ? 'ওপরে তুলুন (আগে ব্যবহার হবে)' : 'Move up (used earlier)'} disabled={i === 0} onPress={() => void act(c.id, () => va.aiPatch(c.id, { move: -1 }))} />
-                  <AppButton variant="secondary" label="↓" accessibilityLabel={bn ? 'নিচে নামান (পরে ব্যবহার হবে)' : 'Move down (used later)'} disabled={i === (hubConns?.length ?? 0) - 1} onPress={() => void act(c.id, () => va.aiPatch(c.id, { move: 1 }))} />
-                  <AppButton variant="secondary" label={c.tier === 'free' ? (bn ? 'টাকার হিসেবে রাখুন' : 'Mark paid') : (bn ? 'ফ্রি হিসেবে রাখুন' : 'Mark free')} onPress={() => void act(c.id, () => va.aiPatch(c.id, { tier: c.tier === 'free' ? 'paid' : 'free' }))} />
-                  <AppButton variant="danger" label={bn ? 'মুছুন' : 'Remove'} onPress={() => setDrop(c)} />
+                <View style={st.tags}>
+                  <Tag tone={s.tone} icon={s.icon} label={bn ? s.bn : s.en} />
+                  <Tag tone={c.tier === 'free' ? 'emerald' : 'gold'} icon={c.tier === 'free' ? 'gift-outline' : 'cash'} label={c.tier === 'free' ? (bn ? 'ফ্রি' : 'Free') : (bn ? 'টাকা লাগে' : 'Paid')} />
+                  <Tag tone="ocean" icon="counter" label={bn ? `আজ ${num(c.used_today, true)}` : `${c.used_today} today`} />
                 </View>
-              </Card>
+                <Text style={[st.tiny, muted]}>{c.hint}{c.checked_at ? ` · ${bn ? 'পরীক্ষা' : 'tested'} ${formatBangladeshDateTime(c.checked_at, language)}` : ''}</Text>
+                {c.note ? <Text style={[st.small, { color: ctx[s.tone].base }]}>{c.note.replace(/^\d+(?=টি (?:বুদ্ধি|মডেল))/, (d) => num(Number(d), bn))}</Text> : null}
+                {c.last_error ? <Text style={[st.small, sub2]}>{bn ? 'শেষ অবস্থা: ' : 'Last error: '}{humanizeAiError(c.last_error, bn)}</Text> : null}
+                <View style={st.actions}>
+                  <RoundIcon icon="flash-outline" tone="primary" size={40} disabled={busy === c.id} accessibilityLabel={bn ? 'পরীক্ষা করুন' : 'Test'} onPress={() => void act(c.id, () => va.aiTest(c.id), bn ? 'পরীক্ষা হয়েছে' : 'Tested')} />
+                  <RoundIcon icon="arrow-up" tone="soft" size={40} disabled={i === 0} accessibilityLabel={bn ? 'ওপরে তুলুন (আগে ব্যবহার হবে)' : 'Move up (used earlier)'} onPress={() => void act(c.id, () => va.aiPatch(c.id, { move: -1 }))} />
+                  <RoundIcon icon="arrow-down" tone="soft" size={40} disabled={i === total - 1} accessibilityLabel={bn ? 'নিচে নামান (পরে ব্যবহার হবে)' : 'Move down (used later)'} onPress={() => void act(c.id, () => va.aiPatch(c.id, { move: 1 }))} />
+                  <RoundIcon icon={c.tier === 'free' ? 'cash' : 'gift-outline'} tone="soft" size={40} accessibilityLabel={c.tier === 'free' ? (bn ? 'টাকার হিসেবে রাখুন' : 'Mark paid') : (bn ? 'ফ্রি হিসেবে রাখুন' : 'Mark free')} onPress={() => void act(c.id, () => va.aiPatch(c.id, { tier: c.tier === 'free' ? 'paid' : 'free' }))} />
+                  <View style={{ flex: 1 }} />
+                  <RoundIcon icon="trash-can-outline" tone="danger" size={40} accessibilityLabel={bn ? 'মুছুন' : 'Remove'} onPress={() => setDrop(c)} />
+                </View>
+              </View>
             );
           })}
-          {(hubConns?.length ?? 0) > 0 ? <AppButton variant="secondary" icon="flash" label={bn ? 'সবগুলো একসাথে পরীক্ষা করুন' : 'Test all together'} loading={busy === 'all'} onPress={() => void act('all', () => va.aiTestAll(), bn ? 'সব পরীক্ষা হয়েছে' : 'All tested')} /> : null}
 
-          <Card icon="key-plus" title={bn ? 'নতুন বুদ্ধির চাবি যোগ করুন' : 'Add a new AI key'}>
-            <Text style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary, marginBottom: 8 }}>
-              {bn ? 'সহজ ৩ ধাপ: ১. নিচে ফ্রি সেবা বেছে নিন → ২. লিংকে গিয়ে চাবি কপি করুন → ৩. “পেস্ট করে চালু করুন” চাপুন।' : '3 easy steps: Pick a free service → copy a key → tap “Paste & Connect”.'}
-            </Text>
-            <ChipGroup<ProviderKey> label={bn ? 'প্রধান ফ্রি সেবা (না জানলে প্রথমটাই রাখুন)' : 'Main free services (keep the first if unsure)'} options={PRIMARY_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={(p) => { if (p) setProvider(p); }} />
-            <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (অন্যান্য ফ্রি ও টাকার চাবি)' : 'Show more services (other free & paid AI)'}>
-              <ChipGroup<ProviderKey> label={bn ? 'অন্যান্য ও টাকার সেবা' : 'Other & paid services'} options={EXTRA_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={(p) => { if (p) setProvider(p); }} />
-            </MoreBox>
+          <Section tone="emerald" icon="key-plus" title={bn ? 'নতুন বুদ্ধির চাবি যোগ করুন' : 'Add a new AI key'} hint={bn ? '১. সেবা বাছুন → ২. লিংকে গিয়ে চাবি কপি করুন → ৩. “পেস্ট করে চালু করুন” চাপুন।' : 'Pick a service → copy a key → tap “Paste & Connect”.'}>
+            <Choices<ProviderKey> options={PRIMARY_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={setProvider} />
+            <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreProviders }} onPress={() => setMoreProviders((v) => !v)} style={st.row}>
+              <AppIcon name={moreProviders ? 'chevron-up' : 'chevron-down'} size={18} color={ctx.emerald.base} />
+              <Text style={[st.label, { color: ctx.emerald.base }]}>{bn ? 'আরও সেবা (ফ্রি ও টাকার)' : 'More services (free & paid)'}</Text>
+            </Pressable>
+            {moreProviders ? <Choices<ProviderKey> options={EXTRA_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={setProvider} /> : null}
             {guide ? (
-              <View style={{ marginTop: 10, gap: 6 }}>
-                <Text style={{ fontWeight: '600' }}>{guide.name} · {guide.tagline}</Text>
-                <Text style={{ fontSize: 13, opacity: 0.85 }}>{bn ? 'যা লাগবে: ' : 'You need: '}{guide.needs}</Text>
-                {guide.steps.map((s, i) => <Text key={i} style={{ fontSize: 14 }}>{num(i + 1, bn)}. {s}</Text>)}
-                {guide.keyHint ? <Text style={{ fontSize: 13, opacity: 0.85 }}>{bn ? 'চাবি চেনার উপায়: ' : 'How to recognise the key: '}{guide.keyHint}</Text> : null}
-                <AppButton variant="secondary" icon="open-in-new" label={guide.linkLabel} onPress={() => void Linking.openURL(guide.link).catch(() => showSnackbar(bn ? 'লিংক খোলা গেল না' : 'Could not open the link', 'danger'))} />
+              <View style={[st.guide, { backgroundColor: pal.glass, borderColor: pal.glassBorder }]}>
+                <Text style={[st.label, ink]}>{guide.name} · {guide.tagline}</Text>
+                <Text style={[st.small, sub2]}>{bn ? 'যা লাগবে: ' : 'You need: '}{guide.needs}</Text>
+                {guide.steps.map((s, i) => (
+                  <View key={i} style={[st.row, { alignItems: 'flex-start' }]}>
+                    <View style={[st.step, { backgroundColor: ctx.emerald.soft, borderColor: ctx.emerald.border }]}><Text style={[st.tiny, { color: ctx.emerald.base, fontFamily: fonts.bold }]}>{num(i + 1, bn)}</Text></View>
+                    <Text style={[st.body, ink, { flex: 1 }]}>{s}</Text>
+                  </View>
+                ))}
+                {guide.keyHint ? <Text style={[st.small, sub2]}>{bn ? 'চাবি চেনার উপায়: ' : 'How to recognise the key: '}{guide.keyHint}</Text> : null}
+                <Pill tone="neutral" icon="open-in-new" label={guide.linkLabel} onPress={() => void Linking.openURL(guide.link).catch(() => showSnackbar(bn ? 'লিংক খোলা গেল না' : 'Could not open the link', 'danger'))} />
               </View>
-            ) : provider === 'auto' ? <Text style={{ marginTop: 8, fontSize: 13, opacity: 0.85 }}>{bn ? 'কী করবেন: ওপরে সেবার নাম বাছুন, তাহলে চাবি পাওয়ার ধাপ ও লিংক দেখাবে। তালিকার বিনা খরচের চাবিগুলো সবচেয়ে সহজ।' : 'Pick a service above to see the steps and the link. Gemini or Groq are the easiest free ones.'}</Text> : null}
-            <Text style={{ marginTop: 8, marginBottom: 4, fontSize: 12, color: colors.textSecondary }}>{bn ? 'গোপন বুদ্ধির চাবি (লেখার সময় দেখা যাবে না)' : 'Secret AI key (hidden while you type)'}</Text>
-            <AppTextInput value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder="AIza… / gsk_… / csk-… / hf_…" accessibilityLabel={bn ? 'গোপন বুদ্ধির চাবি' : 'Secret AI key'} style={{ minHeight: 56, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted, color: colors.textPrimary, borderRadius: 18, paddingHorizontal: 14, marginBottom: 8, fontSize: 15 }} />
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              <View style={{ flex: 1 }}>
-                <AppButton variant="secondary" icon="content-paste" label={bn ? 'শুধু পেস্ট করুন' : 'Paste only'} onPress={() => void Clipboard.getStringAsync().then((v) => setKey(v.trim())).catch(() => {})} />
-              </View>
-              {!needsUrl && provider !== 'cloudflare' ? (
-                <View style={{ flex: 1 }}>
-                  <AppButton
-                    icon="flash-auto"
-                    label={bn ? 'পেস্ট করে চালু করুন' : 'Paste & Connect'}
-                    loading={busy === 'add'}
-                    onPress={() => {
-                      void Clipboard.getStringAsync().then((raw) => {
-                        const pasted = raw.trim();
-                        if (pasted.length < 8) {
-                          showSnackbar(bn ? 'আগে ওপরের লিংক থেকে ফ্রি চাবি কপি করে আসুন' : 'Copy a free key from the link above first', 'info');
-                          return;
-                        }
-                        setKey(pasted);
-                        void act('add', async () => {
-                          await va.aiAdd({ key: pasted, provider, label: label.trim() });
-                          setKey('');
-                          setLabel('');
-                        }, bn ? 'নতুন বুদ্ধির চাবি যুক্ত হয়েছে ও পরীক্ষা শেষ' : 'New AI key added and tested');
-                      }).catch(() => {});
-                    }}
-                  />
-                </View>
-              ) : null}
+            ) : provider === 'auto' ? <Text style={[st.small, sub2]}>{bn ? 'ওপরে সেবার নাম বাছুন, তাহলে চাবি পাওয়ার ধাপ ও লিংক দেখাবে।' : 'Pick a service above to see the steps and the link.'}</Text> : null}
+            <View style={[st.keyBox, { backgroundColor: pal.glass, borderColor: pal.glassBorder }]}>
+              <AppIcon name="key-variant" size={18} color={pal.textMuted} />
+              <AppTextInput value={key} onChangeText={setKey} secureTextEntry autoCapitalize="none" autoCorrect={false} placeholder={bn ? 'গোপন চাবি (দেখা যাবে না)' : 'Secret key (hidden)'} placeholderTextColor={pal.textMuted} accessibilityLabel={bn ? 'গোপন বুদ্ধির চাবি' : 'Secret AI key'} style={[st.keyInput, ink]} />
+              <RoundIcon icon="content-paste" tone="plain" size={36} accessibilityLabel={bn ? 'শুধু পেস্ট করুন' : 'Paste only'} onPress={() => void Clipboard.getStringAsync().then((v) => setKey(v.trim())).catch(() => {})} />
             </View>
-            {provider === 'cloudflare' ? <Field label={bn ? 'Cloudflare অ্যাকাউন্ট নম্বর (৩২ অক্ষর)' : 'Cloudflare account ID (32 characters)'} value={accountId} onChangeText={(v) => setAccountId(v.trim())} /> : null}
-            {needsUrl ? <Field label={bn ? 'ঠিকানা (https:// দিয়ে শুরু)' : 'Address (starts with https://)'} value={baseUrl} onChangeText={(v) => setBaseUrl(v.trim())} placeholder="https://…" /> : null}
-            <Field label={bn ? 'নাম (ঐচ্ছিক)' : 'Name (optional)'} value={label} onChangeText={setLabel} />
-            <View style={{ marginTop: 10 }}><AppButton label={bn ? 'যোগ করুন ও পরীক্ষা করুন' : 'Add and test'} icon="plus" loading={busy === 'add'} disabled={!canAdd} onPress={() => void act('add', async () => { await va.aiAdd({ key: key.trim(), provider, label: label.trim(), base_url: needsUrl ? baseUrl : undefined, account_id: provider === 'cloudflare' ? accountId : undefined }); setKey(''); setLabel(''); setBaseUrl(''); setAccountId(''); }, bn ? 'যোগ হয়েছে' : 'Added')} /></View>
-          </Card>
+            {provider === 'cloudflare' ? <GlassInput value={accountId} onChangeText={(v) => setAccountId(v.trim())} placeholder={bn ? 'Cloudflare অ্যাকাউন্ট নম্বর (৩২ অক্ষর)' : 'Cloudflare account ID (32 characters)'} /> : null}
+            {needsUrl ? <GlassInput value={baseUrl} onChangeText={(v) => setBaseUrl(v.trim())} placeholder={bn ? 'ঠিকানা (https:// দিয়ে শুরু)' : 'Address (starts with https://)'} /> : null}
+            <GlassInput value={label} onChangeText={setLabel} placeholder={bn ? 'নাম (না দিলেও চলবে)' : 'Name (optional)'} />
+            <View style={st.row}>
+              {!needsUrl && provider !== 'cloudflare' ? (
+                <Pill flex tone="primary" icon="flash-auto" label={bn ? 'পেস্ট করে চালু করুন' : 'Paste & Connect'} loading={busy === 'add'}
+                  onPress={() => {
+                    void Clipboard.getStringAsync().then((raw) => {
+                      const pasted = raw.trim();
+                      if (pasted.length < 8) {
+                        showSnackbar(bn ? 'আগে ওপরের লিংক থেকে ফ্রি চাবি কপি করে আসুন' : 'Copy a free key from the link above first', 'info');
+                        return;
+                      }
+                      setKey(pasted);
+                      void act('add', async () => {
+                        await va.aiAdd({ key: pasted, provider, label: label.trim() });
+                        setKey('');
+                        setLabel('');
+                      }, bn ? 'নতুন বুদ্ধির চাবি যুক্ত হয়েছে ও পরীক্ষা শেষ' : 'New AI key added and tested');
+                    }).catch(() => {});
+                  }} />
+              ) : null}
+              <Pill flex tone="neutral" icon="plus" label={bn ? 'যোগ ও পরীক্ষা' : 'Add and test'} loading={busy === 'add'} disabled={!canAdd}
+                onPress={() => void act('add', async () => { await va.aiAdd({ key: key.trim(), provider, label: label.trim(), base_url: needsUrl ? baseUrl : undefined, account_id: provider === 'cloudflare' ? accountId : undefined }); setKey(''); setLabel(''); setBaseUrl(''); setAccountId(''); }, bn ? 'যোগ হয়েছে' : 'Added')} />
+            </View>
+          </Section>
 
-          <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (টাকার নিয়ম, ফোনের ছোট বুদ্ধি ও পরীক্ষা)' : 'Show more details (paid rule, on-phone small brain & test)'}>
-            <Card icon="wallet-outline" title={bn ? 'টাকা লাগে এমন চাবির নিয়ম' : 'Paid AI rule'}>
-              <ToggleRow label={bn ? 'ফ্রি শেষ হলে টাকার চাবি ব্যবহার করবে' : 'Use paid AI when free runs out'} hint={bn ? 'বন্ধ থাকলে শুধু ফ্রি চাবি চলবে, টাকা লাগবে না।' : 'Off means free AI only.'} value={h.prefs?.allow_paid ?? false} onChange={(v) => void act('prefs', () => va.aiPrefs({ allow_paid: v }))} />
-              {h.prefs?.allow_paid ? <ChipGroup<(typeof CAPS)[number]> label={bn ? 'দিনে সর্বোচ্চ কতবার টাকার চাবি চলবে' : 'Paid use per day, at most'} options={CAPS} value={String(h.prefs?.paid_daily_cap ?? 0) as (typeof CAPS)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => { if (c) void act('prefs', () => va.aiPrefs({ paid_daily_cap: Number(c) })); }} /> : null}
-            </Card>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreOpen }} onPress={() => setMoreOpen((v) => !v)}
+            style={({ pressed }) => [st.more, { backgroundColor: pal.glass, borderColor: pal.glassBorder }, pressed && { opacity: 0.85 }]}>
+            <AppIcon name="tune-variant" size={20} color={ctx.emerald.base} />
+            <Text style={[st.name, ink, { flex: 1 }]}>{bn ? 'টাকার নিয়ম, ফোনের বুদ্ধি ও পরীক্ষা' : 'Paid rule, phone brain & test'}</Text>
+            <AppIcon name={moreOpen ? 'chevron-up' : 'chevron-down'} size={20} color={pal.textMuted} />
+          </Pressable>
 
-            <OnDeviceCard />
+          {moreOpen ? (
+            <>
+              <Section tone="gold" icon="wallet-outline" title={bn ? 'টাকা লাগে এমন চাবির নিয়ম' : 'Paid AI rule'}>
+                <View style={st.row}>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[st.label, ink]}>{bn ? 'ফ্রি শেষ হলে টাকার চাবি চলবে' : 'Use paid AI when free runs out'}</Text>
+                    <Text style={[st.small, muted]}>{bn ? 'বন্ধ থাকলে শুধু ফ্রি চাবি চলবে।' : 'Off means free AI only.'}</Text>
+                  </View>
+                  <NocturneSwitch value={h.prefs?.allow_paid ?? false} onChange={(v) => void act('prefs', () => va.aiPrefs({ allow_paid: v }))} accessibilityLabel={bn ? 'ফ্রি শেষ হলে টাকার চাবি চলবে' : 'Use paid AI when free runs out'} />
+                </View>
+                {h.prefs?.allow_paid ? (
+                  <>
+                    <Text style={[st.small, sub2]}>{bn ? 'দিনে সর্বোচ্চ কতবার' : 'Paid use per day, at most'}</Text>
+                    <Choices<(typeof CAPS)[number]> options={CAPS} value={String(h.prefs?.paid_daily_cap ?? 0) as (typeof CAPS)[number]} labelOf={(c) => num(c, bn)} onChange={(c) => void act('prefs', () => va.aiPrefs({ paid_daily_cap: Number(c) }))} />
+                  </>
+                ) : null}
+              </Section>
 
-            <Card icon="send-outline" title={bn ? 'এখনই পরীক্ষা করে দেখুন' : 'Try it now'}>
-              <Field label="" value={question} onChangeText={setQuestion} placeholder={bn ? 'কিছু জিজ্ঞেস করুন (খালি রাখলে নমুনা প্রশ্ন যাবে)' : 'Ask something (empty sends a sample)'} />
-              <View style={{ marginTop: 8 }}><AppButton variant="secondary" icon="send" label={bn ? 'উত্তর দেখুন' : 'Show the answer'} loading={busy === 'try'} onPress={() => void act('try', async () => setAnswer(await va.aiTry('chat', question)))} /></View>
-              {answer ? <View style={{ marginTop: 10 }}><Text style={{ lineHeight: 22 }}>{answer.text}</Text>{answer.provider ? <Text style={{ opacity: 0.6, fontSize: 12, marginTop: 4 }}>{bn ? 'উত্তর দিয়েছে: ' : 'Answered by: '}{answer.provider}</Text> : null}</View> : null}
-            </Card>
-          </MoreBox>
-        </>
+              <Section tone="ocean" icon="cellphone" title={bn ? 'ফোনের নিজের সহকারী' : 'On-phone small AI'} hint={bn ? 'ইন্টারনেট ছাড়াও ফোনের ভেতরে চলে। ফোন দেখে নিজেই সেরা ধরন বেছে দেয়।' : 'Runs inside the phone, even offline.'}>
+                <Pill tone="primary" icon="download" label={bn ? 'পাতা খুলুন' : 'Open the page'} onPress={() => router.push('/ondevice' as never)} />
+              </Section>
+
+              <Section icon="send-outline" title={bn ? 'এখনই পরীক্ষা করে দেখুন' : 'Try it now'}>
+                <GlassInput value={question} onChangeText={setQuestion} placeholder={bn ? 'কিছু জিজ্ঞেস করুন (খালি রাখলে নমুনা প্রশ্ন যাবে)' : 'Ask something (empty sends a sample)'} />
+                <Pill tone="neutral" icon="send" label={bn ? 'উত্তর দেখুন' : 'Show the answer'} loading={busy === 'try'} onPress={() => void act('try', async () => setAnswer(await va.aiTry('chat', question)))} />
+                {answer ? (
+                  <View style={[st.guide, { backgroundColor: ctx.gold.soft, borderColor: ctx.gold.border }]}>
+                    <Text style={[st.body, ink]}>{answer.text}</Text>
+                    {answer.provider ? <Text style={[st.tiny, muted]}>{bn ? 'উত্তর দিয়েছে: ' : 'Answered by: '}{answer.provider}</Text> : null}
+                  </View>
+                ) : null}
+              </Section>
+            </>
+          ) : null}
+        </View>
       ) : null}
       <AppConfirmDialog visible={!!drop} danger icon="trash-can-outline" title={bn ? 'এই সংযোগ সরাবেন?' : 'Remove this connection?'} description={drop ? `${drop.label || drop.provider}` : ''}
         cancelLabel={bn ? 'না' : 'No'} confirmLabel={bn ? 'সরান' : 'Remove'} onCancel={() => setDrop(null)} onConfirm={() => { const c = drop; setDrop(null); if (c) void act(c.id, () => va.aiRemove(c.id), bn ? 'সরানো হয়েছে' : 'Removed'); }} />
@@ -257,17 +331,29 @@ export default function AiScreen() {
   );
 }
 
-/** ফোনের ছোট AI — পুরো কাজ নিজস্ব পাতায় (routes/ondevice.tsx): ফোন দেখে মডেল বাছাই, এক চাপে নামানো ও চালু। */
-function OnDeviceCard() {
-  const { bn, colors } = useKit();
-  return (
-    <Card icon="cellphone" title={bn ? 'ফোনের নিজের সহকারী' : 'On-phone small AI'}>
-      <Text style={{ fontSize: 13, lineHeight: 20, color: colors.textPrimary }}>
-        {bn ? 'ইন্টারনেট ছাড়াও ফোনের ভেতরে চলে। ফোনের RAM ও জায়গা দেখে নিজেই সেরা ধরন বেছে দেয়।' : 'Runs inside the phone, even offline. Picks the best model for this phone by itself.'}
-      </Text>
-      <View style={{ marginTop: 8 }}>
-        <AppButton icon="download" label={bn ? 'ফোনের নিজের সহকারীর পাতা খুলুন' : 'Open the small AI page'} onPress={() => router.push('/ondevice' as never)} />
-      </View>
-    </Card>
-  );
-}
+const st = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  head: { fontSize: 15, lineHeight: 21, fontFamily: fonts.displayBold },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: 20, borderWidth: 1 },
+  bigIcon: { width: 50, height: 50, borderRadius: 17, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  big: { fontSize: 17.5, lineHeight: 25, fontFamily: fonts.displayBold },
+  statRow: { flexDirection: 'row', gap: 8 },
+  stat: { flex: 1, minWidth: 0, alignItems: 'center', gap: 3, paddingVertical: 11, borderRadius: 16, borderWidth: 1 },
+  statValue: { fontSize: 17, lineHeight: 23, fontFamily: fonts.displayBold },
+  name: { fontSize: 15, lineHeight: 21, fontFamily: fonts.bold },
+  label: { fontSize: 13.5, lineHeight: 19, fontFamily: fonts.bold },
+  body: { fontSize: 13.5, lineHeight: 21, fontFamily: fonts.regular },
+  small: { fontSize: 12.5, lineHeight: 19, fontFamily: fonts.medium },
+  tiny: { fontSize: 11.5, lineHeight: 16, fontFamily: fonts.medium },
+  jobIcon: { width: 30, height: 30, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  card: { borderRadius: 18, borderWidth: 1, padding: 13, gap: 8 },
+  order: { width: 30, height: 30, borderRadius: 10, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
+  guide: { borderRadius: 14, borderWidth: 1, padding: 12, gap: 8 },
+  step: { width: 22, height: 22, borderRadius: 11, borderWidth: 1, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  keyBox: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, borderRadius: 14, borderWidth: 1, paddingLeft: 12, paddingRight: 6 },
+  keyInput: { flex: 1, minHeight: 48, fontSize: 14.5, fontFamily: fonts.medium },
+  more: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1 },
+});

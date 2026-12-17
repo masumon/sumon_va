@@ -389,7 +389,7 @@ export default function LoginScreen() {
                     onChangeText={(v) => setTotp(latin(v).replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" autofill="otp" autoFocus />
                 ) : null}
                 <View style={styles.keepRow}>
-                  <Text style={{ fontSize: 11.8, color: pal.textSecondary, fontFamily: fonts.medium }}>{bn ? '✓ এই ফোনে সেশন মনে থাকবে' : '✓ Keep signed in on this phone'}</Text>
+                  <Text style={{ fontSize: 11.8, color: pal.textSecondary, fontFamily: fonts.medium }}>{bn ? 'এই ফোনে সেশন মনে থাকবে' : 'Keep signed in on this phone'}</Text>
                   <ContextBadge tone="ocean" label="Android Lock" />
                 </View>
                 <View style={{ gap: 8 }}>

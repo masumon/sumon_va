@@ -18,7 +18,7 @@ const SEV = { critical: { tone: 'danger' as const, bn: 'গুরুতর', en:
 
 /** Everything the app notices, live: what happened, why, and the button that fixes it. */
 export default function HealthScreen() {
-  const { bn, colors, language } = useKit();
+  const { bn, colors, language, pal } = useKit();
   const { issues, reload, bridge, loading } = useHealth();
   const [pull, setPull] = useState(false);
   const onPull = () => { setPull(true); reload(); setTimeout(() => setPull(false), 900); };
@@ -41,7 +41,7 @@ export default function HealthScreen() {
     <Page title={bn ? 'সব ঠিক আছে কি না' : 'Is everything OK?'} subtitle={bn ? 'সমস্যা থাকলে এক চাপে ঠিক করুন' : 'Fix any problem in one tap'} onRefresh={onPull} refreshing={pull}>
       {/* UX 2026-12-16: one big answer on top. All good = only that; a problem = each card below
           says what happened, why, and has one button that goes straight to the fix. */}
-      <Hero grad={serious ? HERO_BAD : warn ? HERO_WARN : HERO_OK} right={loading ? <ActivityIndicator color="#FFFFFF" accessibilityLabel={bn ? 'দেখা হচ্ছে' : 'Checking'} /> : undefined} icon={serious ? 'alert-circle-outline' : warn ? 'alert-outline' : 'check-decagram-outline'} title={serious ? (bn ? `${formatBangladeshNumber(serious, language)}টি জিনিস এখনই ঠিক করুন` : `${serious} things to fix now`) : warn ? (bn ? `${formatBangladeshNumber(warn, language)}টি জিনিস দেখে নিন` : `${warn} things to check`) : loading && issues.length === 0 ? (bn ? 'দেখছি…' : 'Checking…') : (bn ? 'সব ঠিকঠাক চলছে ✓' : 'Everything is working ✓')}
+      <Hero grad={serious ? HERO_BAD : warn ? HERO_WARN : HERO_OK} right={loading ? <ActivityIndicator color="#FFFFFF" accessibilityLabel={bn ? 'দেখা হচ্ছে' : 'Checking'} /> : undefined} icon={serious ? 'alert-circle-outline' : warn ? 'alert-outline' : 'check-decagram-outline'} title={serious ? (bn ? `${formatBangladeshNumber(serious, language)}টি জিনিস এখনই ঠিক করুন` : `${serious} things to fix now`) : warn ? (bn ? `${formatBangladeshNumber(warn, language)}টি জিনিস দেখে নিন` : `${warn} things to check`) : loading && issues.length === 0 ? (bn ? 'দেখছি…' : 'Checking…') : (bn ? 'সব ঠিকঠাক চলছে' : 'Everything is working')}
         subtitle={serious || warn
           ? (bn ? 'নিচের বোতাম চাপলেই ঠিক করার জায়গায় নিয়ে যাবে।' : 'The button below takes you straight to the fix.')
           : (bn ? `বার্তা আসছে, সহকারী চলছে। শেষ দেখা: ${bridge.lastOk ? formatBangladeshDateTime(new Date(bridge.lastOk), language) : 'এইমাত্র'}` : 'Messages arrive and the assistant is working.')} />
@@ -53,7 +53,7 @@ export default function HealthScreen() {
           <Pressable key={i.key} disabled={!i.fix} accessibilityRole={i.fix ? 'button' : undefined} accessibilityLabel={i.fix ? `${bn ? i.bn : i.en}. ${bn ? i.fix.bn : i.fix.en}` : undefined} onPress={() => fix(i)} style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}>
           <Card>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
+              <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: pal.glass, alignItems: 'center', justifyContent: 'center' }}>
                 <AppIcon name={s.icon} size={26} color={i.severity === 'critical' ? colors.danger : i.severity === 'warn' ? colors.warning : colors.textMuted} />
               </View>
               <Text style={{ flex: 1, fontWeight: '800', fontSize: 15.5, lineHeight: 22, color: colors.textPrimary }}>{bn ? i.bn : i.en}</Text>
@@ -69,7 +69,7 @@ export default function HealthScreen() {
       <PhoneSwitchesCard onChanged={reload} />
 
       <Card icon="connection" title={bn ? 'সংযোগের বিবরণ' : 'Connection details'} onPress={() => router.push('/setup' as never)}>
-        <Text>{bn ? 'পেছনে চলা সংযোগ: ' : 'Updating in background: '}{bridge.serviceAlive ? (bn ? 'চালু ✓' : 'running ✓') : (bn ? 'বন্ধ' : 'stopped')}</Text>
+        <Text>{bn ? 'পেছনে চলা সংযোগ: ' : 'Updating in background: '}{bridge.serviceAlive ? (bn ? 'চালু' : 'running') : (bn ? 'বন্ধ' : 'stopped')}</Text>
         <Text>{bn ? 'শেষবার সংযোগ হয়েছে: ' : 'Last updated: '}{bridge.lastOk ? formatBangladeshDateTime(new Date(bridge.lastOk), language) : (bn ? 'এখনও হয়নি' : 'not yet')}</Text>
         <Text>{bn ? 'পাঠাতে বাকি: ' : 'Waiting to upload: '}{formatBangladeshNumber(bridge.queued, language)}</Text>
         <Text>{bn ? 'অ্যাকাউন্ট: ' : 'Account: '}{bridge.accountEmail || (bridge.accountName ? `${bridge.accountName} · ${bn ? 'Telegram/ফোন দিয়ে ঢোকা' : 'Telegram/phone login'}` : (bn ? 'এই ফোন জোড়া আছে' : 'This phone is connected'))}</Text>

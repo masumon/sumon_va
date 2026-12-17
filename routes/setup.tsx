@@ -18,7 +18,7 @@ import { getStatus, openAppNotificationSettings, openAppSettings, startService, 
 
 /** Permission centre: every permission with the phone's own real answer — a tick when it works, and the exact reason when it does not. */
 export default function SetupScreen() {
-  const { bn, colors, language } = useKit();
+  const { bn, colors, language, pal } = useKit();
   const { showSnackbar } = useAppFeedback();
   const status = useLoad(async () => getStatus(), 'bridge', 2000);
   const [busy, setBusy] = useState<string | null>(null);
@@ -78,10 +78,10 @@ export default function SetupScreen() {
     <Page title={bn ? 'অনুমতি' : 'Permissions'} subtitle={bn ? `জরুরি ${formatBangladeshNumber(mustOk, language)}/${formatBangladeshNumber(must.length, language)} ✓ · মোট ${formatBangladeshNumber(allOk, language)}/${formatBangladeshNumber(PERMISSIONS.length, language)}` : `Essential ${mustOk}/${must.length} ✓ · all ${allOk}/${PERMISSIONS.length}`} onRefresh={status.reload} bottomPadding={48}>
       <Hero icon="shield-check-outline" eyebrow={bn ? 'অনুমতি' : 'Permissions'} title={mustOk === must.length ? (bn ? 'সব জরুরি অনুমতি ঠিক আছে' : 'All essential permissions are fine') : (bn ? 'কিছু অনুমতি বাকি আছে' : 'Some permissions are missing')} subtitle={mustOk === must.length ? (bn ? 'জরুরিগুলো সব চালু। নিচে ঐচ্ছিক যেগুলো বাকি, চাইলে চালু করুন — সুবিধা আরও বাড়বে।' : 'All essentials are on. Turn on the optional ones below for extra comfort.') : (bn ? 'কী করবেন: নিচে লাল চিহ্ন দেওয়াগুলো একটা একটা করে চালু করুন। সহকারী ঠিকমতো কাজ করতে এগুলো লাগবে।' : 'Turn on the red ones below, one by one. The assistant needs them to work well.')} />
       <Card>
-        <View style={{ height: 10, borderRadius: 5, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}>
+        <View style={{ height: 10, borderRadius: 5, backgroundColor: pal.glass, overflow: 'hidden' }}>
           <View style={{ width: `${Math.round((mustOk / must.length) * 100)}%`, height: 10, backgroundColor: mustOk === must.length ? colors.success : colors.warning }} />
         </View>
-        <Text style={{ marginTop: 8 }}>{mustOk === must.length ? (bn ? '✓ সব জরুরি অনুমতি ঠিক আছে।' : '✓ All essential permissions are fine.') : (bn ? 'কিছু জরুরি অনুমতি বাকি আছে। নিচে লাল চিহ্ন দেওয়াগুলো ঠিক করুন।' : 'Some essential permissions are missing — fix the red ones below.')}</Text>
+        <Text style={{ marginTop: 8 }}>{mustOk === must.length ? (bn ? 'সব জরুরি অনুমতি ঠিক আছে।' : 'All essential permissions are fine.') : (bn ? 'কিছু জরুরি অনুমতি বাকি আছে। নিচে লাল চিহ্ন দেওয়াগুলো ঠিক করুন।' : 'Some essential permissions are missing — fix the red ones below.')}</Text>
         <Text style={{ marginTop: 8, opacity: 0.75, fontSize: 13, lineHeight: 19 }}>{bn ? 'এই অ্যাপ শুধু আপনার নিজের ফোনেই চলে, তাই সব অনুমতি দিলে সবচেয়ে ভালো কাজ করবে।' : 'This app runs only on your own phone, so it works best when you allow everything'}</Text>
         <View style={{ marginTop: 10 }}><AppButton label={bn ? 'সব অনুমতি একসাথে দিন' : 'Ask for all at once'} icon="shield-check-outline" accessibilityLabel={bn ? 'সব অনুমতি একসাথে দিন' : 'Ask for all permissions at once'} loading={busy === 'all'} onPress={() => void grantAllRuntime()} /></View>
       </Card>
@@ -101,7 +101,7 @@ export default function SetupScreen() {
               </View>
             </>
           ) : (
-            <Text style={{ lineHeight: 22 }}>{special.every((d) => d.ok(s)) ? (bn ? '✓ সব বিশেষ অনুমতি চালু আছে।' : '✓ All special accesses are on.') : (bn ? 'বাদ দেওয়াগুলো নিচের তালিকা থেকে যেকোনো সময় চালু করা যাবে।' : 'The skipped ones can be switched on from the list below any time.')}</Text>
+            <Text style={{ lineHeight: 22 }}>{special.every((d) => d.ok(s)) ? (bn ? 'সব বিশেষ অনুমতি চালু আছে।' : 'All special accesses are on.') : (bn ? 'বাদ দেওয়াগুলো নিচের তালিকা থেকে যেকোনো সময় চালু করা যাবে।' : 'The skipped ones can be switched on from the list below any time.')}</Text>
           )}
         </Card>
       ) : null}
@@ -118,17 +118,17 @@ export default function SetupScreen() {
             return (
               <Card key={def.key} onPress={!ok ? () => void grant(def) : undefined}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                  <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
+                  <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: pal.glass, alignItems: 'center', justifyContent: 'center' }}>
                     <AppIcon name={ok ? 'check-circle' : def.grade === 'optional' ? 'minus-circle-outline' : def.grade === 'good' ? 'alert-circle' : 'close-circle'} size={26} color={ok ? colors.success : def.grade === 'optional' ? colors.textMuted : def.grade === 'good' ? colors.warning : colors.danger} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontWeight: '700' }}>{bn ? def.bn : def.en}</Text>
                     {(bn ? def.whyBn : def.whyEn).length > 90 ? <InfoHint text={bn ? def.whyBn : def.whyEn} /> : <Text style={{ opacity: 0.7, fontSize: 13, lineHeight: 19 }}>{bn ? def.whyBn : def.whyEn}</Text>}
                   </View>
-                  <AppBadge tone={ok ? 'success' : def.grade === 'optional' ? 'neutral' : def.grade === 'good' ? 'warning' : 'danger'} label={ok ? (bn ? 'চালু ✓' : 'On ✓') : def.grade === 'optional' ? (bn ? 'ঐচ্ছিক' : 'Optional') : def.grade === 'good' ? (bn ? 'দিলে ভালো' : 'Recommended') : (bn ? 'বাকি' : 'Missing')} />
+                  <AppBadge tone={ok ? 'success' : def.grade === 'optional' ? 'neutral' : def.grade === 'good' ? 'warning' : 'danger'} label={ok ? (bn ? 'চালু' : 'On') : def.grade === 'optional' ? (bn ? 'ঐচ্ছিক' : 'Optional') : def.grade === 'good' ? (bn ? 'দিলে ভালো' : 'Recommended') : (bn ? 'বাকি' : 'Missing')} />
                 </View>
                 {reason ? (
-                  <View style={{ marginTop: 8, padding: 10, borderRadius: 18, backgroundColor: colors.surfaceMuted }}>
+                  <View style={{ marginTop: 8, padding: 10, borderRadius: 18, backgroundColor: pal.glass }}>
                     <Text style={{ color: colors.danger, fontWeight: '700', fontSize: 12 }}>{bn ? 'কেন হয়নি' : 'Why it failed'}</Text>
                     <Text style={{ fontSize: 13, lineHeight: 19 }}>{reason}</Text>
                   </View>
@@ -152,7 +152,7 @@ export default function SetupScreen() {
       ))}
 
       <Card icon="connection" title={bn ? 'সংযোগের অবস্থা' : 'Connection health'}>
-        <Text>{bn ? 'পেছনে চলা সংযোগ: ' : 'Updating in background: '}{s.serviceAlive ? (bn ? 'চালু ✓' : 'running ✓') : (bn ? 'বন্ধ' : 'stopped')}</Text>
+        <Text>{bn ? 'পেছনে চলা সংযোগ: ' : 'Updating in background: '}{s.serviceAlive ? (bn ? 'চালু' : 'running') : (bn ? 'বন্ধ' : 'stopped')}</Text>
         <Text>{bn ? 'শেষবার সংযোগ হয়েছে: ' : 'Last updated: '}{s.lastOk ? formatBangladeshDateTime(new Date(s.lastOk), language) : (bn ? 'এখনও হয়নি' : 'not yet')}</Text>
         <Text>{bn ? 'পাঠাতে বাকি (ইন্টারনেট ছাড়া): ' : 'Waiting to send (no internet): '}{formatBangladeshNumber(s.queued, language)}</Text>
         {s.lastError ? <Text style={{ color: colors.danger }}>{bn ? 'সংযোগে সমস্যা হয়েছে — একটু পরে আবার চেষ্টা হবে' : 'Could not connect — it will try again shortly'}</Text> : null}

@@ -31,7 +31,7 @@ export function BackupCard() {
       const r = kind === 'now' ? await va.backupNow() : await va.backupSwitch(kind === 'on');
       if (kind === 'now') {
         const ok = !!r.last?.ok;
-        showSnackbar(ok ? (bn ? 'ব্যাকআপ টেলিগ্রামে পাঠানো হয়েছে ✓' : 'Backup sent ✓') : (bn ? WHY[r.last?.why ?? ''] ?? 'ব্যাকআপ হয়নি' : 'Backup failed'), ok ? 'success' : 'warning');
+        showSnackbar(ok ? (bn ? 'ব্যাকআপ টেলিগ্রামে পাঠানো হয়েছে' : 'Backup sent') : (bn ? WHY[r.last?.why ?? ''] ?? 'ব্যাকআপ হয়নি' : 'Backup failed'), ok ? 'success' : 'warning');
       } else {
         showSnackbar(bn ? (kind === 'on' ? 'সাপ্তাহিক ব্যাকআপ চালু হয়েছে' : 'সাপ্তাহিক ব্যাকআপ বন্ধ হয়েছে') : (kind === 'on' ? 'Weekly backup on' : 'Weekly backup off'), 'success');
       }

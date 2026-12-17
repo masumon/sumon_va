@@ -23,6 +23,7 @@ import { useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
 import { num } from '../src/va/bd';
 import { MachineTaskCleanup } from '../src/va/MachineTaskCleanup';
+import { HelperLinks } from '../src/va/ui/HelperLinks';
 
 type TaskTab = 'today' | 'late' | 'proposed' | 'done';
 const STATES = ['in_progress', 'blocked', 'delayed', 'completed'] as const;
@@ -112,7 +113,7 @@ export default function TasksScreen() {
     const meta = [t.due_at ? formatBangladeshDateTime(t.due_at, bn ? 'bn' : 'en') : (bn ? 'সময় ঠিক নেই' : 'No time'), t.source === 'ai' ? (bn ? 'সহকারী লিখেছে' : 'by assistant') : null].filter(Boolean).join(' • ');
     return (
       <SwipeTaskRow key={t.id} done={t.is_done} revealLabel={t.is_done ? (bn ? 'পুনরায় চালু' : 'Reopen') : (bn ? 'সম্পন্ন করুন' : 'Complete')}
-        onToggle={() => void act(async () => { await va.toggleTask(t.id); showSnackbar(bn ? 'কাজের অবস্থা বদলেছে ✓' : 'Task updated ✓', 'success'); })}>
+        onToggle={() => void act(async () => { await va.toggleTask(t.id); showSnackbar(bn ? 'কাজের অবস্থা বদলেছে' : 'Task updated', 'success'); })}>
         <GlassCard style={{ margin: 0, gap: 6 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: t.is_done }} accessibilityLabel={t.title} disabled={busy} hitSlop={10}
@@ -137,8 +138,8 @@ export default function TasksScreen() {
             {overdue ? <ContextBadge tone="danger" label={overdueDays(t.due_at) >= 7 ? (bn ? 'অনেক দিনের দেরি' : 'Very overdue') : (bn ? 'দেরি' : 'Overdue')} /> : null}
             <View style={{ flex: 1 }} />
             {t.proposed && !t.is_done ? (
-              <NocturneButton size="sm" label={bn ? '✓ নিশ্চিত' : '✓ Confirm'} disabled={busy}
-                onPress={() => void act(async () => { await va.confirmTask(t.id); showSnackbar(bn ? '✓ কাজটি নিশ্চিত করা হয়েছে' : '✓ Task confirmed', 'success'); })} />
+              <NocturneButton size="sm" label={bn ? 'নিশ্চিত' : 'Confirm'} disabled={busy}
+                onPress={() => void act(async () => { await va.confirmTask(t.id); showSnackbar(bn ? 'কাজটি নিশ্চিত করা হয়েছে' : 'Task confirmed', 'success'); })} />
             ) : null}
             {!t.is_done ? <NocturneIconButton icon="list" accessibilityLabel={bn ? 'অগ্রগতি লিখুন' : 'Add progress'} onPress={() => openProgress(t.id)} /> : null}
             <NocturneIconButton icon="close" color={ctx.danger.hi} accessibilityLabel={bn ? 'মুছুন' : 'Delete'} onPress={() => setAskDelete({ id: t.id, title: t.title })} />
@@ -183,9 +184,9 @@ export default function TasksScreen() {
       ) : null}
       {shown.length === 0 && !(tab === 'done' ? done.loading : open.loading) ? (
         <GlassCard><Text style={[s.body, { color: pal.textSecondary }]}>
-          {tab === 'today' ? (bn ? 'আজকের কোনো কাজ বাকি নেই ✓' : 'No open tasks today ✓')
-            : tab === 'late' ? (bn ? 'দেরি হওয়া কোনো কাজ নেই ✓' : 'No overdue tasks ✓')
-              : tab === 'proposed' ? (bn ? 'অপেক্ষমাণ কোনো প্রস্তাবিত কাজ নেই ✓' : 'No waiting tasks ✓')
+          {tab === 'today' ? (bn ? 'আজকের কোনো কাজ বাকি নেই' : 'No open tasks today')
+            : tab === 'late' ? (bn ? 'দেরি হওয়া কোনো কাজ নেই' : 'No overdue tasks')
+              : tab === 'proposed' ? (bn ? 'অপেক্ষমাণ কোনো প্রস্তাবিত কাজ নেই' : 'No waiting tasks')
                 : (bn ? 'এখনো কিছু শেষ হয়নি' : 'Nothing done yet')}
         </Text></GlassCard>
       ) : null}
@@ -227,7 +228,7 @@ export default function TasksScreen() {
           <NocturneButton label={bn ? 'সংরক্ষণ করুন' : 'Save'} disabled={busy}
             onPress={() => {
               if (!title.trim()) { showSnackbar(bn ? 'প্রথমে কাজটি লিখুন' : 'Write the task first', 'info'); return; }
-              void act(async () => { await va.addTask(title.trim()); setTitle(''); setAddOpen(false); showSnackbar(bn ? 'নতুন কাজ যোগ হয়েছে ✓' : 'Task added ✓', 'success'); });
+              void act(async () => { await va.addTask(title.trim()); setTitle(''); setAddOpen(false); showSnackbar(bn ? 'নতুন কাজ যোগ হয়েছে' : 'Task added', 'success'); });
             }} />
         </View>
       </NocturneSheet>
@@ -265,6 +266,7 @@ export default function TasksScreen() {
         onCancel={() => setAskDelete(null)}
         onConfirm={() => { const id = askDelete?.id; setAskDelete(null); if (id) void act(() => va.removeTask(id)); }}
       />
+      <HelperLinks group="tasks" here="/tasks" />
     </Page>
   );
 }

@@ -208,7 +208,7 @@ export default function InboxScreen() {
         onRetry={list.reload}
         retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'}
         empty={!list.loading && !list.error && shown.length === 0}
-        emptyTitle={bn ? 'এখানে কেউ নেই ✓' : 'Nobody here ✓'}
+        emptyTitle={bn ? 'এখানে কেউ নেই' : 'Nobody here'}
         emptyHint={view === 'held'
           ? (bn ? 'কোনো জরুরি বার্তা আটকে নেই — হয় উত্তর দেওয়া হয়েছে, নয়তো শেষ করা হয়েছে।' : 'No urgent message is waiting — they were answered or marked done.')
           : (bn ? 'নতুন বার্তা এলে এখানে দেখা যাবে।' : 'New messages will appear here.')}

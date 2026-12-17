@@ -23,6 +23,7 @@ import { Page, Status } from '../src/va/Page';
 import { CHANNEL, categoryMeta, displayName, initialOf } from '../src/va/labels';
 import { bd } from '../src/va/bd';
 import { callDirect } from '../modules/va-bridge';
+import { HelperLinks } from '../src/va/ui/HelperLinks';
 import {
   LANG_BN, LEARNED_BN, LENGTH_BN, PROFILE_LABELS, SENSITIVE_TOPIC_OPTIONS, TIMING_BN, TONE_BN,
   profileFromContact, profilePatchBody,
@@ -60,6 +61,7 @@ export default function ProfileScreen() {
       <Page title={bn ? 'কন্টাক্ট ও সম্পর্ক' : 'Contacts & relations'} subtitle={bn ? 'কে কে, কী সম্পর্ক, কীভাবে কথা হবে' : 'Who, what relation, how to talk'} back={bn ? 'হোম' : 'Home'}>
         <ContactsList />
         <OwnerProfile />
+        <HelperLinks group="people" here="/profile" />
       </Page>
     );
   }

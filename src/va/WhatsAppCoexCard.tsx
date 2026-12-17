@@ -27,7 +27,7 @@ const secretPreview = (v: unknown, fallback: string): string => {
  * Keeps QR pairing, history sync, and connection keys in one place without duplicating screens.
  */
 export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
-  const { bn, colors, language } = useKit();
+  const { bn, colors, language, pal } = useKit();
   const { showSnackbar } = useAppFeedback();
   const status = useLoad(() => va.coexStatus(), 'coex-status', 15000);
   const st = status.data;
@@ -136,7 +136,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
               icon="sync"
               label={bn ? 'সংযোগ পরীক্ষা করুন ও পুরোনো চ্যাট আনুন' : 'Test connection and bring old chats'}
               loading={busy}
-              onPress={() => void run(() => va.testCoex(true), bn ? '✓ সংযোগ পরীক্ষা সম্পন্ন হয়েছে' : '✓ Connection tested')}
+              onPress={() => void run(() => va.testCoex(true), bn ? 'সংযোগ পরীক্ষা সম্পন্ন হয়েছে' : 'Connection tested')}
             />
           </View>
 
@@ -149,8 +149,8 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
                 style={({ pressed }) => [
                   styles.disclosure,
                   {
-                    borderColor: colors.border,
-                    backgroundColor: colors.surfaceMuted,
+                    borderColor: pal.glassBorder,
+                    backgroundColor: pal.glass,
                     borderRadius: 20,
                     opacity: pressed ? 0.88 : 1,
                   },
@@ -163,7 +163,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
                 <AppIcon name={showHealth ? 'chevron-up' : 'chevron-down'} size={icon.sm} color={colors.textSecondary} />
               </Pressable>
               {showHealth ? (
-                <View style={[styles.keysBox, { borderColor: colors.border }]}>
+                <View style={[styles.keysBox, { borderColor: pal.glassBorder }]}>
                   {st.health.checks.map((c) => (
                     <View key={c.key} style={styles.healthRow}>
                       <AppIcon
@@ -189,8 +189,8 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
             style={({ pressed }) => [
               styles.disclosure,
               {
-                borderColor: colors.border,
-                backgroundColor: colors.surfaceMuted,
+                borderColor: pal.glassBorder,
+                backgroundColor: pal.glass,
                 borderRadius: 20,
                 opacity: pressed ? 0.88 : 1,
               },
@@ -203,7 +203,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
             <AppIcon name={showEvents ? 'chevron-up' : 'chevron-down'} size={icon.sm} color={colors.textSecondary} />
           </Pressable>
           {showEvents ? (
-            <View style={[styles.keysBox, { borderColor: colors.border }]}>
+            <View style={[styles.keysBox, { borderColor: pal.glassBorder }]}>
               {st.recent_events && st.recent_events.length > 0 ? (
                 st.recent_events.slice(0, 12).map((ev, idx) => (
                   <View key={`${ev.ts || idx}-${idx}`} style={styles.healthRow}>
@@ -231,8 +231,8 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
             style={({ pressed }) => [
               styles.disclosure,
               {
-                borderColor: colors.border,
-                backgroundColor: colors.surfaceMuted,
+                borderColor: pal.glassBorder,
+                backgroundColor: pal.glass,
                 borderRadius: 20,
                 opacity: pressed ? 0.88 : 1,
               },
@@ -245,7 +245,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
             <AppIcon name={showSim ? 'chevron-up' : 'chevron-down'} size={icon.sm} color={colors.textSecondary} />
           </Pressable>
           {showSim ? (
-            <View style={[styles.keysBox, { borderColor: colors.border }]}>
+            <View style={[styles.keysBox, { borderColor: pal.glassBorder }]}>
               <View style={styles.chipRow}>
                 {(bn
                   ? ['আসসালামু আলাইকুম', 'ব্যানার প্রিন্ট কত?', 'জরুরি বাসার খবর', 'তুমি কি বট?']
@@ -256,7 +256,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
                     onPress={() => void runSim(sample)}
                     style={({ pressed }) => [
                       styles.chip,
-                      { borderColor: colors.border, backgroundColor: colors.surfaceMuted, opacity: pressed ? 0.75 : 1 },
+                      { borderColor: pal.glassBorder, backgroundColor: pal.glass, opacity: pressed ? 0.75 : 1 },
                     ]}
                   >
                     <Text style={[typography.caption, { color: colors.textPrimary }]}>{sample}</Text>
@@ -277,7 +277,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
                 onPress={() => void runSim()}
               />
               {simRes ? (
-                <View style={[styles.simBox, { borderColor: colors.border, backgroundColor: colors.surfaceMuted, borderRadius: 20 }]}>
+                <View style={[styles.simBox, { borderColor: pal.glassBorder, backgroundColor: pal.glass, borderRadius: 20 }]}>
                   <View style={styles.badgeRow}>
                     <AppBadge
                       tone={simRes.action === 'send' ? 'success' : simRes.action === 'draft' ? 'primary' : 'warning'}
@@ -300,8 +300,8 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
             style={({ pressed }) => [
               styles.disclosure,
               {
-                borderColor: colors.border,
-                backgroundColor: colors.surfaceMuted,
+                borderColor: pal.glassBorder,
+                backgroundColor: pal.glass,
                 borderRadius: 20,
                 opacity: pressed ? 0.88 : 1,
               },
@@ -315,7 +315,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
           </Pressable>
 
           {showKeys ? (
-            <View style={[styles.keysBox, { borderColor: colors.border }]}>
+            <View style={[styles.keysBox, { borderColor: pal.glassBorder }]}>
               <Stat
                 label={bn ? 'সংযোগের ঠিকানা' : 'Connection address'}
                 value={bn ? 'কপি করতে নিচে চাপুন' : 'Tap copy below'}
@@ -358,7 +358,7 @@ export function WhatsAppCoexCard({ onSynced }: { onSynced?: () => void }) {
                     setAppSecret('');
                     setAccessToken('');
                     setShowKeys(false);
-                  }, bn ? '✓ সংযোগ চাবি সংরক্ষিত হয়েছে' : '✓ Saved')
+                  }, bn ? 'সংযোগ চাবি সংরক্ষিত হয়েছে' : 'Saved')
                 }
               />
             </View>

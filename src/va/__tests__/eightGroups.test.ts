@@ -15,7 +15,7 @@ const ROOT = join(__dirname, '..', '..', '..');
 const ROUTES = join(ROOT, 'routes');
 
 /** Pages that are opened from inside other pages, never from the menu (on purpose). */
-const NOT_IN_MENU = new Set(['/contact', '/login', '/pair', '/more', '/trust', '/+not-found']);
+const NOT_IN_MENU = new Set(['/contact', '/login', '/pair', '/more', '/+not-found']);
 
 function pageFiles(): string[] {
   return readdirSync(ROUTES)
@@ -93,5 +93,12 @@ describe('chat + inbox speak plain words (owner 2026-12-18)', () => {
     const inbox = readFileSync(join(ROUTES, 'inbox.tsx'), 'utf8');
     expect(inbox).toContain("router.push('/channels' as never)");
     expect(inbox).not.toContain("'/ai-audit'");
+  });
+  it('each main page opens its helper pages with icon tiles', () => {
+    for (const [file, group] of [['index.tsx', 'home'], ['profile.tsx', 'people'], ['tasks.tsx', 'tasks'], ['shop.tsx', 'shop'], ['alerts.tsx', 'alerts']] as const) {
+      const src = readFileSync(join(ROUTES, file), 'utf8');
+      expect(src).toContain(`<HelperLinks group="${group}"`);
+      expect(MENU.some((sec) => sec.key === group)).toBe(true);
+    }
   });
 });

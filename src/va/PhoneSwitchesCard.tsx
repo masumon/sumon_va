@@ -17,7 +17,7 @@ import { phoneSwitchState } from './phoneSwitches';
  * এলেই (focus / app active / ২ সেকেন্ডের টিক) আবার পড়া হয়।
  */
 export function PhoneSwitchesCard({ onChanged }: { onChanged?: () => void }) {
-  const { bn, colors } = useKit();
+  const { bn, colors, pal } = useKit();
   const { showSnackbar } = useAppFeedback();
   const appActive = useAppActive();
   const [, setTick] = useState(0);
@@ -38,10 +38,10 @@ export function PhoneSwitchesCard({ onChanged }: { onChanged?: () => void }) {
   }, [signature, onChanged]);
 
   const row = (title: string, on: boolean, why: string, how: string) => (
-    <View style={{ marginTop: 14, padding: 12, borderRadius: 18, backgroundColor: colors.surfaceMuted }}>
+    <View style={{ marginTop: 14, padding: 12, borderRadius: 18, backgroundColor: pal.glass }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <Text style={{ flex: 1, fontWeight: '800', fontSize: 15.5, lineHeight: 22, color: colors.textPrimary }}>{title}</Text>
-        <AppBadge tone={on ? 'success' : 'danger'} label={on ? (bn ? 'চালু ✓' : 'On ✓') : (bn ? 'বন্ধ' : 'Off')} />
+        <AppBadge tone={on ? 'success' : 'danger'} label={on ? (bn ? 'চালু' : 'On') : (bn ? 'বন্ধ' : 'Off')} />
       </View>
       <Text style={{ marginTop: 6, opacity: 0.85, fontSize: 13.5, lineHeight: 20 }}>{why}</Text>
       <Text style={{ marginTop: 4, opacity: 0.7, fontSize: 13, lineHeight: 19 }}>{how}</Text>
@@ -52,7 +52,7 @@ export function PhoneSwitchesCard({ onChanged }: { onChanged?: () => void }) {
     <Card icon="cellphone-cog" title={bn ? 'ফোনের দুটি জরুরি সুইচ — এক জায়গায়' : 'Two important phone switches — in one place'}>
       <Text style={{ opacity: 0.85, lineHeight: 21 }}>
         {sw.bothOn
-          ? (bn ? '✓ দুটোই চালু আছে। সহকারী নিজে উত্তর পাঠাতে পারবে, আর ফোন অ্যাপটাকে পেছনে বন্ধ করবে না।' : '✓ Both are on. The assistant can send replies itself, and the phone will not kill it in the background.')
+          ? (bn ? 'দুটোই চালু আছে। সহকারী নিজে উত্তর পাঠাতে পারবে, আর ফোন অ্যাপটাকে পেছনে বন্ধ করবে না।' : 'Both are on. The assistant can send replies itself, and the phone will not kill it in the background.')
           : (bn ? 'নিচের দুটি সুইচ চালু করে নিন। বোতাম দুটো পাশাপাশি আছে — চাপলেই সরাসরি ফোনের ঠিক জায়গায় নিয়ে যাবে, খুঁজতে হবে না।' : 'Turn on the two switches below. The two buttons sit side by side and go straight to the right place on the phone.')}
       </Text>
 

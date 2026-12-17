@@ -74,7 +74,7 @@ export function AppHeader() {
     tapSelect();
     const next = bn ? 'en' : 'bn';
     void setLanguage(next).then(() => {
-      showSnackbar(next === 'bn' ? 'ইন্টারফেস বাংলা করা হয়েছে ✓' : 'UI switched to English ✓', 'success');
+      showSnackbar(next === 'bn' ? 'ইন্টারফেস বাংলা করা হয়েছে' : 'UI switched to English', 'success');
     });
   };
 

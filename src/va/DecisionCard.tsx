@@ -77,7 +77,7 @@ export const DecisionCard = memo(function DecisionCard({ contact, onOpen, onChan
         {draft ? (
           <>
             <NocturneButton size="sm" variant="primary" style={{ flex: 1 }} disabled={busy}
-              label={busy ? (bn ? 'পাঠাচ্ছি…' : 'Sending…') : (bn ? '✓ অনুমোদন দিন' : '✓ Approve')}
+              label={busy ? (bn ? 'পাঠাচ্ছি…' : 'Sending…') : (bn ? 'অনুমোদন দিন' : 'Approve')}
               onPress={() => void act(() => va.approve(contact.draft_id!), bn ? `${name}-কে পাঠানো হয়েছে` : `Sent to ${name}`)} />
             <NocturneButton size="sm" variant="secondary" disabled={busy} label={bn ? 'বদলান' : 'Edit'} onPress={() => onOpen(contact)} />
             <NocturneButton size="sm" variant="danger" disabled={busy} label={bn ? 'বাতিল' : 'Drop'}
@@ -86,7 +86,7 @@ export const DecisionCard = memo(function DecisionCard({ contact, onOpen, onChan
         ) : (
           <>
             <NocturneButton size="sm" variant="primary" style={{ flex: 1 }} label={bn ? 'উত্তর দিন' : 'Reply'} onPress={() => onOpen(contact)} />
-            <NocturneButton size="sm" variant="secondary" disabled={busy} label={bn ? '✓ শেষ' : '✓ Done'}
+            <NocturneButton size="sm" variant="secondary" disabled={busy} label={bn ? 'শেষ' : 'Done'}
               onPress={() => void act(() => va.patchContact(contact.id, { state: 'done' }), bn ? 'শেষ হিসেবে রাখা হয়েছে' : 'Marked done')} />
           </>
         )}

@@ -114,7 +114,7 @@ export function VoiceSettingsCard({
 
 /** Unified Teach Rules & Sylheti Dialect Glossary inside Rules -> Categories & Teach. */
 export function TeachAndSylhetiCards() {
-  const { bn, colors } = useKit();
+  const { bn, colors, pal } = useKit();
   const { showSnackbar } = useAppFeedback();
   const teach = useLoad(() => va.teachList(), 'coex-teach', 30000);
   const sylheti = useLoad(() => va.sylhetiList(), 'coex-sylheti', 60000);
@@ -173,7 +173,7 @@ export function TeachAndSylhetiCards() {
                 await va.teachAdd({ title: ruleTitle.trim(), rule_text: ruleText.trim(), context_scope: ruleScope });
                 setRuleTitle('');
                 setRuleText('');
-              }, bn ? '✓ নতুন নিয়ম শেখানো হয়েছে' : '✓ Rule saved')
+              }, bn ? 'নতুন নিয়ম শেখানো হয়েছে' : 'Rule saved')
             }
           />
 
@@ -187,8 +187,8 @@ export function TeachAndSylhetiCards() {
                   style={[
                     styles.itemRow,
                     {
-                      borderColor: colors.border,
-                      backgroundColor: colors.surfaceMuted,
+                      borderColor: pal.glassBorder,
+                      backgroundColor: pal.glass,
                       borderRadius: 20,
                     },
                   ]}
@@ -201,7 +201,7 @@ export function TeachAndSylhetiCards() {
                     icon="delete-outline"
                     variant="danger"
                     label={bn ? `${r.title} মুছুন` : `Delete ${r.title}`}
-                    onPress={() => void run(() => va.teachRemove(r.id), bn ? '✓ নিয়ম মুছে ফেলা হয়েছে' : '✓ Removed')}
+                    onPress={() => void run(() => va.teachRemove(r.id), bn ? 'নিয়ম মুছে ফেলা হয়েছে' : 'Removed')}
                   />
                 </View>
               ))}
@@ -232,7 +232,7 @@ export function TeachAndSylhetiCards() {
                 await va.sylhetiSave(sylTerm.trim(), sylMean.trim());
                 setSylTerm('');
                 setSylMean('');
-              }, bn ? '✓ সিলেটি শব্দ সংরক্ষিত হয়েছে' : '✓ Saved')
+              }, bn ? 'সিলেটি শব্দ সংরক্ষিত হয়েছে' : 'Saved')
             }
           />
 
@@ -243,8 +243,8 @@ export function TeachAndSylhetiCards() {
                 style={[
                   styles.glossChip,
                   {
-                    backgroundColor: colors.surfaceMuted,
-                    borderColor: colors.border,
+                    backgroundColor: pal.glass,
+                    borderColor: pal.glassBorder,
                     borderRadius: 999,
                   },
                 ]}

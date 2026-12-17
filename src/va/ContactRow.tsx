@@ -159,7 +159,7 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
               <View style={styles.metaRow}>
                 <View style={[styles.dot, { backgroundColor: group.color }]} />
                 <Text numberOfLines={1} style={[styles.meta, { color: pal.textMuted }]}>
-                  {group.label} · {how}{done ? (bn ? ' · শেষ ✓' : ' · done ✓') : ''}
+                  {group.label} · {how}{done ? (bn ? ' · শেষ' : ' · done') : ''}
                 </Text>
                 {urgent ? <View style={[styles.tag, { backgroundColor: ctx.danger.soft, borderColor: ctx.danger.border }]}><Text style={[styles.tagText, { color: dark ? ctx.danger.hi : '#DC2626' }]}>{bn ? 'জরুরি' : 'Urgent'}</Text></View> : null}
                 {important ? <View style={[styles.tag, { backgroundColor: ctx.gold.soft, borderColor: ctx.gold.border }]}><Text style={[styles.tagText, { color: dark ? ctx.gold.hi : '#B45309' }]}>{bn ? 'গুরুত্বপূর্ণ' : 'Important'}</Text></View> : null}

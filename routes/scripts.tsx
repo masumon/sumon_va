@@ -37,7 +37,7 @@ type Scripts = Record<Lang, Record<string, string>>;
 
 /** The assistant's ready-made sentences, in Bangla and English. Edit any of them; the assistant fills {name}, {owner}, {reply_by} itself. */
 export default function ScriptsScreen() {
-  const { bn, colors } = useKit();
+  const { bn, colors, pal } = useKit();
   const { showSnackbar } = useAppFeedback();
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config');
   const [lang, setLang] = useState<Lang>('bn');
@@ -69,7 +69,7 @@ export default function ScriptsScreen() {
             <Card key={key} icon="text-box-outline" title={title}>
               <Text style={{ color: colors.textSecondary, fontSize: 13.5, lineHeight: 20, marginBottom: 8 }}>{hint}</Text>
               <AppTextInput multiline value={edits[key] ?? toPlain(scripts[lang]?.[key] ?? '', bn)} onChangeText={(v) => setEdits((e) => ({ ...e, [key]: v }))}
-                accessibilityLabel={title} style={{ minHeight: 84, borderWidth: 1, borderColor: colors.border, borderRadius: 18, padding: 14, textAlignVertical: 'top', backgroundColor: colors.surfaceMuted, color: colors.textPrimary, fontSize: 15, lineHeight: 23 }} />
+                accessibilityLabel={title} style={{ minHeight: 84, borderWidth: 1, borderColor: pal.glassBorder, borderRadius: 18, padding: 14, textAlignVertical: 'top', backgroundColor: pal.glass, color: colors.textPrimary, fontSize: 15, lineHeight: 23 }} />
             </Card>
           ))}
         </>

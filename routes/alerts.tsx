@@ -22,6 +22,7 @@ import { useHealth } from '../src/va/useHealth';
 import { Page } from '../src/va/Page';
 import { parseOpenPath } from '../src/va/deepLink';
 import { alertHistory, clearAlertHistory, testAlert, type AlertHistoryItem } from '../modules/va-bridge';
+import { HelperLinks } from '../src/va/ui/HelperLinks';
 
 const READ_KEY = 'sumonixAlertsReadUntil';
 const isUrgent = (a: AlertHistoryItem) => a.zone === 'danger' || /জরুরি|urgent/iu.test(`${a.title} ${a.sub} ${a.target}`);
@@ -53,7 +54,7 @@ export default function AlertsScreen() {
     const at = Date.now();
     setReadUntil(at);
     void db.runAsync('INSERT INTO app_preferences (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', READ_KEY, String(at)).catch(() => undefined);
-    showSnackbar(bn ? 'সব অ্যালার্ট পঠিত হয়েছে ✓' : 'All alerts marked read ✓', 'success');
+    showSnackbar(bn ? 'সব অ্যালার্ট পঠিত হয়েছে' : 'All alerts marked read', 'success');
   };
   const showPreview = (p: Preview) => {
     setPreview(p);
@@ -119,7 +120,7 @@ export default function AlertsScreen() {
       </View>
 
       <Text style={[s.section, { color: pal.textPrimary }]}>{bn ? 'এখনকার সমস্যা' : 'Problems right now'}</Text>
-      {issues.length === 0 ? <GlassCard tone="emerald"><Text style={[s.body, { color: pal.textPrimary }]}>{bn ? 'এখন কোনো সমস্যা নেই ✓' : 'No problems right now ✓'}</Text></GlassCard> : null}
+      {issues.length === 0 ? <GlassCard tone="emerald"><Text style={[s.body, { color: pal.textPrimary }]}>{bn ? 'এখন কোনো সমস্যা নেই' : 'No problems right now'}</Text></GlassCard> : null}
       {issues.map((i) => {
         const tone: NocturneContext = i.severity === 'critical' ? 'danger' : i.severity === 'warn' ? 'gold' : 'ocean';
         const word = i.severity === 'critical' ? (bn ? 'গুরুতর' : 'Serious') : i.severity === 'warn' ? (bn ? 'সতর্কতা' : 'Warning') : (bn ? 'তথ্য' : 'Info');
@@ -160,6 +161,7 @@ export default function AlertsScreen() {
       <AppConfirmDialog visible={confirm} danger icon="trash-can-outline" title={bn ? 'সব খবরের তালিকা মুছবেন?' : 'Clear the news list?'} description={bn ? 'শুধু এই তালিকা মুছবে। বার্তাগুলো যেমন আছে তেমনই থাকবে।' : 'Only this list is cleared. Your messages stay as they are.'}
         cancelLabel={bn ? 'না' : 'No'} confirmLabel={bn ? 'মুছুন' : 'Clear'} onCancel={() => setConfirm(false)}
         onConfirm={() => { setConfirm(false); const ok = clearAlertHistory(); load(); showSnackbar(ok ? (bn ? 'মোছা হয়েছে' : 'Cleared') : (bn ? 'মোছা যায়নি' : 'Could not clear'), ok ? 'success' : 'info'); }} />
+      <HelperLinks group="alerts" here="/alerts" />
     </Page>
   );
 }

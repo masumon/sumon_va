@@ -41,7 +41,7 @@ export function useKit() {
   const { pal } = useNocturnePalette();
   const s = useMemo(() => makeKitStyles(colors, design, pal), [colors, design, pal]);
   const t = useMemo(() => common(language), [language]);
-  return { colors, accents, language, bn, s, t, timeFormat, design };
+  return { colors, accents, language, bn, s, t, timeFormat, design, pal };
 }
 
 export type KitStyles = ReturnType<typeof makeKitStyles>;

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useSQLiteContext } from 'expo-sqlite';
-import { AppText as Text, AppTextInput } from '../src/ui/AppText';
-import { AppBadge, AppButton } from '../src/ui/AppSurface';
+import { AppText as Text } from '../src/ui/AppText';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
-import { Card, useKit } from '../src/ui/AppKit';
+import { useKit } from '../src/ui/AppKit';
+import { fonts } from '../src/theme';
+import { GlassInput, Pill, RoundIcon, Section, Tag, useKitColors } from '../src/va/ui/Kit';
 import { Page } from '../src/va/Page';
 import { deviceMemory, isLlamaAvailable, thermalStatus } from '../modules/va-bridge';
 import { PREF_ONDEVICE_ENABLED, writeBoolPref } from '../src/va/localPrefs';
@@ -26,7 +28,9 @@ function installFailBn(code: string): string {
 }
 
 export default function OnDeviceScreen() {
-  const { bn, colors } = useKit();
+  const { bn } = useKit();
+  const k = useKitColors();
+  const { pal, ctx } = k;
   const db = useSQLiteContext();
   const { showSnackbar } = useAppFeedback();
   const device = useMemo(() => deviceMemory(), []);
@@ -48,7 +52,7 @@ export default function OnDeviceScreen() {
     setChosenId(ver?.model.id ?? (findModel(sel) ? sel : null));
   }, [db]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { void Promise.resolve().then(refresh); }, [refresh]);
 
   const chosen = findModel(chosenId) ?? best;
 
@@ -125,108 +129,129 @@ export default function OnDeviceScreen() {
 
   const ramGb = device ? bnNum((device.totalRam / GB).toFixed(1)) : null;
   const freeGb = device ? bnNum((device.freeStorage / GB).toFixed(1)) : null;
+  const ink = { color: pal.textPrimary };
+  const sub2 = { color: pal.textSecondary };
+  const muted = { color: pal.textMuted };
 
   return (
     <Page title={bn ? 'ফোনের নিজের সহকারী' : 'On-phone small AI'} subtitle={bn ? 'ইন্টারনেট ছাড়াও ফোনের ভেতরে চলে' : 'Runs inside the phone, even offline'} back={bn ? 'আরও' : 'More'}>
-      {!llama ? (
-        <Card icon="information-outline" title={bn ? 'নতুন অ্যাপ লাগবে' : 'New app needed'}>
-          <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textPrimary }}>
-            {bn ? 'এই অ্যাপে ফোনের নিজের সহকারী চালানোর অংশ নেই। নতুন অ্যাপটি বসালে এখান থেকেই এক চাপে নামানো যাবে।' : 'This app version cannot run the small AI. Install the new app, then download it here with one tap.'}
-          </Text>
-        </Card>
-      ) : null}
+      <View style={{ gap: 12 }}>
+        {!llama ? (
+          <Section tone="gold" icon="information-outline" title={bn ? 'নতুন অ্যাপ লাগবে' : 'New app needed'}
+            hint={bn ? 'এই অ্যাপে ফোনের নিজের সহকারী চালানোর অংশ নেই। নতুন অ্যাপটি বসালে এখান থেকেই এক চাপে নামানো যাবে।' : 'This app version cannot run the small AI. Install the new app, then download it here with one tap.'} />
+        ) : null}
 
-      <Card icon="cellphone" title={bn ? 'আপনার ফোন' : 'Your phone'}>
-        <Text style={{ fontSize: 13.5, lineHeight: 21, color: colors.textPrimary }}>
-          {device
-            ? (bn ? `RAM: ${ramGb} GB · খালি জায়গা: ${freeGb} GB` : `RAM: ${(device.totalRam / GB).toFixed(1)} GB · Free space: ${(device.freeStorage / GB).toFixed(1)} GB`)
-            : (bn ? 'ফোনের মাপ পড়া যায়নি — সবচেয়ে ছোটটা দেখানো হচ্ছে।' : 'Could not read the phone size — showing the smallest one.')}
-        </Text>
-      </Card>
+        <View style={st.statRow}>
+          {[
+            { icon: 'memory' as const, label: bn ? 'মেমোরি' : 'Memory', value: device ? `${ramGb} GB` : '—', tone: 'ocean' as const },
+            { icon: 'harddisk' as const, label: bn ? 'খালি জায়গা' : 'Free space', value: device ? `${freeGb} GB` : '—', tone: 'emerald' as const },
+            { icon: installed ? 'check-decagram' as const : 'download-circle-outline' as const, label: bn ? 'অবস্থা' : 'State', value: installed ? (bn ? 'চালু' : 'On') : (bn ? 'বসানো নেই' : 'Not set'), tone: installed ? 'emerald' as const : 'gold' as const },
+          ].map((t) => (
+            <View key={t.label} style={[st.stat, { backgroundColor: pal.glass, borderColor: pal.glassBorder }]}>
+              <View style={[st.statIcon, { backgroundColor: ctx[t.tone].soft, borderColor: ctx[t.tone].border }]}>
+                <MaterialCommunityIcons name={t.icon} size={19} color={ctx[t.tone].base} />
+              </View>
+              <Text style={[st.statValue, ink]} numberOfLines={1}>{t.value}</Text>
+              <Text style={[st.statLabel, muted]} numberOfLines={1}>{t.label}</Text>
+            </View>
+          ))}
+        </View>
+        {!device ? <Text style={[st.note, muted]}>{bn ? 'ফোনের মাপ পড়া যায়নি — সবচেয়ে ছোটটা দেখানো হচ্ছে।' : 'Could not read the phone size — showing the smallest one.'}</Text> : null}
 
-      {installed ? (
-        <Card icon="check-decagram" title={bn ? 'বসানো আছে ও চালু' : 'Installed and on'}>
-          <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary }}>{bn ? installed.model.labelBn : installed.model.labelEn}</Text>
-          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary, marginTop: 4 }}>{bn ? installed.model.goodForBn : installed.model.goodForEn}</Text>
-          <Text style={{ fontSize: 13, fontWeight: '700', marginTop: 12, color: colors.textPrimary }}>{bn ? 'চেষ্টা করে দেখুন' : 'Try it'}</Text>
-          <AppTextInput
-            value={askText}
-            onChangeText={setAskText}
-            placeholder={bn ? 'যেমন: রহিমকে ভদ্রভাবে বলো কাল মাল আসবে' : 'e.g. tell Rahim politely the goods come tomorrow'}
-            multiline
-            style={{ minHeight: 70, borderWidth: 1, borderColor: colors.border, borderRadius: 14, padding: 10, marginTop: 6, color: colors.textPrimary }}
-          />
-          <View style={{ marginTop: 8 }}>
-            <AppButton icon="creation" label={thinking ? (bn ? 'লিখছে…' : 'Writing…') : (bn ? 'উত্তর লিখুন' : 'Write answer')} loading={thinking} disabled={!askText.trim() || thinking} onPress={() => void tryIt()} />
-          </View>
-          {answer ? <Text style={{ fontSize: 14, lineHeight: 22, marginTop: 10, color: colors.textPrimary }}>{answer}</Text> : null}
-          <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 8 }}>
-            {bn ? 'ফোনের নিজের সহকারীর লেখা শুধু খসড়া — কাউকে নিজে থেকে পাঠায় না। ইন্টারনেট না থাকলে চ্যাটের "সহকারী লেখক" এটা দিয়েই খসড়া বানাবে।' : 'The small AI only drafts — it never sends by itself. Offline, the chat "AI writer" drafts with it.'}
-          </Text>
-          <View style={{ marginTop: 10 }}>
-            <AppButton variant="secondary" icon="trash-can-outline" label={bn ? 'মুছে জায়গা খালি করুন' : 'Remove and free space'} onPress={() => setConfirmDelete(true)} />
-          </View>
-        </Card>
-      ) : null}
+        {installed ? (
+          <Section tone="emerald" icon="check-decagram" title={bn ? 'বসানো আছে ও চালু' : 'Installed and on'}>
+            <View style={st.rowHead}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[st.name, ink]}>{bn ? installed.model.labelBn : installed.model.labelEn}</Text>
+                <Text style={[st.body, sub2]}>{bn ? installed.model.goodForBn : installed.model.goodForEn}</Text>
+              </View>
+              <RoundIcon icon="trash-can-outline" tone="danger" size={40} accessibilityLabel={bn ? 'মুছে জায়গা খালি করুন' : 'Remove and free space'} onPress={() => setConfirmDelete(true)} />
+            </View>
+            <View style={[st.divider, { backgroundColor: pal.glassBorder }]} />
+            <View style={st.rowHead}>
+              <MaterialCommunityIcons name="creation" size={18} color={ctx.gold.base} />
+              <Text style={[st.label, ink]}>{bn ? 'চেষ্টা করে দেখুন' : 'Try it'}</Text>
+            </View>
+            <GlassInput value={askText} onChangeText={setAskText} multiline
+              placeholder={bn ? 'যেমন: রহিমকে ভদ্রভাবে বলো কাল মাল আসবে' : 'e.g. tell Rahim politely the goods come tomorrow'} />
+            <Pill tone="primary" icon="creation" label={thinking ? (bn ? 'লিখছে…' : 'Writing…') : (bn ? 'উত্তর লিখুন' : 'Write answer')}
+              loading={thinking} disabled={!askText.trim() || thinking} onPress={() => void tryIt()} />
+            {answer ? (
+              <View style={[st.answer, { backgroundColor: ctx.gold.soft, borderColor: ctx.gold.border }]}>
+                <Text style={[st.answerText, ink]}>{answer}</Text>
+              </View>
+            ) : null}
+            <View style={st.rowHead}>
+              <MaterialCommunityIcons name="shield-check-outline" size={15} color={pal.textMuted} />
+              <Text style={[st.note, muted, { flex: 1 }]}>
+                {bn ? 'এর লেখা শুধু খসড়া — কাউকে নিজে থেকে পাঠায় না। ইন্টারনেট না থাকলে চ্যাটের "লিখে দিক" এটা দিয়েই খসড়া বানাবে।' : 'The small AI only drafts — it never sends by itself. Offline, the chat writer drafts with it.'}
+              </Text>
+            </View>
+          </Section>
+        ) : null}
 
-      {chosen && (!installed || installed.model.id !== chosen.id) ? (
-        <Card icon="download" title={chosenId && chosenId !== best?.id ? (bn ? 'আপনার বাছাই' : 'Your choice') : (bn ? 'আপনার ফোনের জন্য সেরা' : 'Best for your phone')}>
-          <Text style={{ fontSize: 15, fontWeight: '800', color: colors.textPrimary }}>{bn ? chosen.labelBn : chosen.labelEn} · {sizeLabel(chosen.exactBytes, bn)}</Text>
-          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.textSecondary, marginTop: 4 }}>{bn ? chosen.goodForBn : chosen.goodForEn}</Text>
-          <View style={{ marginTop: 10 }}>
-            <AppButton
-              icon="download"
+        {chosen && (!installed || installed.model.id !== chosen.id) ? (
+          <Section tone="gold" icon="download" title={chosenId && chosenId !== best?.id ? (bn ? 'আপনার বাছাই' : 'Your choice') : (bn ? 'আপনার ফোনের জন্য সেরা' : 'Best for your phone')}>
+            <View style={st.rowHead}>
+              <Text style={[st.name, ink, { flex: 1 }]}>{bn ? chosen.labelBn : chosen.labelEn}</Text>
+              <Tag icon="weight" label={sizeLabel(chosen.exactBytes, bn)} tone="gold" />
+            </View>
+            <Text style={[st.body, sub2]}>{bn ? chosen.goodForBn : chosen.goodForEn}</Text>
+            <Pill tone="gold" icon="download"
               label={busy
                 ? (step === 'check' ? (bn ? 'মিলিয়ে দেখছে…' : 'Checking…') : (bn ? `নামছে… ${progress}` : `Downloading… ${progress}`))
                 : (bn ? 'এক চাপে নামান ও চালু করুন' : 'Download and turn on')}
-              loading={busy}
-              disabled={busy || !llama}
-              onPress={() => void install(chosen)}
-            />
-          </View>
-          <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 6 }}>
-            {bn ? 'ওয়াই-ফাইয়ে নামানো ভালো। নামানো শেষে ফাইলটি পুরো মিলিয়ে দেখা হয়, তারপর নিজে থেকেই চালু হয়। মাঝপথে থামলে আবার চাপ দিন — নতুন করে নামবে, আগের বসানো ধরন নষ্ট হবে না।' : 'Wi-Fi is best. After download the file is fully checked, then it turns on by itself.'}
-          </Text>
-        </Card>
-      ) : null}
-
-      {!best ? (
-        <Card icon="alert-circle-outline" title={bn ? 'এই ফোনে জায়গা বা RAM কম' : 'Not enough space or RAM'}>
-          <Text style={{ fontSize: 13, lineHeight: 19, color: colors.textPrimary }}>
-            {bn ? 'কোনো ধরনই এখন এই ফোনে ধরবে না। ফোনে কিছু জায়গা খালি করে আবার এই পাতা খুলুন।' : 'No model fits this phone right now. Free some space and open this page again.'}
-          </Text>
-        </Card>
-      ) : null}
-
-      <Card icon="format-list-bulleted" title={bn ? 'সব ধরন — কোনটা কীসের জন্য ভালো' : 'All models — what each is good for'}>
-        {MODEL_CATALOG.map((m) => {
-          const fit = modelFits(m, device);
-          const isBest = best?.id === m.id;
-          const isChosen = chosen?.id === m.id;
-          const isInstalled = installed?.model.id === m.id;
-          return (
-            <View key={m.id} style={{ paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border, opacity: fit.fits ? 1 : 0.6 }}>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
-                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary }}>{bn ? m.labelBn : m.labelEn}</Text>
-                <Text style={{ fontSize: 12.5, color: colors.textMuted }}>{sizeLabel(m.exactBytes, bn)}</Text>
-                {isBest ? <AppBadge tone="success" label={bn ? 'সেরা মিল' : 'Best fit'} /> : null}
-                {isInstalled ? <AppBadge tone="neutral" label={bn ? 'বসানো আছে' : 'Installed'} /> : null}
-              </View>
-              <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textSecondary, marginTop: 2 }}>{bn ? m.goodForBn : m.goodForEn}</Text>
-              {!fit.fits ? <Text style={{ fontSize: 12, color: colors.warning, marginTop: 2 }}>{whyNotFitBn(m, device)}</Text> : null}
-              {bn && slowNoteBn(m, device) ? <Text style={{ fontSize: 12, color: colors.warning, marginTop: 2 }}>{slowNoteBn(m, device)}</Text> : null}
-              {fit.fits && !isChosen && !isInstalled ? (
-                <View style={{ marginTop: 6, alignSelf: 'flex-start' }}>
-                  <AppButton variant="secondary" icon="check" label={bn ? 'এটা বেছে নিন' : 'Choose this'} disabled={busy} onPress={() => void choose(m)} />
-                </View>
-              ) : null}
+              loading={busy} disabled={busy || !llama} onPress={() => void install(chosen)} />
+            <View style={st.rowHead}>
+              <MaterialCommunityIcons name="wifi" size={15} color={pal.textMuted} />
+              <Text style={[st.note, muted, { flex: 1 }]}>
+                {bn ? 'ওয়াই-ফাইয়ে নামানো ভালো। নামানো শেষে পুরো মিলিয়ে দেখা হয়, তারপর সত্যি পরীক্ষা হয় — পাস করলেই নিজে থেকে চালু হয়। মাঝপথে থামলে আবার চাপ দিন।' : 'Wi-Fi is best. After download it is checked and tested, then it turns on by itself.'}
+              </Text>
             </View>
-          );
-        })}
-        <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 6 }}>
-          {bn ? 'একসাথে একটাই রাখা হয় — নতুনটা বসলে আগেরটা নিজে থেকে মুছে জায়গা ফেরত দেয়।' : 'Only one is kept — installing a new one removes the old one.'}
-        </Text>
-      </Card>
+          </Section>
+        ) : null}
+
+        {!best ? (
+          <Section tone="danger" icon="alert-circle-outline" title={bn ? 'এই ফোনে জায়গা বা মেমোরি কম' : 'Not enough space or memory'}
+            hint={bn ? 'কোনো ধরনই এখন এই ফোনে ধরবে না। ফোনে কিছু জায়গা খালি করে আবার এই পাতা খুলুন।' : 'No model fits this phone right now. Free some space and open this page again.'} />
+        ) : null}
+
+        <Section icon="format-list-bulleted" title={bn ? 'সব ধরন — কোনটা কীসের জন্য ভালো' : 'All models — what each is good for'}
+          hint={bn ? 'একসাথে একটাই রাখা হয় — নতুনটা বসলে আগেরটা নিজে থেকে মুছে জায়গা ফেরত দেয়।' : 'Only one is kept — installing a new one removes the old one.'}>
+          {MODEL_CATALOG.map((m) => {
+            const fit = modelFits(m, device);
+            const isBest = best?.id === m.id;
+            const isChosen = chosen?.id === m.id;
+            const isInstalled = installed?.model.id === m.id;
+            const slow = bn ? slowNoteBn(m, device) : null;
+            return (
+              <View key={m.id} style={[st.model, { borderColor: isChosen ? ctx.emerald.border : pal.glassBorder, backgroundColor: isChosen ? ctx.emerald.soft : pal.glass, opacity: fit.fits ? 1 : 0.6 }]}>
+                <View style={st.rowHead}>
+                  <View style={[st.modelIcon, { backgroundColor: ctx.ocean.soft, borderColor: ctx.ocean.border }]}>
+                    <MaterialCommunityIcons name={isInstalled ? 'check-decagram' : 'brain'} size={18} color={isInstalled ? ctx.emerald.base : ctx.ocean.base} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[st.label, ink]}>{bn ? m.labelBn : m.labelEn}</Text>
+                    <Text style={[st.note, muted]}>{sizeLabel(m.exactBytes, bn)}</Text>
+                  </View>
+                  {fit.fits && !isChosen && !isInstalled ? (
+                    <RoundIcon icon="check" tone="soft" size={38} disabled={busy} accessibilityLabel={bn ? 'এটা বেছে নিন' : 'Choose this'} onPress={() => void choose(m)} />
+                  ) : null}
+                </View>
+                {isBest || isInstalled ? (
+                  <View style={st.chips}>
+                    {isBest ? <Tag icon="star" label={bn ? 'সেরা মিল' : 'Best fit'} tone="emerald" /> : null}
+                    {isInstalled ? <Tag icon="check" label={bn ? 'বসানো আছে' : 'Installed'} tone="ocean" /> : null}
+                  </View>
+                ) : null}
+                <Text style={[st.body, sub2]}>{bn ? m.goodForBn : m.goodForEn}</Text>
+                {!fit.fits ? <Text style={[st.note, { color: ctx.gold.base }]}>{whyNotFitBn(m, device)}</Text> : null}
+                {slow ? <Text style={[st.note, { color: ctx.gold.base }]}>{slow}</Text> : null}
+              </View>
+            );
+          })}
+        </Section>
+      </View>
 
       <AppConfirmDialog
         visible={confirmDelete}
@@ -242,3 +267,22 @@ export default function OnDeviceScreen() {
     </Page>
   );
 }
+
+const st = StyleSheet.create({
+  statRow: { flexDirection: 'row', gap: 10 },
+  stat: { flex: 1, minWidth: 0, alignItems: 'center', gap: 4, paddingVertical: 12, paddingHorizontal: 6, borderRadius: 18, borderWidth: 1 },
+  statIcon: { width: 38, height: 38, borderRadius: 13, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  statValue: { fontSize: 15, lineHeight: 21, fontFamily: fonts.displayBold },
+  statLabel: { fontSize: 11.5, lineHeight: 16, fontFamily: fonts.medium },
+  rowHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  name: { fontSize: 15.5, lineHeight: 22, fontFamily: fonts.displayBold },
+  label: { fontSize: 14, lineHeight: 20, fontFamily: fonts.bold },
+  body: { fontSize: 13, lineHeight: 20, fontFamily: fonts.regular },
+  note: { fontSize: 12, lineHeight: 18, fontFamily: fonts.medium },
+  divider: { height: 1, marginVertical: 2 },
+  answer: { borderRadius: 14, borderWidth: 1, padding: 12 },
+  answerText: { fontSize: 14, lineHeight: 22, fontFamily: fonts.regular },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  model: { borderRadius: 16, borderWidth: 1, padding: 12, gap: 6 },
+  modelIcon: { width: 36, height: 36, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+});

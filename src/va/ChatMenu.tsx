@@ -152,7 +152,7 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
             {sub ? <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'পেছনে' : 'Back'} onPress={() => setSub(null)} hitSlop={8} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><AppIcon name="arrow-left" size={22} color={pal.textPrimary} /></Pressable> : <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={close} hitSlop={8} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><AppIcon name="close" size={22} color={pal.textPrimary} /></Pressable>}
           </View>
           <ScrollView style={{ maxHeight: Math.max(100, menuMaxHeight - 60) }}>
-            {sub === 'mode' ? (['inherit', 'auto', 'telegram', 'draft', 'notify'] as const).map((m) => choice(bn ? MODE[m].bn : MODE[m].en, c.mode === m, () => { void patch({ mode: m }, bn ? '✓ উত্তরের ধরন বদলানো হয়েছে' : '✓ Reply style updated'); close(); }))
+            {sub === 'mode' ? (['inherit', 'auto', 'telegram', 'draft', 'notify'] as const).map((m) => choice(bn ? MODE[m].bn : MODE[m].en, c.mode === m, () => { void patch({ mode: m }, bn ? 'উত্তরের ধরন বদলানো হয়েছে' : 'Reply style updated'); close(); }))
               : sub === 'category' ? (CATEGORY_KEYS as readonly Category[]).map((k) => choice(`${bn ? CATEGORY[k].bn : CATEGORY[k].en}: ${bn ? CATEGORY[k].hintBn : CATEGORY[k].hintEn}`, c.category === k, () => { void patch({ category: k }, bn ? 'ভাগ সংরক্ষণ হয়েছে' : 'Group saved'); close(); }))
               : <>{quickRow}{groups.map((g) => (
                 <View key={g.title.en} style={{ paddingTop: 4 }}>
