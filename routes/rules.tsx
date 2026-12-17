@@ -16,7 +16,7 @@ import { num } from '../src/va/bd';
 import { SegmentedTabs } from '../src/va/SegmentedTabs';
 import { TeachAndSylhetiCards, VoiceSettingsCard } from '../src/va/VoiceAndTeachCards';
 import { activeRoleIds, rolePatch, toggleRole } from '../src/va/roles';
-import { typography } from '../src/theme';
+import { fonts, typography } from '../src/theme';
 
 type RulesTab = 'main' | 'categories' | 'speed' | 'spam';
 const SECS = ['10', '20', '40', '60', '120'] as const;
@@ -36,7 +36,7 @@ export default function RulesScreen() {
   const [tab, setTab] = useState<RulesTab>('main');
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config');
   const c = cfg.data?.config;
-  const [names, setNames] = useState<{ assistant?: string; owner?: string; replyBy?: string }>({});
+  const [names, setNames] = useState<{ given?: string; assistant?: string; owner?: string; replyBy?: string }>({});
   const [lists, setLists] = useState<{ allow?: string; block?: string }>({});
   const [ownerWa, setOwnerWa] = useState<string | undefined>(undefined);
   const [newRoleName, setNewRoleName] = useState('');
@@ -85,8 +85,8 @@ export default function RulesScreen() {
           >
             {stopped ? (
               <Pressable accessibilityRole="button" onPress={() => router.push('/master-plan' as never)}
-                style={({ pressed }) => [{ minHeight: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: '#10B981' }, pressed && { opacity: 0.85 }]}>
-                <Text style={{ fontSize: 15, fontWeight: '800', color: '#060B14' }}>{bn ? '▶ আবার চালান' : '▶ Resume'}</Text>
+                style={({ pressed }) => [{ minHeight: 44, borderRadius: 12, borderWidth: 1, borderColor: 'rgba(52, 211, 153, 0.54)', alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(16, 185, 129, 0.34)' }, pressed && { opacity: 0.85 }]}>
+                <Text style={{ fontSize: 13, fontFamily: fonts.bold, color: '#ECFDF5' }}>{bn ? '▶ আবার চালান' : '▶ Resume'}</Text>
               </Pressable>
             ) : (
             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -95,18 +95,18 @@ export default function RulesScreen() {
                 accessibilityState={{ checked: c.enabled }}
                 accessibilityLabel={bn ? 'সহকারী চালু বা বন্ধ করুন' : 'Turn assistant on or off'}
                 onPress={() => void save({ enabled: !c.enabled })}
-                style={({ pressed }) => [{ flex: 1, minHeight: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, backgroundColor: c.enabled ? '#10B981' : '#FFFFFF' }, pressed && { opacity: 0.85 }]}
+                style={({ pressed }) => [{ flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderColor: c.enabled ? 'rgba(52, 211, 153, 0.54)' : 'rgba(148, 163, 184, 0.20)', backgroundColor: c.enabled ? 'rgba(16, 185, 129, 0.34)' : 'rgba(17, 27, 41, 0.62)' }, pressed && { opacity: 0.85 }]}
               >
-                <Text style={{ fontSize: 15, fontWeight: '800', color: '#060B14' }}>{c.enabled ? (bn ? 'সচল আছে' : 'On') : (bn ? 'চালু করুন' : 'Turn on')}</Text>
+                <Text style={{ fontSize: 13, fontFamily: fonts.bold, color: '#ECFDF5' }}>{c.enabled ? (bn ? 'সচল আছে' : 'On') : (bn ? 'চালু করুন' : 'Turn on')}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="switch"
                 accessibilityState={{ checked: c.mode === 'auto' }}
                 accessibilityLabel={bn ? 'নিজে উত্তর দেবে, নাকি শুধু খসড়া বানাবে' : 'Reply by itself or drafts only'}
                 onPress={() => void save({ ...(c.mode !== 'auto' && !c.enabled ? { enabled: true } : {}), mode: c.mode === 'auto' ? 'shadow' : 'auto' })}
-                style={({ pressed }) => [{ flex: 1, minHeight: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, backgroundColor: '#FFFFFF' }, pressed && { opacity: 0.85 }]}
+                style={({ pressed }) => [{ flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderColor: 'rgba(56, 189, 248, 0.34)', backgroundColor: 'rgba(14, 58, 77, 0.48)' }, pressed && { opacity: 0.85 }]}
               >
-                <Text style={{ fontSize: 15, fontWeight: '800', color: '#060B14' }}>{c.mode === 'auto' ? (bn ? 'নিজে উত্তর দেবে' : 'Replies itself') : (bn ? 'শুধু খসড়া' : 'Drafts only')}</Text>
+                <Text style={{ fontSize: 13, fontFamily: fonts.bold, color: '#7DD3FC' }}>{c.mode === 'auto' ? (bn ? 'নিজে উত্তর দেবে' : 'Replies itself') : (bn ? 'শুধু খসড়া' : 'Drafts only')}</Text>
               </Pressable>
             </View>
             )}
@@ -177,7 +177,7 @@ export default function RulesScreen() {
                   {(c.custom_roles ?? []).map((r) => {
                     const active = activeRoleIds(c).includes(r.id);
                     return (
-                      <View key={r.id} style={{ padding: 16, borderRadius: 24, borderWidth: 1, borderColor: active ? colors.primary : colors.border, backgroundColor: active ? colors.primaryTint : colors.surfaceMuted, gap: 4 }}>
+                      <View key={r.id} style={{ padding: 14, borderRadius: 18, borderWidth: 1, borderColor: active ? colors.primary : colors.border, backgroundColor: active ? colors.primaryTint : colors.surfaceMuted, gap: 4 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                           <Text style={[typography.callout, { color: active ? colors.primary : colors.textPrimary, flex: 1 }]}>{r.name}{active ? (bn ? ' (চালু আছে ✓)' : ' (On ✓)') : ''}</Text>
                           <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -264,11 +264,13 @@ export default function RulesScreen() {
               </Card>
 
               <Card icon="account-edit-outline" title={bn ? 'নাম ও কথার ধরন' : 'Names and wording'}>
+                <Field label={bn ? 'সহকারীর নিজের নাম (ঐচ্ছিক)' : "Assistant's own name (optional)"} value={names.given ?? c.assistant_given_name ?? ''} onChangeText={(v) => setNames((s) => ({ ...s, given: v }))}
+                  hint={bn ? `যেমন: রিয়া — তখন পরিচয় দেবে “${(names.given ?? c.assistant_given_name ?? '') || 'রিয়া'}, ${names.assistant ?? c.assistant_name}”। খালি রাখলে শুধু ভূমিকার নাম।` : 'e.g. Ria — it then introduces itself by that name. Leave empty for the role name only.'} />
                 <Field label={bn ? 'সহকারীর নাম' : 'Assistant name'} value={names.assistant ?? c.assistant_name} onChangeText={(v) => setNames((s) => ({ ...s, assistant: v }))} />
                 <Field label={bn ? 'আপনার নাম (সহকারী যা বলবে)' : 'Your name (as the assistant says it)'} value={names.owner ?? c.owner_name} onChangeText={(v) => setNames((s) => ({ ...s, owner: v }))} />
                 <Field label={bn ? '“কখন উত্তর পাবেন” বলার ধরন' : 'How it says when you will reply'} value={names.replyBy ?? c.reply_by} onChangeText={(v) => setNames((s) => ({ ...s, replyBy: v }))} hint={bn ? 'যেমন: পরে সুযোগ পেলেই' : 'e.g. as soon as he can'} />
-                <AppButton label={bn ? 'নাম ও কথা সংরক্ষণ' : 'Save names and wording'} disabled={names.assistant === undefined && names.owner === undefined && names.replyBy === undefined}
-                  onPress={() => void save({ assistant_name: names.assistant ?? c.assistant_name, owner_name: names.owner ?? c.owner_name, reply_by: names.replyBy ?? c.reply_by }).then((ok) => { if (ok) setNames({}); })} />
+                <AppButton label={bn ? 'নাম ও কথা সংরক্ষণ' : 'Save names and wording'} disabled={names.given === undefined && names.assistant === undefined && names.owner === undefined && names.replyBy === undefined}
+                  onPress={() => void save({ assistant_given_name: (names.given ?? c.assistant_given_name ?? '').trim(), assistant_name: names.assistant ?? c.assistant_name, owner_name: names.owner ?? c.owner_name, reply_by: names.replyBy ?? c.reply_by }).then((ok) => { if (ok) setNames({}); })} />
               </Card>
 
               <Card icon="text-box-edit-outline" title={bn ? 'বাঁধা উত্তর ও পরীক্ষা' : 'Ready answers and testing'}>

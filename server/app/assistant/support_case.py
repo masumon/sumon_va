@@ -20,12 +20,20 @@ CASE_OPEN_FOR = timedelta(hours=72)
 KINDS: dict[str, tuple[str, re.Pattern[str]]] = {
     "refund": ("রিফান্ড/টাকা ফেরত", re.compile(
         r"রিফান্ড|টাকা\s*ফেরত|ফেরত\s*(দিতে|দিয়ে|চাই)|রিটার্ন|return\s*(korte|korbo|chai|the|it|this|policy)|refund|money\s*back|ferot", re.I)),
-    "exchange": ("পণ্য বদল", re.compile(r"এক্সচেঞ্জ|বদল(ে|িয়ে)?\s*(দিন|দেন|চাই|করতে)|পাল্টে|exchange|replace(ment)?|bodle", re.I)),
+    "exchange": ("পণ্য বদল", re.compile(
+        r"এক্সচেঞ্জ|বদল(ে|িয়ে)?\s*(দিন|দেন|চাই|করতে)|পাল্টে|exchange|replace(ment)?|bodle|"
+        r"বদলাই(য়া|য়া)?\s*(দিবা|দিবায়|দেও|দেউক্কা|দিতা|দিবেন|দেন)|বদলি\s*(দিবা|দিবায়|দেন|চাই|খরি|করি)|"
+        r"চেঞ্জ\s*(করে|কইরা|খরিয়া|খরি)?\s*(দিন|দেন|দিবা|দিবায়|চাই)", re.I)),
     "warranty": ("ওয়ারেন্টি/মেরামত", re.compile(r"ওয়ারেন্টি|ওয়ারেন্টি|গ্যারান্টি|মেরামত|সার্ভিসিং|warrant|guarantee|repair", re.I)),
     "demo": ("ডেমো/মিটিং", re.compile(r"ডেমো|demo\b|ডেমোনস্ট্রেশন|presentation|প্রেজেন্টেশন", re.I)),
     "complaint": ("অভিযোগ/সমস্যা", re.compile(
-        r"অভিযোগ|নষ্ট\s*(পণ্য|এসেছে|ছিল|আছে)|ভাঙা\s*(এসেছে|পেয়েছি)|কাজ\s*করছে\s*না|চলছে\s*না|ভুল\s*পণ্য|complain|defect|damaged|broken|not\s*working", re.I)),
+        r"অভিযোগ|নষ্ট\s*(পণ্য|এসেছে|ছিল|আছে)|ভাঙা\s*(এসেছে|পেয়েছি)|কাজ\s*করছে\s*না|চলছে\s*না|ভুল\s*পণ্য|complain|defect|damaged|broken|not\s*working|"
+        r"(নষ্ট|খারাপ|ভাঙ্গি|ভাইঙ্গা)\s*(অই|হই|হয়ে|হয়ে|ওই)\s*(গেছে|গেছে|গেছিগি|গেছেগি)|কাম\s*(করে|খরে|করের|খরের)\s*না|চলের\s*না|চলে\s*না", re.I)),
 }
+# "Is there a warranty?" / "what is the return policy?" — a question about the rule, not a case of one's own.
+_POLICY_Q = re.compile(r"পলিসি|নীতি|নিয়ম|নিয়ম|policy|আছে\s*(নিকি|কিনা|নি|কি|কী)(?![ঀ-৿\w])|থাকে\s*(নি|কি|কী)|দেওয়া\s*যায়|দেওয়া\s*যায়|করা\s*যায়|"
+                       r"কত\s*দিনের|কয়\s*দিনের|কয়\s*দিনের|is\s*there|do\s*you\s*(give|offer|have)", re.I)
+_OWN_PROBLEM = re.compile(r"আমার|আমি|চাই|নষ্ট|ভাঙা|ভাঙ্গা|খারাপ|কাজ\s*কর|কাম\s*কর|অর্ডার\s*#|#\s*[A-Z]{2,5}[-_]?\d|\bmy\b|\bI\s", re.I)
 _ORDER = ("refund", "exchange", "warranty", "complaint", "demo")  # first hit in this order wins
 
 # A reply that says the thing is DONE — only the owner may say that, after it really happened.
@@ -40,9 +48,12 @@ CLAIMS_DONE = re.compile(
 
 
 def detect(text: str) -> str | None:
+    """The case kind, 'policy' for a plain question about the rule (no case, no task), or None."""
     t = text or ""
     for k in _ORDER:
         if KINDS[k][1].search(t):
+            if k in ("refund", "exchange", "warranty") and _POLICY_Q.search(t) and not _OWN_PROBLEM.search(t):
+                return "policy"
             return k
     return None
 
@@ -93,6 +104,9 @@ def task_title(kind: str, name: str, text: str) -> str:
 
 
 def guide(kind: str) -> str:
+    if kind == "policy":
+        return ("[POLICY] গ্রাহক রিটার্ন/রিফান্ড/বদল/ওয়ারেন্টির নিয়ম জানতে চান। FACTS-এ ABO-র নীতি থাকলে শুধু সেটাই বলো; "
+                "না থাকলে বলো নির্দিষ্ট পণ্যের নিয়ম মালিক নিশ্চিত করে জানাবেন — নিজে কোনো দিন-সংখ্যা বা শর্ত বানাবে না।")
     if kind == "demo":
         return ("[CASE] গ্রাহক ডেমো বা মিটিং চান। কোন পণ্য/সেবার ডেমো, তাঁর সুবিধামতো দিন-সময় আর নাম জেনে নাও। "
                 "সময় নিজে নিশ্চিত করবে না — বলবে মালিক দেখে সময় জানাবেন।")

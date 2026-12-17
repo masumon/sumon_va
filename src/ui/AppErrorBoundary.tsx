@@ -68,7 +68,7 @@ export class AppErrorBoundary extends Component<Props, State> {
   private dump = () => {
     const { error, info } = this.state;
     return [
-      `সুমনের ভার্চুয়াল সহকারী — error report`,
+      `SUMONIX AI — error report`,
       new Date().toISOString(),
       '',
       String(error?.stack ?? error?.message ?? error),
@@ -87,7 +87,7 @@ export class AppErrorBoundary extends Component<Props, State> {
         const file = new File(Paths.cache, `sumon-va-error-${Date.now()}.txt`);
         file.create({ overwrite: true });
         file.write(this.dump());
-        if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri, { mimeType: 'text/plain', dialogTitle: 'Sumon VA error report' });
+        if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(file.uri, { mimeType: 'text/plain', dialogTitle: 'SUMONIX AI error report' });
       } catch { /* best-effort — Copy details is the fallback */ }
     })();
   };

@@ -823,6 +823,7 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
                 raise ValueError("empty reply")
             _record(conn["id"], model["id"], task, True, (time.monotonic() - t0) * 1000, conn.get("tier") == "paid")
             _clear_quota(conn["id"])  # healthy again: no rest (a "limit" result keeps its rest)
+            _outage_event("up")
             _audit(str(conn.get("provider") or ""), gate["tier"], bool(_mapping), message_id,
                    model=str(model.get("id") or ""), kind=task, chars=len(user))
             if cacheable and not (_mapping and not cache_person):
@@ -867,6 +868,8 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
             logger.info("AI hub: %s/%s failed for %s: %s", conn.get("provider"), model["id"], task, _why(exc, conn))
     await _flush_stats()
     ag._note_error(last or "সব AI সংযোগ ব্যর্থ")
+    if pairs and not has_audio:  # a voice-only miss (Gemini alone hears audio) is not a whole-cloud outage
+        _outage_event("down")
     raise HubError("এই মুহূর্তে কোনো AI উত্তর দিতে পারেনি — একটু পরে আবার চেষ্টা করুন।",
                    "No AI could answer right now — please try again shortly.", 503)
 
@@ -1240,23 +1243,83 @@ async def daily_check(db: AsyncSession) -> dict[str, Any]:
     full = not oldest or (datetime.now(timezone.utc) - datetime.fromisoformat(oldest)).days >= 7
     result = await test_all(db, full=full, automatic=True)
     broken = [c for c in result if c["enabled"] and c["status"] == "bad" and before.get(c["id"]) != "bad"]
-    if broken:  # this server sends no e-mail: the owner hears it on Telegram and in the phone's alert list
-        try:
-            from app.assistant.channels import telegram, wake
-            from app.assistant.channels.alerts import with_open_marker
-            from app.core.config import settings
-            from app.models.wa import InboxCommand
+    healed = [c for c in result if c["enabled"] and c["status"] == "ok" and before.get(c["id"]) == "bad"]
 
-            names = ", ".join(str(c.get("label") or c.get("provider") or "AI") for c in broken)[:200]
-            text = f"⚠ AI সংযোগ কাজ করছে না: {names}। মেনু → AI সংযোগ পাতায় নতুন চাবি দিন; অন্য সংযোগ দিয়ে কাজ চলছে।"
-            if telegram.configured() and settings.TELEGRAM_OWNER_ID:
-                await telegram.send_text(settings.TELEGRAM_OWNER_ID, text)
-            db.add(InboxCommand(device_id=None, kind="alert", target="p3", body=with_open_marker(text, "ai")))
-            await db.commit()
-            wake.notify()
-        except Exception as exc:  # noqa: BLE001 — type only: notice text/URLs must not reach logs
-            logger.warning("AI hub: broken-connection notice failed: %s", type(exc).__name__)
-    return {"checked": len(result), "broken": len(broken), "full": full, "cleaned": cleaned}
+    def names(cs: list[dict[str, Any]]) -> str:
+        return ", ".join(str(c.get("label") or c.get("provider") or "AI") for c in cs)[:200]
+
+    if broken:  # this server sends no e-mail: the owner hears it on Telegram and in the phone's alert list
+        await _send_owner_notice(db, f"⚠ AI সংযোগ কাজ করছে না: {names(broken)}। মেনু → AI সংযোগ পাতায় নতুন চাবি দিন; অন্য সংযোগ দিয়ে কাজ চলছে।")
+    if healed:  # owner 2026-12-17: say so when one heals by itself, too
+        await _send_owner_notice(db, f"✅ AI সংযোগ আবার কাজ করছে: {names(healed)}।", target="p3")
+    return {"checked": len(result), "broken": len(broken), "healed": len(healed), "full": full, "cleaned": cleaned}
+
+
+async def _send_owner_notice(db: AsyncSession, text: str, target: str = "p3") -> None:
+    """Telegram (the owner's bot) + the phone's alert list. Never raises."""
+    try:
+        from app.assistant.channels import telegram, wake
+        from app.assistant.channels.alerts import with_open_marker
+        from app.core.config import settings
+        from app.models.wa import InboxCommand
+
+        if telegram.configured() and settings.TELEGRAM_OWNER_ID:
+            await telegram.send_text(settings.TELEGRAM_OWNER_ID, text)
+        db.add(InboxCommand(device_id=None, kind="alert", target=target, body=with_open_marker(text, "ai")))
+        await db.commit()
+        wake.notify()
+    except Exception as exc:  # noqa: BLE001 — type only: notice text/URLs must not reach logs
+        logger.warning("AI hub: owner notice failed: %s", type(exc).__name__)
+
+
+# ── Whole-cloud outage notice (owner 2026-12-17) ──────────────────────────────
+# "সমস্যা হলে জানাবে … নিজে থেকে সেরে উঠবে … না পারলে আমাকে জানাবেন": when EVERY cloud AI fails a
+# request, the owner hears it at once (at most every 6 hours), and again when an answer works again.
+# Rules keep running meanwhile, and the phone's own model answers in the app if it is installed.
+OUTAGE_RETELL_SEC = 6 * 3600
+_OUTAGE: dict[str, float] = {"told_at": 0.0}
+_BG_TASKS: set[asyncio.Task[Any]] = set()
+
+
+def _outage_event(kind: str) -> None:
+    now = time.time()
+    if kind == "down":
+        if now - _OUTAGE["told_at"] < OUTAGE_RETELL_SEC:
+            return
+        _OUTAGE["told_at"] = now
+        text = ("🧠 এই মুহূর্তে কোনো ক্লাউড AI উত্তর দিতে পারছে না (সবগুলোর ফ্রি সীমা শেষ বা সমস্যা)। সহকারী নিয়ম দিয়ে চলছে, "
+                "ফোনে নিজের AI থাকলে সেটা কাজ করছে। সীমা আবার শুরু হলে নিজে থেকেই চালু হবে — তখন জানাব।")
+        target = "p2"
+    else:
+        if not _OUTAGE["told_at"]:
+            return
+        _OUTAGE["told_at"] = 0.0
+        text, target = "✅ ক্লাউড AI আবার কাজ করছে — সব স্বাভাবিক।", "p3"
+    OWNER_NOTICE(text, target)
+
+
+def _notice_in_background(text: str, target: str) -> None:
+    """Own session, own task: the notice never delays or commits the caller's work."""
+    from app.core.config import settings
+
+    if str(getattr(settings, "APP_ENV", "")).lower() == "test":
+        return
+
+    async def _go() -> None:
+        from app.core.database import AsyncSessionLocal
+
+        async with AsyncSessionLocal() as s:
+            await _send_owner_notice(s, text, target)
+
+    try:
+        t = asyncio.get_running_loop().create_task(_go())
+        _BG_TASKS.add(t)
+        t.add_done_callback(_BG_TASKS.discard)
+    except RuntimeError:
+        pass
+
+
+OWNER_NOTICE = _notice_in_background
 
 
 _KEEPALIVE_KEY = "ai_hub_keepalive_at"

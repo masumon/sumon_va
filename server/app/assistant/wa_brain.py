@@ -260,7 +260,7 @@ def current_status(cfg: dict[str, Any], now: datetime | None = None) -> dict[str
 
 # Owner wish 2026-12-16: "AI-র মতো নয়, পুরো স্বাভাবিক কথাবার্তা" + Sylheti understood and spoken. Goes into EVERY AI prompt.
 HUMAN_VOICE = (
-    "কথার ধরন: একজন আসল মানুষ যেভাবে মোবাইলে লেখে ঠিক সেভাবে — ছোট, সহজ, আন্তরিক। নিজে থেকে 'আমি AI/বট' বলার দরকার নেই; পরিচয় লাগলে 'সুমন ভাইয়ের সহকারী'। "
+    "কথার ধরন: একজন আসল মানুষ যেভাবে মোবাইলে লেখে ঠিক সেভাবে — ছোট, সহজ, আন্তরিক। নিজে থেকে 'আমি AI/বট' বলার দরকার নেই; পরিচয় লাগলে নিচের 'তোমার পরিচয়' লাইনের মতো, পেশাদারভাবে। "
     "তবে কেউ সরাসরি জিজ্ঞেস করলে মিথ্যা বলবে না — নিজেকে সুমন বা মানুষ বলে দাবি করবে না। "
     "কোনো বইয়ের ভাষা বা দাপ্তরিক বুলি নয় ('আপনার উদ্বেগ বুঝতে পারছি', 'অনুগ্রহ করে নিশ্চিন্ত থাকুন', 'আমি আপনাকে জানাতে চাই' — এসব নয়)। "
     "যে যেভাবে লেখে সেভাবেই উত্তর: বাংলায় বাংলা, ইংরেজিতে ইংরেজি, বাংলিশে বাংলিশ, আর সিলেটিতে লিখলে/বললে সিলেটি ঢঙে "
@@ -284,7 +284,7 @@ def ai_context(cfg: dict[str, Any], now: datetime | None = None, include_roles: 
     if include_roles:
         role = wcfg.merged_role(wcfg.active_role_objs(cfg))
         base += f"\nসক্রিয় ভূমিকা ({role.get('name', '')}): {role.get('instruction', '')}"
-    return base + "\n" + HUMAN_VOICE
+    return base + "\n" + HUMAN_VOICE + f"\nতোমার পরিচয়: {wcfg.assistant_identity(cfg)} (ইংরেজিতে: {wcfg.assistant_identity(cfg, en=True)})।"
 
 
 def tokens(text: str) -> list[str]:
@@ -1234,7 +1234,9 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
         st = {**st, "say": PLACE_PUBLIC_SAY, "say_en": PLACE_PUBLIC_SAY_EN}
     name = (getattr(contact, "name", None) or "").strip()
     en = lang == "en"  # an English writer gets an all-English reply (names, status, questions), never a Bangla/English mix
-    v = dict(assistant=(cfg.get("assistant_name_en") if en else "") or cfg.get("assistant_name", ""),
+    from app.assistant import wa_config as _wcfg
+
+    v = dict(assistant=_wcfg.assistant_identity(cfg, en=en),
              owner=(cfg.get("owner_name_en") if en else "") or cfg.get("owner_name", ""),
              reply_by=(cfg.get("reply_by_en") if en else "") or cfg.get("reply_by", ""), name=name)
     v["status"] = fill(st["say"], **v)

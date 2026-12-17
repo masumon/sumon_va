@@ -10,6 +10,7 @@ import { MENU } from '../src/va/menu';
 import { MODULES, notOnPhone } from '../src/va/modules';
 import { useAppActive } from '../src/va/hooks';
 import { isInstalled } from '../modules/va-bridge';
+import { fonts } from '../src/theme';
 
 
 /** Everything in the app as big tappable cards — the same list the side menu shows. */
@@ -24,13 +25,13 @@ export default function MoreScreen() {
         accessibilityRole="button"
         accessibilityLabel={bn ? 'আমার অবস্থা ও নিয়ম খুলুন' : 'Open my status and rules'}
         onPress={() => router.push('/rules' as never)}
-        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 26, backgroundColor: '#0A1522', borderWidth: 1, borderColor: 'rgba(52, 211, 153, 0.35)' }, pressed && { opacity: 0.9 }]}
+        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 16, backgroundColor: '#0A1522', borderWidth: 1, borderColor: 'rgba(52, 211, 153, 0.35)' }, pressed && { opacity: 0.9 }]}
       >
         <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: '#10B981', alignItems: 'center', justifyContent: 'center' }}>
           <AppIcon name="robot-outline" size={26} color="#FFFFFF" />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontWeight: '800', fontSize: 16, color: '#FFFFFF' }}>{bn ? 'আমার অবস্থা ও নিয়ম' : 'My status & rules'}</Text>
+          <Text style={{ fontFamily: fonts.displayBold, fontSize: 14, color: '#F8FAFC' }}>{bn ? 'আমার অবস্থা ও নিয়ম' : 'My status & rules'}</Text>
           <Text style={{ color: 'rgba(255,255,255,0.85)', fontSize: 13 }}>{bn ? 'সহকারী চালু বা বন্ধ, কখন নিজে উত্তর দেবে' : 'Assistant on/off, when it replies itself'}</Text>
         </View>
         <AppIcon name="chevron-right" size={22} color="#34D399" />
@@ -38,7 +39,7 @@ export default function MoreScreen() {
       <Pressable
         accessibilityRole="button"
         onPress={() => void Linking.openURL('https://t.me/SumonVA_bot').catch(() => {})}
-        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 26, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primaryTint }, pressed && { opacity: 0.92 }]}
+        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 16, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.primaryTint }, pressed && { opacity: 0.92 }]}
       >
         <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
           <AppIcon name="send-circle-outline" size={24} color={colors.onPrimary} />
@@ -52,7 +53,7 @@ export default function MoreScreen() {
       <Pressable
         accessibilityRole="button"
         onPress={() => router.push('/ondevice' as never)}
-        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 26, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface }, pressed && { opacity: 0.92 }]}
+        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 16, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface }, pressed && { opacity: 0.92 }]}
       >
         <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
           <AppIcon name="download" size={24} color={colors.primary} />
@@ -66,7 +67,7 @@ export default function MoreScreen() {
       <Pressable
         accessibilityRole="button"
         onPress={() => router.push('/trust' as never)}
-        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 26, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface }, pressed && { opacity: 0.92 }]}
+        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 16, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface }, pressed && { opacity: 0.92 }]}
       >
         <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}>
           <AppIcon name="shield-check-outline" size={24} color={colors.primary} />
@@ -91,7 +92,7 @@ export default function MoreScreen() {
             <Text style={{ fontWeight: '800', fontSize: 17, color: colors.textPrimary, marginTop: 6 }}>{bn ? section.bn : section.en}</Text>
           )}
           {(section.folded && !openFolds[section.key] ? [] : section.items).map((item) => (
-            <Pressable key={item.href} accessibilityRole="button" onPress={() => router.push(item.href as never)} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 26, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.92 }]}>
+            <Pressable key={item.href} accessibilityRole="button" onPress={() => router.push(item.href as never)} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.92 }]}>
               <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}><AppIcon name={item.icon} size={24} color={colors.primary} /></View>
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -110,7 +111,7 @@ export default function MoreScreen() {
         {[
           { href: '/profile', icon: 'account-circle-outline' as const, bn: 'আমার তথ্য', en: 'My details', hintBn: 'আপনার নাম ও পরিচিতি', hintEn: 'Your name and details' },
         ].map((item) => (
-          <Pressable key={item.href} accessibilityRole="button" onPress={() => router.push(item.href as never)} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 26, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.92 }]}>
+          <Pressable key={item.href} accessibilityRole="button" onPress={() => router.push(item.href as never)} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, minHeight: 72, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }, pressed && { opacity: 0.92 }]}>
             <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center' }}><AppIcon name={item.icon} size={24} color={colors.primary} /></View>
             <View style={{ flex: 1 }}>
               <Text style={{ fontWeight: '700', fontSize: 15.5, color: colors.textPrimary }}>{bn ? item.bn : item.en}</Text>

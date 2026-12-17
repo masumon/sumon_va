@@ -13,7 +13,7 @@ import android.content.Intent
 class GuardAdmin : DeviceAdminReceiver() {
   override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
     Guard.report(context, "admin_disable")
-    return "এটি বন্ধ করলে সুমন সহকারীর সুরক্ষা উঠে যাবে। মালিককে এখনই জানানো হয়েছে।"
+    return "এটি বন্ধ করলে SUMONIX AI-এর সুরক্ষা উঠে যাবে। মালিককে এখনই জানানো হয়েছে।"
   }
 
   override fun onDisabled(context: Context, intent: Intent) { Guard.report(context, "admin_off") }

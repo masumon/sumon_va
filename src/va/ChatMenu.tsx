@@ -137,7 +137,7 @@ export function ChatMenuButton({ contact, onChanged, size = 22, shown, onShownCh
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={close} statusBarTranslucent>
         <Pressable style={[styles.veil, { backgroundColor: colors.overlay }]} accessibilityRole="button" onPress={close} accessibilityLabel={bn ? 'বন্ধ' : 'Close'} />
-        <View style={{ position: 'absolute', top: anchor.top, right: anchor.right, width: anchor.width, maxHeight: menuMaxHeight, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', padding: 6, opacity: busy ? 0.85 : 1 }}>
+        <View style={{ position: 'absolute', top: anchor.top, right: anchor.right, width: anchor.width, maxHeight: menuMaxHeight, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden', padding: 6, opacity: busy ? 0.85 : 1 }}>
           <View style={[styles.head, { borderBottomColor: colors.border }]}>
             <BrandLogo brand={brandFor(c.channel, c.phone)} size={38} />
             <View style={{ flex: 1 }}>

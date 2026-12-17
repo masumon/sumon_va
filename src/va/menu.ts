@@ -112,5 +112,5 @@ export function titleFor(pathname: string, bn: boolean): string {
   if (pathname.startsWith('/contact')) return bn ? 'ব্যক্তি' : 'Contact';
   if (pathname.startsWith('/profile')) return bn ? 'ব্যক্তির তথ্য' : 'Person details';
   if (pathname.startsWith('/more')) return bn ? 'আরও' : 'More';
-  return bn ? 'সুমনের ভার্চুয়াল সহকারী' : "Sumon's Virtual Assistant";
+  return 'SUMONIX AI';
 }

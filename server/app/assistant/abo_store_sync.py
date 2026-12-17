@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import logging
 import time
 from datetime import datetime, timezone
@@ -310,13 +311,26 @@ def _extract_store_settings(body: Any) -> dict[str, str]:
         "whatsapp": kv.get("whatsapp_number") or kv.get("contact_whatsapp") or "",
         "email": kv.get("contact_email") or kv.get("business_email") or "",
         "address": kv.get("contact_address") or kv.get("shop_address") or "",
-        "hours": kv.get("business_hours") or "",
-        "free_min": kv.get("free_delivery_min") or "",
+        # The ABO site's own key names (frontend lib/businessHours.ts, lib/data/faq.ts, 2026-12-17);
+        # the older names stay as fallbacks.
+        "hours": _hours(kv.get("contact_hours_bn") or kv.get("contact_hours_en") or kv.get("business_hours") or "",
+                        kv.get("site_name") or ""),
+        "free_min": kv.get("free_delivery_min_amount") or kv.get("free_delivery_min") or "",
+        "min_order": kv.get("min_order_amount") or "",
         "charge_sylhet": kv.get("delivery_charge_sylhet") or "",
         "charge_dhaka": kv.get("delivery_charge_dhaka") or "",
         "charge_outside": kv.get("delivery_charge_outside") or "",
-        "faq_json": kv.get("assistant_faq_knowledge") or "",
+        "faq_json": kv.get("site_faq_json") or kv.get("assistant_faq_knowledge") or "",
+        # When the site's policy pages were last edited — a change makes the cached page text refresh at once.
+        "pages_rev": "|".join(kv.get(k) or "" for k in ("legal_refund_updated", "legal_delivery_updated", "legal_terms_updated")),
     }
+
+
+def _hours(raw: str, brand: str) -> str:
+    """Same guard as the site (sanitizeBusinessHours): a field that only repeats the shop name is not a schedule."""
+    v = raw.strip()
+    norm = lambda s: re.sub(r"[^a-z0-9ঀ-৿]+", "", s.lower())  # noqa: E731
+    return "" if not v or norm(v) in ("aboenterprise", norm(brand) or "-") else v
 
 
 async def sync_abo_store(
@@ -507,7 +521,7 @@ async def search_catalog_facts(
 
     hits: list[str] = []
     # Check delivery zone questions cleanly without polluting product keyword matching
-    if any(w in q for w in ("ডেলিভারি", "চার্জ", "কুরিয়ার", "delivery", "shipping", "courier")):
+    if _asks(q, ("ডেলিভারি", "চার্জ", "কুরিয়ার", "delivery", "shipping", "courier")):
         for z in zones:
             name_bn = str(z.get("name_bn") or z.get("name_en") or "")
             districts = [str(d).lower() for d in (z.get("districts") or [])]
@@ -699,3 +713,261 @@ async def lookup_order_status_cached(
     tracking = data.get("courier_tracking_id")
     extra = f" (কুরিয়ার: {courier}" + (f" · ট্র্যাকিং: {tracking}" if tracking else "") + ")" if courier else ""
     return f"আপনার অর্ডার {data.get('order_number', num)}-এর অবস্থা: {status_bn}{extra}।"
+
+
+# ── N2 (SUMONIX plan): ABO website knowledge for the brain — the owner-run site is the only source ──────────────────
+_ASK_ADDRESS = ("ঠিকানা", "কোথায়", "লোকেশন", "অফিস", "শোরুম", "address", "location", "where")
+_ASK_HOURS = ("খোলা", "বন্ধ", "কয়টা", "সময়", "কখন", "hours", "open", "close", "timing")
+_ASK_CONTACT = ("যোগাযোগ", "নম্বর", "ফোন", "ইমেইল", "মেইল", "contact", "phone", "email", "number")
+_ASK_DELIVERY = ("ডেলিভারি", "চার্জ", "কুরিয়ার", "delivery", "shipping", "courier")
+# Whole-word "where" questions, Sylheti included ("দোকান কই", "কুনানো"); short, so matched as words only.
+_ASK_WHERE_WORDS = {"কই", "কোথা", "কোনখানে", "কুনখানো", "কুনানো", "কোনহানে", "কিদিকে", "kothay", "koi"}
+_ASK_SERVICES = ("সার্ভিস", "সেবা", "service")
+_CHARGER = re.compile(r"চার্জার\S*|charger\S*")
+
+
+def _asks(q: str, words: tuple[str, ...]) -> bool:
+    """Keyword question test that does not read "চার্জার" (charger) as "চার্জ" (charge)."""
+    q = _CHARGER.sub(" ", q)
+    return any(w in q for w in words)
+
+
+def _faq_items(raw: str) -> list[tuple[str, str]]:
+    """The site's `assistant_faq_knowledge`: a JSON list of {q|question, a|answer} or plain "প্রশ্ন? উত্তর" lines."""
+    raw = (raw or "").strip()
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        data = None
+    out: list[tuple[str, str]] = []
+    if isinstance(data, list):
+        for it in data:
+            if isinstance(it, dict):  # the site's own shape is {q_bn, q_en, a_bn, a_en}
+                q = str(it.get("q_bn") or it.get("q") or it.get("question") or it.get("title") or it.get("q_en") or "").strip()
+                a = str(it.get("a_bn") or it.get("a") or it.get("answer") or it.get("body") or it.get("a_en") or "").strip()
+                if q and a:
+                    out.append((q, a))
+    else:
+        for line in raw.splitlines():
+            if "?" in line or "？" in line:
+                q, _, a = line.replace("？", "?").partition("?")
+                if q.strip() and a.strip():
+                    out.append((q.strip() + "?", a.strip()))
+    return out[:200]
+
+
+def knowledge_facts(cache: dict[str, Any] | None, body: str, *, limit: int = 3) -> list[str]:
+    """Store facts (address, hours, contact, delivery) and FAQ answers that match the question — only what the ABO site says."""
+    q = (body or "").lower()
+    if not q or not isinstance(cache, dict):
+        return []
+    st = cache.get("store") or {}
+    hits: list[str] = []
+    q_words = {t.strip("?!.,।") for t in q.split()}
+    if (any(w in q for w in _ASK_ADDRESS) or q_words & _ASK_WHERE_WORDS) and st.get("address"):
+        hits.append(f"ABO ঠিকানা: {st['address']}")
+    if any(w in q for w in _ASK_HOURS) and st.get("hours"):
+        hits.append(f"ABO খোলার সময়: {st['hours']}")
+    if any(w in q for w in _ASK_CONTACT):
+        bits = [f"ফোন {st['phone']}" if st.get("phone") else "", f"WhatsApp {st['whatsapp']}" if st.get("whatsapp") else "",
+                f"ইমেইল {st['email']}" if st.get("email") else ""]
+        if any(bits):
+            hits.append("ABO যোগাযোগ: " + ", ".join(b for b in bits if b))
+    if _asks(q, _ASK_SERVICES) and cache.get("services"):
+        names = [str(s.get("name_bn") or s.get("name_en") or "").strip() for s in cache["services"]][:8]
+        hits.append("ABO-র চালু সেবা: " + ", ".join(n for n in names if n) + f" — সব সেবা: {SITE}/services")
+    if _asks(q, _ASK_DELIVERY):
+        bits = [f"সিলেট ৳{st['charge_sylhet']}" if st.get("charge_sylhet") else "", f"ঢাকা ৳{st['charge_dhaka']}" if st.get("charge_dhaka") else "",
+                f"অন্যত্র ৳{st['charge_outside']}" if st.get("charge_outside") else "", f"সিলেটে ৳{st['free_min']}+ অর্ডারে ফ্রি" if st.get("free_min") else ""]
+        if any(bits):
+            hits.append("ABO ডেলিভারি চার্জ: " + ", ".join(b for b in bits if b))
+    if st.get("min_order") and (_asks(q, _ASK_DELIVERY) or _asks(q, ("সর্বনিম্ন", "মিনিমাম", "কম করে", "minimum"))):
+        hits.append(f"ABO সর্বনিম্ন অর্ডার: ৳{st['min_order']}")
+    q_toks = {t.strip("?!.,।") for t in q.split() if len(t.strip("?!.,।")) >= 3}
+    scored: list[tuple[int, str]] = []
+    for fq, fa in _faq_items(str(st.get("faq_json") or "")):
+        words = {w.strip("?!.,।") for w in fq.lower().split() if len(w.strip("?!.,।")) >= 3}
+        common = words & q_toks
+        if len(common) >= 2 or any(len(w) >= 6 for w in common):
+            scored.append((len(common), f"ABO প্রশ্নোত্তর — {fq} {fa}"[:400]))
+    hits.extend(t for _, t in sorted(scored, key=lambda x: -x[0])[:limit])
+    for line in page_facts(cache, body):  # the live pages answer too; skip what the FAQ already said
+        if not any(line.split(": ", 1)[-1][:40] in h for h in hits):
+            hits.append(line)
+    return hits[: limit + 4]
+
+
+# ── The ABO site's own pages, read live (owner 2026-12-17) ───────────────────────────────
+# "ওয়েবসাইট অনেক সময় অটো আপডেট হয় … রিফান্ডসহ প্রায় সব কিছু সময় অনুযায়ী" — nothing here is
+# a fixed copy. The pages are Next.js prerendered and served from the Cloudflare/Vercel cache,
+# so reading them costs ABO's Supabase nothing; an admin-edited policy body is one small
+# settings call. Refreshed only when a customer asks about such a topic and the copy is older
+# than SITE_PAGES_FRESH_HOURS, or at once when the site's "last updated" stamp changed.
+SITE_PAGES = {"refund": ("/legal/refund", "রিফান্ড ও রিটার্ন নীতি"), "faq": ("/faq", "প্রশ্নোত্তর"),
+              "shipping": ("/shipping", "শিপিং ও ডেলিভারি")}
+SITE_PAGES_FRESH_HOURS = 6
+_PAGE_MAX_CHARS = 8000
+_PAGES_RETRY_SEC = 900.0
+_PAGES_UNTIL: float = 0.0
+SITE_TOPIC = ("রিটার্ন", "রিফান্ড", "ফেরত", "বদল", "এক্সচেঞ্জ", "ওয়ারেন্টি", "গ্যারান্টি", "বাতিল", "ক্যানসেল",
+              "পেমেন্ট", "বিকাশ", "নগদ", "রকেট", "ক্যাশ অন", "ডেলিভারি", "কুরিয়ার", "শিপিং", "কতদিন", "কত দিন",
+              "কয়দিন", "কবে পাব", "কবে পাইমু", "সর্বনিম্ন", "বুক", "সফটওয়্যার", "ডেমো", "নীতি", "পলিসি", "নিয়ম",
+              "প্রি-বুকিং", "প্রিবুকিং", "অগ্রিম", "ভোক্তা", "অভিযোগ", "return", "refund", "exchange", "warranty",
+              "cancel", "payment", "bkash", "nagad", "delivery", "shipping", "policy", "minimum", "book", "software", "demo")
+_STOP = {"আমার", "আমি", "আপনার", "আপনারা", "আপনাদের", "আফনার", "আফনারার", "করে", "করতে", "করব", "আছে", "কিভাবে",
+         "কীভাবে", "জন্য", "হবে", "যায়", "যাবে", "দিতে", "দেওয়া", "নিয়ে", "একটা", "এটা", "সেটা", "ভাই", "please", "the",
+         "and", "what", "how", "can", "you", "your", "for", "আছেন", "জানাবেন", "বলেন", "বলবেন", "কিতা", "নাকি", "নি"}
+
+
+def page_lines(html_text: str) -> list[str]:
+    """Visible text of one prerendered page, one line per paragraph/list item (scripts and menus dropped)."""
+    import html as _html
+
+    s = html_text or ""
+    m = re.search(r"<main\b.*?</main>", s, re.S | re.I)
+    s = m.group(0) if m else s
+    s = re.sub(r"<(script|style|svg|noscript|nav|header|footer)\b.*?</\1>", " ", s, flags=re.S | re.I)
+    s = re.sub(r"<br\s*/?>|</(p|li|h[1-6]|div|tr|dt|dd|summary|button)>", "\n", s, flags=re.I)
+    text = _html.unescape(re.sub(r"<[^>]+>", " ", s))
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in text.split("\n"):
+        line = re.sub(r"\s+", " ", raw).strip()
+        if len(line) < 4 or line in seen:
+            continue
+        seen.add(line)
+        out.append(line)
+    total, kept = 0, []
+    for line in out:
+        total += len(line)
+        if total > _PAGE_MAX_CHARS:
+            break
+        kept.append(line)
+    return kept
+
+
+def site_pages_stale(cache: dict[str, Any] | None) -> bool:
+    pages = (cache or {}).get("site_pages") or {}
+    if not pages.get("fetched_at"):
+        return True
+    if str(pages.get("rev") or "") != str(((cache or {}).get("store") or {}).get("pages_rev") or ""):
+        return True  # the site says a policy page was edited since our copy
+    dt = _parse_iso(pages.get("fetched_at"))
+    return dt is None or (datetime.now(timezone.utc) - dt).total_seconds() > SITE_PAGES_FRESH_HOURS * 3600
+
+
+def asks_site_topic(body: str) -> bool:
+    return _asks((body or "").lower(), SITE_TOPIC)
+
+
+async def refresh_site_pages(db: AsyncSession, *, transport: httpx.AsyncBaseTransport | None = None) -> bool:
+    """Fetch the live policy/FAQ/shipping pages once and keep their text in the store cache."""
+    global _PAGES_UNTIL
+    cache = dict(await get_cached_store(db, force_db=True))
+    base = normalize_api_base(cache.get("source_url"))
+    pages: dict[str, Any] = {}
+    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True, transport=transport,
+                                 headers={"User-Agent": "SumonVA-assistant/1.0"}) as client:
+        for key, (path, _label) in SITE_PAGES.items():
+            try:
+                r = await client.get(SITE + path)
+                if r.status_code == 200:
+                    pages[key] = page_lines(r.text)
+            except Exception as exc:  # noqa: BLE001 — a page that fails keeps its older copy
+                logger.info("ABO page %s fetch failed (%s)", path, type(exc).__name__)
+        try:  # an admin-edited refund body replaces the built-in wording on the site, so it does here too
+            body = await _fetch_json(client, f"{base}/settings/legal_refund_content_bn")
+            val = str(((body or {}).get("data") or {}).get("value") or "") if isinstance(body, dict) else ""
+            if len(val.strip()) > 40:
+                pages["refund"] = page_lines(val)
+        except Exception:  # noqa: BLE001 — not set / not public: the page text stands
+            pass
+    if not pages:
+        _PAGES_UNTIL = time.monotonic() + _PAGES_RETRY_SEC
+        return False
+    old = cache.get("site_pages") or {}
+    cache["site_pages"] = {**{k: v for k, v in old.items() if k in SITE_PAGES}, **pages,
+                           "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                           "rev": str((cache.get("store") or {}).get("pages_rev") or "")}
+    await _save_cached_store(db, cache)
+    return True
+
+
+async def ensure_site_pages(db: AsyncSession, body: str, *, transport: httpx.AsyncBaseTransport | None = None) -> None:
+    """Refresh the page copy only when this question needs it and the copy is old (never on a timer)."""
+    if not asks_site_topic(body) or time.monotonic() < _PAGES_UNTIL:
+        return
+    if site_pages_stale(await get_cached_store(db)):
+        async with _SYNC_LOCK:
+            if site_pages_stale(await get_cached_store(db, force_db=True)):
+                await refresh_site_pages(db, transport=transport)
+
+
+# "When / how many days" questions should meet lines that talk about time; "cancel" meets "বাতিল".
+_EXPAND: tuple[tuple[tuple[str, ...], set[str]], ...] = (
+    (("কবে", "কয়দিন", "কয় দিন", "কতদিন", "কত দিন", "কতক্ষণ", "how long", "kobe"), {"দিনের", "কর্মদিবস", "ঘণ্টার", "সময়সীমা"}),
+    (("ক্যানসেল", "cancel", "বাদ দিতে"), {"বাতিল"}),
+    (("ফেরত দিতাম", "ফেরত দিমু", "return"), {"ফেরত", "রিটার্ন"}),
+    (("ক্যাশ অন", "cod", "হাতে পেয়ে", "হাতো পাইয়া"), {"ক্যাশ", "ডেলিভারি"}),
+)
+
+
+def _is_heading(line: str, raw: str) -> bool:
+    if raw.lstrip().startswith(("-", "•", "*")):
+        return False
+    if raw.lstrip().startswith("#"):
+        return True
+    if re.match(r"^[০-৯0-9]+\s*\.\s*[০-৯0-9]", line):  # "২.১. …" is a clause, not a heading
+        return False
+    if re.match(r"^[০-৯0-9]+\s*\.\s+\S", line) and len(line) < 70:
+        return True
+    return len(line) < 40 and not line.endswith(("।", ".", "?", "？"))
+
+
+def _stem_hit(q: str, words: set[str]) -> bool:
+    stem = q[: max(3, len(q) - 2)]
+    return any(w.startswith(stem) or q.startswith(w[: max(3, len(w) - 2)]) for w in words if len(w) >= 3)
+
+
+def page_facts(cache: dict[str, Any] | None, body: str, *, limit: int = 2) -> list[str]:
+    """The lines of the live site pages that answer this question, with the page link — nothing made up."""
+    q = _CHARGER.sub(" ", (body or "").lower())
+    if not isinstance(cache, dict) or not _asks(q, SITE_TOPIC):
+        return []
+    pages = cache.get("site_pages") or {}
+    q_toks = {t.strip("?!.,।:;'\"") for t in q.split()}
+    q_toks = {t for t in q_toks if len(t) >= 3 and t not in _STOP}
+    for asks, adds in _EXPAND:
+        if any(a in q for a in asks):
+            q_toks |= adds
+    if not q_toks:
+        return []
+    scored: list[tuple[float, int, str]] = []
+    for key, (path, label) in SITE_PAGES.items():
+        heading = ""
+        for i, line in enumerate(pages.get(key) or []):
+            line = re.sub(r"^\s*[-•*]\s+", "", line)  # a list bullet is content, never a heading
+            if _is_heading(line, pages.get(key)[i]):
+                heading = re.sub(r"^#+\s*|^[০-৯0-9]+\s*\.\s*", "", line)
+                continue
+            words = {w.strip("?!.,।:;()'\"") for w in line.lower().split()}
+            hits = {t for t in q_toks if _stem_hit(t, words)}
+            if not hits:
+                continue
+            topic = sum(1 for t in hits if any(t.startswith(k[:4]) for k in SITE_TOPIC))
+            h_words = set(heading.lower().split())
+            score = len(hits) + topic + sum(1 for t in q_toks if h_words and _stem_hit(t, h_words))
+            if score >= 2:
+                where = f"{label}{' — ' + heading if heading else ''}"
+                scored.append((score, -i, f"ABO সাইট ({where}): {line[:320]} — {SITE}{path}"))
+    scored.sort(key=lambda x: (-x[0], -x[1]))
+    out, used = [], set()
+    for _, _, text in scored:
+        if text not in used:
+            used.add(text)
+            out.append(text)
+        if len(out) >= limit:
+            break
+    return out

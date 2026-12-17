@@ -162,6 +162,8 @@ export default function HomeScreen() {
   const urgent = useLoad(() => va.contacts('urgent'), 'urgent', 60000);
   const drafts = useLoad(() => va.contacts('drafts'), 'drafts-home', 60000);
   const business = useLoad(() => va.contacts('business'), 'contacts:business-home', 60000);
+  const bizHome = useLoad(() => va.business(), 'business');
+  const spamHome = useLoad(() => va.contacts('spam'), 'contacts:spam-home', 60000);
   const everyone = useLoad(() => va.contacts('all'), 'contacts:all-home', 120000);
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);
   const aiHub = useLoad(() => va.aiHub(), 'ai-hub', 60000);
@@ -204,14 +206,15 @@ export default function HomeScreen() {
   const bizN = business.data?.total ?? 0;
   const urgN = urgent.data?.total ?? 0;
   const allN = everyone.data?.total ?? 0;
-  const personalN = Math.max(0, allN - famN - bizN - urgN);
-  const splitTotal = famN + bizN + urgN + personalN;
+  const spamN = spamHome.data?.total ?? 0;
+  const personalN = Math.max(0, allN - famN - bizN - spamN);
+  const splitTotal = famN + bizN + spamN + personalN;
   const pct = (v: number) => (splitTotal ? Math.round((v / splitTotal) * 100) : 0);
   const split = [
     { lbl: bn ? 'ABO বিজনেস' : 'ABO business', v: bizN, color: '#F59E0B', dot: ctx.gold.base },
     { lbl: bn ? 'ব্যক্তিগত ও বন্ধু' : 'Personal & friends', v: personalN, color: '#10B981', dot: ctx.emerald.base },
     { lbl: bn ? 'পরিবার ও প্রাইভেট' : 'Family & private', v: famN, color: '#38BDF8', dot: ctx.ocean.base },
-    { lbl: bn ? 'জরুরি' : 'Urgent', v: urgN, color: '#F87171', dot: ctx.danger.base },
+    { lbl: bn ? 'ব্লকড / স্প্যাম' : 'Blocked / spam', v: spamN, color: '#F87171', dot: ctx.danger.base },
   ];
 
   const powerLabel = !o
@@ -224,8 +227,8 @@ export default function HomeScreen() {
   const summary = !o
     ? (bn ? 'আপনার বার্তাগুলো দেখে নিচ্ছি…' : 'Checking your messages…')
     : bn
-      ? `${first ? `${first} ভাই, ` : ''}আজ সহকারী ${n(sent)}টি উত্তর পাঠাইছে — ${n(o.drafts)}টি অনুমোদন বাকি, ${n(o.waiting)}টি বার্তার উত্তর বাকি এবং ${n(o.tasks_open)}টি কাজ চলমান।`
-      : `${first ? `${first}, ` : ''}today the assistant sent ${sent} replies — ${o.drafts} approvals pending, ${o.waiting} waiting, ${o.tasks_open} open tasks.`;
+      ? `আসসালামু আলাইকুম ${first ? `${first} ` : ''}ভাই! আজ WhatsApp-এ সহকারী ${n(sent)}টি উত্তর পাঠাইছে — ${n(decisions.length)}টি অনুমোদন বাকি, ${n(o.waiting)}টি বার্তার উত্তর বাকি এবং ${bizHome.data?.available ? `ABO-তে ${n(bizHome.data.pending_orders ?? 0)}টি অর্ডার চলমান।` : `${n(o.tasks_open)}টি কাজ চলমান।`}`
+      : `${first ? `${first}, ` : ''}today the assistant sent ${sent} replies — ${decisions.length} approvals pending, ${o.waiting} waiting, ${o.tasks_open} open tasks.`;
 
   const { reload: reloadOverview } = overview;
   const { reload: reloadCfg } = cfg;
@@ -317,7 +320,7 @@ export default function HomeScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              <ContextBadge tone="emerald" label={bn ? '✦ আজকের ব্রিফিং' : '✦ Daily Briefing'} />
+              <ContextBadge tone="emerald" label={bn ? '✦ আজকের সিলেটি ব্রিফিং' : '✦ Daily Sylheti Briefing'} />
               <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'অবস্থা বদলান' : 'Change status'} onPress={() => setStatusOpen(true)}>
                 <ContextBadge tone="gold" label={`${nowLabel ?? (bn ? 'ফ্রি আছি' : 'Free')} ▾`} />
               </Pressable>
@@ -389,7 +392,7 @@ export default function HomeScreen() {
       {/* Context split donut — real contact counts */}
       <GlassCard style={{ gap: 8 }}>
         <SectionTitle
-          title={bn ? 'Context বিভাজন' : 'Context split'}
+          title={bn ? 'Context বিভাজন (সার্কেল চার্ট)' : 'Context split (circle chart)'}
           right={<NocturneButton size="sm" variant="secondary" label={bn ? 'ABO চার্ট →' : 'ABO charts →'} onPress={() => go('/shop')} />}
         />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>

@@ -102,6 +102,7 @@ type Native = {
   loginVerify(base: string, email: string, code: string, totp: string | null, name: string): Promise<{ ok: boolean; needTotp?: boolean; name?: string; error?: string }>;
   addListener(event: 'inboxChanged', listener: (ev: { at: number }) => void): { remove(): void };
   addListener(event: 'audioState', listener: (ev: { playing?: boolean; at?: number }) => void): { remove(): void };
+  addListener(event: 'voiceLive', listener: (ev: VoiceLiveEvent) => void): { remove(): void };
   request(method: string, path: string, body: string | null): Promise<{ status: number; body: string }>;
   flush(): Promise<boolean>;
   startService(): boolean;
@@ -135,6 +136,9 @@ type Native = {
   smsHistory(days: number, limit: number): Promise<string>;
   requestDeviceAdmin(): boolean;
   startVoiceInput(lang: string): Promise<{ ok: boolean; text?: string; error?: string }>;
+  startLiveListen?(lang: string, pauseMs: number): Promise<{ ok: boolean; text?: string; error?: string }>;
+  stopLiveListen?(): boolean;
+  cancelLiveListen?(): boolean;
   thermalStatus(): number;
   isFcmWakeAvailable(): boolean;
   isLlamaAvailable(): boolean;
@@ -153,6 +157,9 @@ type Native = {
   hashFileSha256?(path: string): Promise<FileHashResult>;
   deviceMemory?(): DeviceMemory;
 };
+
+/** Live voice talk events: the real stage, the voice level (0..1) and the words understood so far. */
+export type VoiceLiveEvent = { type: 'ready' | 'speech' | 'pause' | 'level' | 'partial' | 'end'; level?: number; text?: string };
 
 /** RAM + free space of this phone (bytes), used to pick an on-phone model that fits. */
 export type DeviceMemory = { totalRam: number; availRam: number; lowRam: boolean; freeStorage: number; cores: number; abi: string; fastCores?: number; maxMhz?: number };
@@ -203,6 +210,22 @@ export const loginVerify = (base: string, email: string, code: string, totp: str
 export function onInboxChanged(listener: () => void): () => void {
   try {
     const sub = native?.addListener('inboxChanged', listener);
+    return () => { try { sub?.remove(); } catch { /* already gone */ } };
+  } catch { return () => {}; }
+}
+
+/** Live voice talk (needs the microphone permission). Resolves when he has really finished: a breath or "আ… উ…" shorter
+ *  than pauseMs keeps listening. ok:false + error 'no_permission' / 'no_service' → fall back to startVoiceInput. */
+export const startLiveListen = (lang = 'bn-BD', pauseMs = 2600): Promise<{ ok: boolean; text?: string; error?: string }> =>
+  native?.startLiveListen ? native.startLiveListen(lang, pauseMs) : Promise.resolve({ ok: false, error: 'no_service' });
+/** "I have finished": hand back what was heard so far. */
+export const stopLiveListen = (): void => { try { native?.stopLiveListen?.(); } catch { /* not running */ } };
+/** Close the mic without using the words (screen closed). */
+export const cancelLiveListen = (): void => { try { native?.cancelLiveListen?.(); } catch { /* not running */ } };
+
+export function onVoiceLive(listener: (ev: VoiceLiveEvent) => void): () => void {
+  try {
+    const sub = native?.addListener('voiceLive', listener);
     return () => { try { sub?.remove(); } catch { /* already gone */ } };
   } catch { return () => {}; }
 }

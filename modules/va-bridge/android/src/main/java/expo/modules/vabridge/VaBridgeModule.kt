@@ -32,6 +32,11 @@ class VaBridgeModule : Module() {
   @Volatile private var audioFile: java.io.File? = null
   @Volatile private var activeTts: android.speech.tts.TextToSpeech? = null
   @Volatile private var activeTtsSco: Boolean = false
+  private var liveVoice: LiveVoice? = null
+
+  private fun live(): LiveVoice = liveVoice ?: LiveVoice(ctx.applicationContext) { ev ->
+    try { sendEvent("voiceLive", ev) } catch (_: Exception) {}
+  }.also { liveVoice = it }
 
   private fun emitAudioState(playing: Boolean) {
     try { sendEvent("audioState", mapOf("playing" to playing, "at" to System.currentTimeMillis())) } catch (_: Exception) {}
@@ -117,7 +122,7 @@ class VaBridgeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("VaBridge")
 
-    Events("inboxChanged", "audioState")
+    Events("inboxChanged", "audioState", "voiceLive")
 
     // চ্যাটের ভেতরে ভিডিও (VaVideoView.kt) — Android-এর নিজের player, নতুন library নয়।
     View(VaVideoView::class) {
@@ -391,7 +396,7 @@ class VaBridgeModule : Module() {
       // ACTION_ACCESSIBILITY_SETTINGS-এর সাথে fragment-args-এ সার্ভিসের component
       // নাম পেলে সেই সার্ভিসের পাতাই খোলে। কিছু ROM (Vivo সহ) extra উপেক্ষা করে
       // সাধারণ Accessibility তালিকা খুলতে পারে — তাই UI দুই ক্ষেত্রেরই নির্দেশ
-      // দেয় ("তালিকা এলে সুমনের সহকারী (অটো-পাঠানো) চাপুন"), ভান করে না।
+      // দেয় ("তালিকা এলে SUMONIX AI (অটো-পাঠানো) চাপুন"), ভান করে না।
       val comp = android.content.ComponentName(ctx, VaAutoSendService::class.java).flattenToString()
       val args = android.os.Bundle().apply { putString(":settings:fragment_args_key", comp) }
       // Android 13+: এই সার্ভিসের নিজের পাতা সরাসরি খোলার সরকারি পথ।
@@ -704,7 +709,7 @@ class VaBridgeModule : Module() {
     Function("requestDeviceAdmin") {
       open(Intent(android.app.admin.DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN)
         .putExtra(android.app.admin.DevicePolicyManager.EXTRA_DEVICE_ADMIN, Guard.component(ctx))
-        .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION, "চালু থাকলে কেউ সুমন সহকারী মুছতে বা সুরক্ষা বন্ধ করতে চাইলে আপনার Telegram-এ সঙ্গে সঙ্গে খবর যাবে। এটি কখনো ফোনের কিছু মোছে না।"))
+        .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION, "চালু থাকলে কেউ SUMONIX AI মুছতে বা সুরক্ষা বন্ধ করতে চাইলে আপনার Telegram-এ সঙ্গে সঙ্গে খবর যাবে। এটি কখনো ফোনের কিছু মোছে না।"))
     }
     Function("openAppSettings") { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))) }
     AsyncFunction("readSharedMedia") { promise: Promise ->
@@ -784,6 +789,16 @@ class VaBridgeModule : Module() {
         promise.resolve(mapOf("ok" to false, "error" to "এই ফোনে ভয়েস ইনপুট চালু করা যায়নি"))
       }
     }
+    /** Live voice talk: words while he speaks, the mic follows his voice, a breath never ends the turn (LiveVoice.kt). */
+    AsyncFunction("startLiveListen") { lang: String, pauseMs: Double, promise: Promise ->
+      if (!granted(Manifest.permission.RECORD_AUDIO)) {
+        promise.resolve(mapOf("ok" to false, "error" to "no_permission")); return@AsyncFunction
+      }
+      stopAudioPlayer() // never listen to our own voice
+      live().start(lang, pauseMs.toLong()) { promise.resolve(it) }
+    }
+    Function("stopLiveListen") { liveVoice?.stop(); true }
+    Function("cancelLiveListen") { liveVoice?.cancel(); true }
     OnActivityResult { _, payload ->
       if (payload.requestCode == VOICE_REQ_CODE) {
         val p = voicePromise
@@ -850,6 +865,7 @@ class VaBridgeModule : Module() {
       true
     }
     OnDestroy {
+      liveVoice?.cancel()
       stopAudioPlayer()
       try { audioExec.shutdownNow() } catch (_: Exception) {}
       try { io.shutdownNow() } catch (_: Exception) {}

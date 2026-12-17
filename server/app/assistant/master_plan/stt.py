@@ -39,7 +39,7 @@ async def _groq_whisper(key: str, raw: bytes, mime: str, language: str = "") -> 
     files = {"file": (f"voice.{ext}", raw, mime or "audio/ogg")}
     data = {"model": "whisper-large-v3-turbo", "response_format": "json"}
     if language:
-        data["language"] = language  # e.g. "bn" — Sylheti goes unforced + Gemini recovery (dialect.stt_hint)
+        data["language"] = language  # "bn" for Bangla AND Sylheti: unforced, Whisper translates Sylheti to English (N8)
     async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=8.0)) as client:
         r = await client.post(_GROQ_STT_URL, headers={"Authorization": f"Bearer {key}"}, files=files, data=data)
     if r.status_code != 200:
@@ -58,7 +58,7 @@ async def _soniox(key: str, raw: bytes, mime: str) -> str:
     return str(data.get("text") or data.get("transcript") or "").strip()
 
 
-async def _cloudflare_whisper(key: str, base_url: str, raw: bytes) -> str:
+async def _cloudflare_whisper(key: str, base_url: str, raw: bytes, language: str = "") -> str:
     """Workers AI Whisper over the owner's existing Cloudflare hub connection.
 
     The account id is read back out of the connection's base URL (the hub
@@ -72,7 +72,7 @@ async def _cloudflare_whisper(key: str, base_url: str, raw: bytes) -> str:
     async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=8.0)) as client:
         r = await client.post(_CF_WHISPER_URL.format(acct=m.group(1)),
                               headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                              json={"audio": base64.b64encode(raw).decode("ascii")})
+                              json={"audio": base64.b64encode(raw).decode("ascii"), **({"language": language} if language else {})})
     if r.status_code != 200:
         raise httpx.HTTPStatusError("cf-whisper", request=r.request, response=r)
     data = r.json()
@@ -125,7 +125,7 @@ async def transcribe(db: Any, raw: bytes, mime: str, cfg: dict[str, Any] | None 
 
                 conn = await ai_hub.connection_for(db, "cloudflare")
                 if conn and conn.get("key"):
-                    text = await _cloudflare_whisper(conn["key"], conn.get("base_url", ""), raw)
+                    text = await _cloudflare_whisper(conn["key"], conn.get("base_url", ""), raw, language)
                     if text:
                         return text, "cloudflare_whisper"
             # gemini_audio = the caller's own hub path; nothing to do here

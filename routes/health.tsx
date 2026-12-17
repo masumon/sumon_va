@@ -46,7 +46,7 @@ export default function HealthScreen() {
           ? (bn ? 'নিচের বোতাম চাপলেই ঠিক করার জায়গায় নিয়ে যাবে।' : 'The button below takes you straight to the fix.')
           : (bn ? `বার্তা আসছে, সহকারী চলছে। শেষ দেখা: ${bridge.lastOk ? formatBangladeshDateTime(new Date(bridge.lastOk), language) : 'এইমাত্র'}` : 'Messages arrive and the assistant is working.')} />
 
-      {issues.length === 0 ? <EmptyNote icon={loading ? 'timer-sand' : 'check-circle-outline'} text={loading ? (bn ? 'ফোন ও সহকারীর অবস্থা দেখে নিচ্ছি…' : 'Checking phone and assistant system status…') : (bn ? 'কোনো সমস্যা নেই। বার্তা আসছে, সংযোগ ঠিক আছে, সব অনুমতি দেওয়া আছে, সহকারীর বুদ্ধি চলছে।' : 'No problems. Messages arrive, the connection is fine, permissions are complete, the AI works.')} /> : null}
+      {issues.length === 0 ? <EmptyNote icon={loading ? 'timer-sand' : 'check-circle-outline'} text={loading ? (bn ? 'ফোন ও সহকারীর অবস্থা দেখে নিচ্ছি…' : 'Checking phone and assistant system status…') : (bn ? 'কোনো জরুরি সমস্যা নেই। বার্তা আসছে, সংযোগ ঠিক আছে, দরকারি অনুমতিগুলো দেওয়া আছে, সহকারীর বুদ্ধি চলছে। নিচের ঐচ্ছিক সুইচ বন্ধ থাকলেও সহকারী চলবে।' : 'No urgent problems. Messages arrive, the connection is fine, the needed permissions are given, the AI works. The optional switches below may stay off.')} /> : null}
       {issues.map((i) => {
         const s = SEV[i.severity];
         return (

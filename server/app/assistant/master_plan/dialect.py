@@ -17,6 +17,7 @@ wa_teach.py already holds the owner's 38+ word Sylheti glossary used for
 from __future__ import annotations
 
 import re
+import unicodedata
 from typing import Any
 
 from . import switches
@@ -31,12 +32,41 @@ SYLHETI_MARKERS = {
     "এনে", "হেনে", "উবা", "নানি", "দাদা", "খালা", "ফুয়া", "ফুড়ি", "বইন",
     "গেছি", "আইছি", "খাইছি", "দিছি", "লইছি", "পারমু", "দিমু", "নিমু",
 }
+# N8 (2026-12-17): words mined from real Sylheti speech transcripts (Ben-10 corpus, train split:
+# Sylhet + Habiganj vs eight other districts) — each is common in Sylheti and rare elsewhere.
+# Topic words (সিলেট, লন্ডন) and standard-Bangla words (তারা, বাদে, বড়ো) are left out on purpose.
+SYLHETI_MINED = {
+    "কিতা", "কিতার", "কিলা", "কিলাখান", "কিরখম", "ইরখম", "এখটা", "এখটু", "এখজন", "এখদিন", "এখবারে",
+    "আরেখটা", "অনেখ", "নায়", "লাগি", "ইতা", "ইটা", "ইটার", "ইগু", "ইগুলা", "ওগু", "অগু", "ইলা",
+    "যেতা", "সবতা", "কুছতা", "কুনু", "অখন", "ওখন", "তাইন", "তান", "তাইর", "তারার", "তারারে", "এরার",
+    "এরারে", "আফনে", "আফনের", "আফনার", "আফনারা", "আফনেরার", "খরি", "খরে", "খরা", "খরো", "খরার",
+    "খরিয়া", "খইরা", "খরছি", "খরছে", "খরছো", "খরতাম", "খরতে", "খরতো", "খরতা", "খরতায়", "খরলাম",
+    "খরলো", "খরলে", "খরমু", "খরবো", "খরের", "খররাম", "খরোইন", "খরছোইন", "খরছিলাম", "খইতাম",
+    "খইলাম", "খইছে", "খইছি", "খইন", "খইয়া", "খইরাম", "খইছোইন", "খইনছাইন", "খউছান", "খওছান",
+    "ওইলো", "ওইলে", "ওইয়া", "ওইবো", "ওইছি", "ওইতাছে", "অখন", "তাকি", "তাখি", "তাখে", "তাখলে",
+    "তাখতো", "থাখে", "ইখানো", "ইখান", "ইকান", "ইসময়", "খেনে", "খেউ", "টেখা", "টেখার", "খারণ",
+    "খারণে", "খারন", "খারাফ", "খাছে", "খাজ", "ফয়লা", "ফারমু", "ফারছি", "ফারতাম", "আছোইন", "আছলাম",
+    "আছলো", "আছলা", "আইছোইন", "গেছোইন", "দিছোইন", "বুচ্ছোনি", "যাইমু", "বাক্কা", "দিনখাল",
+    "সখালে", "ইচ্চা", "ছিন্তা", "বালাও", "বালাউ", "লাখান", "এখলগে", "অউত্তো", "ওত্তো",
+}
+SYLHETI_MARKERS |= SYLHETI_MINED
+# Also said in Kishoreganj/Mymensingh/Chittagong speech, so one of them alone is not proof
+# (measured on the same corpus: these caused most non-Sylhet lines to read as Sylheti).
+SHARED_EASTERN = {"অইছে", "ভালা", "বালা", "এনে", "হেনে", "করমু", "দিমু", "পারমু", "অইব", "আপনে", "কাইল"}
+# Sylheti honorific verb ending written with a full vowel: কইছইন, আইছোইন, খাইছইন, গেছইন.
+# Standard spelling writes -িন with the vowel sign (দিন, প্রোটিন), so this does not touch it.
+_HONORIFIC_VERB = re.compile("[ছলরব][োু]?ইন$")
+
+
+def _honorific(w: str) -> bool:
+    """কইছইন / খাইলোইন yes; লাইন / অনলাইন / চাইন no (a vowel sign before ই = ordinary word)."""
+    return len(w) >= 4 and bool(_HONORIFIC_VERB.search(w))
 _BANGLISH_MARKERS = {"kita", "kail", "ita", "oibo", "vala", "bala", "khaiso"}
 
 
 def detect(text: str | None, extra_markers: set[str] | None = None) -> str:
     """'sylheti' | 'bangla' | 'banglish' | 'english' | 'mixed'."""
-    t = (text or "").strip()
+    t = unicodedata.normalize("NFC", (text or "").strip())  # য়/ড় typed as two code points still match
     if not t:
         return "bangla"
     letters = [c for c in t if c.isalpha()]
@@ -45,7 +75,11 @@ def detect(text: str | None, extra_markers: set[str] | None = None) -> str:
     bn_share = sum(1 for c in letters if _BN_CHAR.match(c)) / len(letters)
     words = re.findall(r"[^\s,.!?;:'\"()]+", t.lower())
     markers = SYLHETI_MARKERS | (extra_markers or set())
-    syl_hits = sum(1 for w in words if w in markers or w in _BANGLISH_MARKERS)
+    seen = set(words)
+    # A word shared with other eastern dialects counts half; the owner's own glossary words count full.
+    syl_hits = sum(0.5 if (w in SHARED_EASTERN and w not in (extra_markers or set())) else 1
+                   for w in seen if w in markers or w in _BANGLISH_MARKERS)
+    syl_hits += sum(1 for w in seen if w not in markers and _honorific(w))
     if bn_share >= 0.4:
         return "sylheti" if syl_hits >= 1 else "bangla"
     if bn_share >= 0.1:
@@ -95,13 +129,14 @@ LANGS = ("sylheti", "bangla", "english")
 
 def vote_for(text: str | None) -> str:
     """One message's vote: 'sylheti' | 'bangla' | 'english', or '' when it says too little."""
-    t = (text or "").strip()
+    t = unicodedata.normalize("NFC", (text or "").strip())
     words = re.findall(r"[^\s,.!?;:'\"()]+", t.lower())
     if len(words) < 2:  # "ok", "hmm", a lone emoji: no signal
         return ""
     kind = detect(t)
     if kind == "sylheti":
-        return "sylheti" if any(w in STRONG_SYLHETI for w in words) else "bangla"
+        strong = any((w in STRONG_SYLHETI and w not in SHARED_EASTERN) or _honorific(w) for w in words)
+        return "sylheti" if strong else "bangla"
     return {"bangla": "bangla", "banglish": "bangla", "english": "english"}.get(kind, "")
 
 

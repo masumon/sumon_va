@@ -20,6 +20,8 @@ const TO = ['18:00', '20:00', '21:00', '23:00'] as const;
  *  LINE, WeChat, Signal, personal Telegram/WhatsApp, Gmail and any app the owner added — is read-only here:
  *  no phone-auto toggle is shown for it, whatever the caller passes. The owner still gets drafts to review. */
 const AUTO_CHANNELS = new Set(['whatsapp', 'telegram', 'sms']);
+/** Plan §8 (2026-12-17), same as the server: only WhatsApp Business starts on; the rest start paused (chats still reach the inbox). */
+const ON_BY_DEFAULT = new Set(['whatsapp']);
 
 /**
  * This platform's own settings, the same card on every platform page: pause it, choose who may be answered by itself
@@ -31,7 +33,7 @@ export function PlatformSettings({ platform, label, canAuto, readOnlyNotificatio
   const { showSnackbar } = useAppFeedback();
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config');
   const all = (cfg.data?.config as unknown as { platforms?: Record<string, Partial<Plat>> } | undefined)?.platforms;
-  const p: Plat = { ...DEFAULT, ...(all?.[platform] ?? {}) };
+  const p: Plat = { ...DEFAULT, enabled: ON_BY_DEFAULT.has(platform), ...(all?.[platform] ?? {}) };
   const save = async (patch: Partial<Plat>) => {
     try { await va.saveAssistantConfig({ platforms: { [platform]: patch } }); await cfg.reload(); showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success'); }
     catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); }

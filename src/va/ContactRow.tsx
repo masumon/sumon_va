@@ -108,7 +108,7 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
         onPress={() => (selectable ? onToggleSelect?.(contact.id) : onPress(contact))}
         onLongPress={() => (selectable ? onToggleSelect?.(contact.id) : setMenu(true))}
         delayLongPress={350}
-        style={({ pressed }) => [pressed && styles.pressed]}
+        style={({ pressed }) => [{ backgroundColor: pal.bgCanvas1, borderRadius: 18 }, pressed && styles.pressed]}
       >
         <LinearGradient
           colors={selected ? [ctx.emerald.cardStart, ctx.emerald.cardEnd] : urgent ? [ctx.danger.cardStart, ctx.danger.cardEnd] : [pal.glassCardStart, pal.glassCardEnd]}

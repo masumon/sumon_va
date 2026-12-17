@@ -211,26 +211,26 @@ export default function SettingsScreen() {
     <Page title={bn ? 'সেটিংস ও গাইড' : 'Settings & guide'} subtitle={bn ? 'নীতি, সুরক্ষা ও অ্যাপের পছন্দ' : 'Policy, safety and preferences'}>
       <GlassCard style={{ gap: 2 }}>
         <Title>{bn ? 'নীতিমালা ও সুরক্ষা কন্ট্রোল' : 'Policy & safety controls'}</Title>
-        <Row locked title={bn ? 'আপনার সিলেটি বোঝা ও সিলেটিতে বলা' : 'Understands and speaks your Sylheti'} hint={bn ? 'কঠিন বিষয় সিলেটিতে সহজ করে বুঝাবে।' : 'Explains hard things simply in Sylheti.'} />
-        <Row locked title={bn ? 'প্রত্যেকের নিজের ভাষায় উত্তর (সিলেটি/বাংলা/EN)' : 'Reply in each person’s language'} hint={bn ? 'চ্যাট দেখে শেখে; আপনি কারো জন্য বেছে দিলে সেটাই চলে।' : 'Learned from chats; your choice wins.'} />
-        <Row locked title={bn ? 'ব্যক্তিগত ও ABO কথা কঠোরভাবে আলাদা' : 'Personal and ABO kept strictly apart'} hint={bn ? 'আপনার অনুমতি ছাড়া এক দিকের তথ্য অন্য দিকে যায় না।' : 'Nothing crosses over without your OK.'} />
-        <Row locked title={bn ? 'WhatsApp Business-এর সঙ্গে আপনার সার্ভারের সংযোগ' : 'Your server’s link with WhatsApp Business'} hint={bn ? 'যা চলে না তা “হয়েছে” বলে দেখায় না — ব্রেইন পাতায় তালিকা।' : 'Unsupported is never shown as done — see the Brain page.'} />
+        <Row locked title={bn ? 'মালিকের সাথে প্রধান ভাষা সিলেটি' : 'Understands and speaks your Sylheti'} hint={bn ? 'কঠিন বিষয় সিলেটিতে সহজ করে বুঝাবে।' : 'Explains hard things simply in Sylheti.'} />
+        <Row locked title={bn ? 'গ্রাহকের ভাষাভিত্তিক উত্তর (সিলেটি/বাংলা/EN)' : 'Reply in each person’s language'} hint={bn ? 'গ্রাহকের ভাষা অনুযায়ী স্বাভাবিক উত্তর।' : 'Learned from chats; your choice wins.'} />
+        <Row locked title={bn ? 'Personal ও ABO Context কঠোরভাবে আলাদা' : 'Personal and ABO kept strictly apart'} hint={bn ? 'মালিকের অনুমতি ছাড়া এক মোডের তথ্য অন্য মোডে নয়।' : 'Nothing crosses over without your OK.'} />
+        <Row locked title={bn ? 'Meta Coexistence Connector Boundary' : 'Your server’s link with WhatsApp Business'} hint={bn ? 'সরাসরি Meta Graph/Cloud API মাইগ্রেশন নিষিদ্ধ।' : 'Unsupported is never shown as done — see the Brain page.'} />
         <Row title={bn ? 'জরুরি খবর সাথে সাথে জানানো' : 'Tell me urgent news at once'} hint={bn ? 'বন্ধ করলে জরুরি খবরও শুধু তালিকায় থাকবে।' : 'Off: urgent news only waits in the list.'}
           value={cfg?.notify?.urgent ?? true} onChange={(v) => void saveCfg({ notify: { ...(cfg?.notify ?? {}), urgent: v } })} />
-        <Row last title={bn ? 'Telegram বিকল্প জরুরি চ্যানেল' : 'Telegram as backup alert channel'} hint={bn ? 'সংযোগ বিচ্ছিন্ন হলে Telegram-এ আপনাকে জানাবে।' : 'If the link drops, you are told on Telegram.'}
+        <Row last title={bn ? 'Telegram বিকল্প Owner Alert চ্যানেল' : 'Telegram as backup alert channel'} hint={bn ? 'কানেক্টর বিচ্ছিন্ন হলে মালিককে জরুরি Alert।' : 'If the link drops, you are told on Telegram.'}
           value={cfg?.channels?.telegram?.enabled ?? false} onChange={(v) => void saveCfg({ channels: { ...(cfg?.channels ?? {}), telegram: { ...(cfg?.channels?.telegram ?? {}), enabled: v } } })} />
       </GlassCard>
 
       <GlassCard style={{ gap: 10 }}>
         <Title>{bn ? 'অ্যাপিয়ারেন্স ও অ্যাক্সেসিবিলিটি' : 'Appearance & accessibility'}</Title>
-        <Row last title={bn ? 'কম নড়াচড়া (অ্যানিমেশন কমান)' : 'Reduced motion'} value={p.reduceMotion} onChange={(v) => void p.setReduceMotion(v)} />
+        <Row last title={bn ? 'Reduced Motion (অ্যানিমেশন কমান)' : 'Reduced motion'} value={p.reduceMotion} onChange={(v) => void p.setReduceMotion(v)} />
         <Choice<Lang> label={bn ? 'ভাষা' : 'Language'} items={[{ key: 'bn', label: 'বাংলা' }, { key: 'en', label: 'English' }]} value={p.language} onChange={(l) => void p.setLanguage(l)} />
         <Choice<ThemeChoice> label={bn ? 'দিন ও রাত' : 'Day and night'} items={THEME_OPTIONS.map((t) => ({ key: t.value, label: bn ? t.bn : t.en }))} value={p.themeSetting} onChange={(t) => void p.setThemeMode(t)} />
         <Choice<(typeof SIZES)[number]> label={bn ? 'লেখার মাপ' : 'Text size'} value={String(p.textScale) as (typeof SIZES)[number]}
           items={SIZES.map((v) => ({ key: v, label: v === '0.9' ? (bn ? 'ছোট' : 'Small') : v === '1' ? (bn ? 'স্বাভাবিক' : 'Normal') : v === '1.1' ? (bn ? 'বড়' : 'Large') : (bn ? 'আরও বড়' : 'Larger') }))}
           onChange={(v) => void p.setTextScale(Number(v))} />
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <NocturneButton variant="secondary" size="sm" label={bn ? 'ফোনের জমা তথ্য মুছুন' : 'Clear phone data'} onPress={() => setAskReset(true)} style={{ flex: 1 }} />
+          <NocturneButton variant="secondary" size="sm" label={bn ? 'ডেটা রিসেট' : 'Clear phone data'} onPress={() => setAskReset(true)} style={{ flex: 1 }} />
           <NocturneButton variant="danger" size="sm" label={bn ? 'নিরাপদ লগআউট' : 'Safe logout'} onPress={promptLogout} style={{ flex: 1 }} />
         </View>
       </GlassCard>

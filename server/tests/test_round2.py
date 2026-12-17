@@ -560,6 +560,8 @@ def test_explain_mode_imo_phone_auto_switch():
     off = cfg(enabled=True, mode="auto")
     on = cfg(enabled=True, mode="auto")
     on["platforms"]["imo"]["phone_auto"] = True
+    for c in (off, on):  # plan §8 (2026-12-17): imo starts off; the owner switches it on first
+        c["platforms"]["imo"]["enabled"] = True
     assert wa_flow.explain_mode(off, contact)[0] == "draft"
     assert wa_flow.explain_mode(on, contact)[0] == "auto"
 

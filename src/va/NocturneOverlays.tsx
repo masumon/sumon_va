@@ -208,7 +208,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
       <NocturneSheet
         visible={searchOpen}
         title={bn ? 'গ্লোবাল সার্চ' : 'Global Search'}
-        subtitle={bn ? 'কথোপকথন, কন্টাক্ট, অর্ডার, ৫০০ Scenario ও অ্যাপ গাইড খুঁজুন' : 'Search chats, contacts, 500 scenarios & screens'}
+        subtitle={bn ? 'কথোপকথন, অর্ডার, ৫০০ Scenario ও অ্যাপ গাইড খুঁজুন' : 'Search chats, contacts, 500 scenarios & screens'}
         onClose={closeOverlays}
       >
         <View style={[styles.searchBox, { backgroundColor: pal.glass, borderColor: pal.glassBorder }]}>
@@ -216,7 +216,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder={bn ? 'যেমন: মা, চার্জার, Coexistence, Refund...' : 'e.g. Mother, Order, Coexistence, Refund...'}
+            placeholder={bn ? 'যেমন: মা, ৩৩W, Coexistence, Refund' : 'e.g. Mother, Order, Coexistence, Refund...'}
             placeholderTextColor={pal.textMuted}
             style={[styles.searchInput, { color: pal.textPrimary }]}
             autoFocus
@@ -413,15 +413,15 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
                     </Text>
                     <View style={{ gap: 10, marginTop: 6 }}>
                       <GlassCard tone="emerald">
-                        <Text style={{ color: '#34D399', fontFamily: fonts.bold, fontSize: 13 }}>✓ Coexistence সার্ভার সংযোগ</Text>
+                        <Text style={{ color: '#34D399', fontFamily: fonts.bold, fontSize: 13 }}>✓ Coexistence Connector ব্যবহার</Text>
                         <Text style={{ color: pal.textSecondary, fontSize: 12, marginTop: 3 }}>
-                          একই নম্বরে আপনার ফোনের WhatsApp Business অ্যাপ ও AI একসাথে চলবে — অ্যাপ প্রতিস্থাপন হবে না।
+                          একই নম্বরে App ও AI একসাথে চলবে; সরাসরি Meta Graph/Cloud API মাইগ্রেশন হবে না।
                         </Text>
                       </GlassCard>
                       <GlassCard tone="ocean">
                         <Text style={{ color: '#7DD3FC', fontFamily: fonts.bold, fontSize: 13 }}>✓ Duplicate Reply প্রতিরোধ</Text>
                         <Text style={{ color: pal.textSecondary, fontSize: 12, marginTop: 3 }}>
-                          আপনি নিজে ফোনের অ্যাপ থেকে উত্তর দিলে AI সেই কথায় আর পুনরাবৃত্তি করবে না।
+                          মালিক নিজে App থেকে উত্তর দিলে AI সেই কথায় আর পুনরাবৃত্তি করবে না।
                         </Text>
                       </GlassCard>
                     </View>

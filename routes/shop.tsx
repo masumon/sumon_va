@@ -129,7 +129,7 @@ export default function AboScreen() {
           <ContextBadge tone="gold" label="Personal থেকে আলাদা" />
         </View>
         <Text style={[s.body, { color: pal.textSecondary }]}>
-          অর্ডার, পেমেন্ট যাচাই (স্ক্রিনশট মানেই টাকা পাওয়া নয়), সার্কেল ও বার চার্ট, Return/Refund ও ওয়েবসাইট গাইড।
+          অর্ডার, পেমেন্ট যাচাই (Screenshot ≠ Paid), সার্কেল ও বার চার্ট অ্যানালিটিক্স, Return/Refund ও ওয়েবসাইট গাইড।
         </Text>
       </GlassCard>
 
@@ -138,11 +138,11 @@ export default function AboScreen() {
         value={tab}
         onChange={setTab}
         items={[
-          { key: 'orders', label: 'অর্ডার ও খবর' },
-          { key: 'charts', label: 'চার্ট' },
+          { key: 'orders', label: 'অর্ডার ও Refund' },
+          { key: 'charts', label: 'চার্ট ও অ্যানালিটিক্স' },
           { key: 'catalog', label: 'পণ্য ও স্টক' },
           { key: 'intents', label: '১৪ ইন্টেন্ট' },
-          { key: 'website', label: 'ওয়েবসাইট ও সংযোগ' },
+          { key: 'website', label: 'ওয়েবসাইট গাইড' },
         ]}
       />
 
@@ -201,11 +201,11 @@ export default function AboScreen() {
       {tab === 'charts' ? (
         <View style={{ gap: 10 }}>
           <GlassCard style={{ gap: 8 }}>
-            <Text style={[s.cardTitle, { color: pal.textPrimary }]}>গত ৭ দিনের ABO খবর ও অর্ডার (বার চার্ট)</Text>
+            <Text style={[s.cardTitle, { color: pal.textPrimary }]}>সাপ্তাহিক ABO ইনকোয়ারি ও অর্ডার (বার চার্ট)</Text>
             <SvgBarChart items={week} />
           </GlassCard>
           <GlassCard style={{ gap: 8 }}>
-            <Text style={[s.cardTitle, { color: pal.textPrimary }]}>খবরের ধরন (সার্কেল চার্ট)</Text>
+            <Text style={[s.cardTitle, { color: pal.textPrimary }]}>অর্ডার স্ট্যাটাস বিভাজন (সার্কেল চার্ট)</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
               <SvgMultiDonut
                 segments={all.length ? [
@@ -295,7 +295,7 @@ export default function AboScreen() {
           {[
             ['হোম ও ক্যাটালগ পেজ', 'পণ্য খোঁজা, প্রকৃত দাম ও স্টক যাচাইয়ের ধাপ।'],
             ['ডিজিটাল সার্ভিস ও আবেদন', 'NID, পাসপোর্ট, প্রিন্টিং ও অনলাইন সার্ভিসের সাধারণ চেকলিস্ট।'],
-            ['সফটওয়্যার ও POS/ERP ডেমো', 'ডেমো অনুরোধ ও বুকিং প্রক্রিয়া (ডেমোকে চালু সেবা বলবে না)।'],
+            ['সফটওয়্যার ও POS/ERP ডেমো', 'ডেমো অনুরোধ ও বুকিং প্রক্রিয়া (Demo ফিচারকে Live বলবে না)।'],
             ['অর্ডার, পেমেন্ট ও সাপোর্ট নীতি', 'প্রকৃত ঠিকানা, কার্যসময় ও Return/Refund নীতিমালা যাচাই।'],
           ].map(([t, d]) => (
             <GlassCard key={t} style={{ gap: 2 }}>

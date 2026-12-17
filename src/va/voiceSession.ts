@@ -44,15 +44,44 @@ export function consumeVoiceAutoListen(
   return state === 'idle';
 }
 
-/** Truthful footer copy: auto-listen happens once, on open; then push-to-talk. */
+/** Truthful footer copy (owner 2026-12-17: a real conversation, like with any voice assistant). */
 export function voiceListenHint(bn: boolean): string {
   return bn
-    ? '“কথা বলুন” চাপলেই একবার নিজে শুনতে শুরু করবে। এরপর প্রতিবার মাইকে চাপ দিলে শুনবে। বার্তা পাঠানোর আগে সবসময় দেখিয়ে নেবে।'
-    : 'Tapping Talk starts listening once, by itself. After that, it listens each time you tap the mic, and always shows a message before sending it.';
+    ? 'খুললেই শুনতে শুরু করবে। উত্তর বলা শেষ হলে আবার নিজে শুনবে — মানুষের সঙ্গে কথার মতো; কিছু না বললে থেমে যাবে, তখন মাইকে চাপ দিলে শুনবে। বার্তা পাঠানোর আগে সবসময় দেখিয়ে নেবে।'
+    : 'It starts listening on open and listens again after each answer, like a real conversation; if you say nothing it stops — then tap the mic. It always shows a message before sending it.';
 }
 
 export function voiceListenPill(bn: boolean): string {
-  return bn ? 'সহকারীর সঙ্গে কথা · খুললেই শুনবে' : 'Talking with assistant · listens on open';
+  return bn ? 'সহকারীর সঙ্গে সরাসরি কথা · খুললেই শুনবে' : 'Talking with assistant · listens on open';
+}
+
+/**
+ * Filler sounds ("আ…", "উ…", "হুম", "umm") are thinking aloud, not words: they never end a turn (the native listener waits
+ * out the pause) and are taken out of what is sent, so the assistant reads only what he meant.
+ */
+const FILLER = /(^|\s)(?:আ+|আঁ+|উ+|উঁ+|উম+|এ+|এহ+|অ্যা+|হুম+|হুঁ+|ইয়ে|u+m+|u+h+|u+h+m+|h+m+|e+r+|a+h+|e+h+)[.…,!?।]*(?=\s|$)/giu;
+
+export function cleanSpokenText(raw: string): string {
+  let t = ` ${(raw || '').replace(/[.…]{2,}/g, ' ')} `;
+  for (let i = 0; i < 4; i += 1) {
+    const next = t.replace(FILLER, '$1');
+    if (next === t) break;
+    t = next;
+  }
+  return t.replace(/\s+/g, ' ').trim();
+}
+
+/** Turns with no real words: keep quiet instead of answering "আ". */
+export function onlyFiller(raw: string): boolean {
+  return cleanSpokenText(raw).replace(/[\s.,!?।…-]/g, '') === '';
+}
+
+/** The voice the assistant talks with: a Bangladeshi woman (Nabanita) or man (Pradeep), the owner's choice. */
+export type AssistantVoice = 'female' | 'male';
+export const PREF_TALK_VOICE = 'pref:talk_voice';
+export function voiceLabel(v: AssistantVoice, bn: boolean): string {
+  if (!bn) return v === 'female' ? 'Female voice' : 'Male voice';
+  return v === 'female' ? 'নারী কণ্ঠ' : 'পুরুষ কণ্ঠ';
 }
 
 export type VoicePanelState = 'idle' | 'listening' | 'thinking' | 'speaking';
@@ -65,15 +94,15 @@ export function voicePanelState(state: VoicePanelState, bn: boolean): { title: s
   if (!bn) {
     switch (state) {
       case 'listening': return { title: 'Listening…', hint: 'Please speak now' };
-      case 'thinking': return { title: 'Thinking…', hint: 'Please wait a moment' };
+      case 'thinking': return { title: 'Working…', hint: 'Understanding you and checking the app' };
       case 'speaking': return { title: 'Speaking…', hint: 'Tap Stop to interrupt' };
       default: return { title: 'Ready', hint: 'Tap the mic to speak' };
     }
   }
   switch (state) {
-    case 'listening': return { title: 'শুনছি…', hint: 'এবার বলুন' };
-    case 'thinking': return { title: 'ভাবছি…', hint: 'একটু অপেক্ষা করুন' };
-    case 'speaking': return { title: 'বলছি…', hint: 'থামাতে চাইলে “থামান” চাপ দিন' };
-    default: return { title: 'তৈরি আছি', hint: 'বলতে মাইকে চাপ দিন' };
+    case 'listening': return { title: 'শুনছি…', hint: 'বলুন — থেমে ভাবলেও অপেক্ষা করব' };
+    case 'thinking': return { title: 'কাজ করছি…', hint: 'আপনার কথা বুঝে অ্যাপের তথ্য দেখছি' };
+    case 'speaking': return { title: 'বলছি…', hint: 'উত্তর বলছি — মাঝপথে বাধা দিতে “থামান” চাপুন' };
+    default: return { title: 'তৈরি আছি', hint: 'মাইকে চাপ দিয়ে কথা বলুন' };
   }
 }

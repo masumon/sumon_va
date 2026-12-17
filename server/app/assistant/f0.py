@@ -133,8 +133,13 @@ _HAS_TIME = re.compile(
 _BN_STATUS = re.compile(r"^\s*(?P<name>\S+?(?:\s\S+?)??)(?:ে?র|\s+এর)\s+কাজ(?:ের)?\s*(?:কী|কি)\s*হলো", re.S)  # "রহিমের" / "রহিম এর" / "ফজলুর"
 _EN_STATUS = re.compile(r"(?:status|update)\s+(?:of|on|for)\s+(?P<name>\w+)(?:'s)?\s*(?:work|task)?|what\s+happened\s+to\s+(?P<name2>\w+)(?:'s)?\s+work", re.I)
 _CALLS = re.compile(r"মিসড\s*কল|missed\s+calls?", re.I)
+# Owner 2026-12-17 (voice): "কালকে কে কল করেছে?" — any call, by day, not only "missed call"
+_WHO_CALLED = re.compile(r"(?:^|\s)(?:কে|কারা|কেডা|কেউ|কার|কাদের)\s+(?:\S+\s+){0,3}?(?:কল|ফোন)\s*(?:করেছ|করছ|করেছিল|করছিল|দিছ|দিয়েছ|দিছিল|দিয়েছিল|আসছ|এসেছ|এসেছিল)|"
+                         r"who\s+(?:called|phoned|rang)|calls?\s+(?:today|yesterday)|ke\s+call\s+(?:dise|korse|korechilo)", re.I)
+_YESTERDAY = re.compile(r"গতকাল|গত\s*কাল|কালকে?|কাইল|yesterday|gotokal|kalke", re.I)
+_TODAY = re.compile(r"আজ|আইজ|today|aj\b", re.I)
 _PENDING = re.compile(r"উত্তর\s*বাকি|কার\s*উত্তর|কাদের\s*উত্তর|অপেক্ষা\s*করছ|কে\s*অপেক্ষা|কেডা\s*অপেক্ষা|unanswered|pending\s+repl|waiting|kar\s+uttor|uttor\s+baki|reply\s+baki", re.I)
-_TASKS = re.compile(r"আমার\s*(?:কাজ|টাস্ক|কাম)|কামগুলো|কাজের\s*তালিকা|টাস্ক\s*(?:দেখাও|তালিকা)|my\s+tasks|open\s+tasks|amar\s+kaj|kajer\s+talika", re.I)
+_TASKS = re.compile(r"আমার\s*(?:কাজ|টাস্ক|কাম)|কামগুলো|(?:কী|কি|কোন|কোনো)\s*(?:কী\s*|কি\s*)?(?:কাজ|কাম)\s*বাকি|বাকি\s*(?:কাজ|কাম)|(?:কাজ|কাম)\s*(?:কী|কি)\s*বাকি|কাজের\s*তালিকা|টাস্ক\s*(?:দেখাও|তালিকা)|my\s+tasks|open\s+tasks|amar\s+kaj|kajer\s+talika", re.I)
 _MEMORY = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*(?:সম্পর্কে|বিষয়ে)\s*(?:কী|কি)\s*(?:জানো|মনে\s*আছে)|what\s+do\s+you\s+know\s+about\s+(?P<name2>\w+)", re.I)
 _PERSON = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*কে\s*\??\s*$|who\s+is\s+(?P<name2>\w+)", re.I)
 _DAY_WORDS = r"আজকে|আজ|গতকাল|গত\s*কাল|কালকে|কাল|পরশু|yesterday|today"
@@ -241,6 +246,8 @@ def parse(text: str) -> dict[str, Any]:
         return {"intent": "search", "name": "", "msg": (sq.group("q") or sq.group("q2")).strip(), "contact_id": cid}
     if _CALLS.search(t):
         return {"intent": "missed_calls", "name": "", "msg": "", "contact_id": cid}
+    if _WHO_CALLED.search(t):
+        return {"intent": "missed_calls", "name": "", "msg": "yesterday" if _YESTERDAY.search(t) else "today" if _TODAY.search(t) else "", "contact_id": cid}
     if _PENDING.search(t):
         return {"intent": "pending", "name": "", "msg": "", "contact_id": cid}
     if _TASKS.search(t):
@@ -472,12 +479,18 @@ def strip_address(text: str, names_: list[str]) -> str:
     return pat.sub("", t, count=1).strip()  # "" = he only called the assistant by name
 
 
+_HEAR_CHECK = re.compile(r"(?:কথা|আওয়াজ|আমারে|আমাকে)?\s*(?:বুঝ|শুন|শোন)(?:তে|তা)?\s*(?:পারছ|পারতেছ|পাচ্ছ|পাইতেছ|পারছেন|পাচ্ছেন|পারতেছেন|পারো|পারেন|পাইছ)|"
+                         r"can\s+you\s+(?:hear|understand)\s+me|do\s+you\s+understand(?:\s+me)?\s*\??$|hello\s*\?\s*hello", re.I)
+
+
 def small_talk(text: str) -> str:
     """The owner's own greeting / thanks / "how are you" to his assistant ('' = not small talk). He is the owner: a salam back,
     never "আদাব", never the stranger's "সুমন ভাই এখন ব্যস্ত"."""
     t = (text or "").strip()
     if not t or len(t) > 60:
         return ""
+    if _HEAR_CHECK.search(t):  # "আমার কথা বুঝতে পারছেন?" — the owner checks the line, like with any assistant
+        return "জি, আমি আপনার কথা পরিষ্কার শুনতে ও বুঝতে পারছি। বলুন, কী সাহায্য করতে হবে বা কী করতে হবে?"
     if brain._HOW_ARE_YOU_ONLY.match(t):  # noqa: SLF001
         salam = "ওয়া আলাইকুমুস সালাম! " if brain._SALAM_IN.search(t) else ""  # noqa: SLF001
         return f"{salam}আলহামদুলিল্লাহ, ভালো আছি 🙂 আপনি কেমন আছেন? বলুন, কী করতে পারি?"
@@ -551,16 +564,28 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
     if intent == "partial_reply":
         return _reply("partial_reply", f"{p['name']}-কে কী বলতে চান? শুধু বার্তাটি বলুন বা লিখুন।")
     if intent == "missed_calls":
+        dhaka_tz = timezone(timedelta(hours=6))
+        day = p.get("msg") or ""
+        start, end, span = now - timedelta(hours=24), None, "গত ২৪ ঘণ্টায়"
+        if day in ("today", "yesterday"):
+            midnight = now.astimezone(dhaka_tz).replace(hour=0, minute=0, second=0, microsecond=0)
+            start = midnight - timedelta(days=1) if day == "yesterday" else midnight
+            end = midnight if day == "yesterday" else None
+            span = f"গতকাল ({_bn_date(start)})" if day == "yesterday" else "আজ"
         rows = (await db.execute(select(WaMessage, WaContact).join(WaContact, WaContact.id == WaMessage.contact_id)
-                                 .where(WaMessage.direction == "in", WaMessage.created_at >= now - timedelta(hours=24)).order_by(WaMessage.created_at.desc()).limit(200))).all()
+                                 .where(WaMessage.direction == "in", WaMessage.created_at >= start, *([WaMessage.created_at < end] if end else []))
+                                 .order_by(WaMessage.created_at.desc()).limit(200))).all()
         per: dict[Any, list[Any]] = {}
         for m, c in rows:
             if is_call({"meta": m.meta, "body": m.body}):
                 per.setdefault(c.id, [c, 0, m.created_at])
                 per[c.id][1] += 1
-        dhaka = timezone(timedelta(hours=6))
-        items = [{"title": _label(c), "subtitle": f"{n}টি মিসড কল, শেষটি {last.astimezone(dhaka):%I:%M %p}", "contact_id": str(c.id)} for c, n, last in per.values()]
-        return _reply(intent, f"গত ২৪ ঘণ্টায় {len(items)} জনের মিসড কল" if items else "গত ২৪ ঘণ্টায় কোনো মিসড কল নেই", items)
+        items = [{"title": _label(c), "subtitle": f"{n}টি মিসড কল, শেষটি {last.astimezone(dhaka_tz):%I:%M %p}", "contact_id": str(c.id)} for c, n, last in per.values()]
+        if not items:
+            return _reply(intent, f"অ্যাপের হিসাবে {span} কোনো মিসড কল নেই।")
+        names_said = ", ".join(i["title"] for i in items[:5]) + (f" এবং আরও {len(items) - 5} জন" if len(items) > 5 else "")
+        return _reply(intent, f"জি, অ্যাপের হিসাবে {span} {len(items)} জনের মিসড কল আছে: {names_said}। "
+                              "চাইলে কাউকে আমি বার্তা লিখে দিতে পারি — শুধু নামটা বলুন।", items)
     if intent == "pending":
         cs = (await db.execute(select(WaContact).where(WaContact.last_inbound_at >= now - timedelta(hours=48), WaContact.is_blocked == False,  # noqa: E712
                                                         WaContact.state != "owner").order_by(WaContact.last_inbound_at.desc()).limit(40))).scalars().all()
@@ -574,7 +599,11 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
         open_tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned").order_by(WaTask.due_at.asc().nullslast()).limit(10))).scalars().all()  # noqa: E712
         items = [{"title": t.title, "subtitle": ("প্রস্তাবিত, নিশ্চিত করা হয়নি" if t.source == "proposed" else "খোলা") + (f", সময় {_when(t.due_at)}" if t.due_at else ""),
                   "contact_id": str(t.contact_id) if t.contact_id else ""} for t in open_tasks]
-        return _reply(intent, f"{len(items)}টি খোলা কাজ" if items else "কোনো খোলা কাজ নেই", items)
+        if not items:
+            return _reply(intent, "জি, অ্যাপ অনুযায়ী এখন কোনো খোলা কাজ নেই — সব কাজ শেষ।")
+        spoken = "; ".join(f"{t.title}" + (f" ({_when(t.due_at)})" if t.due_at else "") for t in open_tasks[:5])
+        return _reply(intent, f"জি, অ্যাপ অনুযায়ী এখন {len(items)}টি কাজ বাকি আছে: {spoken}। "
+                              "চাইলে এগুলো আমি করে দিতে পারি — কোনটা কীভাবে করব, আমাকে বলুন।", items)
     if intent == "add_task":
         title = p["msg"].strip()[:280]
         if len(title) < 2:
@@ -679,6 +708,14 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
 def _clip(text: str | None, n: int = 90) -> str:
     t = " ".join((text or "").split())
     return t if len(t) <= n else t[: n - 1] + "…"
+
+
+_BN_MONTHS = ("জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর")
+
+
+def _bn_date(dt: datetime) -> str:
+    d = dt.astimezone(timezone(timedelta(hours=6)))
+    return f"{str(d.day).translate(str.maketrans('0123456789', '০১২৩৪৫৬৭৮৯'))} {_BN_MONTHS[d.month - 1]}"
 
 
 def _when(dt: datetime | None) -> str:

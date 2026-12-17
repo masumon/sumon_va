@@ -161,7 +161,7 @@ function Acceptance({ acc, done, onToggle }: { acc: boolean[]; done: number; onT
       <GlassCard tone="emerald" style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <View style={{ flex: 1 }}>
           <Text style={[s.title, { color: pal.textPrimary }]}>Product Acceptance Checklist</Text>
-          <Text style={[s.meta, { color: pal.textSecondary }]}>{bn ? '২৪টি চূড়ান্ত যাচাইয়ের শর্ত — নিজে দেখে টিক দিন' : '24 final acceptance conditions — tick after you check'}</Text>
+          <Text style={[s.meta, { color: pal.textSecondary }]}>{bn ? 'সেকশন ৩৭ — ২৪টি চূড়ান্ত যাচাইকরণ শর্ত' : '24 final acceptance conditions — tick after you check'}</Text>
         </View>
         <SvgCircleRing pct={pct} color="#FBBF24" size={56} label={bn ? `${num(pct, true)}%` : `${pct}%`} />
       </GlassCard>

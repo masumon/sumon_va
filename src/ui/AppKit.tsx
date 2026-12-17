@@ -25,6 +25,9 @@ import { useAppPreferences } from '../app/AppPreferences';
 import { common } from '../i18n/common';
 import { border, control, icon, layout, radius, spacing, typography, type AccentRole, type ThemeAccents, type ThemeColors } from '../theme';
 import type { DesignTokens } from '../theme/designs';
+import { GlassCard, useNocturnePalette } from './nocturne/NocturnePrimitives';
+import { NOCTURNE_RADII } from '../theme/nocturne';
+import { fonts } from '../theme';
 
 /**
  * Theme, shared styles and shared copy — memoised once per screen.
@@ -35,7 +38,8 @@ import type { DesignTokens } from '../theme/designs';
 export function useKit() {
   const { colors, accents, language, timeFormat, design } = useAppPreferences();
   const bn = language === 'bn';
-  const s = useMemo(() => makeKitStyles(colors, design), [colors, design]);
+  const { pal } = useNocturnePalette();
+  const s = useMemo(() => makeKitStyles(colors, design, pal), [colors, design, pal]);
   const t = useMemo(() => common(language), [language]);
   return { colors, accents, language, bn, s, t, timeFormat, design };
 }
@@ -367,20 +371,13 @@ export function Card({ title, icon, children, style, onPress }: { title?: string
       </View>
     ) : <Text numberOfLines={2} style={s.cardTitle}>{title}</Text>
   ) : null;
-  if (!onPress) {
-    return (
-      <View style={[s.card, style]}>
-        {head}
-        {children}
-      </View>
-    );
-  }
+  // SUMONIX: every titled box is the Nocturne glass card (.card).
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={() => { tapLight(); onPress(); }} style={({ pressed }) => [s.card, style, pressed && { opacity: 0.85 }]}>
+    <GlassCard accessibilityLabel={onPress ? title : undefined} onPress={onPress ? () => { tapLight(); onPress(); } : undefined} style={[s.card, style]}>
       {head}
       {children}
-      {!title ? <View style={{ position: 'absolute', top: 12, right: 12 }}>{chevron}</View> : null}
-    </Pressable>
+      {onPress && !title ? <View style={{ position: 'absolute', top: 12, right: 12 }}>{chevron}</View> : null}
+    </GlassCard>
   );
 }
 
@@ -586,29 +583,16 @@ export function ToggleRow({
       style={({ pressed }) => StyleSheet.flatten([s.toggleRow, pressed && s.pressed])}
     >
       {ic ? (
-        <View style={[s.avatar, { backgroundColor: value ? colors.primaryTint : colors.surfaceMuted }]}>
-          <AppIcon name={ic} size={icon.md} color={value ? colors.primary : colors.textMuted} />
+        <View style={[s.avatar, { backgroundColor: value ? 'rgba(16, 185, 129, 0.14)' : 'rgba(148, 163, 184, 0.10)', borderWidth: 1, borderColor: value ? 'rgba(16, 185, 129, 0.38)' : 'rgba(148, 163, 184, 0.20)' }]}>
+          <AppIcon name={ic} size={20} color={value ? '#34D399' : colors.textMuted} />
         </View>
       ) : null}
       <View style={s.grow}>
         <Text numberOfLines={3} style={s.listTitle}>{label}</Text>
         {hint ? <Text style={s.listMeta}>{hint}</Text> : null}
       </View>
-      <View style={[s.track, { backgroundColor: value ? colors.primary : colors.borderStrong }]}>
-        <View
-          style={[
-            s.knob,
-            {
-              // M021: knob is always the colour that sits ON the track (onPrimary),
-              // never lime-on-lime — in dim mode the old lime knob on the light
-              // lime track was ~1.1:1 and near-invisible.
-              backgroundColor: value ? colors.onPrimary : colors.surface,
-              borderWidth: 1,
-              borderColor: colors.borderStrong,
-            },
-            value && s.knobOn,
-          ]}
-        />
+      <View style={[s.track, { backgroundColor: value ? '#10B981' : 'rgba(148, 163, 184, 0.32)' }]}>
+        <View style={[s.knob, { backgroundColor: '#FFFFFF' }, value && s.knobOn]} />
       </View>
     </Pressable>
   );
@@ -626,7 +610,8 @@ export function MoreBox({
   defaultOpen?: boolean;
   children: ReactNode;
 }) {
-  const { bn, colors, design } = useKit();
+  const { bn, colors } = useKit();
+  const { pal, ctx } = useNocturnePalette();
   const [open, setOpen] = useState(defaultOpen);
   const label = title || (bn ? 'আরও বিস্তারিত দেখুন' : 'Show more details');
   return (
@@ -645,101 +630,101 @@ export function MoreBox({
             gap: spacing.sm,
             paddingHorizontal: 18,
             paddingVertical: 12,
-            borderRadius: design.radiusCard,
+            borderRadius: NOCTURNE_RADII.act,
             borderWidth: border.thin,
-            borderColor: design.cardBorder,
-            backgroundColor: design.cardFill,
-            ...(design.shadow ?? {}),
+            borderColor: pal.glassBorder,
+            backgroundColor: pal.glass,
           },
           pressed && { opacity: 0.8 },
         ]}
       >
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ color: colors.textPrimary, fontSize: 15, fontWeight: '800' }}>{label}</Text>
-          {hint ? <Text style={{ color: colors.textMuted, fontSize: 12.5, marginTop: 2 }}>{hint}</Text> : null}
+          <Text style={{ color: pal.textPrimary, fontSize: 13.5, fontFamily: fonts.displayBold }}>{label}</Text>
+          {hint ? <Text style={{ color: pal.textMuted, fontSize: 11.5, marginTop: 2 }}>{hint}</Text> : null}
         </View>
-        <AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={colors.primary} />
+        <AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={ctx.emerald.hi} />
       </Pressable>
       {open ? <View style={{ marginTop: spacing.sm, gap: spacing.xs }}>{children}</View> : null}
     </View>
   );
 }
 
-function makeKitStyles(colors: ThemeColors, design: DesignTokens) {
+function makeKitStyles(colors: ThemeColors, design: DesignTokens, pal: ReturnType<typeof useNocturnePalette>['pal']) {
+  // SUMONIX Nocturne: glass surfaces, emerald accent, display fonts — the older screens share this kit.
+  const em = '#10B981';
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     content: { width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xxl + spacing.xl },
     center: { flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', gap: spacing.md, padding: spacing.xl },
     headerWrap: { marginBottom: spacing.smd },
     headerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, marginTop: spacing.xs },
-    back: { minHeight: layout.minTouchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: spacing.smd, borderRadius: radius.pill, backgroundColor: colors.surface, borderWidth: border.thin, borderColor: colors.border, marginBottom: spacing.sm, ...(design.shadow ?? {}) },
-    backText: { flexShrink: 1, color: colors.primary, ...typography.callout, fontWeight: '800' },
-    title: { color: colors.textPrimary, fontSize: 23, lineHeight: 31, fontFamily: typography.title.fontFamily, fontWeight: '700' },
-    sub: { color: colors.textMuted, fontSize: 13.5, lineHeight: 20, fontFamily: typography.caption.fontFamily, marginTop: 2 },
+    back: { minHeight: 40, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: spacing.smd, borderRadius: NOCTURNE_RADII.btn, backgroundColor: pal.glass, borderWidth: border.thin, borderColor: pal.glassBorder, marginBottom: spacing.sm },
+    backText: { flexShrink: 1, color: pal.textPrimary, fontSize: 12.5, fontFamily: fonts.bold },
+    title: { color: pal.textPrimary, fontSize: 20, lineHeight: 28, fontFamily: fonts.displayBold },
+    sub: { color: pal.textMuted, fontSize: 12.5, lineHeight: 18, fontFamily: fonts.regular, marginTop: 2 },
     grow: { flex: 1, minWidth: 0 },
 
-    card: { borderWidth: border.thin, borderColor: design.cardBorder, borderRadius: design.radiusCard, backgroundColor: design.cardFill, padding: 18, marginBottom: spacing.smd, ...(design.shadow ?? {}) },
-    cardTitle: { color: colors.textPrimary, ...typography.cardTitle, fontWeight: '800', marginBottom: spacing.sm },
-    sectionTitle: { color: colors.textPrimary, fontSize: 17, lineHeight: 24, fontFamily: typography.cardTitle.fontFamily, fontWeight: '800', marginBottom: spacing.sm, marginTop: spacing.md },
+    card: { marginBottom: spacing.smd },
+    cardTitle: { color: pal.textPrimary, fontSize: 14.5, lineHeight: 21, fontFamily: fonts.displayBold, marginBottom: spacing.sm },
+    sectionTitle: { color: pal.textPrimary, fontSize: 15, lineHeight: 22, fontFamily: fonts.displayBold, marginBottom: spacing.sm, marginTop: spacing.md },
 
-    statRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xs },
-    statLabel: { color: colors.textSecondary, ...typography.bodySmall },
-    statHint: { color: colors.textMuted, ...typography.caption, marginTop: 1 },
-    statValue: { color: colors.textPrimary, ...typography.bodySmall, fontWeight: '800', fontFamily: typography.numeric.fontFamily },
+    statRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingVertical: 6 },
+    statLabel: { color: pal.textSecondary, fontSize: 12.5, lineHeight: 18, fontFamily: fonts.medium },
+    statHint: { color: pal.textMuted, fontSize: 11, lineHeight: 15, marginTop: 1 },
+    statValue: { color: pal.textPrimary, fontSize: 13, fontFamily: fonts.displayBold },
 
-    big: { color: colors.textPrimary, ...typography.display, fontWeight: '800', fontFamily: typography.numeric.fontFamily },
-    bigLabel: { color: colors.textSecondary, ...typography.caption, marginTop: 2 },
+    big: { color: pal.textPrimary, fontSize: 26, lineHeight: 32, fontFamily: fonts.displayExtraBold },
+    bigLabel: { color: pal.textMuted, fontSize: 11.5, marginTop: 2 },
 
-    bar: { height: 8, borderRadius: radius.pill, backgroundColor: colors.surfaceMuted, overflow: 'hidden', marginTop: spacing.xs },
+    bar: { height: 6, borderRadius: radius.pill, backgroundColor: 'rgba(148, 163, 184, 0.18)', overflow: 'hidden', marginTop: spacing.xs },
     barFill: { height: '100%', borderRadius: radius.pill },
 
-    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-    chipHit: { minHeight: layout.minTouchTarget, justifyContent: 'center', flexShrink: 0 },
-    chip: { minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.mdPlus, justifyContent: 'center', borderRadius: design.radiusChip, borderWidth: border.thin, borderColor: colors.border, backgroundColor: colors.surface, ...(design.shadow ?? {}) },
-    chipOn: { backgroundColor: colors.primary, borderColor: colors.primary, ...(design.shadow ?? {}) },
-    chipText: { flexShrink: 1, color: colors.textPrimary, fontSize: 14.5, lineHeight: 20, fontFamily: typography.callout.fontFamily, fontWeight: '700' },
-    chipTextOn: { color: colors.onPrimary === '#FFFFFF' ? design.onDeep : colors.onPrimary },
+    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+    chipHit: { minHeight: 44, justifyContent: 'center', flexShrink: 0 },
+    chip: { minHeight: 34, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 12, justifyContent: 'center', borderRadius: 999, borderWidth: border.thin, borderColor: pal.glassBorder, backgroundColor: pal.glass },
+    chipOn: { backgroundColor: em, borderColor: 'rgba(52, 211, 153, 0.5)' },
+    chipText: { flexShrink: 1, color: pal.textSecondary, fontSize: 12, lineHeight: 16, fontFamily: fonts.bold },
+    chipTextOn: { color: '#FFFFFF' },
 
-    // The custom-entry affordance: a labelled row, not a chip pretending to be an option.
     addRow: { minHeight: layout.minTouchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs },
-    addRowText: { flexShrink: 1, color: colors.primary, ...typography.caption, fontWeight: '800' },
-    iconBtn: { width: control.inputHeight, height: control.inputHeight, borderRadius: design.radiusButton, alignItems: 'center', justifyContent: 'center' },
+    addRowText: { flexShrink: 1, color: '#34D399', fontSize: 12, fontFamily: fonts.bold },
+    iconBtn: { width: 46, height: 46, borderRadius: NOCTURNE_RADII.btn, alignItems: 'center', justifyContent: 'center' },
 
-    fieldHint: { color: colors.textMuted, ...typography.caption, marginTop: spacing.xs },
-    textarea: { minHeight: 96, borderWidth: 1.5, borderColor: colors.border, borderRadius: 18, backgroundColor: colors.surfaceMuted, color: colors.textPrimary, padding: spacing.md, ...typography.body, textAlignVertical: 'top' },
-    formBar: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.smd, borderTopWidth: border.thin, borderTopColor: colors.border, backgroundColor: colors.surface },
-    secondary: { minHeight: control.buttonHeight, paddingHorizontal: spacing.lg, borderRadius: design.radiusButton, borderWidth: border.thin, borderColor: colors.border, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center' },
-    secondaryText: { flexShrink: 1, color: colors.textSecondary, ...typography.callout, fontWeight: '800' },
-    dangerBtn: { minHeight: control.buttonHeight, borderRadius: design.radiusButton, borderWidth: border.thin, borderColor: colors.danger, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
-    dangerText: { flexShrink: 1, color: colors.danger, ...typography.callout, fontWeight: '800' },
+    fieldHint: { color: pal.textMuted, fontSize: 11.5, lineHeight: 16, marginTop: spacing.xs },
+    textarea: { minHeight: 96, borderWidth: 1, borderColor: pal.glassBorder, borderRadius: NOCTURNE_RADII.act, backgroundColor: pal.glassDeep, color: pal.textPrimary, padding: 12, fontSize: 14, lineHeight: 21, fontFamily: fonts.regular, textAlignVertical: 'top' },
+    formBar: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.smd, borderTopWidth: border.thin, borderTopColor: pal.glassBorder, backgroundColor: pal.glassDeep },
+    secondary: { minHeight: 44, paddingHorizontal: spacing.lg, borderRadius: NOCTURNE_RADII.btn, borderWidth: border.thin, borderColor: pal.glassBorder, backgroundColor: pal.glass, alignItems: 'center', justifyContent: 'center' },
+    secondaryText: { flexShrink: 1, color: pal.textSecondary, fontSize: 13, fontFamily: fonts.bold },
+    dangerBtn: { minHeight: 44, borderRadius: NOCTURNE_RADII.btn, borderWidth: border.thin, borderColor: 'rgba(248, 113, 113, 0.38)', backgroundColor: 'rgba(220, 83, 83, 0.15)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
+    dangerText: { flexShrink: 1, color: '#FCA5A5', fontSize: 13, fontFamily: fonts.bold },
 
-    input: { minHeight: 54, borderWidth: 1.5, borderColor: colors.border, borderRadius: 18, backgroundColor: colors.surfaceMuted, color: colors.textPrimary, paddingHorizontal: spacing.md, ...typography.input },
-    label: { color: colors.textSecondary, fontSize: 14, lineHeight: 20, fontFamily: typography.callout.fontFamily, fontWeight: '700', marginBottom: spacing.xs, marginTop: spacing.smd },
+    input: { minHeight: 48, borderWidth: 1, borderColor: pal.glassBorder, borderRadius: NOCTURNE_RADII.btn, backgroundColor: pal.glassDeep, color: pal.textPrimary, paddingHorizontal: 12, fontSize: 14, fontFamily: fonts.regular },
+    label: { color: pal.textSecondary, fontSize: 12, lineHeight: 17, fontFamily: fonts.bold, marginBottom: spacing.xs, marginTop: spacing.smd },
     row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 
-    primary: { minHeight: control.buttonHeight, borderRadius: design.radiusButton, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
-    primaryText: { flexShrink: 1, color: colors.onPrimary, ...typography.callout, fontWeight: '800' },
-    ghost: { minHeight: control.buttonHeight, borderRadius: design.radiusButton, borderWidth: border.thin, borderColor: colors.border, backgroundColor: colors.surface, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
-    ghostText: { flexShrink: 1, color: colors.primary, ...typography.callout, fontWeight: '800' },
+    primary: { minHeight: 44, borderRadius: NOCTURNE_RADII.btn, backgroundColor: em, borderWidth: 1, borderColor: 'rgba(52, 211, 153, 0.54)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
+    primaryText: { flexShrink: 1, color: '#FFFFFF', fontSize: 13, fontFamily: fonts.bold },
+    ghost: { minHeight: 44, borderRadius: NOCTURNE_RADII.btn, borderWidth: border.thin, borderColor: pal.glassBorder, backgroundColor: pal.glass, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
+    ghostText: { flexShrink: 1, color: '#34D399', fontSize: 13, fontFamily: fonts.bold },
 
-    listRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, borderWidth: border.thin, borderColor: design.cardBorder, borderRadius: 24, backgroundColor: design.cardFill, padding: 15, minHeight: 74, marginBottom: spacing.sm, ...(design.shadow ?? {}) },
-    listTitle: { flexShrink: 1, color: colors.textPrimary, fontSize: 16, lineHeight: 22, fontFamily: typography.callout.fontFamily, fontWeight: '700' },
-    listMeta: { color: colors.textMuted, fontSize: 13.5, lineHeight: 19, fontFamily: typography.caption.fontFamily, marginTop: 2 },
-    listAmt: { color: colors.textPrimary, ...typography.bodySmall, fontWeight: '800', fontFamily: typography.numeric.fontFamily },
+    listRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, borderWidth: border.thin, borderColor: pal.glassBorder, borderRadius: NOCTURNE_RADII.act, backgroundColor: pal.glass, padding: 12, minHeight: 64, marginBottom: spacing.sm },
+    listTitle: { flexShrink: 1, color: pal.textPrimary, fontSize: 13.5, lineHeight: 19, fontFamily: fonts.bold },
+    listMeta: { color: pal.textMuted, fontSize: 11.5, lineHeight: 17, fontFamily: fonts.regular, marginTop: 2 },
+    listAmt: { color: pal.textPrimary, fontSize: 13, fontFamily: fonts.displayBold },
 
-    badge: { borderWidth: border.thin, borderRadius: design.radiusChip, paddingHorizontal: spacing.sm, paddingVertical: 2 },
-    badgeText: { ...typography.caption, fontWeight: '800' },
+    badge: { borderWidth: border.thin, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+    badgeText: { fontSize: 10.5, lineHeight: 14, fontFamily: fonts.bold },
 
-    avatar: { width: 46, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-    toggleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: control.rowMinHeight, paddingVertical: spacing.xs },
-    track: { width: 60, height: 34, borderRadius: radius.pill, padding: 4, justifyContent: 'center' },
-    knob: { width: 26, height: 26, borderRadius: radius.pill },
+    avatar: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+    toggleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, minHeight: 56, paddingVertical: 6 },
+    track: { width: 42, height: 24, borderRadius: 99, paddingHorizontal: 3, justifyContent: 'center' },
+    knob: { width: 18, height: 18, borderRadius: 9 },
     knobOn: { alignSelf: 'flex-end' },
 
-    emptyBox: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.xl, paddingHorizontal: spacing.md, borderWidth: border.thin, borderColor: colors.border, borderRadius: design.radiusCard, backgroundColor: colors.surface, ...(design.shadow ?? {}) },
-    emptyAction: { minHeight: layout.minTouchTarget, marginTop: spacing.sm, paddingHorizontal: spacing.lg, borderRadius: design.radiusButton, borderWidth: border.thin, borderColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
-    emptyActionText: { color: colors.primary, ...typography.callout, fontWeight: '800', flexShrink: 1 },
-    emptyHint: { color: colors.textMuted, fontSize: 14.5, lineHeight: 22, fontFamily: typography.caption.fontFamily, textAlign: 'center', paddingHorizontal: spacing.md },
+    emptyBox: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg, paddingHorizontal: spacing.md, borderWidth: border.thin, borderColor: pal.glassBorder, borderRadius: NOCTURNE_RADII.card, backgroundColor: pal.glass },
+    emptyAction: { minHeight: 40, marginTop: spacing.sm, paddingHorizontal: spacing.lg, borderRadius: NOCTURNE_RADII.btn, borderWidth: border.thin, borderColor: 'rgba(52, 211, 153, 0.54)', alignItems: 'center', justifyContent: 'center' },
+    emptyActionText: { color: '#34D399', fontSize: 12.5, fontFamily: fonts.bold, flexShrink: 1 },
+    emptyHint: { color: pal.textMuted, fontSize: 12.5, lineHeight: 19, fontFamily: fonts.regular, textAlign: 'center', paddingHorizontal: spacing.md },
 
     disabled: { opacity: 0.5 },
     pressed: { opacity: 0.78 },

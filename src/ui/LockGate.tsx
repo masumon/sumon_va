@@ -270,7 +270,7 @@ function makeStyles(colors: ReturnType<typeof useAppPreferences>['colors'], desi
     wrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.background, zIndex: layout.feedbackZIndex + 10, elevation: 2000 },
     wrapContent: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.xl, paddingVertical: spacing.xl, gap: spacing.lg },
     card: { alignItems: 'center', gap: spacing.xs },
-    badge: { width: 84, height: 84, borderRadius: 28, backgroundColor: design.deepGreen, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm, ...(design.heroShadow ?? {}) },
+    badge: { width: 84, height: 84, borderRadius: 22, backgroundColor: design.deepGreen, alignItems: 'center', justifyContent: 'center', marginBottom: spacing.sm, ...(design.heroShadow ?? {}) },
     dots: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md, marginBottom: spacing.xs },
     dot: { width: 13, height: 13, borderRadius: radius.pill, borderWidth: border.medium, borderColor: colors.border },
     dotOn: { backgroundColor: colors.primary, borderColor: colors.primary },

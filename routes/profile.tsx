@@ -95,9 +95,9 @@ function ContactsList() {
   return (
     <View style={{ gap: 10 }}>
       <GlassCard tone="ocean">
-        <Text style={[s.cardTitle, { color: '#7DD3FC' }]}>{bn ? 'সম্বোধন ও সম্পর্ক যাচাই নীতি' : 'Address & relation policy'}</Text>
+        <Text style={[s.cardTitle, { color: '#7DD3FC' }]}>{bn ? 'সম্বোধন ও সম্পর্ক যাচাই নীতি (সেকশন ১৩)' : 'Address & relation policy (Section 13)'}</Text>
         <Text style={[s.body, { color: pal.textSecondary, marginTop: 2 }]}>
-          {bn ? 'শুধু আপনার দেওয়া তথ্য থেকে সম্পর্ক ধরা হবে; বয়স বা নাম দেখে কখনোই আত্মীয়তা অনুমান করা হবে না।' : 'Relations come only from what you set; kinship is never guessed from age or name.'}
+          {bn ? 'শুধু যাচাইকৃত তথ্য থেকে সম্পর্ক নির্ধারণ হবে; বয়স দেখে কখনোই আত্মীয়তা অনুমান করা হবে না।' : 'Relations come only from what you set; kinship is never guessed from age or name.'}
         </Text>
       </GlassCard>
 

@@ -71,9 +71,9 @@ function Matrix() {
   return (
     <View style={{ gap: 8 }}>
       <GlassCard tone="emerald">
-        <Text style={[s.cardTitle, { color: ctx.emerald.hi }]}>{bn ? 'WhatsApp Business-এর সঙ্গে আপনার সার্ভারের সংযোগ' : 'Your server’s link with WhatsApp Business'}</Text>
+        <Text style={[s.cardTitle, { color: ctx.emerald.hi }]}>{bn ? 'Meta Coexistence Boundary (সেকশন ৩৫)' : 'Meta Coexistence Boundary (Section 35)'}</Text>
         <Text style={[s.body, { color: pal.textSecondary, marginTop: 4 }]}>
-          {bn ? 'সহকারী শুধু নিচের তালিকায় যা প্রমাণিত, ততটুকুই করে। যা চলে না, তা কখনো “হয়েছে” বলে দেখায় না।' : 'The assistant does only what this list proves; what is unsupported is never shown as done.'}
+          {bn ? 'SUMONIX AI সরাসরি Meta Graph/Cloud API-কে নিজস্ব WhatsApp Transport করে না; বিদ্যমান Connector/Bridge-এর প্রমাণিত Capability Matrix অনুসরণ করে।' : 'The assistant does only what this list proves; what is unsupported is never shown as done.'}
         </Text>
       </GlassCard>
       {CAPS.map(([cap, st, note]) => (
@@ -128,7 +128,7 @@ function Fallback() {
                 .catch((e) => showSnackbar(e instanceof Error ? e.message : '', errTone(e))).finally(() => setBusy(false));
             }} />
         </View>
-        <Text style={[s.body, { color: pal.textSecondary }]}>{bn ? 'একটা বুদ্ধি বন্ধ হলে পরেরটা কাজ ধরে — কথার প্রসঙ্গ, বার্তা ও বাকি কাজ হারায় না।' : 'If one fails the next takes over — context, messages and pending tasks are kept.'}</Text>
+        <Text style={[s.body, { color: pal.textSecondary }]}>{bn ? 'Provider বদলালেও Context, Message ID ও Pending Task অক্ষুণ্ণ থাকে।' : 'Switching provider keeps the context, message ID and pending tasks intact.'}</Text>
       </GlassCard>
       <Status loading={hub.loading && !hub.data} error={hub.data ? null : hub.error} onRetry={hub.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
       {stages.map((st, i) => (
@@ -171,7 +171,7 @@ function MemoryAudit() {
   return (
     <View style={{ gap: 10 }}>
       <GlassCard style={{ gap: 7 }}>
-        <Text style={[s.cardTitle, { color: pal.textPrimary }]}>{bn ? 'যাচাইকৃত মেমোরি (উৎস ও নিশ্চয়তা)' : 'Verified memory (source & confidence)'}</Text>
+        <Text style={[s.cardTitle, { color: pal.textPrimary }]}>{bn ? 'যাচাইকৃত Memory (Source & Confidence)' : 'Verified Memory (Source & Confidence)'}</Text>
         <Status loading={mem.loading && !mem.data} error={mem.data ? null : mem.error} onRetry={mem.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
         {mem.data && entries.length === 0 ? <Text style={[s.body, { color: pal.textMuted }]}>{bn ? 'এখনো কিছু মনে রাখতে বলা হয়নি।' : 'Nothing to remember yet.'}</Text> : null}
         {entries.slice(0, 8).map((m) => (

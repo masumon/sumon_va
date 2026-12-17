@@ -156,6 +156,9 @@ async def abo_order_facts(db: AsyncSession, cfg: dict[str, Any], contact: WaCont
                 cfg=cfg,
             )
             lines.extend(cat_hits)
+            # N2: what the ABO site itself says (address, hours, contact, delivery, its own FAQ) — nothing else is invented.
+            await abo_store_sync.ensure_site_pages(db, text)  # live policy/FAQ pages, only when asked and old
+            lines.extend(abo_store_sync.knowledge_facts(await abo_store_sync.get_cached_store(db), text))
         except Exception:  # noqa: BLE001
             pass
 
@@ -862,6 +865,9 @@ async def _fetch_wa_media_with_vault(db: AsyncSession, media_id: str, *, prefer_
         raise
 
 
+STT_LANGUAGE = "bn"  # Bangla and Sylheti voice notes alike; free Whisper first, Gemini only when it hears nothing
+
+
 async def _whisper_first(db: AsyncSession, cfg: dict[str, Any], data: bytes, mime: str,
                          *, is_family: bool = False) -> str | None:
     """Master Plan §2/§5-step1 (Round 2): Groq Whisper is the FIRST transcription attempt in the real
@@ -872,7 +878,9 @@ async def _whisper_first(db: AsyncSession, cfg: dict[str, Any], data: bytes, mim
     try:
         from app.assistant.master_plan import stt
 
-        text, _engine = await stt.transcribe(db, data, mime, cfg)
+        # N8 measured 2026-12-17 on real Sylheti speech: left to guess, Whisper writes it as an English
+        # translation or in Hindi letters (which then cost a Gemini pass). Told "bn", it writes Bangla script.
+        text, _engine = await stt.transcribe(db, data, mime, cfg, language=STT_LANGUAGE)
         return (text or "").strip() or None
     except Exception as exc:  # noqa: BLE001 — Whisper must never block the flow
         logger.info("whisper-first skipped: %s", type(exc).__name__)
@@ -1536,7 +1544,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                             and (contact.category or "business") in ("business", "customer", "service", "partner", "lead"))
             if _case_person:
                 _kind = support_case.detect(text_in)
-                if _kind and support_case.open_case(contact, _kind, now):
+                if _kind and _kind != "policy" and support_case.open_case(contact, _kind, now):
                     d.tasks = [*(d.tasks or []), {"title": support_case.task_title(_kind, contact.name or "", text_in), "due": None}]
                     d.notify, d.priority = True, min(int(d.priority or 3), 3)
             if support_case.claims_done(d.reply):

@@ -25,6 +25,9 @@
        auto-granted) Android refuses to raise the volume, so a p1 alarm stays quiet — and the
        try/catch around it hides the failure completely. -->
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+  <!-- Owner 2026-12-17: live voice talk inside the app (words appear while he speaks, the mic follows his voice).
+       Used only while the talk screen is open and he has tapped the mic; nothing is recorded or saved. -->
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
   <uses-permission android:name="android.permission.CALL_PHONE" />
   <!-- 2026-12-16 (owner's personal phone, owner decision): "All files access" lets the app read the voice note WhatsApp
        has just saved in its own media folder, so a voice from WhatsApp / WhatsApp Business is turned into text.
@@ -38,6 +41,8 @@
   <queries>
     <!-- every app with an icon: lets the owner pick any chat app to add, without the broad "see all apps" permission -->
     <intent><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent>
+    <!-- the phone's speech service (Android 11+ hides it otherwise): live voice talk -->
+    <intent><action android:name="android.speech.RecognitionService" /></intent>
     <package android:name="com.whatsapp" /><package android:name="com.whatsapp.w4b" /><package android:name="com.facebook.orca" /><package android:name="com.facebook.mlite" />
     <package android:name="com.instagram.android" /><package android:name="org.telegram.messenger" /><package android:name="org.thunderdog.challegram" />
     <package android:name="com.imo.android.imoim" /><package android:name="com.imo.android.imous" /><package android:name="com.viber.voip" />
@@ -50,7 +55,7 @@
     <service
       android:name="expo.modules.vabridge.VaNotificationListener"
       android:exported="true"
-      android:label="সুমনের ভার্চুয়াল সহকারী"
+      android:label="SUMONIX AI"
       android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
       <intent-filter>
         <action android:name="android.service.notification.NotificationListenerService" />
@@ -118,7 +123,7 @@
       <intent-filter><action android:name="android.app.action.DEVICE_ADMIN_ENABLED" /></intent-filter>
     </receiver>
 
-    <receiver android:name="expo.modules.vabridge.VaStatusWidget" android:exported="true" android:label="সুমনের সহকারী স্ট্যাটাস">
+    <receiver android:name="expo.modules.vabridge.VaStatusWidget" android:exported="true" android:label="SUMONIX AI স্ট্যাটাস">
       <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/va_widget_info" />
     </receiver>
@@ -127,7 +132,7 @@
     <service
       android:name="expo.modules.vabridge.VaAutoSendService"
       android:exported="true"
-      android:label="সুমনের সহকারী (অটো-পাঠানো)"
+      android:label="SUMONIX AI (অটো-পাঠানো)"
       android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
       <intent-filter>
         <action android:name="android.accessibilityservice.AccessibilityService" />

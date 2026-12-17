@@ -4,24 +4,23 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { AppText as Text } from '../ui/AppText';
 import { AppIcon } from '../ui/AppIcon';
 import type { IconName } from '../ui/AppKit';
-import { useAppPreferences } from '../app/AppPreferences';
-import { spacing } from '../theme';
+import { useNocturnePalette } from '../ui/nocturne/NocturnePrimitives';
+import { NOCTURNE_RADII } from '../theme/nocturne';
+import { fonts, spacing } from '../theme';
 
-/** The big card at the top of a screen: an icon, a headline, a line of context, and room for chips or numbers. One look for every screen. */
-export function Hero({ icon, eyebrow, title, subtitle, right, children, grad: gradOverride }: { icon?: IconName; eyebrow?: string; title: string; subtitle?: string; right?: ReactNode; children?: ReactNode; grad?: [string, string] }) {
-  const { themeMode, design } = useAppPreferences();
-  // Each design theme has its own gradient; low light uses a warm near-black so nothing glares in a dark room.
-  const grad: [string, string] = gradOverride && themeMode !== 'dim' ? gradOverride : design.heroGrad;
-  const ink = '#FFFFFF';
-  const soft = '#D7ECDD';
+/** The big card at the top of a screen — SUMONIX Nocturne hero bento (emerald glass, square icon tile). */
+export function Hero({ icon, eyebrow, title, subtitle, right, children }: { icon?: IconName; eyebrow?: string; title: string; subtitle?: string; right?: ReactNode; children?: ReactNode; grad?: [string, string] }) {
+  const { dark, pal, ctx } = useNocturnePalette();
+  const e = ctx.emerald;
+  const grad: [string, string] = dark ? [e.cardStart, e.cardEnd] : [pal.glassCardStart, pal.glassCardEnd];
   return (
-    <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.card, { borderRadius: design.radiusHero }, design.heroShadow ?? undefined]}>
+    <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.card, { borderColor: e.border }]}>
       <View style={styles.top}>
-        {icon ? <View style={[styles.icon, { backgroundColor: design.lime }]}><AppIcon name={icon} size={26} color={design.limeInk} /></View> : null}
-        <View style={{ flex: 1 }}>
-          {eyebrow ? <Text style={[styles.eyebrow, { color: design.lime }]}>{eyebrow}</Text> : null}
-          <Text numberOfLines={2} style={[styles.title, { color: ink }]}>{title}</Text>
-          {subtitle ? <Text numberOfLines={3} style={[styles.sub, { color: soft }]}>{subtitle}</Text> : null}
+        {icon ? <View style={[styles.icon, { backgroundColor: e.soft, borderColor: e.border }]}><AppIcon name={icon} size={22} color={e.hi} /></View> : null}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {eyebrow ? <Text style={[styles.eyebrow, { color: e.hi }]}>{eyebrow}</Text> : null}
+          <Text numberOfLines={2} style={[styles.title, { color: pal.textPrimary }]}>{title}</Text>
+          {subtitle ? <Text numberOfLines={3} style={[styles.sub, { color: pal.textSecondary }]}>{subtitle}</Text> : null}
         </View>
         {right ? <View style={{ flexShrink: 0, maxWidth: 96 }}>{right}</View> : null}
       </View>
@@ -32,26 +31,27 @@ export function Hero({ icon, eyebrow, title, subtitle, right, children, grad: gr
 
 /** A number inside a Hero ("12 waiting"). */
 export function HeroStat({ value, label, onPress }: { value: string; label: string; onPress?: () => void }) {
-  const ink = '#FFFFFF';
+  const { pal } = useNocturnePalette();
   const body = (
     <>
-      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.statValue, { color: ink }]}>{value}</Text>
-      <Text numberOfLines={2} style={[styles.statLabel, { color: '#CFE5D8', lineHeight: 17 }]}>{label}</Text>
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.statValue, { color: pal.textPrimary }]}>{value}</Text>
+      <Text numberOfLines={2} style={[styles.statLabel, { color: pal.textMuted }]}>{label}</Text>
     </>
   );
+  const box = [styles.stat, { backgroundColor: pal.glass, borderColor: pal.glassBorder }];
   return onPress
-    ? <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} onPress={onPress} style={({ pressed }) => [styles.stat, { opacity: pressed ? 0.7 : 1, minHeight: 48 }]}>{body}</Pressable>
-    : <View style={styles.stat}>{body}</View>;
+    ? <Pressable accessibilityRole="button" accessibilityLabel={`${label}: ${value}`} onPress={onPress} style={({ pressed }) => [...box, { opacity: pressed ? 0.7 : 1, minHeight: 48 }]}>{body}</Pressable>
+    : <View style={box}>{body}</View>;
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 32, padding: 22, overflow: 'hidden' },
+  card: { borderRadius: NOCTURNE_RADII.hero, borderWidth: 1, padding: 15, overflow: 'hidden' },
   top: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd },
-  icon: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
-  eyebrow: { fontSize: 12.5, fontWeight: '800', marginBottom: 4 },
-  title: { fontSize: 24, lineHeight: 32, fontWeight: '800' },
-  sub: { fontSize: 14.5, lineHeight: 23, marginTop: 5 },
-  stat: { flex: 1, minWidth: 0, backgroundColor: 'rgba(255,255,255,0.1)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)', borderRadius: 20, paddingVertical: 12, paddingHorizontal: 8, alignItems: 'center' },
-  statValue: { fontSize: 24, fontWeight: '800', textAlign: 'center' },
-  statLabel: { fontSize: 12.5, textAlign: 'center' },
+  icon: { width: 44, height: 44, borderRadius: 13, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  eyebrow: { fontSize: 11, lineHeight: 15, fontFamily: fonts.bold, marginBottom: 2 },
+  title: { fontSize: 19, lineHeight: 26, fontFamily: fonts.displayBold },
+  sub: { fontSize: 12.5, lineHeight: 19, marginTop: 4, fontFamily: fonts.regular },
+  stat: { flex: 1, minWidth: 0, borderWidth: 1, borderRadius: 14, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center' },
+  statValue: { fontSize: 20, lineHeight: 26, fontFamily: fonts.displayBold, textAlign: 'center' },
+  statLabel: { fontSize: 11, lineHeight: 15, textAlign: 'center', fontFamily: fonts.medium },
 });

@@ -60,7 +60,7 @@ export function HealthBanner() {
   // title stays one clean line (owner 2026-12-16: icons instead of long words).
   const extra = problems.length - 1;
   return (
-    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 24, ...(design.shadow ?? {}) }]}>
+    <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border, borderRadius: 18, ...(design.shadow ?? {}) }]}>
       <View style={[styles.edge, { backgroundColor: tone }]} />
       <Pressable accessibilityRole="button" accessibilityLabel={`${bn ? first.bn : first.en}. ${bn ? first.whyBn : first.whyEn}${extra > 0 ? (bn ? `. আরও ${bd(extra)}টি` : `. ${extra} more`) : ""}`} onPress={() => router.push('/health' as never)} style={({ pressed }) => [styles.main, pressed && { opacity: 0.7 }]}>
         <View style={[styles.badge, { backgroundColor: tint('26') }]}><AppIcon name={critical ? 'alert-circle-outline' : 'alert-outline'} size={18} color={tone} /></View>

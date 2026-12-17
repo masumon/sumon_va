@@ -197,7 +197,7 @@ export default function ShopAndPaymentsScreen() {
                           {
                             borderColor: colors.border,
                             backgroundColor: colors.surface,
-                            borderRadius: 24,
+                            borderRadius: 18,
                             opacity: pressed ? 0.85 : 1,
                           },
                         ]}
@@ -263,7 +263,7 @@ export default function ShopAndPaymentsScreen() {
                             {
                               borderColor: colors.border,
                               backgroundColor: colors.surface,
-                              borderRadius: 24,
+                              borderRadius: 18,
                             },
                             pressed && { opacity: 0.85 },
                           ]}

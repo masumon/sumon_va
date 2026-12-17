@@ -36,7 +36,7 @@ export default function AboutScreen() {
       <View style={{ alignItems: 'center', gap: 10, paddingTop: 12, paddingHorizontal: 8 }}>
         <BrandMark size={96} showName={false} />
         <Text accessibilityRole="header" style={{ fontSize: 26, lineHeight: 34, fontWeight: '800', color: colors.textPrimary, textAlign: 'center' }}>
-          {bn ? 'সুমন সহকারী' : 'Sumon Assistant'}
+          SUMONIX AI
         </Text>
         <Text style={{ fontSize: 15.5, lineHeight: 24, color: colors.textSecondary, textAlign: 'center', maxWidth: 420 }}>
           {bn

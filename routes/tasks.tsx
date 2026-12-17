@@ -206,7 +206,7 @@ export default function TasksScreen() {
       </GlassCard>
 
       <GlassCard tone="ocean" style={{ gap: 7 }}>
-        <Text style={[s.vaultTitle, { color: '#7DD3FC' }]}>🔒 {bn ? 'সুরক্ষিত ব্যক্তিগত ভল্ট' : 'Protected private vault'}</Text>
+        <Text style={[s.vaultTitle, { color: '#7DD3FC' }]}>🔒 {bn ? 'সুরক্ষিত ব্যক্তিগত ভল্ট (Masked Only)' : 'Protected private vault'}</Text>
         <Text style={[s.meta, { color: pal.textSecondary }]}>{bn ? 'NID, পাসপোর্ট, মামলা/জমি ও আর্থিক তথ্য কখনো অনুমতি ছাড়া প্রকাশ হবে না।' : 'NID, passport, case/land and money details are never shared without your OK.'}</Text>
         {vault.map((v) => (
           <GlassCard key={v.title} style={{ padding: 10, margin: 0 }}>

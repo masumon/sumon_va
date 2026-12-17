@@ -102,3 +102,19 @@ async def test_a_reply_claiming_refund_done_is_held_for_the_owner(Session, alert
         outs = (await s.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.direction == "out"))).scalars().all()
         real_reply = [o for o in outs if "রিফান্ড হয়ে গেছে" in (o.body or "")]
         assert real_reply and all(o.status == "draft" for o in real_reply), [(o.body, o.status) for o in outs]
+
+
+# ── Live-data check 2026-12-17: a question about the rule is not a case; Sylheti requests are ──
+def test_policy_question_opens_no_case():
+    for q in ("রিটার্ন পলিসি কী? জিনিস ফেরত দেওয়া যায়?", "ওয়ারেন্টি আছে নি", "ওয়ারেন্টি আছে কিনা জানাবেন",
+              "কয় দিনের ওয়ারেন্টি", "Is there a warranty?"):
+        assert sc.detect(q) == "policy", q
+    assert "বানাবে না" in sc.guide("policy")
+
+
+def test_own_problem_still_opens_a_case():
+    assert sc.detect("আমার ফোনের ওয়ারেন্টি আছে কি?") == "warranty"
+    assert sc.detect("টাকা ফেরত চাই") == "refund"
+    assert sc.detect("চার্জারটা নষ্ট অই গেছে, বদলাই দিবায় নি") == "exchange"
+    assert sc.detect("ফোনটা কাম করে না") == "complaint"
+    assert sc.detect("my charger is broken, need replacement") == "exchange"

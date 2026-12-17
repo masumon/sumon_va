@@ -179,7 +179,7 @@ export default function ModulesScreen() {
 
       <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginTop: 6 }}>{bn ? 'সব মাধ্যম' : 'All ways'}</Text>
       {activeRows.length ? (
-        <View style={{ backgroundColor: colors.surface, borderRadius: 28, overflow: 'hidden' }}>
+        <View style={{ backgroundColor: colors.surface, borderRadius: 18, overflow: 'hidden' }}>
           {activeRows.map((r, i) => row(r, i === activeRows.length - 1))}
         </View>
       ) : (
@@ -191,7 +191,7 @@ export default function ModulesScreen() {
       {paused.length ? (
         <>
           <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginTop: 6 }}>{bn ? 'বন্ধ আছে' : 'Turned off'}</Text>
-          <View style={{ backgroundColor: colors.surface, borderRadius: 28, overflow: 'hidden' }}>
+          <View style={{ backgroundColor: colors.surface, borderRadius: 18, overflow: 'hidden' }}>
             {paused.map((r, i) => row(r, i === paused.length - 1))}
           </View>
         </>
@@ -201,7 +201,7 @@ export default function ModulesScreen() {
         {off.length ? (
           <>
             <Text style={{ fontSize: 17, fontWeight: '800', color: colors.textPrimary, marginTop: 2 }}>{bn ? 'যুক্ত করা বাকি' : 'Not connected yet'}</Text>
-            <View style={{ backgroundColor: colors.surface, borderRadius: 28, overflow: 'hidden' }}>
+            <View style={{ backgroundColor: colors.surface, borderRadius: 18, overflow: 'hidden' }}>
               {off.map((r, i) => (
                 <Pressable
                   key={r.m.key}

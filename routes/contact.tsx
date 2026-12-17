@@ -24,6 +24,8 @@ import { HistoryImport } from '../src/va/HistoryImport';
 import { ContactMemory, SamePersonBanner } from '../src/va/ContactMemory';
 import { ChatMenuButton } from '../src/va/ChatMenu';
 import { AppIcon } from '../src/ui/AppIcon';
+import { ChipScroll } from '../src/ui/nocturne/NocturnePrimitives';
+import { fonts } from '../src/theme';
 import { categoryMeta, CHANNEL, MESSAGE_STATUS, MODE, PRIORITY, displayName, identLine, initialOf, type PriorityMeta } from '../src/va/labels';
 import {
   autoSendInApp,
@@ -1004,6 +1006,17 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   // Header names the real app ("Facebook", "WhatsApp") — a generic "ফোন অ্যাপ" label gives way
   // to the app the latest incoming message came from (the same name shown under that message).
   const lastInSource = [...(detail.data?.messages ?? [])].reverse().find((m) => m.direction === 'in' && m.source)?.source;
+  // Owner check 2026-12-17: "what the assistant understood" is shown only when it adds something — a summary that is just
+  // the start of the last message again (no AI understanding yet) is hidden instead of repeating the message.
+  const understood = (() => {
+    const t = (c?.need || c?.summary || '').trim();
+    if (!t) return '';
+    const last = [...(detail.data?.messages ?? [])].reverse().find((m) => m.direction === 'in');
+    const flat = (x: string) => x.replace(/[…]+$|\.{3}$/, '').replace(/\s+/g, ' ').trim();
+    const body = flat(last?.body ?? '');
+    const norm = flat(t);
+    return body && norm.length >= 8 && (body.startsWith(norm) || norm.startsWith(body.slice(0, 60))) ? '' : t;
+  })();
   const contactApp = detail.data?.contact ? (detail.data.contact.source_label || (bn ? CHANNEL[detail.data.contact.channel]?.bn : CHANNEL[detail.data.contact.channel]?.en) || detail.data.contact.channel) : '';
   const chatApp = /^(ফোন অ্যাপ|Phone app)$/i.test(contactApp) && lastInSource ? lastInSource : contactApp;
   const pr = c ? (PRIORITY[c.priority] ?? PRIORITY[5]!) : null;
@@ -1219,7 +1232,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
     if (!isAccessibilityEnabled()) {
       // সেটিংস নিজে থেকে খুলে দেওয়া হয় না — মালিক "পাঠান" চেপেছেন, সেটিংসে যেতে চাননি।
       // নিচের তথ্য-পাতার "অ্যাক্সেসিবিলিটি সেটিংস খুলুন" বোতামে চাপলে তবেই খুলবে।
-      showSnackbar(bn ? 'ফোন নিজে পাঠাতে হলে আগে ফোনের সাহায্য সেটিংসে “সুমনের ভার্চুয়াল সহকারী” চালু করুন — নিচের তথ্য-পাতায় বোতাম আছে।' : 'Turn on “Sumon’s Virtual Assistant” in phone help settings first — the button is in the info sheet below.', 'info');
+      showSnackbar(bn ? 'ফোন নিজে পাঠাতে হলে আগে ফোনের সাহায্য সেটিংসে “SUMONIX AI” চালু করুন — নিচের তথ্য-পাতায় বোতাম আছে।' : 'Turn on “SUMONIX AI” in phone help settings first — the button is in the info sheet below.', 'info');
       return;
     }
     const res = autoSendInApp(chatPkg, chatName, msgText.trim());
@@ -1310,7 +1323,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 </View>
                 {fallbacks.includes('auto') && !a11yOn ? (
                   <View style={{ marginTop: 4 }}>
-                    <AppButton variant="secondary" icon="cog-outline" label={bn ? 'এই অ্যাপের নিজে উত্তর পাঠানোর সুইচের পাতা খুলুন' : 'Open this app’s switch page (Accessibility)'} onPress={() => { if (!openAccessibilitySettings()) showSnackbar(bn ? 'সুইচের পাতা খোলা যায়নি — ফোনের সেটিংস → “Accessibility” লেখা জায়গায় গিয়ে “সুমনের সহকারী (অটো-পাঠানো)” চালু করুন' : 'Could not open the switch page — go to Settings → Accessibility and turn on this app', 'danger'); }} />
+                    <AppButton variant="secondary" icon="cog-outline" label={bn ? 'এই অ্যাপের নিজে উত্তর পাঠানোর সুইচের পাতা খুলুন' : 'Open this app’s switch page (Accessibility)'} onPress={() => { if (!openAccessibilitySettings()) showSnackbar(bn ? 'সুইচের পাতা খোলা যায়নি — ফোনের সেটিংস → “Accessibility” লেখা জায়গায় গিয়ে “SUMONIX AI (অটো-পাঠানো)” চালু করুন' : 'Could not open the switch page — go to Settings → Accessibility and turn on this app', 'danger'); }} />
                   </View>
                 ) : null}
               </View>
@@ -1519,7 +1532,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
           </View> : null}
 
           {teachFormOpen ? (
-            <View style={{ padding: 14, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 8 }}>
+            <View style={{ padding: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 8 }}>
               <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textPrimary }}>
                 {bn ? `সহকারীকে ${displayName(c)} সম্পর্কে এক লাইনে শেখান — যেমন: "ও সবসময় বাংলায় উত্তর চায়"।` : `Teach the assistant one line about ${displayName(c)}.`}
               </Text>
@@ -1549,7 +1562,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
           ) : null}
 
           {toolsOpen ? (
-            <View style={{ padding: 14, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 8 }}>
+            <View style={{ padding: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 8 }}>
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 {([
                   ['tpl', bn ? 'তৈরি উত্তর' : 'Ready replies'],
@@ -1680,7 +1693,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
               TextInput (not Field) so its empty height stays one line tall (max ~4 lines);
               Field's textarea min-height is 96px, which was the tall empty box. */}
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 2, backgroundColor: colors.surface, borderRadius: 26, paddingLeft: 16, paddingRight: 4, paddingVertical: 4, shadowColor: colors.primary, shadowOpacity: 0.09, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 2 }}>
+            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 2, backgroundColor: colors.surface, borderRadius: 18, paddingLeft: 16, paddingRight: 4, paddingVertical: 4, shadowColor: colors.primary, shadowOpacity: 0.09, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 2 }}>
               <TextInput
                 value={text}
                 onChangeText={(v) => { setText(v); if (!v.trim()) { setDraftMeta(null); setDraftAvoid([]); setDraftVariant(0); } }}
@@ -1717,7 +1730,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
               style={{
                 width: 52,
                 height: 52,
-                borderRadius: 26,
+                borderRadius: 18,
                 alignItems: 'center',
                 justifyContent: 'center',
                 backgroundColor: colors.primary,
@@ -1754,7 +1767,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
           মালিকের নির্দেশ (2026-12-08): হেডারে শুধু আইকন — খুঁজুন / অ্যাপে খুলুন / তথ্য এখানে,
           নিচের বড় কার্ড-ব্যানার আর নেই। সাবটাইটেলে নামের পুনরাবৃত্তি নেই — শুধু "কখন"। */}
       {c ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 0, paddingHorizontal: 2, paddingVertical: 4, borderRadius: 24, backgroundColor: colors.surface, shadowColor: colors.primary, shadowOpacity: 0.07, shadowRadius: 18, shadowOffset: { width: 0, height: 4 }, elevation: 2 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 0, paddingHorizontal: 2, paddingVertical: 4, borderRadius: 18, backgroundColor: colors.surface, shadowColor: colors.primary, shadowOpacity: 0.07, shadowRadius: 18, shadowOffset: { width: 0, height: 4 }, elevation: 2 }}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={bn ? 'পেছনে যান' : 'Back'}
@@ -1810,7 +1823,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
           />
         </View>
       ) : (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6, paddingVertical: 8, borderRadius: 24, backgroundColor: colors.surface }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6, paddingVertical: 8, borderRadius: 18, backgroundColor: colors.surface }}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={bn ? 'পেছনে যান' : 'Back'}
@@ -1824,22 +1837,46 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
       )}
       <Status loading={detail.loading && !detail.data} error={detail.data ? null : detail.error} onRetry={detail.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
       {/* UX 2026-12-16: "সহকারী যা বুঝেছে" — what this person wants, before reading the whole chat. Tap = details. */}
-      {c && (c.need || c.summary) ? (
+      {c && understood ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={bn ? `সহকারী যা বুঝেছে: ${c.need || c.summary}` : `Understood: ${c.need || c.summary}`}
+          accessibilityLabel={bn ? `সহকারী যা বুঝেছে: ${understood}` : `Understood: ${understood}`}
           onPress={() => setInfoOpen(true)}
           style={({ pressed }) => [{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginTop: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, backgroundColor: colors.primaryTint, borderLeftWidth: 4, borderLeftColor: colors.primary }, pressed && { opacity: 0.8 }]}
         >
           <AppIcon name="lightbulb-on-outline" size={20} color={colors.primary} />
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={{ fontSize: 13, fontWeight: '800', color: colors.primary }}>{bn ? 'সহকারী যা বুঝেছে' : 'What the assistant understood'}</Text>
-            <Text numberOfLines={summaryOpen ? undefined : 2} style={{ fontSize: 15, lineHeight: 22, color: colors.textPrimary }}>{localizeMediaText(c.need || c.summary, bn)}</Text>
+            <Text numberOfLines={summaryOpen ? undefined : 2} style={{ fontSize: 15, lineHeight: 22, color: colors.textPrimary }}>{localizeMediaText(understood, bn)}</Text>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel={summaryOpen ? (bn ? 'ছোট করুন' : 'Show less') : (bn ? 'পুরোটা দেখুন' : 'Show all')} hitSlop={10} onPress={() => setSummaryOpen((v) => !v)}>
             <AppIcon name={summaryOpen ? 'chevron-up' : 'chevron-down'} size={22} color={colors.primary} />
           </Pressable>
         </Pressable>
+      ) : null}
+      {/* SUMONIX HTML: the per-person "কন্ট্রোল মোড" (5 modes) in view, not only in the ⋮ menu. Pause and Owner
+          Taking Over both stop the assistant for this person (server: state "owner", ends by itself after hold_hours). */}
+      {c ? (
+        <View style={{ marginTop: 6, gap: 4 }}>
+          <Text style={{ fontSize: 11, fontFamily: fonts.bold, color: colors.textMuted }}>{bn ? 'এই চ্যাটের কন্ট্রোল মোড' : 'Control mode for this chat'}</Text>
+          <ChipScroll
+            items={[
+              { key: 'auto', label: 'Auto Reply' },
+              { key: 'draft', label: 'Draft Approval' },
+              { key: 'notify', label: 'Notify Only' },
+              { key: 'pause', label: 'Pause' },
+              { key: 'owner', label: 'Owner Taking Over' },
+            ]}
+            value={c.state === 'owner' ? 'owner' : c.mode === 'auto' ? 'auto' : c.mode === 'draft' ? 'draft' : c.mode === 'notify' || c.mode === 'telegram' ? 'notify' : undefined}
+            onChange={(k) => {
+              if (busy) return;
+              const who = displayName(c);
+              if (k === 'pause') void act(() => va.patchContact(c.id, { state: 'owner' }), bn ? `${who}: Pause — এই চ্যাটে স্বয়ংক্রিয় উত্তর বন্ধ।` : `${who}: paused — no automatic replies.`);
+              else if (k === 'owner') void act(() => va.patchContact(c.id, { state: 'owner' }), bn ? 'Owner Taking Over সক্রিয় — AI বাধা দেবে না। নিচে লিখে নিজে উত্তর দিন।' : 'Owner Taking Over on — the AI stays out. Reply below.');
+              else void act(() => va.patchContact(c.id, { mode: k as 'auto' | 'draft' | 'notify', state: 'assistant' }), bn ? `${who}: ${k === 'auto' ? 'Auto Reply' : k === 'draft' ? 'Draft Approval' : 'Notify Only'} চালু হয়েছে।` : 'Mode changed.');
+            }}
+          />
+        </View>
       ) : null}
       {c && pr ? (
         <View style={{ flex: 1 }}>
@@ -2014,7 +2051,7 @@ function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children 
     <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.overlay }} onPress={onClose} accessibilityLabel={bn ? 'বন্ধ' : 'Close'} />
-        <View style={{ position: 'absolute', top: anchor.top, right: anchor.right, width: anchor.width, maxHeight: anchor.maxHeight, borderRadius: 24, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' }}>
+        <View style={{ position: 'absolute', top: anchor.top, right: anchor.right, width: anchor.width, maxHeight: anchor.maxHeight, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border }}>
           <BrandLogo brand={brandFor(c.channel, c.phone)} size={32} />
           <View style={{ flex: 1, minWidth: 0 }}>

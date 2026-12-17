@@ -250,6 +250,8 @@ export default function MasterPlanScreen() {
             </Text>
           </Card>
 
+          {/* Plan §8 (2026-12-17): AI calling stays hidden while its switch is off; shown when on, so it can be switched off. */}
+          {liveCallOn ? (
           <Card icon="phone-outline" title={bn ? 'কলের লাইন' : 'Call setup (Brilliant line)'}>
             <ToggleRow icon="phone-outline" label={bn ? 'সরাসরি কল চালু' : 'Live calls on'} hint={bn ? 'এই সুইচ চালু না থাকলে কোনো কল হবে না — সব তথ্য দেওয়া থাকলেও।' : 'No call happens while this switch is off, even with every detail saved.'} value={liveCallOn} onChange={(v) => void savePatch({ master_plan: { live_call: v } })} />
             <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (কলের লাইন ও সহকারীর সেটিং)' : 'Show more details (call line & assistant setup)'}>
@@ -266,6 +268,7 @@ export default function MasterPlanScreen() {
               </Text>
             </MoreBox>
           </Card>
+          ) : null}
 
           <AppButton
             variant="secondary"

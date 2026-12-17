@@ -11,7 +11,7 @@
     android:id="@+id/va_widget_title"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:text="সুমনের ভার্চুয়াল সহকারী"
+    android:text="SUMONIX AI"
     android:textColor="#6EE7B7"
     android:textSize="14sp"
     android:textStyle="bold" />

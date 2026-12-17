@@ -1,3 +1,4 @@
+import pytest
 """Per-platform settings: who may be auto-answered, hours, alert choice, pausing (no network, no database)."""
 import copy
 from types import SimpleNamespace
@@ -109,3 +110,45 @@ def test_personal_settings_start_from_the_old_shared_block():
     assert pf.settings_for(split, "whatsapp_personal")["enabled"] is True
     assert pf.settings_for(split, "whatsapp_personal")["alerts"] == "off"  # not yet changed: still the shared choice
     assert pf.settings_for(split, "whatsapp")["enabled"] is False
+
+
+@pytest.mark.plan8
+def test_plan8_only_whatsapp_business_starts_on():
+    from app.assistant.channels import platforms as pl
+    on = {k for k in pl.KEYS if pl.settings_for({}, k)["enabled"]}
+    assert on == {"whatsapp"}
+    assert pl.settings_for({"platforms": {"whatsapp": {"enabled": True}}}, "whatsapp_personal")["enabled"] is False
+    assert pl.settings_for({"platforms": {"whatsapp_personal": {"enabled": True}}}, "whatsapp_personal")["enabled"] is True
+    # the owner's own stored choice always wins
+    assert pl.settings_for({"platforms": {"imo": {"enabled": True}}}, "imo")["enabled"] is True
+    assert pl.settings_for({"platforms": {"whatsapp": {"enabled": False}}}, "whatsapp")["enabled"] is False
+
+
+@pytest.mark.plan8
+@pytest.mark.asyncio
+async def test_plan8_pause_applied_once_to_a_stored_config_then_owner_choices_stay():
+    import json
+    from app.assistant import wa_config as wc
+
+    stored = {"platforms": {k: {"enabled": True} for k in ("whatsapp", "whatsapp_personal", "telegram", "sms", "imo")}}
+
+    class Row:
+        value = json.dumps(stored)
+
+    async def fake_row(_db, _key):
+        return Row
+
+    import app.assistant.wa_config as mod
+    orig = mod._row
+    mod._row = fake_row
+    try:
+        cfg = await wc.load_config(None, force=True, scope="app")
+        en = {k: cfg["platforms"][k]["enabled"] for k in ("whatsapp", "whatsapp_personal", "telegram", "sms", "imo")}
+        assert en == {"whatsapp": True, "whatsapp_personal": False, "telegram": False, "sms": False, "imo": False}
+        assert cfg[wc.PLAN8_MARK] is True
+        # after the marker is saved, the owner's own "on" stays on
+        Row.value = json.dumps({**stored, wc.PLAN8_MARK: True})
+        cfg2 = await wc.load_config(None, force=True, scope="app")
+        assert cfg2["platforms"]["telegram"]["enabled"] is True
+    finally:
+        mod._row = orig

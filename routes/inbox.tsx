@@ -19,19 +19,20 @@ import { num } from '../src/va/bd';
 const openContact = (c: Contact) => router.push({ pathname: '/contact', params: { id: c.id } } as never);
 
 const VIEWS: { key: InboxView; bn: string; en: string }[] = [
+  // SUMONIX HTML order first: সব • ব্যক্তিগত • পরিবার • ABO বিজনেস • ঝুঁকি/স্প্যাম — then the working lists.
+  { key: 'all', bn: 'সব', en: 'All' },
+  { key: 'personal', bn: 'ব্যক্তিগত', en: 'Personal' },
+  { key: 'family', bn: 'পরিবার', en: 'Family' },
+  { key: 'business', bn: 'ABO বিজনেস', en: 'Business' },
+  { key: 'spam', bn: 'ঝুঁকি/স্প্যাম', en: 'Spam' },
   { key: 'waiting', bn: 'উত্তর বাকি', en: 'Waiting' },
   { key: 'urgent', bn: 'জরুরি', en: 'Urgent' },
   { key: 'held', bn: 'আটকে থাকা', en: 'Held' },
   { key: 'drafts', bn: 'খসড়া রেডি', en: 'Drafts ready' },
   { key: 'vip', bn: 'গুরুত্বপূর্ণ', en: 'Important' },
-  { key: 'family', bn: 'পরিবার', en: 'Family' },
-  { key: 'business', bn: 'ব্যবসায়িক', en: 'Business' },
-  { key: 'personal', bn: 'ব্যক্তিগত', en: 'Personal' },
   { key: 'social', bn: 'সামাজিক', en: 'Social' },
   { key: 'failed', bn: 'পাঠানো যায়নি', en: 'Failed' },
-  { key: 'spam', bn: 'স্প্যাম', en: 'Spam' },
   { key: 'done', bn: 'শেষ হয়েছে', en: 'Done' },
-  { key: 'all', bn: 'সব', en: 'All' },
 ];
 
 

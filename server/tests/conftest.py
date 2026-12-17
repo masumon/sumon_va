@@ -10,3 +10,22 @@ os.environ["SENTRY_DSN"] = ""
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("SECRET_KEY", "test-secret-key-not-for-production")
 os.environ["RESEND_API_KEY"] = ""
+
+
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _all_platforms_on_baseline(request, monkeypatch):
+    """Most tests exercise a channel's behaviour (SMS, Telegram, imo…) and assume it is switched on.
+    The real factory default since plan §8 (2026-12-17) is "only WhatsApp Business on"; tests marked
+    `plan8` run with that real default instead."""
+    if request.node.get_closest_marker("plan8"):
+        yield
+        return
+    from app.assistant import wa_config as wc
+    from app.assistant.channels import platforms
+
+    monkeypatch.setattr(platforms, "ON_BY_DEFAULT", (*platforms.KEYS, "other"))
+    monkeypatch.setitem(wc.DEFAULT_CONFIG, "platforms", platforms.default_block())
+    yield

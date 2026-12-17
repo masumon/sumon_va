@@ -170,7 +170,7 @@ export type StatusDef = { key: string; label: string; say: string; say_en?: stri
 export type ScheduleBlock = { days: number[]; from: string; to: string; status: string };
 export type SavedPlace = { key: string; label: string; say: string; lat: number; lng: number; radius_m: number };
 export type AssistantConfig = {
-  enabled: boolean; mode: 'auto' | 'shadow'; assistant_name: string; owner_name: string; reply_by: string;
+  enabled: boolean; mode: 'auto' | 'shadow'; assistant_name: string; assistant_given_name?: string; owner_name: string; reply_by: string;
   status: { key: string; until: string | null; custom: string; source?: string }; statuses: StatusDef[];
   schedule?: ScheduleBlock[]; places?: SavedPlace[]; status_now?: { key: string; source?: string; label?: string };
   categories: Record<Category, { auto?: boolean; silent?: boolean }>;

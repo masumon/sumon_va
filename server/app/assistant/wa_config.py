@@ -98,11 +98,14 @@ _EN = {
 }
 
 from app.assistant.channels import platforms  # noqa: E402  (defaults for the per-platform settings)
+PLAN8_MARK = "plan8_platforms_v1"  # set once the §8 "only WhatsApp Business on" pause has been applied
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "enabled": False,              # master switch — nothing happens while off
     "mode": "shadow",              # shadow = only prepare drafts | auto = send the allowed replies
     "assistant_name": "সুমন ভাইয়ের ভার্চুয়াল সহকারী",
+    "assistant_given_name": "",    # owner 2026-12-17: an optional own name ("রিয়া") → "রিয়া, সুমন ভাইয়ের ভার্চুয়াল সহকারী"
+    "assistant_given_name_en": "",
     "owner_name": "সুমন ভাই",
     "status": {"key": "free", "until": None, "custom": "", "set_at": ""},  # set_at: stamped by save_config
     "statuses": STATUSES,
@@ -557,7 +560,7 @@ def fill_owner_placeholders(text: str, cfg: dict[str, Any], *, en: bool = False)
     out = fill(
         text or "",
         owner=owner,
-        assistant=str((cfg.get("assistant_name_en") if en else "") or cfg.get("assistant_name") or "").strip(),
+        assistant=assistant_identity(cfg, en=en),
         reply_by=str((cfg.get("reply_by_en") if en else "") or cfg.get("reply_by") or "").strip(),
         name="",
     )
@@ -606,6 +609,15 @@ async def load_config(db: AsyncSession, force: bool = False, scope: str | None =
     stored_plats = stored.get("platforms") if isinstance(stored, dict) else None
     if isinstance(stored_plats, dict) and "whatsapp" in stored_plats and "whatsapp_personal" not in stored_plats:
         cfg["platforms"]["whatsapp_personal"] = copy.deepcopy(cfg["platforms"]["whatsapp"])
+    # Plan §8, owner's decision 2026-12-17 ("শুধু WhatsApp Business… বাকি সব বন্ধ থাকবে"): applied ONCE to a
+    # stored config. Every built-in platform except WhatsApp Business is paused (chats still reach the inbox);
+    # the marker is saved with the next save, after which the owner's own switches are never touched again.
+    # His Telegram bot (login/alerts/commands), payment-SMS forwarding and his own added apps are not affected.
+    if not (isinstance(stored, dict) and stored.get(PLAN8_MARK)):
+        for key in platforms.KEYS:
+            if key not in platforms.ON_BY_DEFAULT and isinstance(cfg["platforms"].get(key), dict):
+                cfg["platforms"][key]["enabled"] = False
+        cfg[PLAN8_MARK] = True
     # Multi-select roles: a stored pick is pruned to roles that still exist and
     # active_role re-synced to the first pick. Legacy configs (no active_roles
     # key) are left untouched — they keep meaning the single active_role.
@@ -858,3 +870,15 @@ def masked(data: dict[str, str]) -> dict[str, dict[str, Any]]:
         v = data.get(k, "")
         out[k] = {"set": bool(v), "preview": (v if k in PLAIN_FIELDS else (("••••" + v[-4:]) if v else ""))}
     return out
+
+
+def assistant_identity(cfg: dict[str, Any], en: bool = False) -> str:
+    """How the assistant introduces itself (owner 2026-12-17): "your virtual assistant", professionally,
+    with the own name the owner gave it when there is one — e.g. "রিয়া, সুমন ভাইয়ের ভার্চুয়াল সহকারী"."""
+    role = str((cfg.get("assistant_name_en") if en else "") or cfg.get("assistant_name") or "").strip()
+    if not role:
+        role = "Sumon's virtual assistant" if en else "সুমন ভাইয়ের ভার্চুয়াল সহকারী"
+    given = str((cfg.get("assistant_given_name_en") if en else "") or cfg.get("assistant_given_name") or "").strip()[:40]
+    if not given or given.lower() in role.lower():
+        return role
+    return f"{given}, {role}"

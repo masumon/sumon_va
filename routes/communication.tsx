@@ -132,7 +132,7 @@ export default function CommunicationHubScreen() {
               </View>
             )}
             <View style={{ marginTop: 10, gap: 8 }}>
-              <AppButton variant="secondary" icon="phone-settings-outline" label={bn ? 'কলের সেটিংস' : 'Call settings'} onPress={() => router.push('/master-plan' as never)} />
+              <AppButton variant="secondary" icon="phone-settings-outline" label={bn ? 'সব ব্যবস্থা' : 'Everything'} onPress={() => router.push('/master-plan' as never)} />
             </View>
           </Card>
         </>

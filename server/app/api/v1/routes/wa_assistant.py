@@ -35,6 +35,7 @@ from app.assistant import wa_flow as flow
 from app.assistant import wa_send
 from app.assistant.channels import alerts as alerts_mod
 from app.assistant.channels import wake
+from app.assistant.channels import platforms
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.device_auth import owner_or_device
@@ -377,17 +378,20 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
     cfg = await wcfg.load_config(db)
     now = _now()
     # three queries (one per table) instead of eight: conditional counts
-    waiting_c = (WaContact.unread > 0) & (WaContact.state != "done") & WaContact.category.is_distinct_from("spam") & (WaContact.is_blocked == False)  # noqa: E712 — blocked people never count as waiting
+    waiting_c = (WaContact.unread > 0) & (WaContact.state != "done") & WaContact.category.is_distinct_from("spam") & (WaContact.is_blocked == False) \
+        & platforms.visible_condition(cfg, WaContact)  # noqa: E712 — blocked people and paused platforms never count as waiting
     waiting, urgent = (await db.execute(select(
         func.count().filter(waiting_c), func.count().filter(waiting_c & WaContact.priority.in_((1, 2, 4)))).select_from(WaContact))).one()
+    # the same chats the inbox lists: a paused platform's old drafts are not counted where they cannot be opened
+    shown_ids = select(WaContact.id).where(platforms.visible_condition(cfg, WaContact))
     drafts, queued, failed = (await db.execute(select(
         func.count().filter(WaMessage.status == "draft"), func.count().filter(WaMessage.status == "queued"),
         func.count().filter((WaMessage.status == "failed") & (WaMessage.created_at >= now - timedelta(days=1)))).select_from(WaMessage)
-        .where(WaMessage.status.in_(("draft", "queued", "failed"))))).one()
+        .where(WaMessage.status.in_(("draft", "queued", "failed")), WaMessage.contact_id.in_(shown_ids)))).one()
     tasks_open, tasks_late = (await db.execute(select(
         func.count(), func.count().filter(WaTask.due_at.isnot(None) & (WaTask.due_at < now))).select_from(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned"))).one()  # noqa: E712
     closing = (await db.execute(select(WaContact).where(
-        WaContact.unread > 0, WaContact.state != "done", WaContact.last_inbound_at != None,  # noqa: E711
+        platforms.visible_condition(cfg, WaContact), WaContact.unread > 0, WaContact.state != "done", WaContact.last_inbound_at != None,  # noqa: E711
         WaContact.last_inbound_at < now - timedelta(hours=20), WaContact.last_inbound_at > now - timedelta(hours=24)).limit(10))).scalars().all()
     creds = await wcfg.get_secrets(db)
     # sent today (Dhaka day), AI status, and why drafts are held — counts and
@@ -400,7 +404,7 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
     # old LIMIT 200 silently dropped reasons past 200, so the breakdown never
     # matched the count the app showed next to it.
     for (meta,) in (await db.execute(select(WaMessage.meta).where(
-            WaMessage.direction == "out", WaMessage.status == "draft"))).all():
+            WaMessage.direction == "out", WaMessage.status == "draft", WaMessage.contact_id.in_(shown_ids)))).all():
         reason = str((meta or {}).get("held_reason") or (meta or {}).get("rule") or "").strip()
         held_reasons[reason or "কারণ লেখা নেই"] = held_reasons.get(reason or "কারণ লেখা নেই", 0) + 1
     ai_cfg = cfg.get("ai") or {}
@@ -453,7 +457,9 @@ async def pending_work(db: AsyncSession = Depends(get_db), _a: str = Depends(own
     and never listed as open. Read-only: nothing is confirmed or closed here."""
     now = _now()
     day_ago = now - timedelta(days=1)
-    waiting_c = (WaContact.unread > 0) & (WaContact.state != "done") & WaContact.category.is_distinct_from("spam")
+    cfg = await wcfg.load_config(db)
+    waiting_c = (WaContact.unread > 0) & (WaContact.state != "done") & WaContact.category.is_distinct_from("spam") \
+        & platforms.visible_condition(cfg, WaContact)  # a paused platform's chats are kept but not shown (plan §8)
     waiting, urgent = (await db.execute(select(
         func.count().filter(waiting_c), func.count().filter(waiting_c & WaContact.priority.in_((1, 2, 4)))).select_from(WaContact))).one()
     waiting_rows = (await db.execute(select(WaContact).where(waiting_c).order_by(WaContact.priority, WaContact.last_message_at.desc().nullslast()).limit(30))).scalars().all()
@@ -559,6 +565,8 @@ async def contacts(view: str = Query("all", max_length=20), q: str = Query("", m
     draft_body_sub = select(WaMessage.body).where(WaMessage.contact_id == WaContact.id, WaMessage.direction == "out", WaMessage.status == "draft") \
         .order_by(WaMessage.created_at.desc()).limit(1).scalar_subquery()
     stmt = select(WaContact, preview, draft_id_sub, draft_body_sub)
+    # Plan §8 (owner 2026-12-17): only switched-on platforms appear; a paused one's chats stay saved and come back when switched on
+    stmt = stmt.where(platforms.visible_condition(await wcfg.load_config(db), WaContact))
     if view not in ("spam", "blocked"):
         stmt = stmt.where(WaContact.category.is_distinct_from("spam"))  # spam lives only in its own folder
     if view == "urgent":
@@ -1327,7 +1335,8 @@ async def follow_up(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_
     tasks_done = (await db.execute(select(func.count()).select_from(WaTask).where(WaTask.is_done == True))).scalar_one()  # noqa: E712
     tasks_proposed = (await db.execute(select(func.count()).select_from(WaTask).where(
         WaTask.is_done == False, WaTask.source == "proposed"))).scalar_one()  # noqa: E712
-    waiting_c = (WaContact.unread > 0) & (WaContact.state != "done") & WaContact.category.is_distinct_from("spam")
+    waiting_c = (WaContact.unread > 0) & (WaContact.state != "done") & WaContact.category.is_distinct_from("spam") \
+        & platforms.visible_condition(cfg, WaContact)
     waiting, urgent = (await db.execute(select(
         func.count().filter(waiting_c), func.count().filter(waiting_c & WaContact.priority.in_((1, 2, 4)))).select_from(WaContact))).one()
     nxt = (await db.execute(select(WaTask).where(WaTask.is_done == False).order_by(  # noqa: E712
@@ -1824,7 +1833,7 @@ async def analyze_media(body: AnalyzeMediaIn, db: AsyncSession = Depends(get_db)
         try:
             from app.assistant.master_plan import stt as mp_stt
 
-            stt_text, stt_engine = await mp_stt.transcribe(db, raw, mime)
+            stt_text, stt_engine = await mp_stt.transcribe(db, raw, mime, language="bn")
         except Exception:  # noqa: BLE001 — STT is an upgrade, never a blocker
             stt_text, stt_engine = (None, "")
     elif is_video:
@@ -1853,7 +1862,7 @@ async def analyze_media(body: AnalyzeMediaIn, db: AsyncSession = Depends(get_db)
                     if out_a.exists() and out_a.stat().st_size > 256:
                         from app.assistant.master_plan import stt as mp_stt
 
-                        stt_text, stt_engine = await mp_stt.transcribe(db, out_a.read_bytes(), "audio/mpeg")
+                        stt_text, stt_engine = await mp_stt.transcribe(db, out_a.read_bytes(), "audio/mpeg", language="bn")
                     if out_f.exists() and out_f.stat().st_size > 256:
                         video_frame = out_f.read_bytes()
             except Exception:  # noqa: BLE001
