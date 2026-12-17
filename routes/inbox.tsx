@@ -6,8 +6,10 @@ import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKit } from '../src/ui/AppKit';
 import { fonts, layout } from '../src/theme';
-import { ChipScroll, GlassCard, NocturneButton, NocturneIconButton, useNocturnePalette } from '../src/ui/nocturne/NocturnePrimitives';
+import { ChipScroll, useNocturnePalette } from '../src/ui/nocturne/NocturnePrimitives';
+import { Pill, Section, ToolTile } from '../src/va/chat/ChatKit';
 import { NocturneIcon } from '../src/ui/nocturne/NocturneIcons';
+import { AppIcon } from '../src/ui/AppIcon';
 import { va, type Contact, type View as InboxView } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
@@ -19,30 +21,30 @@ import { num } from '../src/va/bd';
 const openContact = (c: Contact) => router.push({ pathname: '/contact', params: { id: c.id } } as never);
 
 const VIEWS: { key: InboxView; bn: string; en: string }[] = [
-  // SUMONIX HTML order first: সব • ব্যক্তিগত • পরিবার • ABO বিজনেস • ঝুঁকি/স্প্যাম — then the working lists.
-  { key: 'all', bn: 'সব', en: 'All' },
-  { key: 'personal', bn: 'ব্যক্তিগত', en: 'Personal' },
-  { key: 'family', bn: 'পরিবার', en: 'Family' },
-  { key: 'business', bn: 'ABO বিজনেস', en: 'Business' },
-  { key: 'spam', bn: 'ঝুঁকি/স্প্যাম', en: 'Spam' },
+  // Owner 2026-12-18: the lists he works from first, then the groups, then the rest — plain words only.
   { key: 'waiting', bn: 'উত্তর বাকি', en: 'Waiting' },
   { key: 'urgent', bn: 'জরুরি', en: 'Urgent' },
+  { key: 'drafts', bn: 'উত্তর তৈরি', en: 'Replies ready' },
+  { key: 'all', bn: 'সব', en: 'All' },
+  { key: 'family', bn: 'পরিবার', en: 'Family' },
+  { key: 'business', bn: 'ব্যবসা', en: 'Business' },
+  { key: 'personal', bn: 'ব্যক্তিগত', en: 'Personal' },
+  { key: 'vip', bn: 'গুরুত্বপূর্ণ মানুষ', en: 'Important people' },
   { key: 'held', bn: 'আটকে থাকা', en: 'Held' },
-  { key: 'drafts', bn: 'খসড়া রেডি', en: 'Drafts ready' },
-  { key: 'vip', bn: 'গুরুত্বপূর্ণ', en: 'Important' },
-  { key: 'social', bn: 'সামাজিক', en: 'Social' },
   { key: 'failed', bn: 'পাঠানো যায়নি', en: 'Failed' },
+  { key: 'social', bn: 'সামাজিক', en: 'Social' },
+  { key: 'spam', bn: 'অদরকারি', en: 'Spam' },
   { key: 'done', bn: 'শেষ হয়েছে', en: 'Done' },
 ];
 
 
 const VIEW_HINT: Partial<Record<InboxView, { bn: string; en: string }>> = {
-  waiting: { bn: 'যাদের এখনো উত্তর দেওয়া হয়নি। খসড়া থাকলে পাশের ➤ চাপলেই চলে যায়।', en: 'People waiting for a reply. Tap Send draft if a draft is ready.' },
+  waiting: { bn: 'যাদের এখনো উত্তর দেওয়া হয়নি। উত্তর তৈরি থাকলে সবুজ ➤ চাপলেই চলে যায়।', en: 'People waiting for a reply. Tap the green send if a reply is ready.' },
   urgent: { bn: 'জরুরি ও গুরুত্বপূর্ণ বার্তা—আগে এগুলো দেখুন।', en: 'Urgent messages: look at these first.' },
   held: { bn: 'আটকে থাকা জরুরি জানান—এগুলোর এখনো উত্তর হয়নি। কম জরুরিগুলো এখন অ্যালার্ম দেয়নি, সকালের সারাংশে একসঙ্গে জানাবে। উত্তর দিলে বা শেষ করলে এখান থেকে যাবে।', en: 'Waiting urgent messages — still waiting for a reply. Less urgent ones get no alarm now and are told together in the morning summary. Answering or marking done removes them.' },
-  drafts: { bn: 'সহকারী উত্তর লিখে রেখেছে। তালিকা থেকেই ➤ চেপে পাঠান, ✕ চেপে বাদ দিন, বা ভেতরে ঢুকে বদলান।', en: 'Assistant prepared a reply. Tap Send draft right from the list or open to edit.' },
+  drafts: { bn: 'সহকারী উত্তর লিখে রেখেছে। তালিকা থেকেই ➤ চেপে পাঠান, ✕ চেপে বাদ দিন, বা ভেতরে ঢুকে বদলান।', en: 'The assistant prepared a reply. Send it from the list or open to edit.' },
   failed: { bn: 'এই উত্তরগুলো যায়নি। নাম চাপুন, বিকল্প উপায়ে (অ্যাপে/SMS) আবার পাঠান।', en: 'These did not go out. Open to retry via app or SMS.' },
-  all: { bn: 'সব মাধ্যমের সবাই, নতুন ও জরুরি বার্তা আগে।', en: 'Everyone across all ways, newest first.' },
+  all: { bn: 'সবাই — নতুন ও জরুরি বার্তা আগে।', en: 'Everyone — newest and urgent first.' },
 };
 
 /** The list's first two rows are the small intro and the sticky search+filter
@@ -54,7 +56,7 @@ const RowSeparator = ({ leadingItem }: { leadingItem: Row }) => (leadingItem.kin
 
 export default function InboxScreen() {
   const { bn } = useKit();
-  const { pal, ctx } = useNocturnePalette();
+  const { dark, pal, ctx } = useNocturnePalette();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ view?: string }>();
   const fromLink = VIEWS.find((v) => v.key === params.view)?.key as InboxView | undefined;
@@ -137,49 +139,68 @@ export default function InboxScreen() {
   useEffect(() => { pageRef.current = page; reloadRef.current = list.reload; });
   const rowChanged = useCallback(() => { if (pageRef.current === 1) void reloadRef.current(); else setPage(1); }, []);
 
+  const viewMeta = VIEWS.find((v) => v.key === view) ?? VIEWS[0]!;
   const intro = (
-    <View style={{ gap: 9, paddingBottom: 2 }}>
-      {/* HTML: card-emerald connector strip */}
-      <GlassCard tone="emerald" style={{ paddingVertical: 10, paddingHorizontal: 12, gap: 3 }}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-          <Text style={{ fontSize: 12, fontFamily: fonts.bold, color: ctx.emerald.hi, flexShrink: 1 }}>
-            {bn ? '● WhatsApp Business যুক্ত আছে' : '● WhatsApp Business connected'}
+    <View style={{ gap: 10, paddingBottom: 2 }}>
+      {/* শিরোনাম + কয়জন */}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingTop: 2 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={{ fontSize: 24, lineHeight: 32, fontFamily: fonts.displayBold, color: pal.textPrimary }}>{bn ? 'ইনবক্স' : 'Inbox'}</Text>
+          <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 19, fontFamily: fonts.medium, color: pal.textMuted }}>
+            {bn ? `${viewMeta.bn} · ${num(total, true)} জন` : `${viewMeta.en} · ${total}`}
           </Text>
-          <NocturneButton size="sm" variant="secondary" label={bn ? 'কী কী পারে' : 'What it can do'} onPress={() => router.push('/ai-audit' as never)} />
         </View>
-        <Text style={{ fontSize: 11, lineHeight: 16, fontFamily: fonts.medium, color: pal.textSecondary }}>
-          {bn ? 'একই WhatsApp নম্বরে App + AI সহাবস্থান • WhatsApp Call ও Voice Note আলাদা।' : 'App + AI on the same WhatsApp number • Calls and voice notes kept apart.'}
-        </Text>
-      </GlassCard>
-      {/* Three round icon tools — organise, send all drafts, select */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Text style={{ flex: 1, fontSize: 15, lineHeight: 21, fontFamily: fonts.displayBold, color: pal.textPrimary }}>
-          {bn ? `${num(total, true)} জন · ${(VIEWS.find((v) => v.key === view) ?? VIEWS[0]!).bn}` : `${total} · ${(VIEWS.find((v) => v.key === view) ?? VIEWS[0]!).en}`}
-        </Text>
-        <NocturneIconButton icon="ai" accessibilityLabel={bn ? 'সহকারী দিয়ে সব বার্তা সাজান' : 'Organize all messages'} onPress={() => { if (!bulkBusy) void runBulk('auto_organize'); }} />
-        <NocturneIconButton icon="send" accessibilityLabel={bn ? 'সব তৈরি খসড়া একসঙ্গে পাঠান' : 'Send all ready drafts'} onPress={() => { if (!bulkBusy) void runBulk('approve_all_drafts'); }} />
-        <NocturneIconButton icon={selectMode ? 'close' : 'check'} accessibilityLabel={selectMode ? (bn ? 'বাছাই শেষ করুন' : 'Stop selecting') : (bn ? 'একাধিক বার্তা বেছে একসঙ্গে কাজ করুন' : 'Select several')} onPress={() => { setSelectMode((v) => !v); setSelectedIds([]); }} />
       </View>
+      {/* সংযোগের এক লাইন — চাপলে সংযোগের পাতা */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={bn ? 'WhatsApp Business যুক্ত আছে — সংযোগ দেখুন' : 'WhatsApp Business connected — see connection'}
+        onPress={() => router.push('/channels' as never)}
+        style={({ pressed }) => [pressed && { opacity: 0.85 }]}
+      >
+        <Section tone="emerald" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9 }}>
+          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: ctx.emerald.base }} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, fontFamily: fonts.bold, color: dark ? ctx.emerald.hi : '#047857' }}>{bn ? 'WhatsApp Business যুক্ত আছে' : 'WhatsApp Business connected'}</Text>
+            <Text numberOfLines={2} style={{ fontSize: 11.5, lineHeight: 17, fontFamily: fonts.medium, color: pal.textSecondary }}>{bn ? 'আপনার ব্যবসার নম্বরের বার্তা এখানে আসে। কল ও ভয়েস কল আলাদা থাকে।' : 'Messages to your business number arrive here. Calls stay separate.'}</Text>
+          </View>
+          <AppIcon name="chevron-right" size={20} color={pal.textMuted} />
+        </Section>
+      </Pressable>
+      {/* তিনটা কাজ — প্রতিটার নিচে নাম লেখা */}
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        <ToolTile icon="auto-fix" label={bn ? 'সাজিয়ে দিন' : 'Organize'} disabled={bulkBusy} accessibilityLabel={bn ? 'সহকারী সব বার্তা সাজাবে ও উত্তর লিখে রাখবে' : 'Organize all messages'} onPress={() => { if (!bulkBusy) void runBulk('auto_organize'); }} />
+        <ToolTile icon="send-check-outline" label={bn ? 'সব উত্তর পাঠান' : 'Send all'} disabled={bulkBusy} accessibilityLabel={bn ? 'তৈরি থাকা সব উত্তর একসঙ্গে পাঠান' : 'Send all ready replies'} onPress={() => { if (!bulkBusy) void runBulk('approve_all_drafts'); }} />
+        <ToolTile icon={selectMode ? 'close' : 'checkbox-multiple-marked-outline'} label={selectMode ? (bn ? 'বাছাই বন্ধ' : 'Stop') : (bn ? 'বেছে নিন' : 'Select')} active={selectMode} accessibilityLabel={selectMode ? (bn ? 'বাছাই শেষ করুন' : 'Stop selecting') : (bn ? 'কয়েকজনকে বেছে একসঙ্গে কাজ করুন' : 'Select several')} onPress={() => { setSelectMode((v) => !v); setSelectedIds([]); }} />
+        <ToolTile icon="forum-outline" label={bn ? 'সব কথোপকথন' : 'All chats'} accessibilityLabel={bn ? 'সব কথোপকথন ও কল দেখুন' : 'See all conversations and calls'} onPress={() => router.push('/communication' as never)} />
+      </View>
+      {selectMode ? (
+        <Section style={{ gap: 8, paddingVertical: 10 }}>
+          <Text style={{ fontSize: 12.5, lineHeight: 18, fontFamily: fonts.semibold, color: pal.textSecondary }}>
+            {selectedIds.length > 0 ? (bn ? `${num(selectedIds.length, true)} জন বাছাই করা হয়েছে` : `${selectedIds.length} selected`) : (bn ? 'নামের ওপর চাপ দিয়ে বেছে নিন।' : 'Tap people to select them.')}
+          </Text>
+          {selectedIds.length > 0 ? (
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pill flex tone="primary" icon="check" disabled={bulkBusy} label={bn ? 'কাজ শেষ' : 'Done'} onPress={() => void runBulk('mark_done')} />
+              <Pill flex tone="danger" icon="delete-outline" disabled={bulkBusy} label={bn ? 'মুছুন' : 'Delete'} onPress={() => setAskBulkDelete(true)} />
+            </View>
+          ) : null}
+        </Section>
+      ) : null}
       {VIEW_HINT[view] ? (
-        <Text style={{ fontSize: 11.5, lineHeight: 17, fontFamily: fonts.medium, color: pal.textMuted }}>
+        <Text style={{ fontSize: 12, lineHeight: 18, fontFamily: fonts.medium, color: pal.textMuted }}>
           {bn ? VIEW_HINT[view]!.bn : VIEW_HINT[view]!.en}
         </Text>
       ) : null}
-      {selectMode && selectedIds.length > 0 ? (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <NocturneButton style={{ flex: 1 }} size="sm" variant="primary" disabled={bulkBusy} label={bn ? `✓ কাজ শেষ (${num(selectedIds.length, true)})` : `Done (${selectedIds.length})`} onPress={() => void runBulk('mark_done')} />
-          <NocturneButton style={{ flex: 1 }} size="sm" variant="danger" disabled={bulkBusy} label={bn ? `মুছুন (${num(selectedIds.length, true)})` : `Delete (${selectedIds.length})`} onPress={() => setAskBulkDelete(true)} />
-        </View>
-      ) : null}
       {view === 'spam' ? (
-        <GlassCard tone="danger" style={{ gap: 8 }}>
-          <Text style={{ fontSize: 12, lineHeight: 18, fontFamily: fonts.medium, color: pal.textSecondary }}>
+        <Section tone="danger" style={{ gap: 8 }}>
+          <Text style={{ fontSize: 12.5, lineHeight: 19, fontFamily: fonts.medium, color: pal.textSecondary }}>
             {bn
-              ? 'অপারেটর ও দোকানের অফার এখানে ৩ দিন থাকে, তারপর নিজে মুছে যায়। ভুল করে কেউ এলে তার পাতায় “ইনি কেমন মানুষ?” বদলে দিন।'
+              ? 'অপারেটর ও দোকানের অফার এখানে ৩ দিন থাকে, তারপর নিজে মুছে যায়। ভুল করে কেউ এলে তার মেনুতে “কোন ভাগের মানুষ” বদলে দিন।'
               : 'Operator and shop offers stay here 3 days, then delete themselves.'}
           </Text>
-          <NocturneButton size="sm" variant="danger" disabled={items.length === 0} label={bn ? 'সব স্প্যাম এখনই মুছুন' : 'Delete all spam now'} onPress={() => setAskClear(true)} />
-        </GlassCard>
+          <Pill tone="danger" icon="delete-sweep-outline" disabled={items.length === 0} label={bn ? 'সব অদরকারি এখনই মুছুন' : 'Delete all spam now'} onPress={() => setAskClear(true)} />
+        </Section>
       ) : null}
       <Status
         loading={list.loading && shown.length === 0}
@@ -189,7 +210,7 @@ export default function InboxScreen() {
         empty={!list.loading && !list.error && shown.length === 0}
         emptyTitle={bn ? 'এখানে কেউ নেই ✓' : 'Nobody here ✓'}
         emptyHint={view === 'held'
-          ? (bn ? 'কোনো জরুরি জানান আটকে নেই — হয় উত্তর দেওয়া হয়েছে, নয়তো শেষ করা হয়েছে।' : 'No urgent message is waiting — they were answered or marked done.')
+          ? (bn ? 'কোনো জরুরি বার্তা আটকে নেই — হয় উত্তর দেওয়া হয়েছে, নয়তো শেষ করা হয়েছে।' : 'No urgent message is waiting — they were answered or marked done.')
           : (bn ? 'নতুন বার্তা এলে এখানে দেখা যাবে।' : 'New messages will appear here.')}
       />
     </View>
@@ -256,8 +277,8 @@ export default function InboxScreen() {
       />
       <AppConfirmDialog
         visible={askClear}
-        title={bn ? 'সব স্প্যাম মুছবেন?' : 'Delete all spam?'}
-        description={bn ? 'স্প্যাম ফোল্ডারের সব বার্তা মুছে যাবে। পরিবার ও গুরুত্বপূর্ণ মানুষ কখনো মোছা হয় না।' : 'Every message in the spam folder is deleted.'}
+        title={bn ? 'সব অদরকারি বার্তা মুছবেন?' : 'Delete all spam?'}
+        description={bn ? 'অদরকারি ভাগের সব বার্তা মুছে যাবে। পরিবার ও গুরুত্বপূর্ণ মানুষ কখনো মোছা হয় না।' : 'Every message in the spam folder is deleted.'}
         confirmLabel={bn ? 'মুছুন' : 'Delete'}
         cancelLabel={bn ? 'না' : 'No'}
         danger
@@ -294,7 +315,7 @@ export default function InboxScreen() {
         windowSize={7}
         ListFooterComponent={shown.length < total ? (
           <View style={{ paddingTop: 8 }}>
-            <NocturneButton variant="secondary" label={bn ? 'আরও দেখান' : 'Load more'} onPress={() => setPage((p) => p + 1)} />
+            <Pill icon="chevron-down" label={bn ? 'আরও দেখান' : 'Load more'} onPress={() => setPage((p) => p + 1)} />
           </View>
         ) : null}
       />

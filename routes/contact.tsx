@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FlatList, Image, KeyboardAvoidingView, Linking, Modal, Pressable, RefreshControl, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { FlatList, Image, KeyboardAvoidingView, Linking, Modal, Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { AppText as Text } from '../src/ui/AppText';
-import { AppBadge, AppButton } from '../src/ui/AppSurface';
-import { Card, ChipGroup, Field, IconAction, useKit, type IconName } from '../src/ui/AppKit';
+import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
+import { AppBadge } from '../src/ui/AppSurface';
+import { useKit, type IconName } from '../src/ui/AppKit';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { formatBangladeshTime } from '../src/i18n/date-time';
 import { fillOwner, num } from '../src/va/bd';
@@ -24,7 +25,8 @@ import { HistoryImport } from '../src/va/HistoryImport';
 import { ContactMemory, SamePersonBanner } from '../src/va/ContactMemory';
 import { ChatMenuButton } from '../src/va/ChatMenu';
 import { AppIcon } from '../src/ui/AppIcon';
-import { ChipScroll } from '../src/ui/nocturne/NocturnePrimitives';
+import { NocturneAvatar } from '../src/ui/nocturne/NocturnePrimitives';
+import { Choices, GlassInput, Pill, RoundIcon, Section, ToolTile, useChatColors } from '../src/va/chat/ChatKit';
 import { fonts } from '../src/theme';
 import { categoryMeta, CHANNEL, MESSAGE_STATUS, MODE, PRIORITY, displayName, identLine, initialOf, type PriorityMeta } from '../src/va/labels';
 import {
@@ -47,7 +49,7 @@ import { mediaRoute } from '../src/va/onDevice';
 import { localDraft } from '../src/va/localLlm/draft';
 import { editedDraftTeachingNote, teachPayload } from '../src/va/profileCard';
 import { dedupeThreadMessages } from '../src/va/chatFreshness';
-import { menuAnchor, shouldAutoScrollToBottom, shouldShowScrollDown } from '../src/va/chatScroll';
+import { shouldAutoScrollToBottom, shouldShowScrollDown } from '../src/va/chatScroll';
 import { MediaRouteNote } from '../src/va/MediaRouteNote';
 import {
   chatMediaKind, extractUrls, isGenericMediaText, linkPreview,
@@ -171,7 +173,8 @@ type LoadedMedia = { mime: string; data_b64: string; size: number };
 
 /** সহকারীর পাঠানো উত্তরে 👍/👎 — ব্রেইন এ থেকে শেখে (👍 ভালো উদাহরণ, 👎 আর এভাবে লিখবে না)। */
 function Verdict({ m }: { m: Message }) {
-  const { bn, colors } = useKit();
+  const { bn } = useKit();
+  const k = useChatColors();
   const { showSnackbar } = useAppFeedback();
   const [v, setV] = useState<number | null>(m.feedback ?? null);
   const [busy, setBusy] = useState(false);
@@ -191,16 +194,16 @@ function Verdict({ m }: { m: Message }) {
   const chip = (good: boolean) => {
     const on = v === (good ? 1 : -1);
     return (
-      <Pressable accessibilityRole="button" accessibilityLabel={bn ? (good ? 'ভালো উত্তর' : 'ভালো হয়নি') : (good ? 'Good reply' : 'Bad reply')}
+      <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} accessibilityLabel={bn ? (good ? 'ভালো উত্তর' : 'ভালো হয়নি') : (good ? 'Good reply' : 'Bad reply')}
         onPress={() => void give(good)} hitSlop={8}
-        style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 12, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary + '22' : 'transparent', opacity: busy ? 0.5 : 1 }}>
-        <AppIcon name={good ? (on ? 'thumb-up' : 'thumb-up-outline') : (on ? 'thumb-down' : 'thumb-down-outline')} size={14} color={on ? colors.primary : colors.textMuted} />
+        style={{ width: 36, height: 30, alignItems: 'center', justifyContent: 'center', borderRadius: 10, borderWidth: 1, borderColor: on ? k.ctx.emerald.border : k.pal.glassBorder, backgroundColor: on ? k.ctx.emerald.soft : 'transparent', opacity: busy ? 0.5 : 1 }}>
+        <AppIcon name={good ? (on ? 'thumb-up' : 'thumb-up-outline') : (on ? 'thumb-down' : 'thumb-down-outline')} size={14} color={on ? k.accent : k.pal.textMuted} />
       </Pressable>
     );
   };
   return (
-    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 6, marginTop: 4 }}>
-      <Text style={{ fontSize: 10.5, color: colors.textMuted }}>{bn ? 'সহকারীর উত্তর কেমন?' : 'How was this reply?'}</Text>
+    <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 6 }}>
+      <Text style={{ fontSize: 11, lineHeight: 15, fontFamily: fonts.medium, color: k.pal.textMuted }}>{bn ? 'সহকারীর উত্তর কেমন?' : 'How was this reply?'}</Text>
       {chip(true)}
       {chip(false)}
     </View>
@@ -245,7 +248,8 @@ function Bubble({
   onRetrySms?: (msgText: string) => void;
   onRetryAuto?: (msgText: string) => void;
 }) {
-  const { colors, accents, bn, language } = useKit();
+  const { bn, language } = useKit();
+  const k = useChatColors();
   const [showReact, setShowReact] = useState(false);
   const [showActions, setShowActions] = useState(false);
   const [teachOpen, setTeachOpen] = useState(false);
@@ -383,8 +387,12 @@ function Bubble({
     }
   };
 
-  const bubbleBg = isDraft ? accents.yellow.soft : mine ? colors.primaryTint : colors.surface;
-  const bubbleBorder = isDraft ? accents.yellow.border : mine ? colors.primaryTint : colors.border;
+  // SUMONIX 2026-12-18: new bubble — frosted glass for them, emerald glass for me, gold for a waiting draft.
+  const grad = isDraft ? k.draftGrad : mine ? k.outGrad : k.inGrad;
+  const bubbleBorder = isDraft ? k.draftBorder : mine ? k.outBorder : k.inBorder;
+  const muted = { fontSize: 12.5, lineHeight: 18, fontFamily: fonts.medium, color: k.pal.textMuted } as const;
+  const softBox = { paddingHorizontal: 11, paddingVertical: 8, borderRadius: 13, backgroundColor: k.ctx.emerald.soft, borderWidth: 1, borderColor: k.ctx.emerald.border } as const;
+  const placeholderBox = { width: 240, maxWidth: '100%' as const, height: 150, borderRadius: 14, backgroundColor: k.soft, borderWidth: 1, borderColor: k.pal.glassBorder, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 8, paddingHorizontal: 14 };
 
   const openUrl = (u: string) => {
     void Linking.openURL(u).catch(() => {});
@@ -393,24 +401,23 @@ function Bubble({
   return (
     <Pressable
       onLongPress={() => { if (canAct) toggleActions(); }}
-      style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '82%', gap: 4 }}
+      delayLongPress={300}
+      accessibilityHint={canAct ? (bn ? 'লম্বা চাপ দিলে কপি, সাড়া ও শেখানো' : 'Long press for copy, react and teach') : undefined}
+      style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '86%', gap: 4 }}
     >
-      <View
+      <LinearGradient
+        colors={grad}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
         style={{
-          paddingHorizontal: 14,
-          paddingVertical: 12,
-          borderRadius: 22,
-          borderBottomRightRadius: mine ? 6 : 22,
-          borderBottomLeftRadius: mine ? 22 : 6,
+          paddingHorizontal: 13,
+          paddingVertical: 10,
+          borderRadius: 20,
+          borderBottomRightRadius: mine ? 6 : 20,
+          borderBottomLeftRadius: mine ? 20 : 6,
           borderWidth: 1,
-          shadowColor: colors.primary,
-          shadowOpacity: 0.07,
-          shadowRadius: 10,
-          shadowOffset: { width: 0, height: 3 },
-          elevation: 1,
           borderColor: bubbleBorder,
-          backgroundColor: bubbleBg,
-          gap: 6,
+          gap: 7,
         }}
       >
         {/* ছবি চ্যাটেই: নিজে আসে, চাপ দিলে বড় করে দেখা যায়। */}
@@ -424,7 +431,7 @@ function Bubble({
               >
                 <Image
                   source={{ uri: `data:${media.mime};base64,${media.data_b64}` }}
-                  style={{ width: 240, maxWidth: '100%', height: 190, borderRadius: 16, backgroundColor: colors.surfaceMuted }}
+                  style={{ width: 240, maxWidth: '100%', height: 190, borderRadius: 14, backgroundColor: k.soft }}
                   resizeMode="cover"
                   onError={() => setPhotoBroken(true)}
                 />
@@ -441,44 +448,40 @@ function Bubble({
                     style={{ width: '100%', height: '82%' }}
                     resizeMode="contain"
                   />
-                  <Text style={{ color: '#FFFFFF', fontSize: 13, marginTop: 12 }}>{bn ? 'বন্ধ করতে যেকোনো জায়গায় চাপ দিন' : 'Tap anywhere to close'}</Text>
+                  <Text style={{ color: '#FFFFFF', fontSize: 13, fontFamily: fonts.medium, marginTop: 12 }}>{bn ? 'বন্ধ করতে যেকোনো জায়গায় চাপ দিন' : 'Tap anywhere to close'}</Text>
                 </Pressable>
               </Modal>
             </>
           ) : (
-            <View style={{ width: 240, maxWidth: '100%', height: 150, borderRadius: 16, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 }}>
-              <AppIcon name="image-outline" size={26} color={colors.textMuted} />
-              <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textMuted, textAlign: 'center' }}>
+            <View style={placeholderBox}>
+              <AppIcon name="image-outline" size={26} color={k.pal.textMuted} />
+              <Text style={[muted, { textAlign: 'center', fontFamily: fonts.semibold }]}>
                 {photoBroken
                   ? (bn ? 'ছবিটি দেখানো যাচ্ছে না' : 'This photo cannot be shown')
                   : (bn ? 'ছবি আনা হচ্ছে…' : 'Bringing the photo…')}
               </Text>
-              {photoBroken ? (
-                <Pressable accessibilityRole="button" onPress={retryMedia} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: colors.primary }}>
-                  <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>{bn ? 'আবার চেষ্টা করুন' : 'Try again'}</Text>
-                </Pressable>
-              ) : null}
+              {photoBroken ? <Pill tone="soft" icon="refresh" label={bn ? 'আবার চেষ্টা করুন' : 'Try again'} onPress={retryMedia} /> : null}
             </View>
           )
         ) : null}
 
-        {/* ভিডিও চ্যাটেই চলবে: চাপ দিলে আনা হয়, তারপর এখানেই play/pause। */}
+        {/* ভিডিও চ্যাটেই চলবে: চাপ দিলে আনা হয়, তারপর এখানেই চালানো/থামানো। */}
         {mediaKind === 'video' && avail.state === 'ready' ? (
-          <View style={{ gap: 6 }}>
+          <View style={{ gap: 7 }}>
             {videoUri && NativeVideo && !videoBroken ? (
               <NativeVideo
                 uri={videoUri}
                 playing={videoPlaying}
-                style={{ width: 240, maxWidth: '100%', height: 170, borderRadius: 16, backgroundColor: '#000000', overflow: 'hidden' }}
+                style={{ width: 240, maxWidth: '100%', height: 170, borderRadius: 14, backgroundColor: '#000000', overflow: 'hidden' }}
                 onVideoError={() => { setVideoBroken(true); setVideoPlaying(false); }}
                 onVideoEnd={() => setVideoPlaying(false)}
               />
             ) : (
-              <View style={{ width: 240, maxWidth: '100%', height: 150, borderRadius: 16, backgroundColor: colors.surfaceMuted, alignItems: 'center', justifyContent: 'center', gap: 8, paddingHorizontal: 14 }}>
-                <AppIcon name="video-outline" size={28} color={colors.textMuted} />
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textMuted, textAlign: 'center' }}>
+              <View style={placeholderBox}>
+                <AppIcon name="video-outline" size={28} color={k.pal.textMuted} />
+                <Text style={[muted, { textAlign: 'center', fontFamily: fonts.semibold }]}>
                   {!NativeVideo
-                    ? (bn ? 'এই সংস্করণে ভিডিও চালানো যাচ্ছে না — নতুন সংস্করণে চলবে, এখন WhatsApp খুলে দেখুন' : 'Video cannot play in this version — please open WhatsApp')
+                    ? (bn ? 'এই সংস্করণে ভিডিও চালানো যাচ্ছে না — এখন WhatsApp খুলে দেখুন' : 'Video cannot play in this version — please open WhatsApp')
                     : videoBroken
                       ? (bn ? 'ভিডিওটি চালানো যাচ্ছে না' : 'This video cannot be played')
                       : (bn ? 'ভিডিও বার্তা' : 'Video message')}
@@ -487,17 +490,15 @@ function Bubble({
               </View>
             )}
             {NativeVideo ? (
-              <Pressable
-                accessibilityRole="button"
-                disabled={loadingMedia}
-                onPress={() => void toggleVideo()}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1, borderColor: colors.primary + '55', backgroundColor: colors.primaryTint, alignSelf: 'flex-start' }}
-              >
-                <AppIcon name={videoPlaying ? 'pause' : 'play'} size={17} color={colors.primary} />
-                <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>
-                  {loadingMedia ? (bn ? 'ভিডিও আনা হচ্ছে…' : 'Bringing the video…') : videoPlaying ? (bn ? 'থামান' : 'Pause') : videoUri ? (bn ? 'আবার চালান' : 'Play') : (bn ? 'ভিডিওটি চালান' : 'Play video')}
-                </Text>
-              </Pressable>
+              <View style={{ alignSelf: 'flex-start' }}>
+                <Pill
+                  tone="soft"
+                  icon={videoPlaying ? 'pause' : 'play'}
+                  loading={loadingMedia}
+                  label={loadingMedia ? (bn ? 'ভিডিও আনা হচ্ছে…' : 'Bringing the video…') : videoPlaying ? (bn ? 'থামান' : 'Pause') : videoUri ? (bn ? 'আবার চালান' : 'Play') : (bn ? 'ভিডিওটি চালান' : 'Play video')}
+                  onPress={() => void toggleVideo()}
+                />
+              </View>
             ) : null}
           </View>
         ) : null}
@@ -508,83 +509,56 @@ function Bubble({
             accessibilityRole="button"
             disabled={loadingMedia || openingDoc}
             onPress={() => void openDoc()}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 52, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 16, borderWidth: 1, borderColor: colors.primary + '55', backgroundColor: colors.primaryTint }}
+            style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 54, paddingHorizontal: 11, paddingVertical: 9, borderRadius: 14, borderWidth: 1, borderColor: k.ctx.emerald.border, backgroundColor: k.ctx.emerald.soft }, pressed && { opacity: 0.8 }]}
           >
-            <AppIcon name="file-document-outline" size={20} color={colors.primary} />
-            <Text style={{ flex: 1, fontSize: 12.5, fontWeight: '800', color: colors.primary }}>
+            <View style={{ width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: k.soft }}>
+              <AppIcon name="file-document-outline" size={20} color={k.accent} />
+            </View>
+            <Text style={{ flex: 1, fontSize: 13, lineHeight: 19, fontFamily: fonts.bold, color: k.accent }}>
               {loadingMedia || openingDoc ? (bn ? 'নথিটি আনা হচ্ছে…' : 'Bringing the document…') : (bn ? 'নথিটি খুলুন' : 'Open document')}
               {sizeText ? ` · ${sizeText}` : ''}
             </Text>
+            <AppIcon name="open-in-new" size={16} color={k.accent} />
           </Pressable>
         ) : null}
 
         {/* ভয়েস চ্যাটেই শোনা যাবে — আসল দৈর্ঘ্য জানা থাকলেই দেখানো হয়, বানানো নয়। */}
         {mediaKind === 'audio' && avail.state === 'ready' && m.media_id ? (
-          <View style={{ gap: 5 }}>
-            <Pressable
-              accessibilityRole="button"
-              disabled={loadingMedia}
-              onPress={() => onToggleAudio?.(m.id, m.media_id!)}
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 10,
-                minHeight: 56,
-                paddingHorizontal: 10,
-                paddingVertical: 8,
-                borderRadius: 18,
-                borderWidth: 1,
-                borderColor: playingAudio ? colors.primary : colors.border,
-                backgroundColor: playingAudio ? colors.primaryTint : colors.surfaceMuted,
-              }}
-            >
-              <View
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 22,
-                  backgroundColor: colors.primary,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <AppIcon name={playingAudio ? 'pause' : 'play'} size={20} color="#FFFFFF" />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={playingAudio ? (bn ? 'ভয়েস থামান' : 'Stop voice') : (bn ? 'ভয়েস শুনুন' : 'Play voice')}
+            disabled={loadingMedia}
+            onPress={() => onToggleAudio?.(m.id, m.media_id!)}
+            style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, minWidth: 210 }, pressed && { opacity: 0.85 }]}
+          >
+            <LinearGradient colors={['#10B981', '#059669']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' }}>
+              <AppIcon name={playingAudio ? 'pause' : 'play'} size={20} color="#FFFFFF" />
+            </LinearGradient>
+            <View style={{ flex: 1, gap: 3 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2.5, height: 26 }}>
+                {Array.from({ length: 22 }, (_, i) => (
+                  <View key={i} style={{ flex: 1, height: 6 + ((i * 7) % 18), borderRadius: 999, backgroundColor: voiceProgress > i / 22 ? k.accent : k.pal.glassBorder }} />
+                ))}
               </View>
-              <View style={{ flex: 1 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2.5, height: 26, marginBottom: 2 }}>
-                  {Array.from({ length: 22 }, (_, i) => (
-                    <View key={i} style={{ flex: 1, height: 6 + ((i * 7) % 18), borderRadius: 999, backgroundColor: voiceProgress > i / 22 ? colors.primary : colors.borderStrong }} />
-                  ))}
-                </View>
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textPrimary }}>
-                  {loadingMedia ? (bn ? 'ভয়েস আনা হচ্ছে…' : 'Bringing the voice…') : playingAudio ? (bn ? 'থামাতে চাপ দিন' : 'Tap to stop') : (bn ? 'শুনতে চাপ দিন' : 'Tap to listen')}
-                  {voiceTimeLine ? ` · ${bn ? 'ভয়েস বার্তা' : 'Voice message'} · ${voiceTimeLine}` : ` · ${bn ? 'ভয়েস বার্তা' : 'Voice message'}`}
-                </Text>
-              </View>
-            </Pressable>
-            {playingAudio && voiceDurationMs ? (
-              <View style={{ height: 4, borderRadius: 2, backgroundColor: colors.surfaceMuted, overflow: 'hidden' }}>
-                <View style={{ width: `${Math.round(voiceProgress * 100)}%`, height: 4, borderRadius: 2, backgroundColor: colors.primary }} />
-              </View>
-            ) : null}
-          </View>
-        ) : null}
-
-        {/* মিডিয়া নেই/মেয়াদ শেষ/আনা যায়নি — ভুয়া play নয়, সৎ কথা (+ আবার চেষ্টা)। */}
-        {isMediaMsg && avail.state !== 'ready' ? (
-          <View style={{ gap: 6, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
-              <AppIcon name={kindIcon ?? 'alert-circle-outline'} size={17} color={colors.textMuted} />
-              <Text style={{ flex: 1, fontSize: 12.5, lineHeight: 18, color: colors.textMuted }}>
-                {mediaUnavailableText(mediaKind, avail, bn)}
+              <Text numberOfLines={1} style={{ fontSize: 11.5, lineHeight: 16, fontFamily: fonts.semibold, color: k.pal.textSecondary }}>
+                {loadingMedia ? (bn ? 'ভয়েস আনা হচ্ছে…' : 'Bringing the voice…') : playingAudio ? (bn ? 'থামাতে চাপ দিন' : 'Tap to stop') : (bn ? 'শুনতে চাপ দিন' : 'Tap to listen')}
+                {voiceTimeLine ? ` · ${voiceTimeLine}` : ''}
               </Text>
             </View>
+          </Pressable>
+        ) : null}
+
+        {/* মিডিয়া নেই/মেয়াদ শেষ/আনা যায়নি — ভুয়া চালানো নয়, সৎ কথা (+ আবার চেষ্টা)। */}
+        {isMediaMsg && avail.state !== 'ready' ? (
+          <View style={{ gap: 7, paddingHorizontal: 11, paddingVertical: 9, borderRadius: 13, borderWidth: 1, borderColor: k.pal.glassBorder, backgroundColor: k.soft }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+              <AppIcon name={kindIcon ?? 'alert-circle-outline'} size={17} color={k.pal.textMuted} />
+              <Text style={[muted, { flex: 1 }]}>{mediaUnavailableText(mediaKind, avail, bn)}</Text>
+            </View>
             {avail.state === 'failed' ? (
-              <Pressable accessibilityRole="button" disabled={loadingMedia} onPress={retryMedia} style={{ alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 999, borderWidth: 1, borderColor: colors.primary }}>
-                <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>
-                  {loadingMedia ? (bn ? 'আনা হচ্ছে…' : 'Trying…') : (bn ? 'আবার চেষ্টা করুন' : 'Try again')}
-                </Text>
-              </Pressable>
+              <View style={{ alignSelf: 'flex-start' }}>
+                <Pill tone="soft" icon="refresh" loading={loadingMedia} label={bn ? 'আবার চেষ্টা করুন' : 'Try again'} onPress={retryMedia} />
+              </View>
             ) : null}
           </View>
         ) : null}
@@ -592,165 +566,111 @@ function Bubble({
         {/* ভয়েসের নিচে পুরো কথাটা লেখা আকারে + থাকলে সহজ কথায় সারাংশ। */}
         {mediaKind === 'audio' && !isUnreadable ? (
           voiceParts.transcript ? (
-            <View style={{ gap: 4 }}>
-              <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textMuted }}>{bn ? 'কথাটা লেখা আকারে' : 'Written version'}</Text>
-              <Text style={{ color: colors.textPrimary, fontSize: 15, lineHeight: 23 }}>{voiceParts.transcript}</Text>
+            <View style={{ gap: 5 }}>
+              <Text style={{ fontSize: 11.5, lineHeight: 16, fontFamily: fonts.bold, color: k.pal.textMuted }}>{bn ? 'কথাটা লেখা আকারে' : 'Written version'}</Text>
+              <Text style={{ color: k.pal.textPrimary, fontSize: 15, lineHeight: 23, fontFamily: fonts.regular }}>{voiceParts.transcript}</Text>
               {voiceParts.summary ? (
-                <View style={{ paddingHorizontal: 12, paddingVertical: 9, borderRadius: 16, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary + '33' }}>
-                  <Text style={{ fontSize: 12.5, lineHeight: 19, color: colors.textPrimary }}>
-                    <Text style={{ fontWeight: '800' }}>{bn ? 'সহজ কথায়: ' : 'In short: '}</Text>{voiceParts.summary}
+                <View style={softBox}>
+                  <Text style={{ fontSize: 12.5, lineHeight: 19, fontFamily: fonts.medium, color: k.pal.textPrimary }}>
+                    <Text style={{ fontFamily: fonts.bold, color: k.accent }}>{bn ? 'সহজ কথায়: ' : 'In short: '}</Text>{voiceParts.summary}
                   </Text>
                 </View>
               ) : null}
+              <View style={{ alignSelf: 'flex-start' }}>
+                <Pill tone="soft" icon="volume-high" label={bn ? 'লেখাটা ভয়েসে শুনুন' : 'Listen'} onPress={() => { void speakBriefing(voiceParts.transcript.slice(0, 600), false); }} />
+              </View>
             </View>
           ) : (
-            <Text style={{ fontSize: 12, lineHeight: 17, color: colors.textMuted }}>
+            <Text style={muted}>
               {audioTranscriptState || (bn ? 'কথাটা লেখা আকারে পাওয়া যায়নি — শুনে দেখুন।' : 'No written version — please listen.')}
             </Text>
           )
         ) : null}
-        {mediaKind === 'audio' && !isUnreadable && voiceParts.transcript ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={bn ? 'লেখাটা ভয়েসে শুনুন' : 'Listen to the written version'}
-            onPress={() => { void speakBriefing(voiceParts.transcript.slice(0, 600), false); }}
-            style={({ pressed }) => [{
-              alignSelf: 'flex-start',
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 6,
-              minHeight: 44,
-              paddingHorizontal: 12,
-              paddingVertical: 6,
-              borderRadius: 999,
-              backgroundColor: colors.primaryTint,
-              borderWidth: 1,
-              borderColor: colors.primary + '55',
-            }, pressed && { opacity: 0.78 }]}
-          >
-            <AppIcon name="volume-high" size={16} color={colors.primary} />
-            <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.primary }}>{bn ? 'লেখাটা ভয়েসে শুনুন' : 'Listen'}</Text>
-          </Pressable>
-        ) : null}
 
         {isUnreadable ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surfaceMuted }}>
-            <AppIcon name="lock-outline" size={15} color={colors.textMuted} />
-            <Text style={{ flex: 1, fontSize: 12.5, lineHeight: 18, color: colors.textMuted }}>
-              {bn ? 'এই পুরনো লেখাটি আর খোলা যাচ্ছে না' : 'This old message can no longer be opened'}
-            </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: k.pal.glassBorder, backgroundColor: k.soft }}>
+            <AppIcon name="lock-outline" size={15} color={k.pal.textMuted} />
+            <Text style={[muted, { flex: 1 }]}>{bn ? 'এই পুরোনো লেখাটি আর খোলা যাচ্ছে না' : 'This old message can no longer be opened'}</Text>
           </View>
         ) : mediaKind === 'audio' ? null : (
           // ছবি/ভিডিও/নথির সঙ্গে লেখা থাকলে সেটাই; শুধু "ছবি পাঠানো হয়েছে" জাতীয়
           // সাধারণ কথা হলে নয় — মিডিয়াটা নিজেই উপরে দেখা যাচ্ছে।
           isMediaMsg && isGenericMediaText(mainBody) ? null : (
-            <Text style={{ color: colors.textPrimary, fontSize: 15.5, lineHeight: 24 }}>{mainBody}</Text>
+            <Text selectable style={{ color: k.pal.textPrimary, fontSize: 15.5, lineHeight: 24, fontFamily: fonts.regular }}>{mainBody}</Text>
           )
         )}
 
-        {/* AI Analysis Box for Image / Video / Doc */}
+        {/* ছবি / ভিডিও / নথি থেকে সহকারী যা বুঝেছে */}
         {(m.kind === 'image' || m.kind === 'video' || m.kind === 'doc') && m.transcript && m.transcript.trim() !== UNREADABLE_TEXT ? (
-          <View style={{ paddingHorizontal: 12, paddingVertical: 9, borderRadius: 16, backgroundColor: colors.primaryTint, borderWidth: 1, borderColor: colors.primary + '33' }}>
-            <Text style={{ fontSize: 12, lineHeight: 18, color: colors.textPrimary }}>
-              {bn ? `সহকারী যা বুঝেছে: ` : 'The assistant understood it: '}{m.transcript}
+          <View style={softBox}>
+            <Text style={{ fontSize: 12.5, lineHeight: 19, fontFamily: fonts.medium, color: k.pal.textPrimary }}>
+              <Text style={{ fontFamily: fonts.bold, color: k.accent }}>{bn ? 'সহকারী যা বুঝেছে: ' : 'The assistant understood: '}</Text>{m.transcript}
             </Text>
           </View>
         ) : null}
 
-        {/* 2026-12-16: one line under every incoming message — what the assistant understood (SMS read locally). */}
+        {/* প্রতিটি আসা বার্তার নিচে এক লাইনে — সহকারী কী বুঝেছে। */}
         {m.direction === 'in' && m.gist && m.gist !== voiceParts.summary && !(m.kind === 'image' || m.kind === 'video' || m.kind === 'doc') ? (
-          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'flex-start', paddingHorizontal: 10, paddingVertical: 7, borderRadius: 14, backgroundColor: colors.primaryTint }}>
-            <Text style={{ fontSize: 13 }}>💡</Text>
-            <Text style={{ flex: 1, fontSize: 12.5, lineHeight: 18, color: colors.textPrimary }}>
-              <Text style={{ fontWeight: '800' }}>{bn ? 'সহকারী যা বুঝেছে: ' : 'Understood: '}</Text>{m.gist}
+          <View style={[softBox, { flexDirection: 'row', gap: 7, alignItems: 'flex-start' }]}>
+            <AppIcon name="lightbulb-on-outline" size={15} color={k.accent} />
+            <Text style={{ flex: 1, fontSize: 12.5, lineHeight: 19, fontFamily: fonts.medium, color: k.pal.textPrimary }}>
+              <Text style={{ fontFamily: fonts.bold, color: k.accent }}>{bn ? 'সহকারী যা বুঝেছে: ' : 'Understood: '}</Text>{m.gist}
             </Text>
           </View>
         ) : null}
 
-        {/* 2026-12-16: কে / কী চায় / কেন / কার জন্য / কখন / কোথায় / কীভাবে — only what the message really says. */}
+        {/* কে / কী চায় / কেন / কার জন্য / কখন / কোথায় / কীভাবে — বার্তায় যা সত্যি আছে শুধু তাই। */}
         {m.direction === 'in' && m.w5 && Object.keys(m.w5).length > 0 ? (
-          <View style={{ gap: 3, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 14, borderWidth: 1, borderColor: colors.primary + '33' }}>
-            {W5_ROWS.filter(([k]) => m.w5?.[k]).map(([k, bnLabel, enLabel]) => (
-              <Text key={k} style={{ fontSize: 12.5, lineHeight: 18, color: colors.textPrimary }}>
-                <Text style={{ fontWeight: '800', color: colors.textSecondary }}>{bn ? bnLabel : enLabel}: </Text>{m.w5?.[k]}
+          <View style={{ gap: 3, paddingHorizontal: 11, paddingVertical: 8, borderRadius: 13, borderWidth: 1, borderColor: k.pal.glassBorder, backgroundColor: k.soft }}>
+            {W5_ROWS.filter(([key]) => m.w5?.[key]).map(([key, bnLabel, enLabel]) => (
+              <Text key={key} style={{ fontSize: 12.5, lineHeight: 19, fontFamily: fonts.medium, color: k.pal.textPrimary }}>
+                <Text style={{ fontFamily: fonts.bold, color: k.pal.textSecondary }}>{bn ? bnLabel : enLabel}: </Text>{m.w5?.[key]}
               </Text>
             ))}
           </View>
         ) : null}
 
-        {/* Clickable Link Preview Chips */}
+        {/* লিংক — চাপলে খোলে */}
         {urls.length > 0 ? (
-          <View style={{ gap: 5 }}>
+          <View style={{ gap: 6 }}>
             {urls.map((u) => (
               <Pressable
                 key={u}
                 accessibilityRole="link"
                 onPress={() => openUrl(u)}
-                style={{
-                  flexDirection: 'row',
-                  alignItems: 'center',
-                  gap: 8,
-                  paddingHorizontal: 10,
-                  paddingVertical: 7,
-                  borderRadius: 10,
-                  borderWidth: 1,
-                  borderColor: colors.primary + '55',
-                  backgroundColor: colors.surface,
-                }}
+                style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 9, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: k.pal.glassBorder, backgroundColor: k.soft }, pressed && { opacity: 0.8 }]}
               >
-                <AppIcon name="link-variant" size={16} color={colors.primary} />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 12.5, fontWeight: '800', color: colors.textPrimary }} numberOfLines={2}>{linkPreview(u).title}</Text>
-                  <Text style={{ fontSize: 11, fontWeight: '700', color: colors.primary }} numberOfLines={1}>{linkPreview(u).host}</Text>
-                  <Text style={{ fontSize: 10.5, color: colors.textMuted }} numberOfLines={1}>{u}</Text>
+                <AppIcon name="link-variant" size={16} color={k.accent} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={{ fontSize: 12.5, lineHeight: 18, fontFamily: fonts.bold, color: k.pal.textPrimary }} numberOfLines={2}>{linkPreview(u).title}</Text>
+                  <Text style={{ fontSize: 11, lineHeight: 15, fontFamily: fonts.semibold, color: k.accent }} numberOfLines={1}>{linkPreview(u).host}</Text>
                 </View>
-                <AppIcon name="open-in-new" size={14} color={colors.primary} />
+                <AppIcon name="open-in-new" size={14} color={k.accent} />
               </Pressable>
             ))}
           </View>
         ) : null}
 
-        {/* রিঅ্যাকশন/কপি/শেখানো লং-প্রেসেই খোলে (WhatsApp-এর মতো) — প্রতিটি বুদবুদে স্থায়ী "⋯"
-            পিল আর নেই; ওটা দেখতে মরা প্লেসহোল্ডারের মতো লাগত (মালিকের নির্দেশ 2026-12-08)।
-            দেওয়া রিঅ্যাকশন সবসময় দেখা যায়। */}
+        {/* দেওয়া রিঅ্যাকশন সবসময় দেখা যায়; কপি/সাড়া/শেখানো লম্বা চাপে খোলে। */}
         {canAct && m.reaction ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 2 }}>
-            <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 12, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border }}>
-              <Text style={{ fontSize: 13 }}>{m.reaction}</Text>
-            </View>
+          <View style={{ alignSelf: 'flex-start', paddingHorizontal: 9, paddingVertical: 2, borderRadius: 12, backgroundColor: k.soft, borderWidth: 1, borderColor: k.pal.glassBorder }}>
+            <Text style={{ fontSize: 14 }}>{m.reaction}</Text>
           </View>
         ) : null}
 
         {showActions && canAct ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
             {canCopy ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  onCopy?.(mainBody.trim());
-                  toggleActions();
-                }}
-                style={{ minHeight: 48, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.surfaceMuted, justifyContent: 'center' }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>
-                  {bn ? 'কপি' : 'Copy'}
-                </Text>
-              </Pressable>
+              <Pill icon="content-copy" label={bn ? 'কপি' : 'Copy'} onPress={() => { onCopy?.(mainBody.trim()); toggleActions(); }} />
             ) : null}
             {!mine && isWhatsApp && m.wa_id && onReact ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => setShowReact((v) => !v)}
-                style={{ minHeight: 48, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.surfaceMuted, justifyContent: 'center' }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.textPrimary }}>
-                  {showReact ? '✕' : (bn ? 'ইমোজি সাড়া' : 'React with emoji')}
-                </Text>
-              </Pressable>
+              <Pill icon={showReact ? 'close' : 'emoticon-happy-outline'} label={showReact ? (bn ? 'বন্ধ' : 'Close') : (bn ? 'ইমোজি সাড়া' : 'React')} onPress={() => setShowReact((v) => !v)} />
             ) : null}
             {!mine && onTeachSylheti && (mainBody.trim().length > 1) ? (
-              <Pressable
-                accessibilityRole="button"
+              <Pill
+                tone="soft"
+                icon="school-outline"
+                label={teachOpen ? (bn ? 'বন্ধ' : 'Close') : (bn ? 'ভুল অর্থ শেখান' : 'Teach meaning')}
                 onPress={() => {
                   setTeachOpen((v) => {
                     const next = !v;
@@ -758,39 +678,34 @@ function Bubble({
                     return next;
                   });
                 }}
-                style={{ minHeight: 48, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.surfaceMuted, justifyContent: 'center' }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '700', color: colors.primary }}>
-                  {teachOpen ? (bn ? 'বন্ধ' : 'Close') : (bn ? 'ভুল অর্থ শেখান' : 'Teach meaning')}
-                </Text>
-              </Pressable>
+              />
             ) : null}
           </View>
         ) : null}
 
         {showReact && isWhatsApp && m.wa_id && onReact ? (
-          <View style={{ flexDirection: 'row', gap: 6, marginTop: 2 }}>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
             {REACTION_EMOJIS.map((em) => (
               <Pressable
                 key={em}
                 accessibilityRole="button"
-                onPress={() => {
-                  setShowReact(false);
-                  onReact(m.wa_id!, em);
-                }}
-                style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}
+                accessibilityLabel={em}
+                onPress={() => { setShowReact(false); onReact(m.wa_id!, em); }}
+                style={({ pressed }) => [{ width: 46, height: 46, borderRadius: 23, backgroundColor: k.soft, borderWidth: 1, borderColor: k.pal.glassBorder, alignItems: 'center', justifyContent: 'center' }, pressed && { transform: [{ scale: 0.92 }] }]}
               >
-                <Text style={{ fontSize: 16 }}>{em}</Text>
+                <Text style={{ fontSize: 18 }}>{em}</Text>
               </Pressable>
             ))}
           </View>
         ) : null}
 
         {teachOpen && onTeachSylheti ? (
-          <View style={{ marginTop: 4, padding: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.primary + '44', backgroundColor: colors.surfaceMuted, gap: 6 }}>
-            <Field label="" value={teachTerm} onChangeText={setTeachTerm} placeholder={bn ? 'সিলেটি বা ভুল শব্দ (যেমন: ইগুণ)…' : 'Term…'} />
-            <Field label="" value={teachMeaning} onChangeText={setTeachMeaning} placeholder={bn ? 'আসল বাংলা অর্থ (যেমন: এগুলো)…' : 'Meaning…'} />
-            <AppButton
+          <View style={{ padding: 11, borderRadius: 14, borderWidth: 1, borderColor: k.ctx.emerald.border, backgroundColor: k.soft, gap: 7 }}>
+            <GlassInput value={teachTerm} onChangeText={setTeachTerm} placeholder={bn ? 'সিলেটি বা ভুল শব্দ (যেমন: ইগুণ)…' : 'Term…'} />
+            <GlassInput value={teachMeaning} onChangeText={setTeachMeaning} placeholder={bn ? 'আসল বাংলা অর্থ (যেমন: এগুলো)…' : 'Meaning…'} />
+            <Pill
+              tone="primary"
+              icon="school-outline"
               label={bn ? 'শেখান' : 'Save'}
               loading={savingTeach}
               disabled={!teachTerm.trim() || !teachMeaning.trim()}
@@ -804,66 +719,66 @@ function Bubble({
           </View>
         ) : null}
 
-        {/* P2-3: short time in the bubble (WhatsApp-style); the full date lives only in the day separator. */}
-        {!mine ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 2 }}>
-            {kindIcon ? <AppIcon name={kindIcon} size={13} color={colors.textMuted} /> : null}
-            {srcBrand ? <BrandLogo brand={srcBrand} size={14} /> : null}
-            <Text style={{ color: colors.textMuted, fontSize: 10.5 }}>{srcText ? `${srcText} · ` : ''}{shortTime}</Text>
-          </View>
-        ) : null}
-
-        {mine ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 2 }}>
-            {kindIcon ? <AppIcon name={kindIcon} size={13} color={colors.textMuted} /> : null}
-            {srcBrand ? <BrandLogo brand={srcBrand} size={14} /> : null}
-            <Text style={{ color: m.status === 'failed' ? colors.danger : colors.textMuted, fontSize: 10.5 }}>
-              {srcText ? `${srcText} · ` : ''}{shortTime}
-              {m.status === 'discarded' && !m.reason?.trim()
+        {/* ছোট সময় বুদবুদের ভেতরে; পুরো তারিখ শুধু দিনের ভাগে। */}
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, flexWrap: 'wrap' }}>
+          {kindIcon ? <AppIcon name={kindIcon} size={13} color={k.pal.textMuted} /> : null}
+          {srcBrand ? <BrandLogo brand={srcBrand} size={14} /> : null}
+          <Text style={{ color: mine && m.status === 'failed' ? k.danger : k.pal.textMuted, fontSize: 10.5, lineHeight: 15, fontFamily: fonts.medium, flexShrink: 1 }}>
+            {srcText ? `${srcText} · ` : ''}{shortTime}
+            {mine
+              ? (m.status === 'discarded' && !m.reason?.trim()
                 ? ''
-                : ` · ${bn ? (m.delivery === 'read' ? 'দেখেছে' : m.delivery === 'delivered' ? 'পৌঁছেছে' : st.bn) : (m.delivery === 'read' ? 'Read' : m.delivery === 'delivered' ? 'Delivered' : st.en)}`}
-              {m.tag ? ` · ${m.tag}` : ''}
-              {m.stale ? (bn ? ' · পুরোনো খসড়া, নিজে সরানো হয়েছে' : ' · old draft, set aside') : ''}
-            </Text>
-            <Ticks m={m} />
-          </View>
-        ) : null}
+                : ` · ${bn ? (m.delivery === 'read' ? 'দেখেছে' : m.delivery === 'delivered' ? 'পৌঁছেছে' : st.bn) : (m.delivery === 'read' ? 'Read' : m.delivery === 'delivered' ? 'Delivered' : st.en)}`)
+              : ''}
+            {mine && m.tag ? ` · ${m.tag}` : ''}
+            {mine && m.stale ? (bn ? ' · পুরোনো খসড়া, নিজে সরানো হয়েছে' : ' · old draft, set aside') : ''}
+          </Text>
+          {mine ? <Ticks m={m} /> : null}
+        </View>
 
         {mine && m.status === 'sent' && m.reason && m.reason !== 'owner' && m.delivery !== 'manual' ? <Verdict m={m} /> : null}
 
         {mine && m.status === 'failed' ? (
-          <View style={{ marginTop: 4, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 16, backgroundColor: colors.danger + '18', borderWidth: 1, borderColor: colors.danger + '55' }}>
-            <Text style={{ color: colors.danger, fontSize: 13, fontWeight: '600', lineHeight: 19 }}>
+          <View style={{ paddingHorizontal: 11, paddingVertical: 8, borderRadius: 13, backgroundColor: k.ctx.danger.soft, borderWidth: 1, borderColor: k.ctx.danger.border }}>
+            <Text style={{ color: k.danger, fontSize: 13, lineHeight: 19, fontFamily: fonts.semibold }}>
               {bn
-                ? `বার্তাটি পাঠানো যায়নি। কারণ: ${m.error?.trim() && /[\u0980-\u09FF]/.test(m.error) ? m.error.trim() : 'উত্তর দেওয়ার জায়গাটি পাওয়া যায়নি, অথবা ইন্টারনেট ছিল না।'}`
+                ? `বার্তাটি পাঠানো যায়নি। কারণ: ${m.error?.trim() && /[ঀ-৿]/.test(m.error) ? m.error.trim() : 'উত্তর দেওয়ার জায়গাটি পাওয়া যায়নি, অথবা ইন্টারনেট ছিল না।'}`
                 : `This message could not be sent. Reason: ${m.error?.trim() || 'the reply box was unavailable, or there was no internet.'}`}
             </Text>
           </View>
         ) : null}
-      </View>
+      </LinearGradient>
 
       {showRetry ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end', marginTop: 2 }}>
-          {onRetryApp ? (
-            <Pressable accessibilityRole="button" onPress={() => onRetryApp(m.body!)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface }}>
-              <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '700' }}>{bn ? 'অ্যাপে খুলে পাঠান' : 'Open in app'}</Text>
-            </Pressable>
-          ) : null}
-          {onRetrySms ? (
-            <Pressable accessibilityRole="button" onPress={() => onRetrySms(m.body!)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
-              <Text style={{ fontSize: 12, color: colors.textPrimary, fontWeight: '700' }}>{bn ? 'SMS পাঠান' : 'Send SMS'}</Text>
-            </Pressable>
-          ) : null}
-          {onRetryAuto ? (
-            <Pressable accessibilityRole="button" onPress={() => onRetryAuto(m.body!)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}>
-              <Text style={{ fontSize: 12, color: colors.textPrimary, fontWeight: '700' }}>{bn ? 'ফোন নিজে পাঠাক' : 'Phone sends it'}</Text>
-            </Pressable>
-          ) : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'flex-end' }}>
+          {onRetryApp ? <Pill tone="soft" icon="open-in-new" label={bn ? 'অ্যাপে খুলে পাঠান' : 'Open in app'} onPress={() => onRetryApp(m.body!)} /> : null}
+          {onRetrySms ? <Pill icon="message-processing-outline" label={bn ? 'SMS পাঠান' : 'Send SMS'} onPress={() => onRetrySms(m.body!)} /> : null}
+          {onRetryAuto ? <Pill icon="robot-outline" label={bn ? 'ফোন নিজে পাঠাক' : 'Phone sends it'} onPress={() => onRetryAuto(m.body!)} /> : null}
         </View>
       ) : null}
     </Pressable>
   );
 }
+
+type ModeKey = Contact['mode'] | 'owner';
+/** How the assistant answers this one person — plain words (owner 2026-12-18: no "Auto Reply / Pause" English;
+ *  "Pause" and "Owner Taking Over" did the same thing, so they are one choice now). */
+const MODE_STRIP: { key: ModeKey; bn: string; en: string; hintBn: string; hintEn: string }[] = [
+  { key: 'inherit', bn: 'সাধারণ নিয়মে', en: 'Default rule', hintBn: 'সেটিংসের সাধারণ নিয়ম মেনে চলবে।', hintEn: 'Follows the general rule from Settings.' },
+  { key: 'auto', bn: 'নিজে উত্তর দেবে', en: 'Replies itself', hintBn: 'সহকারী নিজেই উত্তর পাঠাবে।', hintEn: 'The assistant sends replies by itself.' },
+  { key: 'draft', bn: 'আমি দেখে পাঠাব', en: 'I check first', hintBn: 'সহকারী উত্তর লিখে রাখবে, আপনি দেখে পাঠাবেন।', hintEn: 'The assistant prepares a reply; you check and send.' },
+  { key: 'telegram', bn: 'Telegram-এ জিজ্ঞেস করবে', en: 'Ask on Telegram', hintBn: 'আপনার Telegram বটে জিজ্ঞেস করবে, সেখান থেকে হ্যাঁ/না বলবেন।', hintEn: 'Asks you on your Telegram bot first.' },
+  { key: 'notify', bn: 'শুধু জানাবে', en: 'Only tell me', hintBn: 'উত্তর দেবে না, শুধু আপনাকে খবর দেবে।', hintEn: 'Does not reply; only tells you.' },
+  { key: 'owner', bn: 'আমি নিজে সামলাব', en: 'I handle it', hintBn: 'সহকারী চুপ থাকবে, আপনি নিজে উত্তর দেবেন। কিছু সময় পরে নিজে থেকে আবার সহকারীর হাতে যাবে।', hintEn: 'The assistant stays quiet; it takes over again by itself later.' },
+];
+// The assistant addresses each person by this relation ("ভাবি", "আম্মা", "চাচা", "তুমি" to a younger brother).
+const RELATIONS = [
+  'স্ত্রী', 'আম্মা', 'আব্বা', 'ছোট ভাই', 'ছোট বোন', 'বড় ভাই', 'বড় বোন',
+  'চাচা', 'চাচি', 'ফুফু', 'মামা', 'মামি', 'খালা', 'খালু', 'নানা', 'নানি', 'দাদা', 'দাদি',
+  'শ্বশুর', 'শাশুড়ি', 'শালা', 'দুলাভাই', 'চাচাতো ভাই', 'মামাতো ভাই', 'খালাতো ভাই', 'ভাতিজা', 'ভাগ্নে',
+  'বন্ধু', 'প্রতিবেশী', 'হুজুর', 'অংশীদার', 'কর্মচারী', 'ড্রাইভার', 'ভাড়াটিয়া',
+  'পরিবার', 'গুরুজন', 'ক্লায়েন্ট', 'অফিস', 'অচেনা',
+] as const;
 
 const W5_ROWS: [string, string, string][] = [
   ['who', '👤 কে', 'Who'], ['what', '🎯 কী চায়', 'Wants'], ['why', '❓ কেন', 'Why'], ['for_whom', '🤝 কার জন্য', 'For whom'],
@@ -878,7 +793,8 @@ export default function ContactScreen() {
 
 function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string; initialInfo: boolean }) {
   const db = useSQLiteContext();
-  const { bn, colors, accents } = useKit();
+  const { bn } = useKit();
+  const k = useChatColors();
   const { showSnackbar } = useAppFeedback();
   const appActive = useAppActive();
   const detail = useLoad(() => (cid ? va.contact(cid) : Promise.reject(new Error(bn ? 'সঠিক ব্যক্তি পাওয়া যায়নি' : 'Missing contact id'))), `contact:${cid}`, 10000);
@@ -1260,198 +1176,317 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   };
 
 
-  // মালিকের নির্দেশ (2026-12-08): চ্যাটের বার্তা-তালিকার নিচের বড় তথ্য/নিয়ম কার্ড
-  // আর তালিকায় নয় — হেডারের (i) আইকনের তথ্য-ড্রপডাউনে (ChatInfoSheet) থাকে। চ্যাটের
-  // স্ক্রিনে শুধু হেডার + বার্তা + কম্পোজার। সব কাজ একই আছে (নিজে উত্তর, বিভাগ/সম্পর্ক,
-  // নিয়ম, ইঞ্জিন, ট্যাগ, মেমোরি, শেখানো) — শুধু জায়গা বদলেছে।
-  // ⋮ মেনুতে যা আছে (খোঁজা, অ্যাপে খোলা, পরিবার/গুরুত্বপূর্ণ/ব্লক, উত্তরের ধরন, শেষ/নিজে দেখব, ভাগ)
-  // তা এখানে আর নেই — এই পাতায় শুধু বাকি বিস্তারিত (মালিক ২০২৬-১২-১৬: কিছু দুবার নয়)।
+  // তথ্য-পাতা (হেডারে নাম চাপলে নিচ থেকে ওঠে): নিজে উত্তর দিয়েছি · সম্পর্ক · উত্তর লিখবে কে ·
+  // অন্য নাম · মনে রাখা কথা · ট্যাগ · পুরোনো চ্যাট। কিছুই বাদ নেই — শুধু নতুন সাজ।
+  // ⋮ মেনুতে যা আছে (খোঁজা, অ্যাপে খোলা, পরিবার/গুরুত্বপূর্ণ/ব্লক, শেষ) তা এখানে আর নেই — কিছু দুবার নয়।
+  const engineOptions = ENGINES.filter((e) => e !== 'telegram' || c?.engine === 'telegram');
   const infoBody = c ? (
     <>
-          <Card>
-            <Text style={{ fontSize: 14, lineHeight: 20, marginBottom: 8, color: colors.textSecondary }}>{bn ? 'অন্য অ্যাপে নিজে উত্তর দিয়ে থাকলে এখানে চাপুন। সহকারী তখন আর উত্তর দেবে না।' : 'If you already answered in the other app, tap here and the assistant will stay quiet.'}</Text>
-            <AppButton variant="secondary" icon="check-circle-outline" label={bn ? 'আমি নিজে উত্তর দিয়েছি' : 'I answered myself'} loading={busy}
-              onPress={() => void act(() => va.sentByHand(c.id, text.trim() || (bn ? '(নিজে উত্তর দিয়েছি)' : '(I answered myself)')), bn ? 'লিখে রাখা হয়েছে। সহকারী কিছুক্ষণ চুপ থাকবে।' : 'Noted. The assistant will stay quiet for a while.')} />
-          </Card>
+      <Section
+        icon="check-circle-outline"
+        title={bn ? 'অন্য অ্যাপে নিজে উত্তর দিয়েছেন?' : 'Answered in the other app?'}
+        hint={bn ? 'এখানে চাপলে সহকারী এই মানুষকে কিছুক্ষণ আর উত্তর দেবে না।' : 'Tap and the assistant stays quiet with this person for a while.'}
+      >
+        <Pill
+          tone="soft"
+          icon="check"
+          label={bn ? 'হ্যাঁ, আমি নিজে উত্তর দিয়েছি' : 'Yes, I answered myself'}
+          loading={busy}
+          onPress={() => void act(() => va.sentByHand(c.id, text.trim() || (bn ? '(নিজে উত্তর দিয়েছি)' : '(I answered myself)')), bn ? 'লিখে রাখা হয়েছে। সহকারী কিছুক্ষণ চুপ থাকবে।' : 'Noted. The assistant will stay quiet for a while.')}
+        />
+      </Section>
 
-            <Card icon="account-group-outline" title={bn ? 'সম্পর্ক' : 'Relationship'}>
-              <View>
-                <ChipGroup<string>
-                  options={[
-                    // Restoration phase 3 (ABO good era, 2026-12-03): the assistant addresses each person by this relation
-                    // ("ভাবি", "আম্মা", "চাচা", "তুমি" to a younger brother) and tells the owner who it is.
-                    'স্ত্রী', 'আম্মা', 'আব্বা', 'ছোট ভাই', 'ছোট বোন', 'বড় ভাই', 'বড় বোন',
-                    'চাচা', 'চাচি', 'ফুফু', 'মামা', 'মামি', 'খালা', 'খালু', 'নানা', 'নানি', 'দাদা', 'দাদি',
-                    'শ্বশুর', 'শাশুড়ি', 'শালা', 'দুলাভাই', 'চাচাতো ভাই', 'মামাতো ভাই', 'খালাতো ভাই', 'ভাতিজা', 'ভাগ্নে',
-                    'বন্ধু', 'প্রতিবেশী', 'হুজুর', 'অংশীদার', 'কর্মচারী', 'ড্রাইভার', 'ভাড়াটিয়া',
-                    'পরিবার', 'গুরুজন', 'ক্লায়েন্ট', 'অফিস', 'অচেনা',
-                  ]}
-                  value={c.relation ?? ''}
-                  labelOf={(r) => r}
-                  onChange={(r) => { if (r) void act(() => va.patchContact(c.id, { relation: r }), bn ? `সম্পর্ক সংরক্ষণ হয়েছে: ${r}` : 'Relationship saved'); }}
-                />
-              </View>
-            </Card>
+      <Section icon="account-group-outline" title={bn ? 'ইনি আপনার কে?' : 'Relationship'} hint={bn ? 'সহকারী এই নামেই ডাকবে ও চিনবে।' : 'The assistant addresses and knows them by this.'}>
+        <Choices<string>
+          options={RELATIONS}
+          value={c.relation ?? ''}
+          labelOf={(r) => r}
+          onChange={(r) => { if (r && r !== c.relation) void act(() => va.patchContact(c.id, { relation: r }), bn ? `সম্পর্ক রাখা হয়েছে: ${r}` : 'Relationship saved'); }}
+        />
+      </Section>
 
-            <Card icon="tune-variant" title={bn ? 'কে উত্তর দেবে' : 'Who answers'}>
-              {/* ইঞ্জিন বাছাই — আগে বড় তথ্য-কার্ডে ছিল, এখন এখানে (নিয়মের ভেতর)। */}
-              <ChipGroup<Engine>
-                options={ENGINES}
-                value={c.engine ?? 'combined'}
-                labelOf={(e) => (bn ? ENGINE_LABEL[e].bn : ENGINE_LABEL[e].en)}
-                hint={bn ? ENGINE_HINT[(c.engine ?? 'combined')].bn : ENGINE_HINT[(c.engine ?? 'combined')].en}
-                onChange={(e) => {
-                  if (!e || busy) return;
-                  void act(
-                    () => va.patchContact(c.id, { engine: e }),
-                    bn ? `উত্তর দেবে: ${ENGINE_LABEL[e].bn}` : `Answers: ${ENGINE_LABEL[e].en}`,
-                  );
-                }}
-              />
-              <View style={{ marginTop: 12, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.border, gap: 6 }}>
-                <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'বার্তা না গেলে অন্য উপায়' : 'If a message cannot go'}</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {FALLBACK_OPTIONS.map((opt) => {
-                    const on = fallbacks.includes(opt.key);
-                    return (
-                      <Pressable key={opt.key} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => toggleFallback(opt.key)}
-                        style={{ minHeight: 48, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primaryTint : colors.surface, justifyContent: 'center' }}>
-                        <Text style={{ fontSize: 13.5, fontWeight: on ? '700' : '500', color: on ? colors.primary : colors.textPrimary }}>{on ? '✓ ' : ''}{bn ? opt.bn : opt.en}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                {fallbacks.includes('auto') && !a11yOn ? (
-                  <View style={{ marginTop: 4 }}>
-                    <AppButton variant="secondary" icon="cog-outline" label={bn ? 'এই অ্যাপের নিজে উত্তর পাঠানোর সুইচের পাতা খুলুন' : 'Open this app’s switch page (Accessibility)'} onPress={() => { if (!openAccessibilitySettings()) showSnackbar(bn ? 'সুইচের পাতা খোলা যায়নি — ফোনের সেটিংস → “Accessibility” লেখা জায়গায় গিয়ে “SUMONIX AI (অটো-পাঠানো)” চালু করুন' : 'Could not open the switch page — go to Settings → Accessibility and turn on this app', 'danger'); }} />
-                  </View>
-                ) : null}
-              </View>
-            </Card>
-            <Card icon="account-outline" title={bn ? 'অন্য নাম বা ডাকনাম' : 'Other names'}>
-              <Text style={{ fontSize: 14, lineHeight: 20, marginBottom: 6, color: colors.textSecondary }}>{bn ? 'এই ব্যক্তিকে আর যে নামে চেনেন, কমা দিয়ে লিখুন।' : 'Other names you know this person by, separated by commas.'}</Text>
-              <Field label="" value={aliasText ?? (aliases.data?.aliases ?? []).join(', ')} onChangeText={setAliasText} placeholder={bn ? 'যেমন: রহিম, বড় ভাই' : 'e.g. Rahim'} />
-              <View style={{ marginTop: 8 }}>
-                <AppButton variant="secondary" label={bn ? 'সংরক্ষণ করুন' : 'Save'} disabled={aliasText === null}
-                  onPress={() => void act(async () => { await va.setAliases(c.id, (aliasText ?? '').split(',').map((x) => x.trim()).filter(Boolean)); setAliasText(null); await aliases.reload(); }, bn ? 'সংরক্ষণ হয়েছে' : 'Saved')} />
-              </View>
-            </Card>
-            <ContactMemory contactId={c.id} />
-            <TagEditor tags={c.tags ?? []} onSave={(tags) => act(() => va.patchContact(c.id, { tags }))} />
-            <ChatTransfer contactId={c.id} isPrivate={isPrivateChat} onLearned={() => void detail.reload()} />
-            <HistoryImport contactId={c.id} isPrivate={isPrivateChat} />
+      <Section icon="account-edit-outline" title={bn ? 'উত্তর লিখবে কে' : 'Who writes the reply'} hint={bn ? ENGINE_HINT[(c.engine ?? 'combined')].bn : ENGINE_HINT[(c.engine ?? 'combined')].en}>
+        <Choices<Engine>
+          options={engineOptions}
+          value={c.engine ?? 'combined'}
+          labelOf={(e) => (bn ? ENGINE_LABEL[e].bn : ENGINE_LABEL[e].en)}
+          onChange={(e) => {
+            if (busy || e === (c.engine ?? 'combined')) return;
+            void act(() => va.patchContact(c.id, { engine: e }), bn ? `উত্তর লিখবে: ${ENGINE_LABEL[e].bn}` : `Answers: ${ENGINE_LABEL[e].en}`);
+          }}
+        />
+      </Section>
+
+      <Section icon="swap-horizontal" title={bn ? 'বার্তা না গেলে অন্য উপায়' : 'If a message cannot go'} hint={bn ? 'যেগুলো চালু রাখবেন, লেখার ঘরের নিচে সেগুলোর বোতাম আসবে।' : 'Buttons for the ones you keep on appear under the writing box.'}>
+        <Choices<FallbackMethod>
+          multi
+          options={FALLBACK_OPTIONS.map((o) => o.key)}
+          value={fallbacks}
+          labelOf={(key) => { const o = FALLBACK_OPTIONS.find((x) => x.key === key)!; return bn ? o.bn : o.en; }}
+          onChange={toggleFallback}
+        />
+        {fallbacks.includes('auto') && !a11yOn ? (
+          <Pill
+            tone="gold"
+            icon="cog-outline"
+            label={bn ? 'ফোন নিজে পাঠানোর অনুমতি দিন' : 'Allow the phone to send by itself'}
+            onPress={() => { if (!openAccessibilitySettings()) showSnackbar(bn ? 'পাতাটি খোলা যায়নি — ফোনের সেটিংস → “Accessibility” → “SUMONIX AI” চালু করুন' : 'Could not open it — go to Settings → Accessibility and turn on SUMONIX AI', 'danger'); }}
+          />
+        ) : null}
+      </Section>
+
+      <Section icon="card-account-details-outline" title={bn ? 'অন্য নাম বা ডাকনাম' : 'Other names'} hint={bn ? 'এই মানুষকে আর যে নামে চেনেন, কমা দিয়ে লিখুন।' : 'Other names you know this person by, separated by commas.'}>
+        <GlassInput value={aliasText ?? (aliases.data?.aliases ?? []).join(', ')} onChangeText={setAliasText} placeholder={bn ? 'যেমন: রহিম, বড় ভাই' : 'e.g. Rahim'} />
+        <Pill
+          tone="soft"
+          icon="content-save-outline"
+          label={bn ? 'রাখুন' : 'Save'}
+          disabled={aliasText === null}
+          onPress={() => void act(async () => { await va.setAliases(c.id, (aliasText ?? '').split(',').map((x) => x.trim()).filter(Boolean)); setAliasText(null); await aliases.reload(); }, bn ? 'রাখা হয়েছে' : 'Saved')}
+        />
+      </Section>
+      <ContactMemory contactId={c.id} />
+      <TagEditor tags={c.tags ?? []} onSave={(tags) => act(() => va.patchContact(c.id, { tags }))} />
+      <ChatTransfer contactId={c.id} isPrivate={isPrivateChat} onLearned={() => void detail.reload()} />
+      <HistoryImport contactId={c.id} isPrivate={isPrivateChat} />
     </>
   ) : null;
 
-
-  // খসড়া কার্ড — বার্তার তালিকার মাথায় নয়, লেখার বাক্সের ঠিক উপরে ছোট গোছানো
-  // কার্ডে। কারণ ভাঁজ করা থাকে; চাপলেই খোলে। পুরনো খসড়ায় {owner} থাকলেও
-  // দেখানো/শোনা/বদলানোর লেখায় আসল নামই থাকে।
+  // সহকারীর তৈরি উত্তর — লেখার ঘরের ঠিক উপরে সোনালি কার্ডে। পুরোনো খসড়ায় {owner}
+  // থাকলেও দেখানো/শোনা/বদলানোর লেখায় আসল নামই থাকে।
   const draftCards = drafts.map((d) => {
     const isEditingThis = editingDraft?.id === d.id;
     const shownBody = fillOwner(d.body ?? '', ac?.owner_name, { assistant: ac?.assistant_name, replyBy: ac?.reply_by, bn });
     const whyOpen = draftWhyOpen === d.id;
-    const smallBtn = (primary: boolean) => ({
-      flexDirection: 'row' as const, alignItems: 'center' as const, justifyContent: 'center' as const, gap: 5,
-      minHeight: 48, paddingHorizontal: 13, borderRadius: 999,
-      backgroundColor: primary ? colors.primary : colors.surface,
-      borderWidth: 1, borderColor: primary ? colors.primary : colors.border,
-      opacity: busy ? 0.55 : 1,
-    });
     return (
-      <View key={d.id} style={{ padding: 10, borderRadius: 20, backgroundColor: accents.yellow.soft, gap: 6 }}>
-        <Text numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 18, fontWeight: '800', color: accents.yellow.on }}>
-          {bn ? 'সহকারীর তৈরি উত্তর — পাঠানোর আগে দেখুন' : 'Reply the assistant prepared — check before sending'}
-        </Text>
+      <Section key={d.id} tone="gold" icon="robot-outline" title={bn ? 'সহকারীর তৈরি উত্তর' : 'Reply the assistant prepared'} style={{ gap: 8, paddingVertical: 11 }}>
         {isEditingThis ? (
           <>
-            <Field label="" value={editingDraft.text} onChangeText={(v) => setEditingDraft({ id: d.id, text: v })} multiline />
-            <Text style={{ fontSize: 11.5, lineHeight: 17, color: colors.primary, fontWeight: '600' }}>{editedDraftTeachingNote(bn)}</Text>
+            <GlassInput value={editingDraft.text} onChangeText={(v) => setEditingDraft({ id: d.id, text: v })} multiline autoFocus />
+            <Text style={{ fontSize: 11.5, lineHeight: 17, fontFamily: fonts.semibold, color: k.accent }}>{editedDraftTeachingNote(bn)}</Text>
           </>
         ) : (
           <ScrollView style={{ maxHeight: 132 }} nestedScrollEnabled showsVerticalScrollIndicator={false}>
-            <Text style={{ fontSize: 14, lineHeight: 21, color: colors.textPrimary }}>{shownBody}</Text>
+            <Text style={{ fontSize: 14.5, lineHeight: 22, fontFamily: fonts.regular, color: k.pal.textPrimary }}>{shownBody}</Text>
           </ScrollView>
         )}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ gap: 4 }}>
-            {DRAFT_TONES.map((t) => (
-              <Pressable
-                key={t.key}
-                accessibilityRole="button"
-                accessibilityState={{ selected: draftMeta?.tone === t.key }}
-                disabled={busy}
-                onPress={() => writeDraft({ tone: t.key })}
-                style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 999, backgroundColor: draftMeta?.tone === t.key ? colors.primary : colors.surface }}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '700', color: draftMeta?.tone === t.key ? colors.onPrimary : colors.textPrimary }}>
-                  {bn ? t.bn : t.en}
-                </Text>
-              </Pressable>
-            ))}
-          </ScrollView>
-        </View>
+        {!isEditingThis ? (
+          <View style={{ gap: 5 }}>
+            <Text style={{ fontSize: 11.5, lineHeight: 16, fontFamily: fonts.bold, color: k.pal.textMuted }}>{bn ? 'অন্য সুরে আবার লিখুন' : 'Write again in another tone'}</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+              <Choices<DraftTone> scroll options={DRAFT_TONES.map((t) => t.key)} value={null} labelOf={(key) => { const t = DRAFT_TONES.find((x) => x.key === key)!; return bn ? t.bn : t.en; }} onChange={(t) => { if (!busy) writeDraft({ tone: t }); }} />
+            </ScrollView>
+          </View>
+        ) : null}
         {d.note ? (
           <View>
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: whyOpen }}
               onPress={() => setDraftWhyOpen(whyOpen ? null : d.id)}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 48, alignSelf: 'flex-start', paddingRight: 8 }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, alignSelf: 'flex-start', paddingRight: 8 }}
             >
-              <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textSecondary }}>{bn ? 'কেন এই উত্তর' : 'Why this reply'}</Text>
-              <AppIcon name={whyOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textSecondary} />
+              <Text style={{ fontSize: 12.5, lineHeight: 18, fontFamily: fonts.bold, color: k.pal.textSecondary }}>{bn ? 'কেন এই উত্তর' : 'Why this reply'}</Text>
+              <AppIcon name={whyOpen ? 'chevron-up' : 'chevron-down'} size={16} color={k.pal.textSecondary} />
             </Pressable>
-            {whyOpen ? <Text style={{ fontSize: 12.5, lineHeight: 19, color: colors.textSecondary }}>{d.note}</Text> : null}
+            {whyOpen ? <Text style={{ fontSize: 12.5, lineHeight: 19, fontFamily: fonts.medium, color: k.pal.textSecondary }}>{d.note}</Text> : null}
           </View>
         ) : null}
         {isEditingThis ? (
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            <Pressable
-              accessibilityRole="button"
+          <View style={{ flexDirection: 'row', gap: 7 }}>
+            <Pill
+              flex
+              tone="primary"
+              icon="send"
+              label={bn ? 'বদলে পাঠান' : 'Save & send'}
               disabled={busy || !editingDraft.text.trim()}
-              onPress={() => void act(async () => {
-                await va.approve(d.id, editingDraft.text.trim());
-                setEditingDraft(null);
-              }, editedDraftTeachingNote(bn))}
-              style={{ ...smallBtn(true), flex: 1 }}
-            >
-              <AppIcon name="send" size={15} color={colors.onPrimary} />
-              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.onPrimary }}>{bn ? 'বদলে পাঠান' : 'Save & Send'}</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={() => setEditingDraft(null)} style={smallBtn(false)}>
-              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'বাতিল' : 'Cancel'}</Text>
-            </Pressable>
+              onPress={() => void act(async () => { await va.approve(d.id, editingDraft.text.trim()); setEditingDraft(null); }, editedDraftTeachingNote(bn))}
+            />
+            <Pill label={bn ? 'বাতিল' : 'Cancel'} disabled={busy} onPress={() => setEditingDraft(null)} />
           </View>
         ) : (
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            <Pressable
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={() => void act(() => va.approve(d.id), bn ? 'খসড়া উত্তর পাঠানো হয়েছে' : 'Draft sent')}
-              style={{ ...smallBtn(true), flex: 1, minWidth: 120 }}
-            >
-              <AppIcon name="send" size={15} color={colors.onPrimary} />
-              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.onPrimary }}>{bn ? 'ঠিক আছে, পাঠান' : 'Looks good, send'}</Text>
-            </Pressable>
-            {shownBody.trim() ? (
-              <Pressable accessibilityRole="button" disabled={busy} onPress={() => { void speakBriefing(shownBody.trim().slice(0, 600), false); }} style={smallBtn(false)}>
-                <AppIcon name="volume-high" size={15} color={colors.primary} />
-                <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'শুনুন' : 'Listen'}</Text>
-              </Pressable>
-            ) : null}
-            <Pressable accessibilityRole="button" disabled={busy} onPress={() => setEditingDraft({ id: d.id, text: shownBody })} style={smallBtn(false)}>
-              <AppIcon name="pencil-outline" size={15} color={colors.primary} />
-              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'বদলান' : 'Edit'}</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" disabled={busy} onPress={() => setDiscardId(d.id)} style={smallBtn(false)}>
-              <Text style={{ fontSize: 13, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'ফেলুন' : 'Discard'}</Text>
-            </Pressable>
+          <View style={{ gap: 7 }}>
+            <Pill tone="primary" icon="send" label={bn ? 'ঠিক আছে, পাঠান' : 'Looks good, send'} disabled={busy} onPress={() => void act(() => va.approve(d.id), bn ? 'উত্তর পাঠানো হয়েছে' : 'Reply sent')} />
+            <View style={{ flexDirection: 'row', gap: 7 }}>
+              {shownBody.trim() ? <Pill flex icon="volume-high" label={bn ? 'শুনুন' : 'Listen'} disabled={busy} onPress={() => { void speakBriefing(shownBody.trim().slice(0, 600), false); }} /> : null}
+              <Pill flex icon="pencil-outline" label={bn ? 'বদলান' : 'Edit'} disabled={busy} onPress={() => setEditingDraft({ id: d.id, text: shownBody })} />
+              <Pill flex tone="danger" icon="close" label={bn ? 'ফেলুন' : 'Discard'} disabled={busy} onPress={() => setDiscardId(d.id)} />
+            </View>
           </View>
         )}
-      </View>
+      </Section>
     );
   });
+
+  const goBack = () => { if (router.canGoBack()) router.back(); else router.replace('/' as never); };
+  const modeNow: ModeKey | undefined = c ? (c.state === 'owner' ? 'owner' : c.mode) : undefined;
+  const modeMeta = MODE_STRIP.find((x) => x.key === modeNow);
+  const helpers: { key: string; icon: IconName; label: string; active: boolean; onPress: () => void }[] = c ? [
+    {
+      key: 'tpl', icon: 'message-text-outline', label: bn ? 'তৈরি উত্তর' : 'Ready', active: toolsOpen && toolTab === 'tpl',
+      onPress: () => { const next = !(toolsOpen && toolTab === 'tpl'); setToolTab('tpl'); setToolsOpen(next); },
+    },
+    ...(!c.is_family ? [{
+      key: 'pro', icon: 'tag-outline' as IconName, label: bn ? 'দাম' : 'Price', active: toolsOpen && toolTab === 'pro',
+      onPress: () => { const next = !(toolsOpen && toolTab === 'pro'); setToolTab('pro'); setToolsOpen(next); if (next && catalogItems.length === 0) void loadCatalog(''); },
+    }] : []),
+    {
+      key: 'ai', icon: draftMeta ? 'refresh' : 'auto-fix', label: draftMeta ? (bn ? 'আরেকটি' : 'Another') : (bn ? 'লিখে দিক' : 'Write'), active: false,
+      onPress: () => writeDraft(draftMeta ? { another: true } : undefined),
+    },
+    {
+      key: 'voice', icon: 'volume-high', label: bn ? 'ভয়েস' : 'Voice', active: false,
+      onPress: () => {
+        if (isWhatsApp && text.trim()) sendVoiceNote();
+        else if (text.trim()) void speakBriefing(text.trim().slice(0, 600), false);
+        else router.push('/f0?voice=1' as never);
+      },
+    },
+    { key: 'teach', icon: 'school-outline', label: bn ? 'শেখাও' : 'Teach', active: teachFormOpen, onPress: () => setTeachFormOpen((v) => !v) },
+    { key: 'talk', icon: 'microphone-outline', label: bn ? 'কথা বলুন' : 'Talk', active: false, onPress: () => router.push('/f0?voice=1' as never) },
+  ] : [];
+
+  const composer = c ? (
+    <View style={{ gap: 8 }}>
+      {draftCards}
+
+      {helpOpen ? (
+        <Section style={{ gap: 10, paddingVertical: 11, paddingHorizontal: 10 }}>
+          <View style={{ flexDirection: 'row', gap: 4 }}>
+            {helpers.map((b) => (
+              <ToolTile key={b.key} icon={b.icon} label={b.label} active={b.active} disabled={busy && b.key !== 'talk'} onPress={b.onPress} />
+            ))}
+          </View>
+          <MediaRouteNote kind="voice" route={mediaRoute({ kind: 'voice', onDeviceReady, isPrivate: isPrivateChat, familyAiOn: familyAi, privateVoiceOn: privateVoice })} />
+        </Section>
+      ) : null}
+
+      {teachFormOpen ? (
+        <Section icon="school-outline" title={bn ? `${displayName(c)} সম্পর্কে শেখান` : `Teach about ${displayName(c)}`} hint={bn ? 'এক লাইনে লিখুন — যেমন: "ও সবসময় বাংলায় উত্তর চায়"।' : 'One line, e.g. "always wants Bangla replies".'}>
+          <GlassInput value={teachText} onChangeText={setTeachText} multiline placeholder={bn ? 'যেমন: ওর দোকান সকাল ৯টায় খোলে…' : 'e.g. His shop opens at 9am…'} />
+          <View style={{ flexDirection: 'row', gap: 7 }}>
+            <Pill
+              flex
+              tone="primary"
+              icon="school-outline"
+              label={bn ? 'শেখান' : 'Teach'}
+              loading={busy}
+              disabled={!teachText.trim() || busy}
+              onPress={() => {
+                const scope = c.category === 'business' ? 'BUSINESS' : (c.category === 'family' || c.category === 'personal') ? 'PERSONAL' : 'BOTH';
+                const payload = teachPayload({ personName: displayName(c), text: teachText, category: c.category ?? '', scope });
+                if (!payload.ok) { showSnackbar(payload.reasonBn, 'danger'); return; }
+                setTeachText('');
+                setTeachFormOpen(false);
+                void act(() => va.teachAdd(payload.body), bn ? 'শেখানো হয়েছে — সহকারী এই মানুষকে এভাবেই মনে রাখবে' : 'Learned');
+              }}
+            />
+            <Pill flex label={bn ? 'বাতিল' : 'Cancel'} onPress={() => { setTeachFormOpen(false); setTeachText(''); }} />
+          </View>
+        </Section>
+      ) : null}
+
+      {toolsOpen ? (
+        <Section style={{ gap: 10 }}>
+          <Choices<ToolTab>
+            options={(!c.is_family ? ['tpl', 'ai', 'pro'] : ['tpl', 'ai']) as ToolTab[]}
+            value={toolTab}
+            labelOf={(t) => (t === 'tpl' ? (bn ? 'তৈরি উত্তর' : 'Ready replies') : t === 'ai' ? (bn ? 'সহকারী লিখে দিক' : 'Assistant writes') : (bn ? 'পণ্যের দাম' : 'Prices'))}
+            onChange={(t) => { setToolTab(t); if (t === 'pro' && catalogItems.length === 0) void loadCatalog(''); }}
+          />
+          {toolTab === 'tpl' ? (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
+              {(isPrivateChat ? PERSONAL_TEMPLATES : BUSINESS_TEMPLATES).map((qt) => (
+                <Pill key={qt.label} label={qt.label} onPress={() => { setText(qt.text); setToolsOpen(false); }} />
+              ))}
+            </View>
+          ) : null}
+          {toolTab === 'ai' ? (
+            <View style={{ gap: 7 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
+                {QUICK_AI_PROMPTS.map((qp) => (
+                  <Pill key={qp.label} tone="soft" label={qp.label} disabled={busy} onPress={() => writeDraft({ customHint: qp.hint })} />
+                ))}
+              </View>
+            </View>
+          ) : null}
+          {toolTab === 'pro' && !c.is_family ? (
+            <View style={{ gap: 7 }}>
+              <GlassInput value={catalogQ} onChangeText={(v) => void loadCatalog(v)} placeholder={bn ? 'পণ্যের নাম খুঁজুন (যেমন: চার্জার, ব্যানার)…' : 'Search product…'} />
+              {catalogItems.length === 0 ? (
+                <Text style={{ fontSize: 12, lineHeight: 17, fontFamily: fonts.medium, color: k.pal.textMuted }}>{bn ? 'কোনো পণ্য পাওয়া যায়নি।' : 'No items found.'}</Text>
+              ) : (
+                catalogItems.slice(0, 5).map((it, idx) => (
+                  <Pressable
+                    key={`${it.name}-${idx}`}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setText((prev) => (prev.trim() ? `${prev.trim()}\n${it.snippet}` : it.snippet));
+                      setToolsOpen(false);
+                      showSnackbar(bn ? `লেখার ঘরে বসানো হয়েছে: ${it.name}` : `Placed in the writing box: ${it.name}`, 'success');
+                    }}
+                    style={({ pressed }) => [{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10, borderRadius: 14, borderWidth: 1, borderColor: k.pal.glassBorder, backgroundColor: k.soft }, pressed && { opacity: 0.8 }]}
+                  >
+                    <Text style={{ fontSize: 13, lineHeight: 19, fontFamily: fonts.semibold, color: k.pal.textPrimary }}>{it.snippet}</Text>
+                  </Pressable>
+                ))
+              )}
+            </View>
+          ) : null}
+        </Section>
+      ) : null}
+
+      {draftMeta ? (
+        <View style={{ gap: 5 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
+            <AppBadge label={draftMeta.source === 'ai' ? (bn ? 'সহকারী লিখেছে' : 'Written by the assistant') : (bn ? 'আমার নিয়মে লেখা' : 'Written by my rules')} tone="primary" />
+            {draftMeta.pattern ? <AppBadge label={bn ? `ধরন: ${draftMeta.pattern}` : draftMeta.pattern} tone="neutral" /> : null}
+            <Choices<DraftTone> scroll options={DRAFT_TONES.map((t) => t.key)} value={draftMeta.tone} labelOf={(key) => { const t = DRAFT_TONES.find((x) => x.key === key)!; return bn ? t.bn : t.en; }} onChange={(t) => { if (!busy) writeDraft({ tone: t }); }} />
+            {draftMeta.note ? (
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: metaWhyOpen }} onPress={() => setMetaWhyOpen((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 40, paddingHorizontal: 6 }}>
+                <Text style={{ fontSize: 12.5, lineHeight: 18, fontFamily: fonts.bold, color: k.pal.textSecondary }}>{bn ? 'কেন এই উত্তর' : 'Why'}</Text>
+                <AppIcon name={metaWhyOpen ? 'chevron-up' : 'chevron-down'} size={16} color={k.pal.textSecondary} />
+              </Pressable>
+            ) : null}
+          </ScrollView>
+          {draftMeta.note && metaWhyOpen ? <Text style={{ fontSize: 12.5, lineHeight: 19, fontFamily: fonts.medium, color: k.pal.textSecondary }}>{draftMeta.note}</Text> : null}
+        </View>
+      ) : null}
+
+      {/* এক সারিতে: ✨ সাহায্য · লেখার ঘর + মাইক · পাঠান */}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 7 }}>
+        <RoundIcon icon={helpOpen ? 'close' : 'auto-fix'} tone={helpOpen ? 'primary' : 'soft'} size={48} accessibilityLabel={bn ? 'সহকারীর সাহায্য' : 'Assistant help'} onPress={() => setHelpOpen((v) => !v)} />
+        <LinearGradient colors={k.inGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 24, borderWidth: 1, borderColor: text.trim() ? k.ctx.emerald.border : k.pal.glassBorder, paddingLeft: 15, paddingRight: 2 }}>
+          <TextInput
+            value={text}
+            onChangeText={(v) => { setText(v); if (!v.trim()) { setDraftMeta(null); setDraftAvoid([]); setDraftVariant(0); } }}
+            multiline
+            placeholder={bn ? 'বার্তা লিখুন…' : 'Write a message…'}
+            placeholderTextColor={k.pal.textMuted}
+            accessibilityLabel={bn ? 'বার্তা লিখুন' : 'Write a message'}
+            scrollEnabled
+            style={{ flex: 1, minWidth: 0, minHeight: 46, maxHeight: 138, paddingVertical: 11, color: k.pal.textPrimary, fontSize: 15.5, lineHeight: 22, fontFamily: fonts.regular, textAlignVertical: 'center' }}
+          />
+          <RoundIcon
+            icon={listening ? 'microphone-off' : 'microphone-outline'}
+            tone={listening ? 'danger' : 'plain'}
+            size={44}
+            accessibilityLabel={bn ? 'মুখে বলে লিখুন' : 'Voice typing'}
+            onPress={() => void handleVoiceDictate()}
+          />
+        </LinearGradient>
+        <RoundIcon icon="send" tone="primary" size={48} accessibilityLabel={bn ? 'পাঠান' : 'Send'} disabled={!text.trim() || busy} onPress={sendSmart} />
+      </View>
+
+      {text.trim() && fallbacks.length > 0 && ((fallbacks.includes('app') && chatPkg) || (fallbacks.includes('sms') && smsNumber) || (fallbacks.includes('auto') && chatPkg)) ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          {fallbacks.includes('app') && chatPkg ? <Pill tone="soft" icon="open-in-new" label={bn ? 'অ্যাপে খুলে পাঠান' : 'Open in app'} disabled={busy} onPress={() => sendViaOpenApp(text, true)} /> : null}
+          {fallbacks.includes('sms') && smsNumber ? <Pill icon="message-processing-outline" label={bn ? 'SMS পাঠান' : 'Send SMS'} disabled={busy} onPress={() => sendViaSms(text, true)} /> : null}
+          {fallbacks.includes('auto') && chatPkg ? <Pill icon="robot-outline" label={bn ? 'ফোন নিজে পাঠাক' : 'Phone sends it'} disabled={busy} onPress={() => sendViaAutoClick(text, true)} /> : null}
+        </ScrollView>
+      ) : null}
+    </View>
+  ) : null;
 
   return (
     <Page
@@ -1459,430 +1494,117 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
       subtitle={c ? [c.source_label || (bn ? CHANNEL[c.channel]?.bn : CHANNEL[c.channel]?.en) || c.channel, c.ago].filter(Boolean).join(' · ') : undefined}
       hideHeader
       scroll={false}
-      // চ্যাটে নিচের ন্যাভ বার নেই — ডিফল্ট ~৯৬px ফাঁকা জায়গা (Page-এর compactNavHeight)
-      // এখানে বসে যেত। ৮px-ই যথেষ্ট; বাকি ফাঁকা জায়গাটাই স্ক্রিনশটের "খালি জায়গা" ছিল।
+      // চ্যাটে নিচের ন্যাভ বার নেই — ৮px-ই যথেষ্ট।
       bottomPadding={8}
       onRefresh={detail.reload}
       refreshing={detail.loading && !!detail.data}
-      footer={c ? (
-        <View style={{ gap: 6 }}>
-          {draftCards}
-          {/* UX 2026-12-16 (owner: "বড় লেখার জায়গায় আইকন"): one round ✨ button opens the six helpers
-              (তৈরি উত্তর, দাম, ভয়েস উত্তর, সহকারী লেখক, শেখাও, কথা বলুন) as one row of icons; the small
-              note beside it still says where a voice goes — nothing removed, one row saved. */}
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+      footer={composer}
+    >
+      {/* উপরের অংশ: পেছনে · ছবি + নাম + অবস্থা (চাপলে তথ্য-পাতা) · কল · ⋮ */}
+      <LinearGradient colors={k.inGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 4, paddingVertical: 5, borderRadius: 20, borderWidth: 1, borderColor: k.pal.glassBorder }}>
+        <RoundIcon icon="arrow-left" accessibilityLabel={bn ? 'পেছনে যান' : 'Back'} onPress={goBack} />
+        {c ? (
+          <>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={bn ? 'সহকারীর সাহায্য' : 'Assistant help'}
-              accessibilityState={{ expanded: helpOpen }}
-              onPress={() => setHelpOpen((v) => !v)}
-              hitSlop={4}
-              style={({ pressed }) => [{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.primary, backgroundColor: helpOpen ? colors.primary : colors.primaryTint }, pressed && { opacity: 0.7 }]}
+              accessibilityLabel={bn ? `${displayName(c)} — তথ্য দেখুন` : `${displayName(c)} — details`}
+              onPress={() => setInfoOpen(true)}
+              style={({ pressed }) => [{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }, pressed && { opacity: 0.8 }]}
             >
-              <AppIcon name={helpOpen ? 'close' : 'auto-fix'} size={20} color={helpOpen ? colors.onPrimary : colors.primary} />
+              <View>
+                <NocturneAvatar initials={initialOf(displayName(c))} size={42} />
+                <View style={{ position: 'absolute', right: -3, bottom: -3, width: 19, height: 19, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderColor: k.pal.bgCanvas1, backgroundColor: k.pal.bgCanvas1, overflow: 'hidden' }}>
+                  <BrandLogo brand={brandFor(c.channel, c.phone)} size={14} />
+                </View>
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={{ fontSize: 16, lineHeight: 22, fontFamily: fonts.displayBold, color: k.pal.textPrimary }}>{displayName(c)}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: c.state === 'owner' ? k.ctx.gold.base : c.mode === 'notify' ? k.ctx.ocean.base : k.ctx.emerald.base }} />
+                  <Text numberOfLines={1} style={{ flex: 1, fontSize: 12, lineHeight: 17, fontFamily: fonts.medium, color: k.pal.textMuted }}>
+                    {c.state === 'owner' ? (bn ? 'আপনি নিজে সামলাচ্ছেন' : 'You are handling it') : (bn ? 'সহকারী নজরে রেখেছে' : 'Assistant is watching')}
+                    {chatApp ? ` · ${chatApp}` : ''}{c.ago ? ` · ${c.ago}` : ''}
+                  </Text>
+                </View>
+              </View>
             </Pressable>
-            <View style={{ flex: 1 }}>
-              <MediaRouteNote kind="voice" route={mediaRoute({ kind: 'voice', onDeviceReady, isPrivate: isPrivateChat, familyAiOn: familyAi, privateVoiceOn: privateVoice })} />
-            </View>
-          </View>
-          {helpOpen ? <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-            {([
-              {
-                key: 'tpl', icon: 'message-text-outline' as const, label: bn ? 'তৈরি উত্তর' : 'Ready replies', active: toolsOpen && toolTab === 'tpl', filled: false,
-                onPress: () => {
-                  const next = !(toolsOpen && toolTab === 'tpl');
-                  setToolTab('tpl');
-                  setToolsOpen(next);
-                },
-              },
-              {
-                key: 'pro', icon: 'tag-outline' as const, label: bn ? 'দাম' : 'Price', active: toolsOpen && toolTab === 'pro', filled: false,
-                onPress: () => {
-                  setToolTab('pro');
-                  setToolsOpen(true);
-                  if (catalogItems.length === 0) void loadCatalog('');
-                },
-              },
-              {
-                key: 'voice', icon: 'volume-high' as const, label: bn ? 'ভয়েস' : 'Voice', active: false, filled: false,
-                onPress: () => {
-                  if (isWhatsApp && text.trim()) sendVoiceNote();
-                  else if (text.trim()) void speakBriefing(text.trim().slice(0, 600), false);
-                  else router.push('/f0?voice=1' as never);
-                },
-              },
-              {
-                key: 'ai', icon: draftMeta ? 'refresh' as const : 'auto-fix' as const,
-                label: draftMeta ? (bn ? 'আরেকটি' : 'Another') : (bn ? 'লিখে দিক' : 'AI write'),
-                active: false, filled: false,
-                onPress: () => writeDraft(draftMeta ? { another: true } : undefined),
-              },
-              {
-                key: 'teach', icon: 'school-outline' as const, label: bn ? 'শেখাও' : 'Teach', active: teachFormOpen, filled: false,
-                onPress: () => setTeachFormOpen((v) => !v),
-              },
-              {
-                key: 'talk', icon: 'microphone-outline' as const, label: bn ? 'কথা বলুন' : 'Talk', active: false, filled: true,
-                onPress: () => router.push('/f0?voice=1' as never),
-              },
-            ]).map((b) => (
-              <IconAction key={b.key} icon={b.icon} label={b.label} hint={b.label} active={b.active || b.filled}
-                disabled={busy && b.key !== 'talk'} onPress={b.onPress} />
-            ))}
-          </View> : null}
-
-          {teachFormOpen ? (
-            <View style={{ padding: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 8 }}>
-              <Text style={{ fontSize: 12.5, lineHeight: 18, color: colors.textPrimary }}>
-                {bn ? `সহকারীকে ${displayName(c)} সম্পর্কে এক লাইনে শেখান — যেমন: "ও সবসময় বাংলায় উত্তর চায়"।` : `Teach the assistant one line about ${displayName(c)}.`}
-              </Text>
-              <Field label="" value={teachText} onChangeText={setTeachText} multiline placeholder={bn ? 'যেমন: ওর দোকান সকাল ৯টায় খোলে…' : 'e.g. His shop opens at 9am…'} />
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <View style={{ flex: 1 }}>
-                  <AppButton
-                    label={bn ? 'শেখান' : 'Teach'}
-                    icon="school-outline"
-                    loading={busy}
-                    disabled={!teachText.trim() || busy}
-                    onPress={() => {
-                      const scope = c.category === 'business' ? 'BUSINESS' : (c.category === 'family' || c.category === 'personal') ? 'PERSONAL' : 'BOTH';
-                      const payload = teachPayload({ personName: displayName(c), text: teachText, category: c.category ?? '', scope });
-                      if (!payload.ok) { showSnackbar(payload.reasonBn, 'danger'); return; }
-                      setTeachText('');
-                      setTeachFormOpen(false);
-                      void act(() => va.teachAdd(payload.body), bn ? 'শেখানো হয়েছে — সহকারী এই মানুষকে এভাবেই মনে রাখবে' : 'Learned');
-                    }}
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <AppButton variant="secondary" label={bn ? 'বাতিল' : 'Cancel'} onPress={() => { setTeachFormOpen(false); setTeachText(''); }} />
-                </View>
-              </View>
-            </View>
-          ) : null}
-
-          {toolsOpen ? (
-            <View style={{ padding: 14, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, gap: 8 }}>
-              <View style={{ flexDirection: 'row', gap: 6 }}>
-                {([
-                  ['tpl', bn ? 'তৈরি উত্তর' : 'Ready replies'],
-                  ['ai', bn ? 'সহকারী লেখক' : 'AI Writer'],
-                  ...(!c.is_family ? [['pro', bn ? 'পণ্যের দাম' : 'Prices']] : []),
-                ] as [ToolTab, string][]).map(([k, lbl]) => {
-                  const active = toolTab === k;
-                  return (
-                    <Pressable
-                      key={k}
-                      accessibilityRole="button"
-                      onPress={() => {
-                        setToolTab(k);
-                        if (k === 'pro' && catalogItems.length === 0) void loadCatalog('');
-                      }}
-                      style={{
-                        flex: 1,
-                        minHeight: 48,
-                        justifyContent: 'center',
-                        paddingVertical: 10,
-                        paddingHorizontal: 8,
-                        borderRadius: 999,
-                        alignItems: 'center',
-                        backgroundColor: active ? colors.primary : colors.surface,
-                        borderWidth: 1,
-                        borderColor: active ? colors.primary : colors.border,
-                      }}
-                    >
-                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: active ? colors.onPrimary : colors.textPrimary }} numberOfLines={1}>{lbl}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              {toolTab === 'tpl' ? (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {(isPrivateChat ? PERSONAL_TEMPLATES : BUSINESS_TEMPLATES).map((qt) => (
-                    <Pressable
-                      key={qt.label}
-                      accessibilityRole="button"
-                      onPress={() => { setText(qt.text); setToolsOpen(false); }}
-                      style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}
-                    >
-                      <Text style={{ fontSize: 14, fontWeight: '700', color: colors.textPrimary }}>{qt.label}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              ) : null}
-
-              {toolTab === 'ai' ? (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {QUICK_AI_PROMPTS.map((qp) => (
-                    <Pressable
-                      key={qp.label}
-                      accessibilityRole="button"
-                      disabled={busy}
-                      onPress={() => writeDraft({ customHint: qp.hint })}
-                      style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, borderWidth: 1, borderColor: colors.primary + '55', backgroundColor: colors.primaryTint }}
-                    >
-                      <Text style={{ fontSize: 14, fontWeight: '700', color: colors.primary }}>{qp.label}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-              ) : null}
-
-              {toolTab === 'pro' && !c.is_family ? (
-                <View style={{ gap: 6 }}>
-                  <Field label="" value={catalogQ} onChangeText={(v) => void loadCatalog(v)} placeholder={bn ? 'পণ্যের নাম খুঁজুন (যেমন: চার্জার, ব্যানার)…' : 'Search product…'} />
-                  {catalogItems.length === 0 ? (
-                    <Text style={{ fontSize: 11.5, color: colors.textMuted }}>{bn ? 'কোনো পণ্য পাওয়া যায়নি।' : 'No items found.'}</Text>
-                  ) : (
-                    catalogItems.slice(0, 5).map((it, idx) => (
-                      <Pressable
-                        key={`${it.name}-${idx}`}
-                        accessibilityRole="button"
-                        onPress={() => {
-                          setText((prev) => (prev.trim() ? `${prev.trim()}\n${it.snippet}` : it.snippet));
-                          setToolsOpen(false);
-                          showSnackbar(bn ? `লেখার বাক্সে বসানো হয়েছে: ${it.name}` : `Placed in the writing box: ${it.name}`, 'success');
-                        }}
-                        style={{ minHeight: 48, justifyContent: 'center', padding: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface }}
-                      >
-                        <Text style={{ fontWeight: '700', fontSize: 12.5, color: colors.textPrimary }}>{it.snippet}</Text>
-                      </Pressable>
-                    ))
-                  )}
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-
-          {draftMeta ? (
-            <View style={{ gap: 4 }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 4, alignItems: 'center' }}>
-                  {draftMeta.pattern ? <AppBadge label={bn ? `ধরন: ${draftMeta.pattern}` : draftMeta.pattern} tone="primary" /> : null}
-                  <AppBadge label={draftMeta.source === 'ai' ? (bn ? 'সহকারী লিখেছে' : 'Written by AI') : (bn ? 'আমার নিয়মে লেখা' : 'Written by my rules')} tone="neutral" />
-                  {DRAFT_TONES.map((t) => (
-                    <Pressable
-                      key={t.key}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: draftMeta.tone === t.key }}
-                      disabled={busy}
-                      onPress={() => writeDraft({ tone: t.key })}
-                      style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 999, borderWidth: 1, borderColor: draftMeta.tone === t.key ? colors.primary : colors.border, backgroundColor: draftMeta.tone === t.key ? colors.primary : colors.surface }}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: draftMeta.tone === t.key ? colors.onPrimary : colors.textPrimary }}>{bn ? t.bn : t.en}</Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-                {draftMeta.note ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: metaWhyOpen }}
-                    onPress={() => setMetaWhyOpen((v) => !v)}
-                    style={{ flexDirection: 'row', alignItems: 'center', gap: 3, minHeight: 48, paddingHorizontal: 6 }}
-                  >
-                    <Text style={{ fontSize: 12.5, fontWeight: '700', color: colors.textSecondary }}>{bn ? 'কেন এই উত্তর' : 'Why'}</Text>
-                    <AppIcon name={metaWhyOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.textSecondary} />
-                  </Pressable>
-                ) : null}
-              </View>
-              {draftMeta.note && metaWhyOpen ? <Text style={{ fontSize: 12.5, lineHeight: 19, color: colors.textSecondary }}>{draftMeta.note}</Text> : null}
-            </View>
-          ) : null}
-
-          {/* P0-6: one WhatsApp-style row — mic + input + send. The input is a local
-              TextInput (not Field) so its empty height stays one line tall (max ~4 lines);
-              Field's textarea min-height is 96px, which was the tall empty box. */}
-          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-            <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', gap: 2, backgroundColor: colors.surface, borderRadius: 18, paddingLeft: 16, paddingRight: 4, paddingVertical: 4, shadowColor: colors.primary, shadowOpacity: 0.09, shadowRadius: 16, shadowOffset: { width: 0, height: 4 }, elevation: 2 }}>
-              <TextInput
-                value={text}
-                onChangeText={(v) => { setText(v); if (!v.trim()) { setDraftMeta(null); setDraftAvoid([]); setDraftVariant(0); } }}
-                multiline
-                placeholder={bn ? 'বার্তা লিখুন…' : 'Write a message…'}
-                placeholderTextColor={colors.textMuted}
-                scrollEnabled
-                style={{
-                  flex: 1,
-                  minWidth: 0,
-                  minHeight: 48,
-                  maxHeight: 138,
-                  paddingVertical: 11,
-                  color: colors.textPrimary,
-                  fontSize: 16,
-                  lineHeight: 23,
-                  textAlignVertical: 'center',
+            {/* শুধু আসল ফোন নম্বর থাকলেই কল — ই-মেইল বা পাতার নামের কোনো নম্বর নেই। */}
+            {(c.channel === 'whatsapp' || c.channel === 'sms' || c.channel === 'notif') && /\d{6,}/.test((smsNumber || c.phone.split(':').slice(-1)[0] || '').replace(/[\s-]/g, '')) ? (
+              <RoundIcon
+                icon="phone-outline"
+                accessibilityLabel={bn ? 'কল করুন' : 'Call'}
+                onPress={() => {
+                  const number = smsNumber || c.phone.split(':').slice(-1)[0] || c.phone;
+                  const r = callDirect(number);
+                  if (!r.ok) showSnackbar(bn ? 'কল করা যায়নি। নম্বরটি ঠিক আছে কি না দেখুন।' : 'Could not place the call. Please check the number.', 'danger');
+                  else showSnackbar(bn ? 'কল হচ্ছে…' : 'Calling…', 'success');
                 }}
               />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={bn ? 'মুখে বলে উত্তর লিখুন' : 'Voice typing'}
-                onPress={() => void handleVoiceDictate()}
-                style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: listening ? colors.danger + '22' : 'transparent' }}
-              >
-                <AppIcon name={listening ? 'microphone-off' : 'microphone-outline'} size={22} color={listening ? colors.danger : colors.primary} />
-              </Pressable>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={bn ? 'পাঠান' : 'Send'}
-              disabled={!text.trim() || busy}
-              onPress={sendSmart}
-              style={{
-                width: 52,
-                height: 52,
-                borderRadius: 18,
-                alignItems: 'center',
-                justifyContent: 'center',
-                backgroundColor: colors.primary,
-                opacity: !text.trim() || busy ? 0.45 : 1,
-              }}
-            >
-              <AppIcon name="send" size={22} color="#FFFFFF" />
-            </Pressable>
-          </View>
+            ) : null}
+            <ChatMenuButton
+              contact={c}
+              onChanged={() => void detail.reload()}
+              size={23}
+              onOpenInfo={() => setInfoOpen(true)}
+              onOpenSearch={() => { setSearchOpen((v) => !v); if (searchOpen) setChatSearch(''); }}
+              onOpenInApp={chatPkg ? () => {
+                const res = openChat(chatPkg, chatName, '');
+                if (res.how === 'none') showSnackbar(bn ? 'এই অ্যাপটি ফোনে খোলা যায়নি' : 'Could not open this app', 'danger');
+              } : undefined}
+            />
+          </>
+        ) : (
+          <Text style={{ flex: 1, fontSize: 16, lineHeight: 22, fontFamily: fonts.displayBold, color: k.pal.textPrimary }}>{bn ? 'চ্যাট' : 'Chat'}</Text>
+        )}
+      </LinearGradient>
 
-          {text.trim() && fallbacks.length > 0 ? (
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {fallbacks.includes('app') && chatPkg ? (
-                <Pressable accessibilityRole="button" disabled={busy} onPress={() => sendViaOpenApp(text, true)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.primary, backgroundColor: colors.surface, opacity: busy ? 0.5 : 1 }}>
-                  <Text style={{ fontSize: 13, color: colors.primary, fontWeight: '700' }}>{bn ? 'অ্যাপে খুলে পাঠান' : 'Open in app'}</Text>
-                </Pressable>
-              ) : null}
-              {fallbacks.includes('sms') && smsNumber ? (
-                <Pressable accessibilityRole="button" disabled={busy} onPress={() => sendViaSms(text, true)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, opacity: busy ? 0.5 : 1 }}>
-                  <Text style={{ fontSize: 13, color: colors.textPrimary, fontWeight: '700' }}>{bn ? 'SMS পাঠান' : 'Send SMS'}</Text>
-                </Pressable>
-              ) : null}
-              {fallbacks.includes('auto') && chatPkg ? (
-                <Pressable accessibilityRole="button" disabled={busy} onPress={() => sendViaAutoClick(text, true)} style={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, opacity: busy ? 0.5 : 1 }}>
-                  <Text style={{ fontSize: 13, color: colors.textPrimary, fontWeight: '700' }}>{bn ? 'ফোন নিজে পাঠাক' : 'Phone sends it'}</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          ) : null}
-        </View>
-      ) : null}>
-      {/* Phase 6 (2026-12-08): one WhatsApp-style top bar — back + avatar + name/phone + icons + ⋮ menu.
-          The Page header is hidden for this screen (hideHeader above); this bar is the only header.
-          মালিকের নির্দেশ (2026-12-08): হেডারে শুধু আইকন — খুঁজুন / অ্যাপে খুলুন / তথ্য এখানে,
-          নিচের বড় কার্ড-ব্যানার আর নেই। সাবটাইটেলে নামের পুনরাবৃত্তি নেই — শুধু "কখন"। */}
-      {c ? (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 0, paddingHorizontal: 2, paddingVertical: 4, borderRadius: 18, backgroundColor: colors.surface, shadowColor: colors.primary, shadowOpacity: 0.07, shadowRadius: 18, shadowOffset: { width: 0, height: 4 }, elevation: 2 }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={bn ? 'পেছনে যান' : 'Back'}
-            onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/' as never); }}
-            style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <AppIcon name="arrow-left" size={24} color={colors.textPrimary} />
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={bn ? 'ব্যক্তির তথ্য' : 'About this person'}
-            onPress={() => setInfoOpen(true)}
-            style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48 }}
-          >
-            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primaryTint, alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-              <Text style={{ fontSize: 17, fontWeight: '800', color: colors.primary }}>
-                {initialOf(displayName(c))}
-              </Text>
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ fontSize: 15.5, lineHeight: 21, fontWeight: '700', color: colors.textPrimary }}>{displayName(c)}</Text>
-              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 12.5, lineHeight: 17, color: colors.textMuted }}>
-                {chatApp}{c.ago ? ` · ${c.ago}` : (bn ? ' · সহকারী নজরে রেখেছে' : ' · watched by the assistant')}
-              </Text>
-            </View>
-          </Pressable>
-          {/* Only when there is a real phone number to ring — an e-mail or a page name has none. */}
-          {(c.channel === 'whatsapp' || c.channel === 'sms' || c.channel === 'notif') && /\d{6,}/.test((smsNumber || c.phone.split(':').slice(-1)[0] || '').replace(/[\s-]/g, '')) ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={bn ? 'কল করুন' : 'Call'}
-              onPress={() => {
-                const num = smsNumber || c.phone.split(':').slice(-1)[0] || c.phone;
-                const r = callDirect(num);
-                if (!r.ok) showSnackbar(bn ? 'কল করা যায়নি। নম্বরটি ঠিক আছে কি না দেখুন।' : 'Could not place the call. Please check the number.', 'danger');
-                else showSnackbar(bn ? 'কল হচ্ছে…' : 'Calling…', 'success');
-              }}
-              style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
-            >
-              <AppIcon name="phone-outline" size={23} color={colors.textPrimary} />
-            </Pressable>
-          ) : null}
-          <ChatMenuButton
-            contact={c}
-            onChanged={() => void detail.reload()}
-            size={24}
-            onOpenInfo={() => setInfoOpen(true)}
-            onOpenSearch={() => { setSearchOpen((v) => !v); if (searchOpen) setChatSearch(''); }}
-            onOpenInApp={chatPkg ? () => {
-              const res = openChat(chatPkg, chatName, '');
-              if (res.how === 'none') showSnackbar(bn ? 'এই অ্যাপটি ফোনে খোলা যায়নি' : 'Could not open this app', 'danger');
-            } : undefined}
-          />
-        </View>
-      ) : (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6, paddingVertical: 8, borderRadius: 18, backgroundColor: colors.surface }}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={bn ? 'পেছনে যান' : 'Back'}
-            onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/' as never); }}
-            style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}
-          >
-            <AppIcon name="arrow-left" size={24} color={colors.textPrimary} />
-          </Pressable>
-          <Text style={{ fontSize: 16, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'চ্যাট' : 'Chat'}</Text>
-        </View>
-      )}
       <Status loading={detail.loading && !detail.data} error={detail.data ? null : detail.error} onRetry={detail.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
-      {/* UX 2026-12-16: "সহকারী যা বুঝেছে" — what this person wants, before reading the whole chat. Tap = details. */}
+
+      {/* এই মানুষকে সহকারী কীভাবে উত্তর দেবে — একটাই জায়গা (⋮ মেনুতে চ্যাটের ভেতরে আর নেই)। */}
+      {c ? (
+        <View style={{ marginTop: 8, gap: 5 }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+            <Choices<ModeKey>
+              scroll
+              options={MODE_STRIP.map((x) => x.key)}
+              value={modeNow}
+              labelOf={(key) => { const x = MODE_STRIP.find((y) => y.key === key)!; return bn ? x.bn : x.en; }}
+              onChange={(key) => {
+                if (busy || key === modeNow) return;
+                const x = MODE_STRIP.find((y) => y.key === key)!;
+                const ok = bn ? `${displayName(c)}: ${x.bn}` : `${displayName(c)}: ${x.en}`;
+                if (key === 'owner') void act(() => va.patchContact(c.id, { state: 'owner' }), ok);
+                else void act(() => va.patchContact(c.id, { mode: key, state: 'assistant' }), ok);
+              }}
+            />
+          </ScrollView>
+          {modeMeta ? (
+            <Text style={{ fontSize: 11.5, lineHeight: 17, fontFamily: fonts.medium, color: k.pal.textMuted }}>{bn ? modeMeta.hintBn : modeMeta.hintEn}</Text>
+          ) : null}
+        </View>
+      ) : null}
+
+      {/* সহকারী যা বুঝেছে — পুরো চ্যাট পড়ার আগেই, মানুষটি কী চায়। চাপলে তথ্য-পাতা। */}
       {c && understood ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={bn ? `সহকারী যা বুঝেছে: ${understood}` : `Understood: ${understood}`}
-          onPress={() => setInfoOpen(true)}
-          style={({ pressed }) => [{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginTop: 6, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 18, backgroundColor: colors.primaryTint, borderLeftWidth: 4, borderLeftColor: colors.primary }, pressed && { opacity: 0.8 }]}
+          onPress={() => setSummaryOpen((v) => !v)}
+          style={({ pressed }) => [{ marginTop: 8 }, pressed && { opacity: 0.85 }]}
         >
-          <AppIcon name="lightbulb-on-outline" size={20} color={colors.primary} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text style={{ fontSize: 13, fontWeight: '800', color: colors.primary }}>{bn ? 'সহকারী যা বুঝেছে' : 'What the assistant understood'}</Text>
-            <Text numberOfLines={summaryOpen ? undefined : 2} style={{ fontSize: 15, lineHeight: 22, color: colors.textPrimary }}>{localizeMediaText(understood, bn)}</Text>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={summaryOpen ? (bn ? 'ছোট করুন' : 'Show less') : (bn ? 'পুরোটা দেখুন' : 'Show all')} hitSlop={10} onPress={() => setSummaryOpen((v) => !v)}>
-            <AppIcon name={summaryOpen ? 'chevron-up' : 'chevron-down'} size={22} color={colors.primary} />
-          </Pressable>
+          <Section tone="emerald" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 10 }}>
+            <AppIcon name="lightbulb-on-outline" size={20} color={k.accent} />
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text style={{ fontSize: 12, lineHeight: 17, fontFamily: fonts.bold, color: k.accent }}>{bn ? 'সহকারী যা বুঝেছে' : 'What the assistant understood'}</Text>
+              <Text numberOfLines={summaryOpen ? undefined : 2} style={{ fontSize: 14.5, lineHeight: 21, fontFamily: fonts.medium, color: k.pal.textPrimary }}>{localizeMediaText(understood, bn)}</Text>
+            </View>
+            <AppIcon name={summaryOpen ? 'chevron-up' : 'chevron-down'} size={20} color={k.accent} />
+          </Section>
         </Pressable>
       ) : null}
-      {/* SUMONIX HTML: the per-person "কন্ট্রোল মোড" (5 modes) in view, not only in the ⋮ menu. Pause and Owner
-          Taking Over both stop the assistant for this person (server: state "owner", ends by itself after hold_hours). */}
-      {c ? (
-        <View style={{ marginTop: 6, gap: 4 }}>
-          <Text style={{ fontSize: 11, fontFamily: fonts.bold, color: colors.textMuted }}>{bn ? 'এই চ্যাটের কন্ট্রোল মোড' : 'Control mode for this chat'}</Text>
-          <ChipScroll
-            items={[
-              { key: 'auto', label: 'Auto Reply' },
-              { key: 'draft', label: 'Draft Approval' },
-              { key: 'notify', label: 'Notify Only' },
-              { key: 'pause', label: 'Pause' },
-              { key: 'owner', label: 'Owner Taking Over' },
-            ]}
-            value={c.state === 'owner' ? 'owner' : c.mode === 'auto' ? 'auto' : c.mode === 'draft' ? 'draft' : c.mode === 'notify' || c.mode === 'telegram' ? 'notify' : undefined}
-            onChange={(k) => {
-              if (busy) return;
-              const who = displayName(c);
-              if (k === 'pause') void act(() => va.patchContact(c.id, { state: 'owner' }), bn ? `${who}: Pause — এই চ্যাটে স্বয়ংক্রিয় উত্তর বন্ধ।` : `${who}: paused — no automatic replies.`);
-              else if (k === 'owner') void act(() => va.patchContact(c.id, { state: 'owner' }), bn ? 'Owner Taking Over সক্রিয় — AI বাধা দেবে না। নিচে লিখে নিজে উত্তর দিন।' : 'Owner Taking Over on — the AI stays out. Reply below.');
-              else void act(() => va.patchContact(c.id, { mode: k as 'auto' | 'draft' | 'notify', state: 'assistant' }), bn ? `${who}: ${k === 'auto' ? 'Auto Reply' : k === 'draft' ? 'Draft Approval' : 'Notify Only'} চালু হয়েছে।` : 'Mode changed.');
-            }}
-          />
-        </View>
-      ) : null}
+
       {c && pr ? (
-        <View style={{ flex: 1 }}>
-          {/* P1-14: the thread is a FlatList (windowed, keyed by message id) — the old
-              ScrollView mounted every bubble and re-rendered the whole thread on each
-              10s poll. Header/footer content below is unchanged, only relocated. */}
+        <View style={{ flex: 1, marginTop: 6 }}>
           <SamePersonBanner contactId={c.id} />
           <FlatList
             ref={listRef}
@@ -1915,8 +1637,8 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 <View style={{ gap: 8 }}>
                   {dayLabel && dayLabel !== prevDay ? (
                     <View style={{ alignItems: 'center', marginVertical: 4 }}>
-                      <View style={{ paddingHorizontal: 13, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.surface, shadowColor: colors.primary, shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 1 }}>
-                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: colors.textMuted }}>{dayLabel}</Text>
+                      <View style={{ paddingHorizontal: 13, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: k.pal.glassBorder, backgroundColor: k.pal.glassDeep }}>
+                        <Text style={{ fontSize: 11.5, lineHeight: 16, fontFamily: fonts.bold, color: k.pal.textSecondary }}>{dayLabel}</Text>
                       </View>
                     </View>
                   ) : null}
@@ -1948,23 +1670,30 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 </View>
               );
             }}
-            ListHeaderComponent={(
-              <>
-          {/* In-Chat Search Bar — হেডারের 🔍 আইকনে খোলে; খুঁজুন/অ্যাপে-খুলুন চিপ আর এখানে নেই। */}
-          {searchOpen ? (
-            <Field label="" value={chatSearch} onChangeText={setChatSearch} placeholder={bn ? 'বার্তা খুঁজুন…' : 'Search messages…'} />
-          ) : null}
-
-              </>
-            )}
+            ListHeaderComponent={searchOpen ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, minHeight: 46, marginBottom: 4, borderRadius: 14, borderWidth: 1, borderColor: k.ctx.emerald.border, backgroundColor: k.pal.glassDeep }}>
+                <AppIcon name="magnify" size={18} color={k.pal.textMuted} />
+                <TextInput
+                  value={chatSearch}
+                  onChangeText={setChatSearch}
+                  autoFocus
+                  placeholder={bn ? 'এই চ্যাটে খুঁজুন…' : 'Search this chat…'}
+                  placeholderTextColor={k.pal.textMuted}
+                  style={{ flex: 1, minWidth: 0, fontSize: 14, fontFamily: fonts.medium, color: k.pal.textPrimary, paddingVertical: 8 }}
+                />
+                <RoundIcon icon="close" size={38} accessibilityLabel={bn ? 'খোঁজা বন্ধ' : 'Close search'} onPress={() => { setSearchOpen(false); setChatSearch(''); }} />
+              </View>
+            ) : null}
             ListEmptyComponent={(
-              <View style={{ alignItems: 'center', paddingVertical: 28, paddingHorizontal: 24, gap: 6 }}>
-                <AppIcon name="message-text-outline" size={30} color={colors.textMuted} />
-                <Text style={{ textAlign: 'center', fontSize: 15, lineHeight: 22, fontWeight: '700', color: colors.textPrimary }}>
+              <View style={{ alignItems: 'center', paddingVertical: 28, paddingHorizontal: 24, gap: 8 }}>
+                <View style={{ width: 54, height: 54, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: k.ctx.emerald.soft, borderWidth: 1, borderColor: k.ctx.emerald.border }}>
+                  <AppIcon name="message-text-outline" size={26} color={k.accent} />
+                </View>
+                <Text style={{ textAlign: 'center', fontSize: 15, lineHeight: 22, fontFamily: fonts.bold, color: k.pal.textPrimary }}>
                   {chatSearch.trim() ? (bn ? 'এই শব্দে কোনো বার্তা মেলেনি' : 'No message matches that word') : (bn ? 'এখনো কোনো বার্তা নেই' : 'No messages yet')}
                 </Text>
-                <Text style={{ textAlign: 'center', fontSize: 13.5, lineHeight: 20, color: colors.textMuted }}>
-                  {chatSearch.trim() ? (bn ? 'অন্য শব্দ লিখে খুঁজে দেখুন।' : 'Try searching with another word.') : (bn ? 'নিচে লিখে বা মুখে বলে প্রথম বার্তাটি পাঠান।' : 'Write below, or speak, to send the first message.')}
+                <Text style={{ textAlign: 'center', fontSize: 13, lineHeight: 20, fontFamily: fonts.medium, color: k.pal.textMuted }}>
+                  {chatSearch.trim() ? (bn ? 'অন্য শব্দ লিখে খুঁজে দেখুন।' : 'Try another word.') : (bn ? 'নিচে লিখে বা মুখে বলে প্রথম বার্তাটি পাঠান।' : 'Write below, or speak, to send the first message.')}
                 </Text>
               </View>
             )}
@@ -1979,48 +1708,37 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
               <RefreshControl
                 refreshing={detail.loading && !!detail.data}
                 onRefresh={detail.reload}
-                colors={[colors.primary]}
-                progressBackgroundColor={colors.surface}
-                tintColor={colors.primary}
+                colors={[k.ctx.emerald.base]}
+                progressBackgroundColor={k.pal.bgCanvas2}
+                tintColor={k.ctx.emerald.base}
               />
             )}
           />
-          {/* নিচে যাওয়ার তীর — উপরে উঠে পুরনো বার্তা পড়লেই দেখায়; চাপলে একদম নিচে (সবশেষ বার্তা)। */}
+          {/* নিচে যাওয়ার তীর — উপরে উঠে পুরোনো বার্তা পড়লেই দেখায়। */}
           {showScrollDown ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={bn ? 'সবশেষ বার্তায় যান' : 'Go to latest message'}
-              onPress={() => { nearBottomRef.current = true; setShowScrollDown(false); listRef.current?.scrollToEnd({ animated: true }); }}
-              style={{ position: 'absolute', right: 12, bottom: 12, width: 48, height: 48, borderRadius: 24, backgroundColor: colors.surface, alignItems: 'center', justifyContent: 'center', elevation: 3, shadowColor: '#000', shadowOpacity: 0.18, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } }}
-            >
-              <AppIcon name="arrow-down" size={22} color={colors.primary} />
-            </Pressable>
+            <View style={{ position: 'absolute', right: 10, bottom: 12 }}>
+              <RoundIcon icon="arrow-down" tone="soft" size={46} accessibilityLabel={bn ? 'সবশেষ বার্তায় যান' : 'Go to latest message'} onPress={() => { nearBottomRef.current = true; setShowScrollDown(false); listRef.current?.scrollToEnd({ animated: true }); }} />
+            </View>
           ) : null}
           <AppConfirmDialog
             visible={!!discardId}
             danger
             icon="delete-outline"
-            title={bn ? 'খসড়াটি ফেলে দেবেন?' : 'Discard this draft?'}
-            description={bn ? 'এই খসড়া উত্তরটি মুছে ফেলা হবে।' : 'This draft reply will be removed.'}
+            title={bn ? 'উত্তরটি ফেলে দেবেন?' : 'Discard this reply?'}
+            description={bn ? 'সহকারীর তৈরি এই উত্তরটি মুছে যাবে। সহকারী শিখে নেবে, এমন উত্তর আর লিখবে না।' : 'This prepared reply will be removed.'}
             confirmLabel={bn ? 'হ্যাঁ, ফেলে দিন' : 'Discard'}
             cancelLabel={bn ? 'না' : 'No'}
             onCancel={() => setDiscardId(null)}
             onConfirm={() => {
               const mid = discardId;
               setDiscardId(null);
-              if (mid) void act(() => va.discard(mid), bn ? 'খসড়া ফেলে দেওয়া হয়েছে' : 'Draft discarded');
+              if (mid) void act(() => va.discard(mid), bn ? 'উত্তরটি ফেলে দেওয়া হয়েছে' : 'Reply discarded');
             }}
           />
         </View>
       ) : null}
       {infoOpen && c && pr ? (
-        <ChatInfoSheet
-          contact={c}
-          pr={pr}
-          familyAi={familyAi}
-          isPrivate={isPrivateChat}
-          onClose={() => setInfoOpen(false)}
-        >
+        <ChatInfoSheet contact={c} pr={pr} familyAi={familyAi} isPrivate={isPrivateChat} onClose={() => setInfoOpen(false)}>
           {infoBody}
         </ChatInfoSheet>
       ) : null}
@@ -2029,11 +1747,9 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
 }
 
 /**
- * তথ্য-ড্রপডাউন — আগের বড় তথ্য-কার্ড + সুরক্ষা-ব্যানার + তালিকার নিচের তথ্য/নিয়ম
- * কার্ডগুলোর জায়গায়। হেডারের (i) আইকনে খোলে, ডান-উপরে ছোট ড্রপডাউন (⋮ মেনুর মতোই)।
- * ভেতরে: ব্যাজ, মূল কথা, সুরক্ষা-লেখা, ধরন/ইঞ্জিন, "এই মানুষটির কার্ড" বোতাম, আর
- * children-এ আসা সব তথ্য/নিয়ম (নিজে উত্তর, বিভাগ/সম্পর্ক, নিয়ম, ইঞ্জিন, ট্যাগ, মেমোরি)।
- * লেখা কখনো কাটে না — সব Text-এ স্পষ্ট রং ও যথেষ্ট lineHeight আছে।
+ * তথ্য-পাতা — নিচ থেকে ওঠা কাচের পাতা। ওপরে মানুষটির ছবি, নাম, কোন মাধ্যম;
+ * তারপর এক নজরে ব্যাজ (জরুরি, ভাগ, পরিবার…), গোপনীয়তার কথা, আর children-এর সব অংশ।
+ * লেখা কখনো কাটে না — সব লেখা ভাঁজ হয়ে নামে।
  */
 function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children }: {
   contact: Contact;
@@ -2043,56 +1759,58 @@ function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children 
   onClose: () => void;
   children: ReactNode;
 }) {
-  const { bn, colors } = useKit();
+  const { bn } = useKit();
+  const k = useChatColors();
   const insets = useSafeAreaInsets();
-  const { width, height } = useWindowDimensions();
-  const anchor = menuAnchor({ insetsTop: insets.top, screenWidth: width, screenHeight: height });
+  const { height } = useWindowDimensions();
+  const cat = categoryMeta(c.category);
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: colors.overlay }} onPress={onClose} accessibilityLabel={bn ? 'বন্ধ' : 'Close'} />
-        <View style={{ position: 'absolute', top: anchor.top, right: anchor.right, width: anchor.width, maxHeight: anchor.maxHeight, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: 'hidden' }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-          <BrandLogo brand={brandFor(c.channel, c.phone)} size={32} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={2} style={{ fontWeight: '800', fontSize: 16, lineHeight: 22, color: colors.textPrimary }}>{displayName(c)}</Text>
-            <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 11.5, lineHeight: 16 }}>{[brandName(brandFor(c.channel, c.phone)), identLine(c)].filter(Boolean).join(' · ')}</Text>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={onClose} hitSlop={8} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-            <AppIcon name="close" size={20} color={colors.textPrimary} />
-          </Pressable>
-        </View>
-        <ScrollView style={{ maxHeight: anchor.maxHeight - 60 }}>
-          <View style={{ gap: 12, padding: 14, paddingBottom: 20 }}>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              <AppBadge label={bn ? pr.bn : pr.en} tone={pr.tone} />
-              {categoryMeta(c.category) ? <AppBadge label={bn ? categoryMeta(c.category)!.bn : categoryMeta(c.category)!.en} tone={categoryMeta(c.category)!.tone} /> : null}
-              {c.is_vip ? <AppBadge label={bn ? 'গুরুত্বপূর্ণ' : 'Important'} tone="warning" /> : null}
-              {c.is_family && c.category !== 'family' ? <AppBadge label={bn ? 'পরিবার' : 'Family'} tone="success" /> : null}
-              {c.is_blocked ? <AppBadge label={bn ? 'ব্লক' : 'Blocked'} tone="danger" /> : null}
-              {c.category === 'spam' ? <AppBadge label={bn ? 'স্প্যাম' : 'Spam'} tone="warning" /> : null}
-              <AppBadge label={c.mode === 'auto' ? (bn ? 'নিজে উত্তর দেবে' : 'Replies by itself') : c.mode === 'telegram' ? (bn ? 'টেলিগ্রামে দেখে পাঠানো' : 'Approve in Telegram') : (bn ? 'আপনি দেখে পাঠাবেন' : 'You review and send')} tone={c.mode === 'auto' ? 'primary' : 'neutral'} />
-            </View>
-            <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary }}>
-              {bn ? `জরুরির মাত্রা: ${pr.explainBn}` : `Urgency: ${pr.explainEn}`}
-            </Text>
-            {isPrivate ? (
-              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 18, borderWidth: 1, borderColor: colors.primary + '44', backgroundColor: colors.primaryTint }}>
-                <View style={{ marginTop: 1 }}>
-                  <AppIcon name="shield-lock-outline" size={16} color={colors.primary} />
-                </View>
-                <Text style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 20, fontWeight: '600', color: colors.textPrimary }}>
-                  {c.is_family && familyAi ? (bn ? 'পরিবারের চ্যাটেও সহকারী উত্তর দিতে পারবে, কারণ নিয়মে তা চালু আছে।' : 'The assistant may reply in this family chat, as allowed in Rules.') : (bn ? 'এটি ব্যক্তিগত চ্যাট। সহকারী নিজে উত্তর দেবে না, শুধু আপনি চাইলে খসড়া তৈরি করবে।' : 'This is a private chat. The assistant will not reply by itself; it only prepares drafts when you ask.')}
-                </Text>
+    <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+      <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior="padding">
+        <Pressable style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(4, 8, 16, 0.62)' }} onPress={onClose} accessibilityRole="button" accessibilityLabel={bn ? 'বন্ধ' : 'Close'} />
+        <View style={{ maxHeight: height * 0.88, borderTopLeftRadius: 26, borderTopRightRadius: 26, borderWidth: 1, borderBottomWidth: 0, borderColor: k.pal.glassBorder, backgroundColor: k.dark ? '#0B1421' : '#F7FBFC', paddingTop: 8 }}>
+          <View style={{ width: 44, height: 4, borderRadius: 99, backgroundColor: k.pal.glassBorder, alignSelf: 'center', marginBottom: 8 }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11, paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: k.pal.glassBorder }}>
+            <NocturneAvatar initials={initialOf(displayName(c))} size={46} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={2} style={{ fontSize: 17, lineHeight: 23, fontFamily: fonts.displayBold, color: k.pal.textPrimary }}>{displayName(c)}</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <BrandLogo brand={brandFor(c.channel, c.phone)} size={14} />
+                <Text numberOfLines={1} style={{ flex: 1, fontSize: 12, lineHeight: 17, fontFamily: fonts.medium, color: k.pal.textMuted }}>{[brandName(brandFor(c.channel, c.phone)), identLine(c)].filter(Boolean).join(' · ')}</Text>
               </View>
-            ) : null}
-            <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary }}>
-              {bn ? `উত্তরের ধরন: ${MODE[c.mode]?.bn ?? c.mode} · উত্তর দেবে: ${ENGINE_LABEL[c.engine ?? 'combined'].bn}` : `Reply style: ${MODE[c.mode]?.en ?? c.mode} · Answers: ${ENGINE_LABEL[c.engine ?? 'combined'].en}`}
-            </Text>
-            {children}
+            </View>
+            <RoundIcon icon="close" tone="soft" size={42} accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={onClose} />
           </View>
-        </ScrollView>
-      </View>
+          <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            <View style={{ gap: 12, paddingHorizontal: 14, paddingTop: 14, paddingBottom: Math.max(24, insets.bottom + 16) }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                <AppBadge label={bn ? pr.bn : pr.en} tone={pr.tone} />
+                {cat ? <AppBadge label={bn ? cat.bn : cat.en} tone={cat.tone} /> : null}
+                {c.is_vip ? <AppBadge label={bn ? 'গুরুত্বপূর্ণ' : 'Important'} tone="warning" /> : null}
+                {c.is_family && c.category !== 'family' ? <AppBadge label={bn ? 'পরিবার' : 'Family'} tone="success" /> : null}
+                {c.is_blocked ? <AppBadge label={bn ? 'ব্লক করা' : 'Blocked'} tone="danger" /> : null}
+                {c.category === 'spam' ? <AppBadge label={bn ? 'অদরকারি' : 'Spam'} tone="warning" /> : null}
+              </View>
+              <Text style={{ fontSize: 13, lineHeight: 20, fontFamily: fonts.medium, color: k.pal.textSecondary }}>
+                {bn ? `কতটা জরুরি: ${pr.explainBn}` : `Urgency: ${pr.explainEn}`}
+              </Text>
+              <Text style={{ fontSize: 13, lineHeight: 20, fontFamily: fonts.medium, color: k.pal.textSecondary }}>
+                {bn ? `উত্তর: ${c.state === 'owner' ? 'আপনি নিজে সামলাচ্ছেন' : MODE[c.mode]?.bn ?? c.mode} · লিখবে: ${ENGINE_LABEL[c.engine ?? 'combined'].bn}` : `Replies: ${c.state === 'owner' ? 'you handle it' : MODE[c.mode]?.en ?? c.mode} · Written by: ${ENGINE_LABEL[c.engine ?? 'combined'].en}`}
+              </Text>
+              {isPrivate ? (
+                <Section tone="ocean" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingVertical: 10 }}>
+                  <AppIcon name="shield-lock-outline" size={17} color={k.dark ? k.ctx.ocean.hi : '#0369A1'} />
+                  <Text style={{ flex: 1, minWidth: 0, fontSize: 13, lineHeight: 20, fontFamily: fonts.semibold, color: k.pal.textPrimary }}>
+                    {c.is_family && familyAi
+                      ? (bn ? 'পরিবারের চ্যাটেও সহকারী উত্তর দিতে পারবে, কারণ নিয়মে তা চালু আছে।' : 'The assistant may reply in this family chat, as allowed in Rules.')
+                      : (bn ? 'এটি ব্যক্তিগত চ্যাট। সহকারী নিজে উত্তর দেবে না, শুধু আপনি চাইলে উত্তর লিখে রাখবে।' : 'This is a private chat. The assistant will not reply by itself; it only prepares replies when you ask.')}
+                  </Text>
+                </Section>
+              ) : null}
+              {children}
+            </View>
+          </ScrollView>
+        </View>
       </KeyboardAvoidingView>
     </Modal>
   );
