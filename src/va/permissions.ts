@@ -69,7 +69,7 @@ export const PERMISSIONS: PermDef[] = [
 /** The microphone entry was removed: RECORD_AUDIO is not declared in the manifest and nothing uses it, so it could never be granted. */
 
 /** Switches that live only in system Settings (no runtime dialog): the walk-through opens them one by one. */
-export const SPECIAL_ORDER = ['access', 'accessibility', 'battery', 'dnd', 'fullscreen', 'exactalarm', 'guard'];
+export const SPECIAL_ORDER = ['access', 'accessibility', 'voicefiles', 'battery', 'dnd', 'fullscreen', 'exactalarm', 'guard'];
 export const specialDefs = (): PermDef[] => SPECIAL_ORDER.map((k) => PERMISSIONS.find((p) => p.key === k)).filter((d): d is PermDef => !!d && !!d.open);
 
 export type Outcome = { ok: boolean; reasonBn: string; reasonEn: string };

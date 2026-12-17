@@ -118,7 +118,7 @@ export default function AlertsScreen() {
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {count(urgentN, bn ? 'জরুরি' : 'Urgent', urgentN ? 'danger' : 'default', () => router.push({ pathname: '/inbox', params: { view: 'urgent' } } as never))}
         {count(waitingN, bn ? 'অপেক্ষমাণ' : 'Waiting', 'default', () => router.push({ pathname: '/inbox', params: { view: 'waiting' } } as never))}
-        {count(unread, bn ? 'না-পড়া' : 'Unread', 'default')}
+        {count(unread, bn ? 'না-পড়া' : 'Unread', 'default', () => router.push('/inbox' as never))}
       </View>
 
       <Text style={[s.section, { color: pal.textPrimary }]}>{bn ? 'এখনকার সমস্যা' : 'Problems right now'}</Text>

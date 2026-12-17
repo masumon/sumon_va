@@ -212,10 +212,10 @@ export default function HomeScreen() {
   const splitTotal = famN + bizN + spamN + personalN;
   const pct = (v: number) => (splitTotal ? Math.round((v / splitTotal) * 100) : 0);
   const split = [
-    { lbl: bn ? 'ABO বিজনেস' : 'ABO business', v: bizN, color: '#F59E0B', dot: ctx.gold.base },
-    { lbl: bn ? 'ব্যক্তিগত ও বন্ধু' : 'Personal & friends', v: personalN, color: '#10B981', dot: ctx.emerald.base },
-    { lbl: bn ? 'পরিবার ও প্রাইভেট' : 'Family & private', v: famN, color: '#38BDF8', dot: ctx.ocean.base },
-    { lbl: bn ? 'ব্লকড / স্প্যাম' : 'Blocked / spam', v: spamN, color: '#F87171', dot: ctx.danger.base },
+    { lbl: bn ? 'ABO বিজনেস' : 'ABO business', v: bizN, color: '#F59E0B', dot: ctx.gold.base, view: 'business' },
+    { lbl: bn ? 'ব্যক্তিগত ও বন্ধু' : 'Personal & friends', v: personalN, color: '#10B981', dot: ctx.emerald.base, view: 'personal' },
+    { lbl: bn ? 'পরিবার ও প্রাইভেট' : 'Family & private', v: famN, color: '#38BDF8', dot: ctx.ocean.base, view: 'family' },
+    { lbl: bn ? 'ব্লকড / স্প্যাম' : 'Blocked / spam', v: spamN, color: '#F87171', dot: ctx.danger.base, view: 'spam' },
   ];
 
   const powerLabel = !o
@@ -444,15 +444,15 @@ export default function HomeScreen() {
             centerTop={n(splitTotal)}
             centerSub={bn ? 'জন' : 'people'}
           />
-          <View style={{ flex: 1, gap: 5 }}>
+          <View style={{ flex: 1, gap: 6 }}>
             {split.map((x) => (
-              <View key={x.lbl} style={s.secRow}>
+              <Pressable key={x.lbl} accessibilityRole="button" onPress={() => go('/inbox', { view: x.view })} style={({ pressed }) => [s.secRow, pressed && { opacity: 0.7 }]}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 }}>
                   <View style={[s.dot, { backgroundColor: x.dot }]} />
                   <Text numberOfLines={1} style={[s.legend, { color: pal.textSecondary }]}>{x.lbl}</Text>
                 </View>
-                <Text style={[s.legendVal, { color: pal.textPrimary }]}>{n(pct(x.v))}%</Text>
-              </View>
+                <Text style={[s.legendVal, { color: pal.textPrimary }]}>{n(pct(x.v))}% ›</Text>
+              </Pressable>
             ))}
           </View>
         </View>

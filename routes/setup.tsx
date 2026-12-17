@@ -115,8 +115,14 @@ export default function SetupScreen() {
           {PERMISSIONS.filter((p) => p.group === g.key).map((def) => {
             const ok = def.ok(s);
             const reason = reasonFor(def, s, last[def.key], bn);
+            const openPerm = () => {
+              if (!ok) { void grant(def); return; }
+              if (def.open) { def.open(); return; }
+              if (def.key === 'notifications') { openAppNotificationSettings(); return; }
+              openAppSettings();
+            };
             return (
-              <Card key={def.key} onPress={!ok ? () => void grant(def) : undefined}>
+              <Card key={def.key} onPress={openPerm}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: pal.glass, alignItems: 'center', justifyContent: 'center' }}>
                     <AppIcon name={ok ? 'check-circle' : def.grade === 'optional' ? 'minus-circle-outline' : def.grade === 'good' ? 'alert-circle' : 'close-circle'} size={26} color={ok ? colors.success : def.grade === 'optional' ? colors.textMuted : def.grade === 'good' ? colors.warning : colors.danger} />
