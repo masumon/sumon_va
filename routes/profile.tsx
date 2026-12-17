@@ -15,6 +15,7 @@ import { fonts } from '../src/theme';
 import {
   ChipScroll, ContextBadge, GlassCard, NocturneAvatar, NocturneButton, NocturneSwitch, useNocturnePalette,
 } from '../src/ui/nocturne/NocturnePrimitives';
+import { AppIcon } from '../src/ui/AppIcon';
 import { NocturneIcon } from '../src/ui/nocturne/NocturneIcons';
 import type { NocturneContext } from '../src/theme/nocturne';
 import { va, errTone, type Contact, type View as ListView } from '../src/va/api';
@@ -172,15 +173,14 @@ function OwnerProfile() {
     <View style={{ marginTop: 14 }}>
       <Status loading={cfg.loading && !cfg.data} error={cfg.data ? null : cfg.error} onRetry={cfg.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
       {c ? (
-        <GlassCard tone="emerald">
-          <Text style={[s.cardTitle, { color: pal.textPrimary, marginBottom: 4 }]}>{bn ? 'আমার তথ্য' : 'My details'}</Text>
+        <Section fold tone="emerald" title={bn ? 'আমার তথ্য' : 'My details'}>
           <Rows rows={[
             [bn ? 'আপনার নাম' : 'Your name', c.owner_name || notSet],
             [bn ? 'সহকারীর নাম' : 'Assistant name', c.assistant_name || notSet],
             [bn ? '“কখন উত্তর পাবেন” বলার ধরন' : 'Reply-time wording', c.reply_by || notSet],
           ]} />
           <NocturneButton variant="secondary" size="sm" label={bn ? 'নাম ও কথা বদলান' : 'Change names and wording'} onPress={() => router.push('/rules' as never)} style={{ marginTop: 10 }} />
-        </GlassCard>
+        </Section>
       ) : null}
     </View>
   );
@@ -200,13 +200,29 @@ function Rows({ rows }: { rows: [string, string][] }) {
   );
 }
 
-function Section({ title, hint, children, tone }: { title: string; hint?: string; children: React.ReactNode; tone?: NocturneContext }) {
+function Section({ title, hint, children, tone, fold }: { title: string; hint?: string; children: React.ReactNode; tone?: NocturneContext; fold?: boolean | 'open' }) {
   const { pal } = useNocturnePalette();
+  const [open, setOpen] = useState(fold !== true);
+  const folds = !!fold;
+  const head = (
+    <View style={s.row}>
+      <Text style={[s.cardTitle, { color: pal.textPrimary, flex: 1 }]}>{title}</Text>
+      {folds ? <AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={pal.textMuted} /> : null}
+    </View>
+  );
   return (
     <GlassCard tone={tone} style={{ gap: 8 }}>
-      <Text style={[s.cardTitle, { color: pal.textPrimary }]}>{title}</Text>
-      {hint ? <Text style={[s.body, { color: pal.textSecondary }]}>{hint}</Text> : null}
-      {children}
+      {folds ? (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)}>
+          {head}
+        </Pressable>
+      ) : head}
+      {!folds || open ? (
+        <>
+          {hint ? <Text style={[s.body, { color: pal.textSecondary }]}>{hint}</Text> : null}
+          {children}
+        </>
+      ) : null}
     </GlassCard>
   );
 }
@@ -231,7 +247,7 @@ function NotesCard({ contactId }: { contactId: string }) {
     }
   };
   return (
-    <Section title={bn ? 'নোট (সহকারী এটাই জানাবে)' : 'Notes (the assistant will say this)'}
+    <Section fold title={bn ? 'নোট (সহকারী এটাই জানাবে)' : 'Notes (the assistant will say this)'}
       hint={bn ? 'যেমন: “সোমবার মাল আসবে”। এই মানুষটি জানতে চাইলে সহকারী ঠিক এই কথাটা জানাবে।' : 'e.g. "Goods arrive Monday". When this person asks, the assistant tells exactly this.'}>
       {(notes.data ?? []).length === 0 ? (
         <Text style={[s.body, { color: pal.textMuted }]}>{bn ? 'এখনো কোনো নোট নেই।' : 'No notes yet.'}</Text>
@@ -323,7 +339,7 @@ function ProfileBody({ contact: c, onSaved }: { contact: Contact; onSaved: () =>
         </View>
       </GlassCard>
 
-      <Section title={bn ? 'পরিচয়' : 'About'}>
+      <Section fold="open" title={bn ? 'পরিচয়' : 'About'}>
         <Rows rows={[
           // a Gmail/Messenger "number" is only the name again — shown only when it is a real number or address
           ...(showIdent ? [[bn ? 'নম্বর / ঠিকানা' : 'Number / address', number] as [string, string]] : []),
@@ -337,7 +353,7 @@ function ProfileBody({ contact: c, onSaved }: { contact: Contact; onSaved: () =>
 
       <NotesCard contactId={c.id} />
 
-      <Section title={bn ? 'সহকারী কী শিখেছে' : 'What the assistant learned'}>
+      <Section fold title={bn ? 'সহকারী কী শিখেছে' : 'What the assistant learned'}>
         {facts.loading && !facts.data ? (
           <Text style={[s.body, { color: pal.textMuted }]}>{bn ? 'দেখছি…' : 'Checking…'}</Text>
         ) : facts.error && !facts.data ? (
@@ -361,24 +377,24 @@ function ProfileBody({ contact: c, onSaved }: { contact: Contact; onSaved: () =>
       </Section>
 
       <Text style={[s.section, { color: pal.textPrimary }]}>{bn ? 'সহকারী কীভাবে কথা বলবে' : 'How the assistant talks'}</Text>
-      <Section title={bn ? PROFILE_LABELS.lang : 'Preferred language'}
+      <Section fold title={bn ? PROFILE_LABELS.lang : 'Preferred language'}
         hint={bn ? (learned ? `চ্যাট দেখে মনে হচ্ছে: ${learned}। চাইলে নিজে বেছে দিন।` : 'চ্যাট দেখে সহকারী নিজে বুঝে নেবে। চাইলে নিজে বেছে দিন।') : 'Learned from the chats unless you choose.'}>
         <ChipScroll<ProfileLang> items={(['auto', 'bn', 'sylheti', 'en'] as ProfileLang[]).map((v) => ({ key: v, label: LANG_BN[v] }))} value={p.lang} onChange={(v) => set('lang', v)} />
       </Section>
-      <Section title={bn ? PROFILE_LABELS.tone : 'Tone'}>
+      <Section fold title={bn ? PROFILE_LABELS.tone : 'Tone'}>
         <ChipScroll<ProfileTone> items={(['auto', 'short', 'warm', 'formal'] as ProfileTone[]).map((v) => ({ key: v, label: TONE_BN[v] }))} value={p.tone} onChange={(v) => set('tone', v)} />
       </Section>
-      <Section title={bn ? PROFILE_LABELS.replyLength : 'Reply length'}>
+      <Section fold title={bn ? PROFILE_LABELS.replyLength : 'Reply length'}>
         <ChipScroll<ReplyLength> items={(['short', 'medium', 'detailed'] as ReplyLength[]).map((v) => ({ key: v, label: LENGTH_BN[v] }))} value={p.replyLength} onChange={(v) => set('replyLength', v)} />
       </Section>
-      <Section title={bn ? PROFILE_LABELS.replyTiming : 'Reply timing'}>
+      <Section fold title={bn ? PROFILE_LABELS.replyTiming : 'Reply timing'}>
         <ChipScroll<ReplyTiming> items={(['now', 'normal', 'later'] as ReplyTiming[]).map((v) => ({ key: v, label: TIMING_BN[v] }))} value={p.replyTiming} onChange={(v) => set('replyTiming', v)} />
       </Section>
-      <Section title={bn ? PROFILE_LABELS.address : 'How to address'}>
+      <Section fold title={bn ? PROFILE_LABELS.address : 'How to address'}>
         <TextInput value={p.address} onChangeText={(v) => set('address', v)} placeholder={bn ? 'যেমন: ভাই, স্যার, নাম' : 'e.g. Bhai, Sir, name'} placeholderTextColor={pal.textMuted}
           style={[s.input, { color: pal.textPrimary, borderColor: pal.glassBorder, backgroundColor: pal.glassDeep }]} />
       </Section>
-      <Section title={bn ? PROFILE_LABELS.sensitiveTopics : 'Sensitive topics'} hint={bn ? 'যে বিষয়ে সহকারী সাবধানে লিখবে।' : 'Topics the assistant handles carefully.'} tone="ocean">
+      <Section fold title={bn ? PROFILE_LABELS.sensitiveTopics : 'Sensitive topics'} hint={bn ? 'যে বিষয়ে সহকারী সাবধানে লিখবে।' : 'Topics the assistant handles carefully.'} tone="ocean">
         {SENSITIVE_TOPIC_OPTIONS.map((o) => {
           const on = p.sensitiveTopics.includes(o.key);
           return (

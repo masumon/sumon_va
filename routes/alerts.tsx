@@ -27,7 +27,17 @@ import { HelperLinks } from '../src/va/ui/HelperLinks';
 const READ_KEY = 'sumonixAlertsReadUntil';
 const isUrgent = (a: AlertHistoryItem) => a.zone === 'danger' || /জরুরি|urgent/iu.test(`${a.title} ${a.sub} ${a.target}`);
 const isWaiting = (a: AlertHistoryItem) => !isUrgent(a) && /অপেক্ষ|waiting|খসড়া|draft|উত্তর বাকি/iu.test(`${a.title} ${a.text} ${a.sub} ${a.target}`);
-const prioOf = (a: AlertHistoryItem) => (isUrgent(a) ? 'P1' : a.zone === 'warning' || a.target === 'p2' ? 'P2' : isWaiting(a) ? 'P3' : 'P4');
+const prioOf = (a: AlertHistoryItem, bn: boolean) =>
+  isUrgent(a) ? (bn ? 'জরুরি' : 'Urgent')
+    : a.zone === 'warning' || a.target === 'p2' ? (bn ? 'গুরুত্বপূর্ণ' : 'Important')
+    : isWaiting(a) ? (bn ? 'অপেক্ষমাণ' : 'Waiting')
+    : (bn ? 'খবর' : 'Info');
+const cleanAlertText = (v?: string | null) =>
+  (v ?? '')
+    .replace(/[✅⏸️⏸]/gu, '')
+    .replace(/\bP[1-5]\b\s*[•·:\-–—]?\s*/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
 const toneOf = (a: AlertHistoryItem): NocturneContext => (isUrgent(a) ? 'danger' : a.zone === 'warning' ? 'gold' : isWaiting(a) ? 'gold' : 'emerald');
 
 type Preview = { tone: NocturneContext; channel: string; title: string; body: string; act: string; go: string; priv: boolean; prio: string };
@@ -133,21 +143,26 @@ export default function AlertsScreen() {
       </View>
       {items.length === 0 ? <GlassCard><Text style={[s.body, { color: pal.textSecondary }]}>{bn ? 'এখনও কোনো খবর আসেনি' : 'No news yet'}</Text></GlassCard> : null}
       <View style={{ gap: 9 }}>
-        {items.map((a) => (
-          <Pressable key={`${a.id}-${a.at}`} accessibilityRole="button" accessibilityLabel={`${a.title}. ${a.text}`} onPress={() => open(a)}>
-            <HeadsUpCard
-              tone={toneOf(a)}
-              metaLeft={[prioOf(a), a.sub].filter(Boolean).join(' • ')}
-              metaRight={formatBangladeshDateTime(new Date(a.at), bn ? 'bn' : 'en')}
-              title={a.title}
-              body={a.text || (bn ? 'খুলে দেখুন' : 'Open to see')}
-              actionLabel={bn ? 'খুলুন →' : 'Open →'}
-              onAction={() => open(a)}
-              priorityBadge={a.at > readUntil ? (bn ? 'নতুন' : 'New') : undefined}
-              read={a.at <= readUntil}
-            />
-          </Pressable>
-        ))}
+        {items.map((a) => {
+          const title = cleanAlertText(a.title) || (bn ? 'খবর' : 'Alert');
+          const sub = cleanAlertText(a.sub);
+          const body = cleanAlertText(a.text) || (bn ? 'খুলে দেখুন' : 'Open to see');
+          return (
+            <Pressable key={`${a.id}-${a.at}`} accessibilityRole="button" accessibilityLabel={`${title}. ${body}`} onPress={() => open(a)}>
+              <HeadsUpCard
+                tone={toneOf(a)}
+                metaLeft={[prioOf(a, bn), sub].filter(Boolean).join(' • ')}
+                metaRight={formatBangladeshDateTime(new Date(a.at), bn ? 'bn' : 'en')}
+                title={title}
+                body={body}
+                actionLabel={bn ? 'খুলুন →' : 'Open →'}
+                onAction={() => open(a)}
+                priorityBadge={a.at > readUntil ? (bn ? 'নতুন' : 'New') : undefined}
+                read={a.at <= readUntil}
+              />
+            </Pressable>
+          );
+        })}
       </View>
 
       <AppConfirmDialog visible={confirm} danger icon="trash-can-outline" title={bn ? 'সব খবরের তালিকা মুছবেন?' : 'Clear the news list?'} description={bn ? 'শুধু এই তালিকা মুছবে। বার্তাগুলো যেমন আছে তেমনই থাকবে।' : 'Only this list is cleared. Your messages stay as they are.'}

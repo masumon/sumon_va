@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { PermissionsAndroid, View } from 'react-native';
+import { PermissionsAndroid, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../ui/AppText';
+import { AppIcon } from '../ui/AppIcon';
 import { useAppFeedback } from '../ui/AppFeedback';
-import { ChipScroll, GlassCard, NocturneButton, useNocturnePalette } from '../ui/nocturne/NocturnePrimitives';
+import { useNocturnePalette } from '../ui/nocturne/NocturnePrimitives';
 import { fonts } from '../theme';
+import { Choices, Pill, useKitColors } from './ui/Kit';
 import { smsHistory } from '../../modules/va-bridge';
 import { errTone, va } from './api';
 import { num } from './bd';
@@ -13,7 +15,8 @@ type Days = (typeof DAYS)[number];
 
 /** Bring the phone's earlier SMS in as HISTORY (context only: never answered, never alerted; promotions left out; codes masked). */
 export function SmsHistoryCard() {
-  const { bn, pal } = useNocturnePalette();
+  const { bn } = useNocturnePalette();
+  const { pal, ctx, soft } = useKitColors();
   const { showSnackbar } = useAppFeedback();
   const [days, setDays] = useState<Days>('7');
   const [busy, setBusy] = useState(false);
@@ -35,13 +38,46 @@ export function SmsHistoryCard() {
   };
 
   return (
-    <GlassCard style={{ gap: 8 }}>
-      <Text style={{ fontFamily: fonts.displayBold, fontSize: 14.5, lineHeight: 21, color: pal.textPrimary }}>{bn ? 'পুরোনো SMS আনুন' : 'Bring in old SMS'}</Text>
-      <Text style={{ color: pal.textSecondary, fontSize: 11.8, lineHeight: 17 }}>{bn ? 'কী হবে: ফোনের আগের SMS শুধু ইতিহাস হিসেবে থাকবে। সহকারী এগুলোর উত্তর দেবে না, জরুরি অ্যালার্মও বাজবে না। গোপন কোড লুকানো থাকে, অপারেটর ও দোকানের অফার বাদ যায়। আবার চালালেও একই SMS দুইবার আসবে না।' : 'What happens: earlier SMS are kept as history only. No replies or alarms from them, codes stay hidden, operator and shop offers are left out, and running it again adds nothing twice.'}</Text>
-      <Text style={{ color: pal.textSecondary, fontSize: 11, lineHeight: 16 }}>{bn ? 'কত দিনের SMS আনবেন' : 'How many days of SMS'}</Text>
-      <ChipScroll<Days> items={DAYS.map((d) => ({ key: d, label: d === '0' ? (bn ? 'সব' : 'All') : bn ? `${num(d, true)} দিন` : `${d} days` }))} value={days} onChange={setDays} />
-      <NocturneButton size="sm" label={busy ? '…' : (bn ? 'পুরোনো SMS আনুন' : 'Bring in old SMS')} disabled={busy} onPress={() => void run()} />
-      {result ? <View style={{ borderRadius: 14, padding: 12, backgroundColor: pal.glassDeep }}><Text style={{ color: pal.textPrimary, fontSize: 12.5, lineHeight: 19 }}>{result}</Text></View> : null}
-    </GlassCard>
+    <View style={[s.box, { backgroundColor: soft, borderColor: pal.glassBorder }]}>
+      <View style={s.head}>
+        <View style={[s.icon, { backgroundColor: ctx.ocean.soft, borderColor: ctx.ocean.border }]}>
+          <AppIcon name="message-text-clock-outline" size={18} color={ctx.ocean.base} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[s.title, { color: pal.textPrimary }]}>{bn ? 'পুরোনো SMS আনুন' : 'Bring in old SMS'}</Text>
+          <Text style={[s.hint, { color: pal.textMuted }]}>{bn ? 'শুধু ইতিহাস হিসেবে থাকবে — উত্তর বা অ্যালার্ম যাবে না' : 'History only — no replies or alarms'}</Text>
+        </View>
+      </View>
+      <Text style={[s.body, { color: pal.textSecondary }]}>
+        {bn ? 'গোপন কোড লুকানো থাকে, অপারেটর ও দোকানের অফার বাদ যায়। আবার চালালেও একই SMS দুইবার আসবে না।'
+          : 'Codes stay hidden, operator and shop offers are left out, and running it again adds nothing twice.'}
+      </Text>
+      <View style={{ gap: 6 }}>
+        <Text style={[s.label, { color: pal.textSecondary }]}>{bn ? 'কত দিনের SMS আনবেন' : 'How many days of SMS'}</Text>
+        <Choices<Days>
+          options={DAYS}
+          value={days}
+          labelOf={(d) => (d === '0' ? (bn ? 'সব' : 'All') : bn ? `${num(d, true)} দিন` : `${d} days`)}
+          onChange={setDays}
+        />
+      </View>
+      <Pill tone="neutral" icon="message-arrow-left-outline" label={bn ? 'পুরোনো SMS আনুন' : 'Bring in old SMS'} loading={busy} disabled={busy} onPress={() => void run()} />
+      {result ? (
+        <View style={[s.res, { backgroundColor: pal.glassDeep, borderColor: pal.glassBorder }]}>
+          <Text style={[s.body, { color: pal.textPrimary }]}>{result}</Text>
+        </View>
+      ) : null}
+    </View>
   );
 }
+
+const s = StyleSheet.create({
+  box: { borderRadius: 16, borderWidth: 1, padding: 12, gap: 9 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  icon: { width: 36, height: 36, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 14, lineHeight: 20, fontFamily: fonts.bold },
+  label: { fontSize: 12.5, lineHeight: 18, fontFamily: fonts.semibold },
+  body: { fontSize: 12.5, lineHeight: 18, fontFamily: fonts.medium },
+  hint: { fontSize: 11.5, lineHeight: 16, fontFamily: fonts.medium },
+  res: { borderRadius: 12, borderWidth: 1, padding: 10 },
+});

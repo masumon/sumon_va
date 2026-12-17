@@ -89,7 +89,7 @@ export default function VivoSetupScreen() {
           <View style={{ flex: 1, height: 8, borderRadius: 999, backgroundColor: pal.glass, overflow: 'hidden' }}>
             <View style={{ width: `${Math.round((doneCount / VIVO_STEPS.length) * 100)}%`, height: '100%', borderRadius: 999, backgroundColor: allVerified ? colors.success : colors.primary }} />
           </View>
-          <AppBadge tone={allVerified ? 'success' : 'warning'} label={allVerified ? (bn ? 'সব প্রস্তুত' : 'All ready') : allDone ? (bn ? `সব টিক ✓ · ${num(manualDoneCount, bn)}টি যাচাই হয়নি` : `All ticked ✓ · ${manualDoneCount} unverified`) : (bn ? `আর ${num(VIVO_STEPS.length - doneCount, bn)}টি বাকি` : `${VIVO_STEPS.length - doneCount} left`)} />
+          <AppBadge tone={allVerified ? 'success' : 'warning'} label={allVerified ? (bn ? 'সব প্রস্তুত' : 'All ready') : allDone ? (bn ? `সব টিক · ${num(manualDoneCount, bn)}টি যাচাই হয়নি` : `All ticked · ${manualDoneCount} unverified`) : (bn ? `আর ${num(VIVO_STEPS.length - doneCount, bn)}টি বাকি` : `${VIVO_STEPS.length - doneCount} left`)} />
         </View>
         {allDone && !allVerified ? (
           <Text style={{ marginBottom: 8, fontSize: 12.5, lineHeight: 18, color: colors.warning }}>
@@ -107,7 +107,7 @@ export default function VivoSetupScreen() {
         const auto = vivoStepDone(s.key, bridge);
         const done = auto === true || (auto === null && doneManual.includes(s.key));
         return (
-          <Card fold key={s.key} title={`${done ? '✓ ' : ''}${s.titleBn}`}>
+          <Card fold key={s.key} icon={done ? 'check-circle-outline' : 'circle-outline'} title={s.titleBn}>
             {s.howBn.map((h, i) => (
               <Text key={i} style={{ fontSize: 13.5, lineHeight: 21, color: colors.textPrimary }}>• {h}</Text>
             ))}

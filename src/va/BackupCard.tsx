@@ -1,20 +1,23 @@
 /**
- * সাপ্তাহিক ব্যাকআপ (রোডম্যাপ ধাপ ৪, ২০২৬-১২-১৬)।
+ * সাপ্তাহিক ব্যাকআপ (রোডম্যাপ ধাপ ৪, ২০২৬-১২-১৬; নতুন সাজ ২০২৬-১২-১৮)।
  * মানুষ, বার্তা, কাজ ও নোট একটা ফাইলে ভরে মালিকের নিজের টেলিগ্রামে যায় — সপ্তাহে একবার, সুইচ চালু করলে।
  * পাঠানোর আগে ফাইলটা আবার খুলে মিলিয়ে দেখা হয়। চাবি/পাসওয়ার্ড কখনো ফাইলে থাকে না। গোপন চ্যাট গোপনই থাকে।
  */
 import { useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../ui/AppText';
-import { GlassCard, NocturneButton, NocturneSwitch, useNocturnePalette } from '../ui/nocturne/NocturnePrimitives';
+import { AppIcon } from '../ui/AppIcon';
+import { NocturneSwitch, useNocturnePalette } from '../ui/nocturne/NocturnePrimitives';
 import { fonts } from '../theme';
 import { useAppFeedback } from '../ui/AppFeedback';
+import { Pill, useKitColors } from './ui/Kit';
 import { va, errTone, type BackupState } from './api';
 import { useLoad } from './hooks';
 import { num } from './bd';
 
 export function BackupCard() {
-  const { bn, pal, ctx } = useNocturnePalette();
+  const { bn } = useNocturnePalette();
+  const { pal, ctx, soft } = useKitColors();
   const { showSnackbar } = useAppFeedback();
   const st = useLoad(() => va.backupStatus(), 'backup-status');
   const [busy, setBusy] = useState(false);
@@ -49,23 +52,38 @@ export function BackupCard() {
     : (bn ? 'এখনো কোনো ব্যাকআপ নেওয়া হয়নি।' : 'No backup yet.');
 
   return (
-    <GlassCard style={{ gap: 8 }}>
-      <Text style={{ fontFamily: fonts.displayBold, fontSize: 14.5, lineHeight: 21, color: pal.textPrimary }}>{bn ? 'সাপ্তাহিক ব্যাকআপ' : 'Weekly backup'}</Text>
-      <Text style={{ color: pal.textSecondary, fontSize: 11.8, lineHeight: 17 }}>
-        {bn ? 'সব মানুষ, বার্তা, কাজ ও নোট একটা ফাইলে আপনার টেলিগ্রামে যাবে। ফোন বা সহকারীর তথ্য হারালেও এখান থেকে সব ফেরানো যাবে। কোনো চাবি বা পাসওয়ার্ড এতে থাকে না।'
-            : 'People, messages, tasks and notes go to your Telegram as one file. No keys or passwords inside.'}
-      </Text>
-      {d && !d.telegram_ready ? (
-        <Text style={{ color: ctx.gold.hi, fontSize: 11.8, lineHeight: 17 }}>{bn ? 'আগে টেলিগ্রাম যুক্ত করুন — তারপর ব্যাকআপ যাবে।' : 'Connect Telegram first.'}</Text>
-      ) : null}
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ fontFamily: fonts.bold, fontSize: 12.5, lineHeight: 18, color: pal.textPrimary }}>{bn ? 'প্রতি সপ্তাহে নিজে নিজে' : 'Every week by itself'}</Text>
-          <Text style={{ fontSize: 11, lineHeight: 16, color: pal.textSecondary }}>{lastLine}</Text>
+    <View style={[s.box, { backgroundColor: soft, borderColor: pal.glassBorder }]}>
+      <View style={s.head}>
+        <View style={[s.icon, { backgroundColor: d?.on ? ctx.emerald.soft : pal.glass, borderColor: d?.on ? ctx.emerald.border : pal.glassBorder }]}>
+          <AppIcon name="cloud-upload-outline" size={18} color={d?.on ? ctx.emerald.base : pal.textSecondary} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[s.title, { color: pal.textPrimary }]}>{bn ? 'সাপ্তাহিক ব্যাকআপ' : 'Weekly backup'}</Text>
+          <Text style={[s.hint, { color: pal.textMuted }]}>{lastLine}</Text>
         </View>
         <NocturneSwitch value={!!d?.on} disabled={busy} onChange={(v) => void act(v ? 'on' : 'off')} accessibilityLabel={bn ? 'সাপ্তাহিক ব্যাকআপ' : 'Weekly backup'} />
       </View>
-      <NocturneButton size="sm" label={bn ? 'এখনই নিন' : 'Back up now'} disabled={busy || !d?.telegram_ready} onPress={() => void act('now')} />
-    </GlassCard>
+      <Text style={[s.body, { color: pal.textSecondary }]}>
+        {bn ? 'সব মানুষ, বার্তা, কাজ ও নোট একটা ফাইলে আপনার টেলিগ্রামে যাবে। কোনো চাবি বা পাসওয়ার্ড এতে থাকে না।'
+          : 'People, messages, tasks and notes go to your Telegram as one file. No keys or passwords inside.'}
+      </Text>
+      {d && !d.telegram_ready ? (
+        <View style={[s.warn, { backgroundColor: ctx.gold.soft, borderColor: ctx.gold.border }]}>
+          <AppIcon name="alert-outline" size={15} color={ctx.gold.hi} />
+          <Text style={[s.hint, { color: ctx.gold.hi, flex: 1 }]}>{bn ? 'আগে টেলিগ্রাম যুক্ত করুন — তারপর ব্যাকআপ যাবে।' : 'Connect Telegram first.'}</Text>
+        </View>
+      ) : null}
+      <Pill tone="primary" icon="cloud-upload-outline" label={bn ? 'এখনই ব্যাকআপ নিন' : 'Back up now'} loading={busy} disabled={busy || !d?.telegram_ready} onPress={() => void act('now')} />
+    </View>
   );
 }
+
+const s = StyleSheet.create({
+  box: { borderRadius: 16, borderWidth: 1, padding: 12, gap: 9 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  icon: { width: 36, height: 36, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 14, lineHeight: 20, fontFamily: fonts.bold },
+  body: { fontSize: 12.5, lineHeight: 18, fontFamily: fonts.medium },
+  hint: { fontSize: 11.5, lineHeight: 16, fontFamily: fonts.medium },
+  warn: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 12, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 7 },
+});
