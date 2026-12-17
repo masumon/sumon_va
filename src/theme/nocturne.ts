@@ -131,7 +131,7 @@ export const NOCTURNE_PAGES: Record<NocturnePageId, NocturnePageSpec> = {
   inbox: { id: 'inbox', href: '/inbox', bn: 'WhatsApp ইনবক্স', en: 'WhatsApp Inbox', subBn: 'ব্যবসার নম্বরের বার্তা', subEn: 'Business number messages', ws: 'emerald' },
   ai: { id: 'ai', href: '/f0', bn: 'সহকারীর সাথে কথা', en: 'Talk to Assistant', subBn: 'লিখে বা বলে কাজ দিন', subEn: 'Type or speak a task', ws: 'emerald' },
   abo: { id: 'abo', href: '/shop', bn: 'ABO দোকান', en: 'ABO Shop', subBn: 'অর্ডার, দাম ও পেমেন্ট', subEn: 'Orders, prices & payments', ws: 'gold' },
-  contacts: { id: 'contacts', href: '/profile', bn: 'মানুষ ও সম্পর্ক', en: 'People & Relations', subBn: 'কে কে, কীভাবে কথা বলবে', subEn: 'Who's who, how to talk', ws: 'ocean' },
+  contacts: { id: 'contacts', href: '/profile', bn: 'মানুষ ও সম্পর্ক', en: 'People & Relations', subBn: 'কে কে, কীভাবে কথা বলবে', subEn: 'Who is who, how to talk', ws: 'ocean' },
   tasks: { id: 'tasks', href: '/tasks', bn: 'কাজ ও গোপন খাতা', en: 'Tasks & Private Notes', subBn: 'বাকি কাজ ও মনে রাখার কথা', subEn: 'Open tasks & things to remember', ws: 'ocean' },
   brain: { id: 'brain', href: '/ai-audit', bn: 'সহকারী কী কী পারে', en: 'What the Assistant Can Do', subBn: 'সংযোগ, স্মৃতি ও কাজের হিসাব', subEn: 'Connection, memory & history', ws: 'emerald' },
   tests: { id: 'tests', href: '/simulate', bn: '৫০০ পরীক্ষা', en: '500 Practice Tests', subBn: 'কোন কথায় কী উত্তর দেবে', subEn: 'How it answers each case', ws: 'gold' },
