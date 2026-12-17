@@ -259,7 +259,9 @@ def explain_mode(cfg: dict[str, Any], contact: WaContact) -> tuple[str, str]:
         if (cfg.get("ai") or {}).get("family_ai") and cat in ("family", "personal"):
             pass
         else:
-            return "draft", f"বিভাগ: “{cat}” বিভাগে নিজে উত্তর বন্ধ"
+            cat_bn = {"family": "পরিবার", "personal": "ব্যক্তিগত", "social": "সামাজিক", "business": "ব্যবসা", "official": "অফিস",
+                      "finance": "টাকা-পয়সা", "medical": "চিকিৎসা", "religious": "ধর্মীয়", "expat": "প্রবাসী", "spam": "অদরকারি"}.get(cat, cat)
+            return "draft", f"বিভাগ: “{cat_bn}” বিভাগে নিজে উত্তর বন্ধ"
     known = bool(getattr(contact, "is_vip", False) or getattr(contact, "tags", None))
     if not explicit and not platforms.auto_ok(plat, cat, known, brain.now_dhaka().hour * 60 + brain.now_dhaka().minute):
         return "draft", "মাধ্যম: এই ব্যক্তি বা এই সময়ে নিজে উত্তরের অনুমতি নেই"
