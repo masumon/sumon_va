@@ -570,12 +570,14 @@ export function SwipeTaskRow({
     });
 
   const cardStyle = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value }] }));
+  // The green word sits behind a see-through card: show it only while the card is pulled.
+  const bgStyle = useAnimatedStyle(() => ({ opacity: Math.min(1, tx.value / 40) }));
 
   return (
     <View style={[styles.swipeWrap, { borderColor: ctx.emerald.border }]}>
-      <View style={styles.swipeBg} pointerEvents="none">
-        <Text style={styles.swipeBgText}>✓ {revealLabel}</Text>
-      </View>
+      <Animated.View style={[styles.swipeBg, bgStyle]} pointerEvents="none">
+        <Text style={styles.swipeBgText}>{revealLabel}</Text>
+      </Animated.View>
       <GestureDetector gesture={gesture}>
         <Animated.View style={cardStyle}>{children}</Animated.View>
       </GestureDetector>

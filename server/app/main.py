@@ -102,7 +102,7 @@ async def root():
 async def assetlinks():
     """Lets the Android app use passkeys bound to this host. Must be served directly (no redirect)."""
     return JSONResponse(
-        content=[{"relation": ["delegate_permission/common.get_login_creds"],
+        content=[{"relation": ["delegate_permission/common.handle_all_urls", "delegate_permission/common.get_login_creds"],
                   "target": {"namespace": "android_app", "package_name": _APP_PACKAGE,
                              "sha256_cert_fingerprints": list(_APP_CERT_SHA256)}}],
         headers={"Cache-Control": "public, max-age=300"})

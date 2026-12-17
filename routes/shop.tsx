@@ -66,6 +66,7 @@ export default function AboScreen() {
   const biz = useLoad(() => va.business(), 'business');
   const cache = useLoad(() => va.aboCache(), 'abo-cache', undefined, { enabled: tab === 'catalog' });
   const [q, setQ] = useState('');
+  const [now] = useState(() => Date.now()); // the week the charts show starts when the page opens
   const [term, setTerm] = useState('');
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 350); return () => clearTimeout(t); }, [q]);
   const cat = useLoad<QuickCatalogItem[]>(() => va.catalogQuick(term, 30), `catalog-quick:${term}`, undefined, { enabled: tab === 'catalog' });
@@ -80,7 +81,6 @@ export default function AboScreen() {
 
   // Charts: real events per weekday over the last 7 days, and split by outcome.
   const week = useMemo(() => {
-    const now = Date.now();
     const out = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(now - (6 - i) * 86400000);
       return { key: d.toDateString(), lbl: DAYS[d.getDay()]!, val: 0 };
@@ -92,7 +92,7 @@ export default function AboScreen() {
       if (slot) slot.val += Math.max(1, x.repeats || 1);
     }
     return out.map((o, i) => ({ lbl: o.lbl, val: o.val, color: i === 6 ? '#34D399' : i % 3 === 2 ? '#38BDF8' : '#10B981' }));
-  }, [all]);
+  }, [all, now]);
   const split = useMemo(() => {
     const s = { good: 0, wait: 0, bad: 0 };
     for (const x of all) s[bucket(x)] += 1;
@@ -126,11 +126,11 @@ export default function AboScreen() {
       onRefresh={() => { void ev.reload(); void link.reload(); void biz.reload(); }} refreshing={ev.loading && !!ev.data}>
       <GlassCard tone="gold" style={{ gap: 3 }}>
         <View style={s.row}>
-          <Text style={[s.unitTitle, { color: ctx.gold.hi }]}>ABO ENTERPRISE Business Unit</Text>
-          <ContextBadge tone="gold" label="Personal থেকে আলাদা" />
+          <Text style={[s.unitTitle, { color: ctx.gold.hi }]}>ABO ENTERPRISE</Text>
+          <ContextBadge tone="gold" label="ব্যক্তিগত থেকে আলাদা" />
         </View>
         <Text style={[s.body, { color: pal.textSecondary }]}>
-          অর্ডার, পেমেন্ট যাচাই (Screenshot ≠ Paid), সার্কেল ও বার চার্ট অ্যানালিটিক্স, Return/Refund ও ওয়েবসাইট গাইড।
+          অর্ডার, টাকা যাচাই (ছবি মানেই টাকা পাওয়া নয়), হিসাবের ছবি, ফেরত ও ওয়েবসাইট।
         </Text>
       </GlassCard>
 
@@ -139,10 +139,10 @@ export default function AboScreen() {
         value={tab}
         onChange={setTab}
         items={[
-          { key: 'orders', label: 'অর্ডার ও Refund' },
-          { key: 'charts', label: 'চার্ট ও অ্যানালিটিক্স' },
+          { key: 'orders', label: 'অর্ডার ও ফেরত' },
+          { key: 'charts', label: 'হিসাব' },
           { key: 'catalog', label: 'পণ্য ও স্টক' },
-          { key: 'intents', label: '১৪ ইন্টেন্ট' },
+          { key: 'intents', label: 'গ্রাহক কী চায়' },
           { key: 'website', label: 'ওয়েবসাইট গাইড' },
         ]}
       />
@@ -186,7 +186,7 @@ export default function AboScreen() {
                 <Text style={[s.meta, { color: pal.textMuted }]}>{ago(x.at)}{x.repeats > 1 ? ` · ${bd(x.repeats)} বার` : ''}</Text>
               </View>
               <Text style={[s.cardTitle, { color: pal.textPrimary, opacity: x.read ? 0.8 : 1 }]}>{x.title}</Text>
-              {x.body ? <Text style={[s.body, { color: pal.textSecondary }]}>{x.body}</Text> : null}
+              {x.body ? <Text style={[s.body, { color: pal.textSecondary }]}>{plainBody(x.body)}</Text> : null}
             </GlassCard>
           ))}
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -359,6 +359,22 @@ export default function AboScreen() {
       <HelperLinks group="shop" here="/shop" />
     </Page>
   );
+}
+
+// The website sends 'field_name: value' lines: show them in plain words, and skip empty ones.
+const FIELD: Record<string, string> = {
+  booking_number: 'বুকিং নম্বর', order_number: 'অর্ডার নম্বর', advance_amount: 'অগ্রিম', notify_phone: 'খবর যাবে এই নম্বরে',
+  amount: 'টাকা', total: 'মোট', phone: 'ফোন', name: 'নাম', product: 'পণ্য', quantity: 'পরিমাণ', status: 'অবস্থা',
+  address: 'ঠিকানা', payment_method: 'টাকা দেওয়ার উপায়', transaction_id: 'লেনদেন নম্বর', note: 'নোট', email: 'ই-মেইল',
+};
+function plainBody(body: string): string {
+  return body.split('\n').map((line) => {
+    const m = /^([a-z][a-z0-9_]*):\s*(.*)$/.exec(line.trim());
+    if (!m) return line.replace(/(\d)\.0\b/g, '$1');
+    const v = (m[2] ?? '').trim();
+    if (!v || v === 'None' || v === 'null') return null;
+    return `${FIELD[m[1] ?? ''] ?? (m[1] ?? '').replace(/_/g, ' ')}: ${v.replace(/(\d)\.0\b/g, '$1')}`;
+  }).filter((l): l is string => l !== null).join('\n');
 }
 
 const s = StyleSheet.create({

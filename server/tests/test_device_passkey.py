@@ -85,7 +85,7 @@ def test_assetlinks_is_served_directly_as_json():
     assert r.headers["content-type"].startswith("application/json")
     assert "max-age" in r.headers["cache-control"]
     body = r.json()
-    assert body[0]["relation"] == ["delegate_permission/common.get_login_creds"]
+    assert "delegate_permission/common.get_login_creds" in body[0]["relation"]
     t = body[0]["target"]
     assert t["namespace"] == "android_app" and t["package_name"] == "com.masumon.sumonva"
     assert t["sha256_cert_fingerprints"] == [

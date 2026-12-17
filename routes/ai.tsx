@@ -181,7 +181,7 @@ export default function AiScreen() {
                     <AppIcon name={icon} size={16} color={ctx.ocean.base} />
                   </View>
                   <Text style={[st.label, ink, { flex: 1 }]}>{bn ? lbn : len}</Text>
-                  <Text numberOfLines={1} style={[st.small, { color: ctx.emerald.base, flexShrink: 1, textAlign: 'right' }]}>{h.best?.[tk] || (bn ? 'অপেক্ষমাণ' : 'Pending')}</Text>
+                  <Text numberOfLines={1} style={[st.small, { color: ctx.emerald.base, flexShrink: 1, textAlign: 'right' }]}>{(h.best?.[tk] ?? '').split('·')[0]?.trim() || (bn ? 'অপেক্ষমাণ' : 'Pending')}</Text>
                 </View>
               ))}
             </Section>

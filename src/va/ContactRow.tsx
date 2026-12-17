@@ -1,6 +1,7 @@
 import { memo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import ReanimatedSwipeable, { type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
+import Animated, { useAnimatedStyle, type SharedValue } from 'react-native-reanimated';
 import { AppIcon } from '../ui/AppIcon';
 import { useAppFeedback } from '../ui/AppFeedback';
 import { useShell } from './shell';
@@ -73,11 +74,9 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
     }
   };
   const brand = brandFor(contact.channel, contact.phone);
-  const finishPane = () => (
-    <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'শেষ' : 'Done'} onPress={() => { void finish(); }} style={styles.finish}>
-      <AppIcon name="check" size={22} color="#FFFFFF" />
-      <Text style={styles.finishText}>{bn ? 'শেষ' : 'Done'}</Text>
-    </Pressable>
+  // The pane sits behind the see-through glass row, so it stays hidden until the row is pulled.
+  const finishPane = (progress: SharedValue<number>) => (
+    <FinishPane progress={progress} label={bn ? 'শেষ' : 'Done'} onPress={() => { void finish(); }} />
   );
   // A person with new activity on a linked chat or a call still says so (never "no message").
   const previewText = localizeMediaText(contact.purpose || contact.need || contact.summary || contact.preview, bn).replace(/\n+/g, ' · ')
@@ -202,11 +201,24 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
   );
 });
 
+function FinishPane({ progress, label, onPress }: { progress: SharedValue<number>; label: string; onPress: () => void }) {
+  const shown = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, progress.value * 1.4)) }));
+  return (
+    <Animated.View style={[styles.finishWrap, shown]}>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={styles.finish}>
+        <AppIcon name="check" size={22} color="#FFFFFF" />
+        <Text style={styles.finishText}>{label}</Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 const styles = StyleSheet.create({
   row: { gap: 9, paddingHorizontal: 12, paddingVertical: 11, borderRadius: 18, borderWidth: 1, minHeight: 76, overflow: 'hidden' },
   stripe: { position: 'absolute', left: 0, top: 10, bottom: 10, width: 3.5, borderTopRightRadius: 3, borderBottomRightRadius: 3 },
   pressed: { opacity: 0.92, transform: [{ scale: 0.99 }] },
-  finish: { width: 84, marginLeft: 6, borderRadius: 18, backgroundColor: '#10B981', alignItems: 'center', justifyContent: 'center', gap: 2 },
+  finishWrap: { width: 90 },
+  finish: { flex: 1, width: 84, marginLeft: 6, borderRadius: 18, backgroundColor: '#10B981', alignItems: 'center', justifyContent: 'center', gap: 2 },
   finishText: { color: '#FFFFFF', fontSize: 12.5, fontFamily: fonts.bold },
   topRow: { flexDirection: 'row', alignItems: 'center', gap: 11 },
   avatarBadge: { position: 'absolute', right: -3, bottom: -3, width: 19, height: 19, borderRadius: 10, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, overflow: 'hidden' },

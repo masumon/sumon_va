@@ -203,6 +203,8 @@ export default function MasterPlanScreen() {
   const cl = d?.call_line;
   const reloadAll = () => { void acfg.reload(); void stt.reload(); };
   const tgAuto = (c?.channels?.telegram?.enabled ?? false) && (c?.channels?.telegram?.auto ?? false);
+  // The connections page can stop Telegram as a whole; then this switch has nothing to answer.
+  const tgStopped = (c as unknown as { platforms?: Record<string, { enabled?: boolean }> } | undefined)?.platforms?.telegram?.enabled === false;
   const smsAuto = (c?.channels?.device?.enabled ?? false) && (c?.channels?.device?.auto_sms ?? false);
   const liveCallOn = c?.master_plan?.live_call ?? cl?.switch_on ?? false;
   const schedItems = sched.data?.items ?? [];
@@ -270,7 +272,7 @@ export default function MasterPlanScreen() {
           ) : null}
 
           <Section icon="forum-outline" title={bn ? 'নিজে উত্তর' : 'Automatic replies'}>
-            <SwitchRow icon="send-outline" label={bn ? 'Telegram-এ নিজে উত্তর' : 'Telegram: replies by itself'} hint={bn ? 'বন্ধ থাকলে শুধু আপনাকে জানাবে।' : 'Off: only tells you.'} value={tgAuto} onChange={(v) => void savePatch({ channels: { telegram: { enabled: true, auto: v } } })} />
+            <SwitchRow icon="send-outline" label={bn ? 'Telegram-এ নিজে উত্তর' : 'Telegram: replies by itself'} hint={tgStopped ? (bn ? 'সংযোগ পাতায় Telegram বন্ধ আছে, তাই এখন কোনো উত্তর যায় না।' : 'Telegram is off on the connections page, so nothing is sent now.') : (bn ? 'বন্ধ থাকলে শুধু আপনাকে জানাবে।' : 'Off: only tells you.')} value={tgAuto} onChange={(v) => void savePatch({ channels: { telegram: { enabled: true, auto: v } } })} />
             <SwitchRow icon="message-text-outline" label={bn ? 'SMS-এ নিজে উত্তর' : 'SMS: replies by itself'} hint={bn ? 'ব্যাংকের কোড বা টাকার SMS-এ কখনো নয়। বন্ধ থাকলে শুধু জমা রাখবে।' : 'Never bank or code SMS. Off: only keeps them.'} value={smsAuto} onChange={(v) => void savePatch({ channels: { device: { enabled: true, auto_sms: v } } })} />
             <Pill tone="neutral" icon="link-variant" label={bn ? 'সংযোগ' : 'Connections'} onPress={() => router.push('/channels' as never)} />
           </Section>

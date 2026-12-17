@@ -189,8 +189,8 @@ export default function F0Screen() {
     <Page title={bn ? 'সহকারীকে বলুন' : 'Tell the assistant'} hideHeader>
       {/* HTML .chat-subbar */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <ContextBadge tone="emerald" label={bn ? 'মালিকের চ্যাট: সিলেটি প্রাইমারি' : 'Owner chat: Sylheti primary'} />
-        <NocturneButton size="sm" variant="primary" icon="mic" label="Live Voice" onPress={() => setVoiceOpen(true)} />
+        <ContextBadge tone="emerald" label={bn ? 'সিলেটি, বাংলা বা English' : 'Sylheti, Bangla or English'} />
+        <NocturneButton size="sm" variant="primary" icon="mic" label={bn ? 'কথা বলুন' : 'Talk'} onPress={() => setVoiceOpen(true)} />
       </View>
 
       {/* Settings row: Telegram bot + send-by-itself switch */}
@@ -300,9 +300,9 @@ export default function F0Screen() {
         />
         <View style={{ flexDirection: 'row', gap: 6 }}>
           {([
-            { k: 'audio' as const, bn: '🎤 ভয়েস নোট', en: '🎤 Voice' },
-            { k: 'image' as const, bn: '🖼 রসিদ/ছবি', en: '🖼 Photo' },
-            { k: 'video' as const, bn: '🎬 ভিডিও', en: '🎬 Video' },
+            { k: 'audio' as const, bn: 'ভয়েস নোট', en: 'Voice' },
+            { k: 'image' as const, bn: 'রসিদ/ছবি', en: 'Photo' },
+            { k: 'video' as const, bn: 'ভিডিও', en: 'Video' },
           ]).map((m) => (
             <NocturneButton key={m.k} size="sm" variant="ghost" style={{ flex: 1 }} disabled={busy} label={bn ? m.bn : m.en} onPress={() => void pickMedia(m.k)} />
           ))}

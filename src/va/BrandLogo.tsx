@@ -17,7 +17,7 @@ type Brand = { bg: string; glyph?: IconName; text?: string; svg?: string; name: 
 
 const BRANDS: Record<BrandKey, Brand> = {
   whatsapp: { bg: '#25D366', glyph: 'whatsapp', name: 'WhatsApp Personal' },
-  'whatsapp-business': { bg: '#128C7E', glyph: 'whatsapp', name: 'WhatsApp Business (Co Existence)' },
+  'whatsapp-business': { bg: '#128C7E', glyph: 'whatsapp', name: 'WhatsApp Business' },
   messenger: { bg: '#0A7CFF', glyph: 'facebook-messenger', name: 'Messenger' },
   instagram: { bg: '#E1306C', glyph: 'instagram', name: 'Instagram' },
   telegram: { bg: '#229ED9', name: 'Telegram' },

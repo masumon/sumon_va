@@ -98,7 +98,7 @@ export const MENU: MenuSection[] = [
       { href: '/rules', icon: 'robot-outline', bn: 'নিয়ম ও অবস্থা', en: 'Rules & status', hintBn: 'সব চালু/বন্ধ সুইচ ও ধরন', hintEn: 'All on/off switch and modes' },
       { href: '/ai', icon: 'brain', bn: 'সহকারীর বুদ্ধি (চাবি)', en: 'AI connection (keys)', hintBn: 'বুদ্ধির সংযোগ', hintEn: 'The assistant’s brain' },
       { href: '/ondevice', icon: 'cellphone-cog', bn: 'ফোনের নিজের বুদ্ধি', en: 'Phone brain', hintBn: 'ইন্টারনেট ছাড়াও উত্তর', hintEn: 'Answers without internet' },
-      { href: '/channels', icon: 'apps', bn: 'WhatsApp Business ও Telegram বট', en: 'WhatsApp Business & Telegram bot', hintBn: 'সংযোগ চালু বা বন্ধ', hintEn: 'Turn the connection on or off' },
+      { href: '/channels', icon: 'apps', bn: 'সংযোগ', en: 'Connections', hintBn: 'সংযোগ চালু বা বন্ধ', hintEn: 'Turn the connection on or off' },
       { href: '/setup', icon: 'shield-check-outline', bn: 'অনুমতি', en: 'Permissions', hintBn: 'ফোনের অনুমতি', hintEn: 'Phone permissions' },
       { href: '/vivo-setup', icon: 'cellphone-cog', bn: 'ফোনের সাজানো (Vivo)', en: 'Phone setup (Vivo)', hintBn: 'অ্যাপ যাতে বন্ধ না হয়', hintEn: 'So the app keeps running' },
       { href: '/health', icon: 'heart-pulse', bn: 'সব ঠিক আছে কি না', en: 'Is everything OK?', hintBn: 'সমস্যা থাকলে এক চাপে ঠিক করুন', hintEn: 'Find and fix problems' },

@@ -285,7 +285,7 @@ export default function SettingsScreen() {
             <Pill flex tone="neutral" icon="broom" label={bn ? 'ফোনের জমা মুছুন' : 'Clear phone data'} onPress={() => setAskReset(true)} />
             <Pill flex tone="neutral" icon="logout" label={bn ? 'বের হন' : 'Sign out'} onPress={promptLogout} />
           </View>
-          <Pill tone="danger" icon="link-off" label={bn ? 'এই ফোন আলাদা করুন' : 'Unpair this phone'} onPress={() => setConfirm(true)} />
+          <Pill tone="danger" icon="cellphone-remove" label={bn ? 'এই ফোন আলাদা করুন' : 'Unpair this phone'} onPress={() => setConfirm(true)} />
           <View style={s.labelRow}>
             <AppIcon name="cellphone-remove" size={15} color={pal.textMuted} />
             <Text style={[s.hint, muted, { flex: 1 }]}>{bn ? 'অন্য ফোন হারালে: Telegram বটে /phones লিখে সেই ফোনের পাশে “বাতিল” চাপুন।' : 'Lost another phone? Send /phones to your Telegram bot and tap “revoke”.'}</Text>

@@ -65,8 +65,13 @@ export function AppHeader() {
   const spec = pageSpecForPathname(pathname);
   const inner = !isCore && info !== null && info.pathname === pathname ? info : null;
 
-  const title = inner?.title ?? (spec ? (bn ? spec.bn : spec.en) : titleFor(pathname, bn));
-  const subtitle = inner?.subtitle ?? (spec ? (bn ? spec.subBn : spec.subEn) : (bn ? 'আপনার ব্যক্তিগত সহকারী' : 'Your personal assistant'));
+  // A helper page (not one of the 10 main pages) shows its OWN name from the menu, with the parent group under it —
+  // before, e.g. the rules page was titled "সহকারী কী কী পারে" (its parent), which confused the owner.
+  const ownSpec = isCore || (spec && spec.href === pathname);
+  const title = inner?.title ?? (ownSpec && spec ? (bn ? spec.bn : spec.en) : titleFor(pathname, bn));
+  const subtitle = inner?.subtitle ?? (spec
+    ? (ownSpec ? (bn ? spec.subBn : spec.subEn) : (bn ? spec.bn : spec.en))
+    : (bn ? 'আপনার ব্যক্তিগত সহকারী' : 'Your personal assistant'));
   const ws: NocturneContext = spec?.ws ?? 'emerald';
   const dotTok = CONTEXT_TOKENS[ws];
 

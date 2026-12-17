@@ -397,7 +397,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
           <View style={styles.topBar}>
             <View style={styles.liveBadge}>
               <View style={[styles.liveDot, { backgroundColor: state === 'idle' ? N.muted : tone }]} />
-              <Text style={styles.liveBadgeText} numberOfLines={1}>{bn ? 'Live Voice · SUMONIX AI' : 'Live Voice · SUMONIX AI'}</Text>
+              <Text style={styles.liveBadgeText} numberOfLines={1}>{bn ? 'কথা চলছে · SUMONIX AI' : 'Talking · SUMONIX AI'}</Text>
             </View>
             <Pressable
               accessibilityRole="button"

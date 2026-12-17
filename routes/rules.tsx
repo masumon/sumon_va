@@ -93,28 +93,7 @@ export default function RulesScreen() {
                 <AppIcon name="play" size={18} color="#ECFDF5" />
                 <Text style={{ fontSize: 13, fontFamily: fonts.bold, color: '#ECFDF5' }}>{bn ? 'আবার চালান' : 'Resume'}</Text>
               </Pressable>
-            ) : (
-            <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityState={{ checked: c.enabled }}
-                accessibilityLabel={bn ? 'সহকারী চালু বা বন্ধ করুন' : 'Turn assistant on or off'}
-                onPress={() => void save({ enabled: !c.enabled })}
-                style={({ pressed }) => [{ flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderColor: c.enabled ? 'rgba(52, 211, 153, 0.54)' : 'rgba(148, 163, 184, 0.20)', backgroundColor: c.enabled ? 'rgba(16, 185, 129, 0.34)' : 'rgba(17, 27, 41, 0.62)' }, pressed && { opacity: 0.85 }]}
-              >
-                <Text style={{ fontSize: 13, fontFamily: fonts.bold, color: '#ECFDF5' }}>{c.enabled ? (bn ? 'সচল আছে' : 'On') : (bn ? 'চালু করুন' : 'Turn on')}</Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="switch"
-                accessibilityState={{ checked: c.mode === 'auto' }}
-                accessibilityLabel={bn ? 'নিজে উত্তর দেবে, নাকি শুধু খসড়া বানাবে' : 'Reply by itself or drafts only'}
-                onPress={() => void save({ ...(c.mode !== 'auto' && !c.enabled ? { enabled: true } : {}), mode: c.mode === 'auto' ? 'shadow' : 'auto' })}
-                style={({ pressed }) => [{ flex: 1, minHeight: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, borderColor: 'rgba(56, 189, 248, 0.34)', backgroundColor: 'rgba(14, 58, 77, 0.48)' }, pressed && { opacity: 0.85 }]}
-              >
-                <Text style={{ fontSize: 13, fontFamily: fonts.bold, color: '#7DD3FC' }}>{c.mode === 'auto' ? (bn ? 'নিজে উত্তর দেবে' : 'Replies itself') : (bn ? 'শুধু খসড়া' : 'Drafts only')}</Text>
-              </Pressable>
-            </View>
-            )}
+            ) : null}
           </Hero>
 
           {/* 4 Unified Tabs: Main · Categories & Teach · Voice & Timing · Spam */}

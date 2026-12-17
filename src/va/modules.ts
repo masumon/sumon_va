@@ -42,10 +42,10 @@ export const MODULES: ModuleDef[] = [
     // The owner's main path: the business number. Replies go out from that number by the rules on its
     // own page; the phone app's news is only read, so there is never a second reply.
     key: 'whatsapp-business', brand: 'whatsapp-business', icon: 'whatsapp', tone: 'green',
-    bn: 'WhatsApp Business (Co Existence)', en: 'WhatsApp Business (Co Existence)',
+    bn: 'WhatsApp Business', en: 'WhatsApp Business',
     hintBn: 'ব্যবসার নম্বর — সহকারী নিজে উত্তর দিতে পারে', hintEn: 'The business number — the assistant can reply itself',
     sources: ['whatsapp', 'notif:com.whatsapp.w4b'], auto: 'none', whatsapp: 'business', settingsKey: 'whatsapp',
-    apps: [{ pkg: 'com.whatsapp.w4b', bn: 'WhatsApp Business (Co Existence)', en: 'WhatsApp Business (Co Existence)' }],
+    apps: [{ pkg: 'com.whatsapp.w4b', bn: 'WhatsApp Business', en: 'WhatsApp Business' }],
   },
   {
     // The owner's own number: read and reported only, with a draft for him to send. Never answered by itself.
@@ -58,7 +58,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'sms', brand: 'sms', icon: 'message-text-outline', tone: 'orange', bn: 'SMS ও কল', en: 'SMS and calls', hintBn: 'সাধারণ SMS ও মিসড কল, নম্বরসহ', hintEn: 'Plain SMS and missed calls (which number)', sources: ['sms'], auto: 'sms' },
   { key: 'email', brand: 'email', icon: 'email-outline', tone: 'red', bn: 'ইমেইল', en: 'E-mail', hintBn: 'ইমেইল ও Gmail', hintEn: 'E-mail and Gmail', sources: ['email', 'notif:com.google.android.gm'], auto: 'none', apps: [{ pkg: 'com.google.android.gm', bn: 'Gmail', en: 'Gmail' }] },
   {
-    key: 'telegram', brand: 'telegram', icon: 'send', tone: 'blue', bn: 'Telegram বট', en: 'Telegram bot', hintBn: 'লগইন ও জরুরি খবর আপনার Telegram-এ পাঠায়', hintEn: 'Your bot and your personal Telegram',
+    key: 'telegram', brand: 'telegram', icon: 'send', tone: 'blue', bn: 'Telegram বট', en: 'Telegram bot', hintBn: 'আপনার বট সবসময় চালু। এই সুইচ বন্ধ করলে অন্যদের Telegram বার্তায় সহকারী উত্তর দেয় না', hintEn: 'Your bot always works. Turn this off and the assistant stops answering other people on Telegram',
     sources: ['telegram', 'notif:org.telegram.messenger', 'notif:org.thunderdog.challegram'], auto: 'telegram',
     apps: [{ pkg: 'org.telegram.messenger', bn: 'Telegram', en: 'Telegram' }, { pkg: 'org.thunderdog.challegram', bn: 'Telegram X', en: 'Telegram X' }],
   },
@@ -92,7 +92,7 @@ export function sourceLabel(phone: string, channel: string, bn: boolean): string
   const num = phone.split(':').slice(-1)[0] ?? phone;
   if (channel === 'sms') return `SMS · ${num}`;
   if (channel === 'telegram') return `Telegram · ${num}`;
-  if (channel === 'whatsapp') return `WhatsApp Business (Co Existence) · +${num}`;
+  if (channel === 'whatsapp') return `WhatsApp Business · +${num}`;
   if (channel === 'notif') {
     const pkg = phone.split(':')[1] ?? '';
     const app = allModules().flatMap((m) => m.apps ?? []).find((a) => a.pkg === pkg || pkg.startsWith(a.pkg.slice(0, 30)));

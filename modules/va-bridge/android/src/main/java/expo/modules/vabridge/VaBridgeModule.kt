@@ -137,6 +137,16 @@ class VaBridgeModule : Module() {
     return false
   }
 
+  /** This app's own battery page ("Allow background usage"). On Android 14+ — Vivo Funtouch 15
+   *  included, checked on V2317 — this is where background running is switched on; Vivo's own
+   *  "high background power" screen needs a permission only Vivo's apps hold. */
+  private fun openOwnBatteryPage(): Boolean {
+    return try {
+      val i = Intent("android.settings.VIEW_ADVANCED_POWER_USAGE_DETAIL", Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+      if (ctx.packageManager.resolveActivity(i, 0) == null) false else { ctx.startActivity(i); true }
+    } catch (_: Exception) { false }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("VaBridge")
 
@@ -622,8 +632,10 @@ class VaBridgeModule : Module() {
      *  হয়, না মিললে কিছুই ভাঙে না); না মিললে ব্যাটারি ব্যবহারের পাতায় পড়ুন এবং false
      *  ফেরান, যাতে UI সৎভাবে বলে সঠিক পাতা সরাসরি খোলা যায়নি। */
     Function("openVivoBackgroundPowerSettings") {
+      if (Build.VERSION.SDK_INT >= 34 && openOwnBatteryPage()) return@Function true
       openFirst(
         listOf(
+          "com.vivo.abe" to "com.vivo.applicationbehaviorengine.ui.ExcessivePowerManagerActivity",
           "com.vivo.abe" to "com.vivo.abe.ui.ExcessivePowerManagerActivity",
           "com.iqoo.secure" to "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity",
           "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",
@@ -635,6 +647,8 @@ class VaBridgeModule : Module() {
      *  App info-তে এই সুইচ নেই, তাই সেখানে পাঠানো ভুল। Vivo-র নিজের কম্পোনেন্ট চেষ্টা করুন;
      *  না মিললে অ্যাপের তথ্যের পাতায় পড়ুন এবং false ফেরান। */
     Function("openAutostartSettings") {
+      // Funtouch 15 has no separate autostart page any more: it is part of background power.
+      if (Build.VERSION.SDK_INT >= 34 && openOwnBatteryPage()) return@Function true
       openFirst(
         listOf(
           "com.vivo.permissionmanager" to "com.vivo.permissionmanager.activity.BgStartUpManagerActivity",

@@ -2,6 +2,7 @@
 // A grid of square glass tiles: a big icon, a short name under it. The long explanation is still
 // there for screen readers (accessibilityHint) — the eye sees only the icon and two words.
 // Used by "More" and by each main page to open its helper pages.
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -27,9 +28,12 @@ export type Tile = {
 
 export function TileGrid({ tiles, columns = 4 }: { tiles: Tile[]; columns?: 3 | 4 }) {
   const { dark, pal, ctx } = useNocturnePalette();
-  const width = columns === 3 ? '31.5%' : '23.4%';
+  // Exact width from the real row width: percentages + gaps overflowed by 1dp on a 360dp phone and dropped the 4th tile.
+  const [rowW, setRowW] = useState(0);
+  const GAP = 8;
+  const width = rowW > 0 ? Math.floor((rowW - GAP * (columns - 1)) / columns) : (columns === 3 ? '31%' : '23%');
   return (
-    <View style={s.grid}>
+    <View style={s.grid} onLayout={(e) => setRowW(e.nativeEvent.layout.width)}>
       {tiles.map((t) => {
         const tone = t.tone ?? 'emerald';
         const tok = ctx[tone];

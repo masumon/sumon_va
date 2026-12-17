@@ -487,7 +487,7 @@ export default function HomeScreen() {
               },
               {
                 icon: 'whatsapp' as const,
-                label: 'WhatsApp Business (Co Existence)',
+                label: 'WhatsApp Business',
                 value: waWatched ? (bn ? 'যুক্ত ও বার্তা শুনছে' : 'Connected & listening') : (bn ? 'অনুমতি বা সুইচ চালু বাকি' : 'Needs setup'),
                 badge: waWatched ? (bn ? 'সচল' : 'Live') : (bn ? 'বাকি' : 'Setup'),
                 ok: waWatched,

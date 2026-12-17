@@ -46,6 +46,9 @@ function TimePick({ label, value, onChange }: { label: string; value: string; on
 }
 
 /** What the assistant may say about the owner: his own statuses, a weekly routine, and saved places. */
+/** A map code such as 'R5W7+3QR' is not a place name a person would say. */
+const isMapCode = (v: string | null | undefined): boolean => !!v && /^[2-9A-Z]{4,8}\+[2-9A-Z]{2,3}$/.test(v.trim());
+
 export default function RoutineScreen() {
   const { bn } = useKit();
   const { colors } = useAppPreferences();
@@ -95,7 +98,8 @@ export default function RoutineScreen() {
       let name = '';
       try {
         const g = (await Location.reverseGeocodeAsync({ latitude: p.coords.latitude, longitude: p.coords.longitude }))[0];
-        if (g) name = [g.name && g.name !== g.street ? g.name : '', g.street, g.district || g.subregion, g.city].filter((v, i, a) => v && a.indexOf(v) === i).join(', ');
+        // Google sometimes gives a map code (like R5W7+3QR) as the name: skip it, keep road and area.
+        if (g) name = [g.name && g.name !== g.street ? g.name : '', g.street, g.district || g.subregion, g.city].filter((v, i, a) => v && !isMapCode(v) && a.indexOf(v) === i).join(', ');
       } catch { /* no name service right now: the numbers still work */ }
       setAddr(name);
       setPl((x) => ({ ...x, label: x.label.trim() ? x.label : (name.split(', ')[0] ?? ''), lat: Math.round(p.coords.latitude * 1e4) / 1e4, lng: Math.round(p.coords.longitude * 1e4) / 1e4 }));
@@ -137,7 +141,7 @@ export default function RoutineScreen() {
             {st ? (
               <View style={{ gap: 10 }}>
                 <Field label={bn ? 'নাম' : 'Name'} value={st.label} onChangeText={(v) => setSt({ ...st, label: v })} placeholder={bn ? 'যেমন: দোকানে' : 'e.g. At the shop'} />
-                <Field label={bn ? 'সহকারী যা বলবে' : 'What it says'} value={st.say} onChangeText={(v) => setSt({ ...st, say: v })} placeholder={bn ? 'যেমন: {owner} এখন দোকানে আছেন।' : 'e.g. {owner} is at the shop now.'} multiline />
+                <Field label={bn ? 'সহকারী যা বলবে' : 'What it says'} value={st.say} onChangeText={(v) => setSt({ ...st, say: v })} placeholder={bn ? 'যেমন: সুমন ভাই এখন দোকানে আছেন।' : 'e.g. {owner} is at the shop now.'} multiline />
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <AppButton variant="secondary" label={bn ? 'বাতিল' : 'Cancel'} onPress={() => setSt(null)} style={{ flex: 1 }} />
                   <AppButton icon="check" label={bn ? 'সংরক্ষণ' : 'Save'} disabled={!st.label.trim() || !st.say.trim()} onPress={() => void saveStatus()} style={{ flex: 1 }} />
@@ -171,10 +175,10 @@ export default function RoutineScreen() {
 
           <Card icon="map-marker-outline" title={bn ? 'জায়গা অনুযায়ী অবস্থা' : 'Mode by place'}>
             <InfoHint text={bn ? 'আপনি কোনো সংরক্ষিত জায়গার কাছে থাকলে তবেই সহকারী বলবে আপনি কোথায়। অন্য সময় কখনও জায়গা বলা হয় না।' : 'The assistant only says where you are when you are at a saved place. Otherwise your location is never shared.'} />
-            {places.map((x) => row('map-marker-outline', x.label, `${say(x)} (${num(x.radius_m >= 1000 ? `${x.radius_m / 1000} km` : `${x.radius_m} m`, bn)})`,
+            {places.map((x) => row('map-marker-outline', isMapCode(x.label) ? (bn ? 'সংরক্ষিত জায়গা' : 'Saved place') : x.label, `${say(x)} (${num(x.radius_m >= 1000 ? `${x.radius_m / 1000} km` : `${x.radius_m} m`, bn)})`,
               <AppIconButton icon="delete-outline" variant="danger" label={bn ? 'মুছুন' : 'Delete'} onPress={() => setDrop({ name: x.label, run: () => void save({ places: places.filter((y) => y.key !== x.key) }) })} />, x.key))}
             <Field label={bn ? 'জায়গার নাম' : 'Place name'} value={pl.label} onChangeText={(v) => setPl({ ...pl, label: v })} placeholder={bn ? 'যেমন: দোকান' : 'e.g. Shop'} />
-            <Field label={bn ? 'সহকারী যা বলবে' : 'What it says'} value={pl.say} onChangeText={(v) => setPl({ ...pl, say: v })} placeholder={bn ? '{owner} এখন দোকানে আছেন।' : '{owner} is at the shop.'} multiline />
+            <Field label={bn ? 'সহকারী যা বলবে' : 'What it says'} value={pl.say} onChangeText={(v) => setPl({ ...pl, say: v })} placeholder={bn ? 'যেমন: সুমন ভাই এখন দোকানে আছেন।' : 'e.g. Sumon is at the shop.'} multiline />
             <ChipGroup<(typeof RADII)[number]> label={bn ? 'কতটা কাছে থাকলে' : 'How close'} options={RADII} value={pl.radius as (typeof RADII)[number]} labelOf={(r) => bn ? (r === '1000' ? '১ কিমি' : `${num(r, true)} মিটার`) : (r === '1000' ? '1 km' : `${r} m`)} onChange={(r) => { if (r) setPl({ ...pl, radius: r }); }} />
             <AppButton variant="secondary" icon="crosshairs-gps" loading={locBusy} label={bn ? 'আমি এখন যেখানে আছি, সেই জায়গা নিন' : 'Use where I am now'} onPress={() => void captureHere()} />
             {pl.lat != null && pl.lng != null ? <Text style={{ fontSize: 13, color: colors.success }}>{addr ? (bn ? `আপনি এখন: ${addr}` : `You are at: ${addr}`) : (bn ? 'জায়গা নেওয়া হয়েছে। নাম পাওয়া যায়নি — ওপরে নিজে নাম লিখুন।' : 'Place captured (no name found, type one below)')}</Text> : null}

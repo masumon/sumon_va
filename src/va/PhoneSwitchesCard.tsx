@@ -59,7 +59,7 @@ export function PhoneSwitchesCard({ onChanged }: { onChanged?: () => void }) {
       {row(
         bn ? '১. নিজে উত্তর পাঠানোর সুইচ' : '1. Auto-send replies (Accessibility)',
         sw.accessibilityOn,
-        bn ? 'চালু থাকলে সহকারী WhatsApp/Messenger-এ নিজে উত্তর পাঠাতে পারে।' : 'Lets the assistant send replies itself in WhatsApp/Messenger.',
+        bn ? 'চালু থাকলে সহকারী WhatsApp Business-এ নিজে উত্তর পাঠাতে পারে।' : 'Lets the assistant send replies itself in WhatsApp/Messenger.',
         bn ? 'বাঁয়ের বোতাম চাপলে সরাসরি এই অ্যাপের সুইচের পাতা খুলবে, সেখানে চালু করুন। তালিকা এলে “SUMONIX AI (অটো-পাঠানো)” চেপে চালু করুন।' : 'The left button opens this app’s own switch page — turn it on there. If a list opens, tap “SUMONIX AI (অটো-পাঠানো)” first.',
       )}
 

@@ -14,7 +14,7 @@ import { Page, Status } from '../src/va/Page';
 const CH_BN: Record<string, string> = {
   notif: 'ফোনের অ্যাপ',
   sms: 'সিম কল',
-  whatsapp: 'WhatsApp Business (Co Existence)',
+  whatsapp: 'WhatsApp Business',
   telegram: 'Telegram',
   call: 'সিম কল',
 };

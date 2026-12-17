@@ -64,7 +64,7 @@ describe('the two WhatsApps are separate entries with separate settings', () => 
   it('only WhatsApp Business is offered (owner 2026-12-17) — WhatsApp Personal is gone from the menu', () => {
     const hrefs = ALL_ITEMS.map((i) => i.href);
     expect(hrefs).not.toContain('/m/whatsapp-personal');
-    expect(ALL_ITEMS.find((i) => i.href === '/channels')?.bn).toBe('WhatsApp Business ও Telegram বট');
+    expect(ALL_ITEMS.find((i) => i.href === '/channels')?.bn).toBe('সংযোগ');
   });
 
   it('their conversations never mix, and together they cover the old single WhatsApp', () => {
@@ -84,7 +84,7 @@ describe('the two WhatsApps are separate entries with separate settings', () => 
 
   it('the old single WhatsApp route and title land on the business page', () => {
     expect(moduleByKey('whatsapp')?.key).toBe('whatsapp-business');
-    expect(titleFor('/m/whatsapp', true)).toBe('WhatsApp Business (Co Existence)');
+    expect(titleFor('/m/whatsapp', true)).toBe('WhatsApp Business');
     expect(titleFor('/m/whatsapp-personal', true)).toBe('WhatsApp Personal');
   });
 });

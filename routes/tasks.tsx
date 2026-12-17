@@ -153,8 +153,8 @@ export default function TasksScreen() {
     <Page title={bn ? 'কাজ ও ভল্ট' : 'Tasks & vault'} hideHeader onRefresh={() => void reloadAll()} refreshing={(open.loading || done.loading) && !!(open.data || done.data)}>
       <View style={[s.row, { marginBottom: 2 }]}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[s.h2, { color: pal.textPrimary }]}>{bn ? 'কাজ ও প্রাইভেট ভল্ট' : 'Tasks & Private Vault'}</Text>
-          <Text style={[s.meta, { color: pal.textSecondary }]}>{bn ? 'কাজ ডানে সোয়াইপ করে সম্পন্ন করুন।' : 'Swipe a task right to complete it.'}</Text>
+          <Text style={[s.h2, { color: pal.textPrimary }]}>{bn ? 'আপনার কাজ' : 'Your tasks'}</Text>
+          <Text style={[s.meta, { color: pal.textSecondary }]}>{bn ? 'কাজ ডানে টানলে শেষ হয়।' : 'Swipe a task right to complete it.'}</Text>
         </View>
         <NocturneButton size="sm" icon="plus" label={bn ? 'নতুন কাজ' : 'New task'} onPress={() => setAddOpen(true)} />
       </View>

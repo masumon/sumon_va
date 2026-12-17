@@ -2,7 +2,7 @@ import type { Channel, Contact, Message } from './api';
 
 /** Plain names and icons for every code the server sends, in one place — so no screen ever shows "notif" or "proposal_sent". */
 export const CHANNEL: Record<Channel, { bn: string; en: string; icon: 'whatsapp' | 'send' | 'message-text-outline' | 'cellphone-message' | 'email-outline' | 'webhook' }> = {
-  whatsapp: { bn: 'WhatsApp Business (Co Existence)', en: 'WhatsApp Business (Co Existence)', icon: 'whatsapp' },
+  whatsapp: { bn: 'WhatsApp Business', en: 'WhatsApp Business', icon: 'whatsapp' },
   telegram: { bn: 'Telegram', en: 'Telegram', icon: 'send' },
   sms: { bn: 'SMS ও কল', en: 'SMS & calls', icon: 'message-text-outline' },
   notif: { bn: 'ফোনের অ্যাপ', en: 'Phone apps', icon: 'cellphone-message' },
