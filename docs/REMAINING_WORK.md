@@ -8,3 +8,7 @@ STILL TO DO:
 2. DONE: main switch ON (owner OK 2026-12-18); family auto-reply is ON too (family_ai).
 3. On phone after the new build: F0 photo/receipt reading, on-phone AI self-test (ondevice), "all permissions at once" walk-through, alarm test button.
 4. Optional polish: BackupCard/SmsHistoryCard old look; digest server text emoji (☀️) and "মেয়াদোত্তীর্ণ"; vivo-setup ✓ in titles.
+
+## 2026-12-18 night (v2.0.0)
+Tested OK on phone: alarm (heads-up + buttons), on-phone AI (Gemma 1B answered in 6 s offline), folds, fingerprint sign-in, main switch ON.
+NOT done: F0 photo reading test (picker closed; test receipt is at /sdcard/Pictures/receipt_test.png); real WhatsApp auto-reply test (needs an outside message); people page has no folds; backup + old SMS cards old look; alerts list shows P1/P4 labels and old ✅/⏸ in stored texts.
