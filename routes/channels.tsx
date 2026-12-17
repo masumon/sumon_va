@@ -12,14 +12,13 @@ import { va, errTone } from '../src/va/api';
 import { useLoad, useAppActive } from '../src/va/hooks';
 import { Hero } from '../src/va/Hero';
 import { Page } from '../src/va/Page';
-import { MODULES, customToModule, notOnPhone, settingsKeyOf, type CustomApp, type ModuleDef } from '../src/va/modules';
+import { KEPT_MODULES, MODULES, customToModule, notOnPhone, settingsKeyOf, type CustomApp, type ModuleDef } from '../src/va/modules';
 import { BrandLogo } from '../src/va/BrandLogo';
 import { useShell } from '../src/va/shell';
 import { getStatus, installedApps, isInstalled, setPackages } from '../modules/va-bridge';
 import { computeChecks, verdict } from '../src/va/connect';
 
 /** মাধ্যম ও অ্যাপ: কোন মাধ্যম সচল, কোনটি যুক্ত করা বাকি — সচলগুলো সবার ওপরে। */
-const KEEP_CHANNELS = ['whatsapp-business', 'telegram'];
 
 export default function ModulesScreen() {
   const { bn, colors, accents, language } = useKit();
@@ -28,7 +27,7 @@ export default function ModulesScreen() {
   const customApps = useShell((st) => st.customApps);
   const setCustomApps = useShell((st) => st.setCustomApps);
   // Owner 2026-12-17: only WhatsApp Business (+ the Telegram bot for login & urgent alerts). Every other app is gone.
-  const modules = useMemo<ModuleDef[]>(() => MODULES.filter((m) => KEEP_CHANNELS.includes(m.key)), []);
+  const modules = useMemo<ModuleDef[]>(() => KEPT_MODULES, []);
   const moduleKeys = modules.map((m) => m.key).join(',');
   const overview = useLoad(() => va.overview(), 'overview', 20000);
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);

@@ -78,6 +78,11 @@ export const MODULES: ModuleDef[] = [
   { key: 'signal', brand: 'signal', icon: 'message-lock-outline', tone: 'blue', bn: 'Signal', en: 'Signal', hintBn: 'Signal-এর বার্তা', hintEn: 'Signal chats', sources: ['notif:org.thoughtcrime.securesms'], auto: 'none', apps: [{ pkg: 'org.thoughtcrime.securesms', bn: 'Signal', en: 'Signal' }] },
 ];
 
+/** Owner 2026-12-17: only WhatsApp Business is read; the Telegram bot stays. Every screen that offers
+ *  "apps" uses this list, so a removed app can never show up again on home or the connection page. */
+export const KEPT_MODULE_KEYS = ['whatsapp-business', 'telegram'] as const;
+export const KEPT_MODULES: ModuleDef[] = MODULES.filter((m) => (KEPT_MODULE_KEYS as readonly string[]).includes(m.key));
+
 export const moduleByKey = (key: string | undefined) =>
   // The old single WhatsApp page (/m/whatsapp) now opens the business page, where its settings always lived.
   allModules().find((m) => m.key === (key === 'whatsapp' ? 'whatsapp-business' : key));

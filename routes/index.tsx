@@ -19,7 +19,7 @@ import { snapshotAgeLabel, stalenessLevel } from '../src/va/staleness';
 import { Page, Status } from '../src/va/Page';
 import { DecisionCard } from '../src/va/DecisionCard';
 import { decisionList } from '../src/va/homeDecisions';
-import { MODULES } from '../src/va/modules';
+import { KEPT_MODULES } from '../src/va/modules';
 import { PERMISSIONS } from '../src/va/permissions';
 import { HELD_P45_BN, HELD_P45_EN, PRESENCE, assistantPower, displayName } from '../src/va/labels';
 import { getStatus, testAlert } from '../modules/va-bridge';
@@ -516,10 +516,10 @@ export default function HomeScreen() {
           <GlassCard style={{ gap: 8 }}>
             <SectionTitle
               title={bn ? 'যুক্ত অ্যাপ' : 'Connected apps'}
-              right={<NocturneButton size="sm" variant="secondary" label={bn ? 'সব অ্যাপ' : 'All apps'} onPress={() => go('/channels')} />}
+              right={<NocturneButton size="sm" variant="secondary" label={bn ? 'সংযোগ' : 'Connection'} onPress={() => go('/channels')} />}
             />
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              {MODULES.slice(0, 4).map((m) => (
+              {KEPT_MODULES.map((m) => (
                 <Pressable key={m.key} accessibilityRole="button" onPress={() => go('/m/[key]', { key: m.key })}
                   style={({ pressed }) => [s.appTile, { borderColor: pal.glassBorder, backgroundColor: pal.glass }, pressed && { opacity: 0.78 }]}>
                   <AppIcon name={m.icon} size={20} color={ctx.emerald.hi} />
