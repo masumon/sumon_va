@@ -243,12 +243,12 @@ export default function MasterPlanScreen() {
             </View>
           ) : null}
 
-          <Section icon="account-circle-outline" title={bn ? 'সহকারীর পরিচয়' : 'Assistant identity'}>
+          <Section fold icon="account-circle-outline" title={bn ? 'সহকারীর পরিচয়' : 'Assistant identity'}>
             <Text style={[st.body, ink]}>{d.identity}</Text>
           </Section>
 
           {b ? (
-            <Section tone="emerald" icon="brain" title={bn ? 'সহকারীর মূল বুদ্ধি' : 'Central brain'}>
+            <Section fold tone="emerald" icon="brain" title={bn ? 'সহকারীর মূল বুদ্ধি' : 'Central brain'}>
               <View style={st.tags}>
                 <Tag tone={b.emergency_stop ? 'danger' : b.enabled ? 'emerald' : 'gold'} icon={b.emergency_stop ? 'hand-back-right-outline' : b.enabled ? 'check' : 'shield-outline'} label={b.emergency_stop ? (bn ? 'থামানো আছে' : 'Stopped') : b.enabled ? (bn ? 'সচল' : 'Active') : (bn ? 'নিরাপদে চলছে' : 'Safe mode')} />
                 <Tag tone="ocean" icon="toggle-switch-outline" label={bn ? `সুইচ ${num(b.switches_on, true)}/${num(b.switches_total, true)}` : `Switches ${b.switches_on}/${b.switches_total}`} />
@@ -271,7 +271,7 @@ export default function MasterPlanScreen() {
             </Section>
           ) : null}
 
-          <Section icon="forum-outline" title={bn ? 'নিজে উত্তর' : 'Automatic replies'}>
+          <Section fold icon="forum-outline" title={bn ? 'নিজে উত্তর' : 'Automatic replies'}>
             <SwitchRow icon="send-outline" label={bn ? 'Telegram-এ নিজে উত্তর' : 'Telegram: replies by itself'} hint={tgStopped ? (bn ? 'সংযোগ পাতায় Telegram বন্ধ আছে, তাই এখন কোনো উত্তর যায় না।' : 'Telegram is off on the connections page, so nothing is sent now.') : (bn ? 'বন্ধ থাকলে শুধু আপনাকে জানাবে।' : 'Off: only tells you.')} value={tgAuto} onChange={(v) => void savePatch({ channels: { telegram: { enabled: true, auto: v } } })} />
             <SwitchRow icon="message-text-outline" label={bn ? 'SMS-এ নিজে উত্তর' : 'SMS: replies by itself'} hint={bn ? 'ব্যাংকের কোড বা টাকার SMS-এ কখনো নয়। বন্ধ থাকলে শুধু জমা রাখবে।' : 'Never bank or code SMS. Off: only keeps them.'} value={smsAuto} onChange={(v) => void savePatch({ channels: { device: { enabled: true, auto_sms: v } } })} />
             <Pill tone="neutral" icon="link-variant" label={bn ? 'সংযোগ' : 'Connections'} onPress={() => router.push('/channels' as never)} />
@@ -279,7 +279,7 @@ export default function MasterPlanScreen() {
 
           {/* Plan §8 (2026-12-17): AI calling stays hidden while its switch is off; shown when on, so it can be switched off. */}
           {liveCallOn ? (
-            <Section tone="gold" icon="phone-outline" title={bn ? 'কলের লাইন' : 'Call line'}>
+            <Section fold tone="gold" icon="phone-outline" title={bn ? 'কলের লাইন' : 'Call line'}>
               <SwitchRow icon="phone-outline" label={bn ? 'সরাসরি কল চালু' : 'Live calls on'} hint={bn ? 'বন্ধ থাকলে কোনো কল হবে না — সব তথ্য দেওয়া থাকলেও।' : 'No call happens while this is off.'} value={liveCallOn} onChange={(v) => void savePatch({ master_plan: { live_call: v } })} />
               <Pill tone="neutral" icon={showLine ? 'chevron-up' : 'cog-outline'} label={bn ? 'লাইনের তথ্য' : 'Line details'} onPress={() => setShowLine((v) => !v)} />
               {showLine ? (
@@ -295,7 +295,7 @@ export default function MasterPlanScreen() {
             </Section>
           ) : null}
 
-          <Section icon="mosque" title={bn ? 'আজকের নামাজের সময়' : "Today's prayer times"}>
+          <Section fold icon="mosque" title={bn ? 'আজকের নামাজের সময়' : "Today's prayer times"}>
             <View style={st.prayerGrid}>
               {Object.entries(d.prayer_today.times).map(([k, v]) => {
                 const now = d.prayer_today.in_prayer === k;
@@ -312,7 +312,7 @@ export default function MasterPlanScreen() {
             <Pill tone="neutral" icon="calendar-clock" label={bn ? 'দিনের রুটিন' : 'Daily routine'} onPress={() => router.push('/routine' as never)} />
           </Section>
 
-          <Section icon="calendar-clock" title={bn ? `আগে ঠিক করা কল${schedOpen ? ` · ${num(schedOpen, true)}টি বাকি` : ''}` : 'Scheduled calls'}>
+          <Section fold icon="calendar-clock" title={bn ? `আগে ঠিক করা কল${schedOpen ? ` · ${num(schedOpen, true)}টি বাকি` : ''}` : 'Scheduled calls'}>
             {schedItems.length === 0 ? (
               <Text style={[st.small, muted]}>{bn ? 'সহকারীকে মুখে বলে বা লিখে সময় ঠিক করলে এখানে দেখাবে।' : 'Voice/text scheduled calls appear here.'}</Text>
             ) : schedItems.slice(0, 8).map((j) => {
@@ -337,7 +337,7 @@ export default function MasterPlanScreen() {
             })}
           </Section>
 
-          <Section icon="shield-check-outline" title={bn ? 'ফোনের সুরক্ষা' : 'Phone safety'}>
+          <Section fold icon="shield-check-outline" title={bn ? 'ফোনের সুরক্ষা' : 'Phone safety'}>
             <Check ok={!!bridge.biometricStrong} text={bn ? `আঙুলের ছাপ সুরক্ষা · ${bridge.strongBox ? 'সবচেয়ে শক্তিশালী' : 'সাধারণ'}` : `Fingerprint protection · ${bridge.strongBox ? 'strongest' : 'standard'}`} />
             <Check ok={!!bridge.batteryExempt} text={bn ? 'ব্যাটারি বাঁচানো থেকে ছাড়' : 'Battery exemption'} />
             <Check ok={!!bridge.notificationAccess} text={bn ? 'বিজ্ঞপ্তি পড়ার অনুমতি' : 'Notification access'} />
@@ -372,10 +372,10 @@ export default function MasterPlanScreen() {
           {showAdvanced ? (
             <>
               <AboIntegrationCard bn={bn} />
-              <Section tone="emerald" icon="check-circle-outline" title={bn ? `চালু আছে · ${num(on.length, true)}` : `On · ${on.length}`}>
+              <Section fold tone="emerald" icon="check-circle-outline" title={bn ? `চালু আছে · ${num(on.length, true)}` : `On · ${on.length}`}>
                 {on.map((s) => <Check key={s.name} ok text={s.note} />)}
               </Section>
-              <Section icon="pause-circle-outline" title={bn ? 'তৈরি, কিন্তু বন্ধ' : 'Ready but off'} hint={bn ? 'আপনি চালু করলে চলবে।' : 'They run once you switch them on.'}>
+              <Section fold icon="pause-circle-outline" title={bn ? 'তৈরি, কিন্তু বন্ধ' : 'Ready but off'} hint={bn ? 'আপনি চালু করলে চলবে।' : 'They run once you switch them on.'}>
                 {off.map((s) => <Check key={s.name} ok={false} text={s.note} />)}
                 <Check ok={d.live_call.switch_on && d.live_call.env_ready} text={bn
                   ? `সরাসরি কল: সুইচ ${d.live_call.switch_on ? 'চালু' : 'বন্ধ'} · সহকারীর দিকের তথ্য ${d.live_call.env_ready ? 'ঠিক আছে' : 'এখনো বাকি'}`

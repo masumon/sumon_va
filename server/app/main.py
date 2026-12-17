@@ -55,7 +55,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title=settings.APP_NAME, version="1.0.2", description="Sumon VA backend",
+    title=settings.APP_NAME, version="2.0.0", description="Sumon VA backend",
     docs_url="/docs" if settings.DEBUG else None, redoc_url=None,
     openapi_url="/openapi.json" if settings.DEBUG else None, lifespan=lifespan,
 )
@@ -95,7 +95,7 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 @app.get("/", include_in_schema=False)
 async def root():
-    return {"name": settings.APP_NAME, "version": "1.0.2", "status": "ok"}
+    return {"name": settings.APP_NAME, "version": "2.0.0", "status": "ok"}
 
 
 @app.get("/.well-known/assetlinks.json", include_in_schema=False)

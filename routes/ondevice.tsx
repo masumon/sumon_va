@@ -159,7 +159,7 @@ export default function OnDeviceScreen() {
         {!device ? <Text style={[st.note, muted]}>{bn ? 'ফোনের মাপ পড়া যায়নি — সবচেয়ে ছোটটা দেখানো হচ্ছে।' : 'Could not read the phone size — showing the smallest one.'}</Text> : null}
 
         {installed ? (
-          <Section tone="emerald" icon="check-decagram" title={bn ? 'বসানো আছে ও চালু' : 'Installed and on'}>
+          <Section fold tone="emerald" icon="check-decagram" title={bn ? 'বসানো আছে ও চালু' : 'Installed and on'}>
             <View style={st.rowHead}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={[st.name, ink]}>{bn ? installed.model.labelBn : installed.model.labelEn}</Text>
@@ -191,7 +191,7 @@ export default function OnDeviceScreen() {
         ) : null}
 
         {chosen && (!installed || installed.model.id !== chosen.id) ? (
-          <Section tone="gold" icon="download" title={chosenId && chosenId !== best?.id ? (bn ? 'আপনার বাছাই' : 'Your choice') : (bn ? 'আপনার ফোনের জন্য সেরা' : 'Best for your phone')}>
+          <Section fold tone="gold" icon="download" title={chosenId && chosenId !== best?.id ? (bn ? 'আপনার বাছাই' : 'Your choice') : (bn ? 'আপনার ফোনের জন্য সেরা' : 'Best for your phone')}>
             <View style={st.rowHead}>
               <Text style={[st.name, ink, { flex: 1 }]}>{bn ? chosen.labelBn : chosen.labelEn}</Text>
               <Tag icon="weight" label={sizeLabel(chosen.exactBytes, bn)} tone="gold" />
@@ -212,11 +212,11 @@ export default function OnDeviceScreen() {
         ) : null}
 
         {!best ? (
-          <Section tone="danger" icon="alert-circle-outline" title={bn ? 'এই ফোনে জায়গা বা মেমোরি কম' : 'Not enough space or memory'}
+          <Section fold tone="danger" icon="alert-circle-outline" title={bn ? 'এই ফোনে জায়গা বা মেমোরি কম' : 'Not enough space or memory'}
             hint={bn ? 'কোনো ধরনই এখন এই ফোনে ধরবে না। ফোনে কিছু জায়গা খালি করে আবার এই পাতা খুলুন।' : 'No model fits this phone right now. Free some space and open this page again.'} />
         ) : null}
 
-        <Section icon="format-list-bulleted" title={bn ? 'সব ধরন — কোনটা কীসের জন্য ভালো' : 'All models — what each is good for'}
+        <Section fold icon="format-list-bulleted" title={bn ? 'সব ধরন — কোনটা কীসের জন্য ভালো' : 'All models — what each is good for'}
           hint={bn ? 'একসাথে একটাই রাখা হয় — নতুনটা বসলে আগেরটা নিজে থেকে মুছে জায়গা ফেরত দেয়।' : 'Only one is kept — installing a new one removes the old one.'}>
           {MODEL_CATALOG.map((m) => {
             const fit = modelFits(m, device);

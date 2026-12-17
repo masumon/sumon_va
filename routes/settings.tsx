@@ -206,7 +206,7 @@ export default function SettingsScreen() {
 
         <HelperLinks group="settings" here="/settings" title={bn ? 'সহকারী, সংযোগ ও ফোন' : 'Assistant, connections & phone'} />
 
-        <Section tone="danger" icon="bell-outline" title={bn ? 'জানানো ও অ্যালার্ম' : 'Alerts & alarms'}>
+        <Section fold tone="danger" icon="bell-outline" title={bn ? 'জানানো ও অ্যালার্ম' : 'Alerts & alarms'}>
           <SwitchRow icon="alert-decagram-outline" title={bn ? 'জরুরি খবর সাথে সাথে জানাবে' : 'Tell me urgent news at once'} hint={bn ? 'বন্ধ করলে জরুরি খবরও শুধু তালিকায় থাকবে।' : 'Off: urgent news only waits in the list.'}
             value={cfg?.notify?.urgent ?? true} onChange={(v) => void saveCfg({ notify: { ...(cfg?.notify ?? {}), urgent: v } })} />
           <AlertStrength bn={bn} />
@@ -220,7 +220,7 @@ export default function SettingsScreen() {
           ) : <Text style={[s.hint, muted]}>{channels.error ?? (bn ? 'তথ্য আসছে…' : 'Loading…')}</Text>}
         </Section>
 
-        <Section tone="ocean" icon="palette-outline" title={bn ? 'দেখতে কেমন' : 'Look'}>
+        <Section fold tone="ocean" icon="palette-outline" title={bn ? 'দেখতে কেমন' : 'Look'}>
           <Pick<Lang> icon="translate" label={bn ? 'ভাষা' : 'Language'} options={['bn', 'en']} labelOf={(l) => (l === 'bn' ? 'বাংলা' : 'English')} value={p.language} onChange={(l) => void p.setLanguage(l)} />
           <Pick<ThemeChoice> icon="theme-light-dark" label={bn ? 'দিন ও রাত' : 'Day and night'} options={THEME_OPTIONS.map((t) => t.value)} labelOf={(v) => { const t = THEME_OPTIONS.find((x) => x.value === v); return t ? (bn ? t.bn : t.en) : v; }} value={p.themeSetting} onChange={(t) => void p.setThemeMode(t)} />
           <Pick<(typeof SIZES)[number]> icon="format-size" label={bn ? 'লেখার মাপ' : 'Text size'} options={SIZES} value={String(p.textScale) as (typeof SIZES)[number]}
@@ -229,7 +229,7 @@ export default function SettingsScreen() {
           <SwitchRow icon="motion-pause-outline" title={bn ? 'নড়াচড়া কম' : 'Less movement'} hint={bn ? 'পর্দার নড়াচড়া ও ঝলক কমে যাবে।' : 'Fewer moving effects on screen.'} value={p.reduceMotion} onChange={(v) => void p.setReduceMotion(v)} />
         </Section>
 
-        <Section tone="emerald" icon="shield-lock-outline" title={bn ? 'তালা ও ঢোকা' : 'Lock & sign-in'}>
+        <Section fold tone="emerald" icon="shield-lock-outline" title={bn ? 'তালা ও ঢোকা' : 'Lock & sign-in'}>
           <Text style={[s.title, ink]}>{p.appLockEnabled ? (bn ? 'অ্যাপে তালা আছে। PIN বদলাতে নতুন PIN দিন।' : 'The app is locked. Enter a new PIN to change it.') : (bn ? 'অ্যাপে তালা দিন (৪–৮ সংখ্যার PIN)' : 'Lock the app (4–8 digit PIN)')}</Text>
           {pinBox(pin, setPin, bn ? 'নতুন PIN' : 'New PIN')}
           {pinBox(pinAgain, setPinAgain, bn ? 'একই PIN আবার' : 'Same PIN again')}
@@ -271,16 +271,18 @@ export default function SettingsScreen() {
           <LoginPhone bn={bn} />
         </Section>
 
-        <Section icon="robot-outline" title={bn ? 'নিজে নিজে কাজ' : 'Automatic work'}>
+        <Section fold icon="robot-outline" title={bn ? 'নিজে নিজে কাজ' : 'Automatic work'}>
           <SwitchRow icon="broom" title={bn ? 'পুরোনো বিজ্ঞাপন মুছে ফেলা' : 'Clear old ads'} hint={bn ? '৩ দিনের পুরোনো বিজ্ঞাপন নিজে সরে যাবে।' : 'Ads older than 3 days go away by themselves.'} value={autoCfg?.auto_spam_clean ?? true} onChange={(v) => void saveAuto({ auto_spam_clean: v })} />
           <SwitchRow icon="check-circle-outline" title={bn ? 'উত্তর দিলে কাজ শেষ' : 'Reply closes the task'} hint={bn ? 'আপনি উত্তর দিলে বা কল ফেরত দিলে কাজটি শেষ ধরা হবে।' : 'When you reply or call back, the task is marked done.'} value={autoCfg?.auto_callback_done ?? true} onChange={(v) => void saveAuto({ auto_callback_done: v })} />
           <SwitchRow icon="weather-sunset-up" title={bn ? 'সকালের সারাংশ' : 'Morning summary'} hint={bn ? 'প্রতিদিন সকালে জরুরি বার্তা ও কাজের খবর WhatsApp ও Telegram-এ যাবে।' : 'Every morning, urgent messages and tasks go to WhatsApp and Telegram.'} value={autoCfg?.daily_briefing ?? true} onChange={(v) => void saveAuto({ daily_briefing: v })} />
         </Section>
 
-        <BackupCard />
-        <SmsHistoryCard />
+        <Section fold icon="cloud-upload-outline" title={bn ? 'ব্যাকআপ ও পুরোনো SMS' : 'Backup & old SMS'}>
+          <BackupCard />
+          <SmsHistoryCard />
+        </Section>
 
-        <Section icon="cellphone" title={bn ? 'এই ফোন' : 'This phone'}>
+        <Section fold icon="cellphone" title={bn ? 'এই ফোন' : 'This phone'}>
           <View style={s.row}>
             <Pill flex tone="neutral" icon="broom" label={bn ? 'ফোনের জমা মুছুন' : 'Clear phone data'} onPress={() => setAskReset(true)} />
             <Pill flex tone="neutral" icon="logout" label={bn ? 'বের হন' : 'Sign out'} onPress={promptLogout} />

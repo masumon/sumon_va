@@ -174,7 +174,7 @@ export default function AiScreen() {
           ) : null}
 
           {total > 0 && h.best ? (
-            <Section icon="auto-fix" title={bn ? 'কোন কাজে কোনটা এখন সেরা' : 'Best AI for each job'} hint={bn ? 'প্রতি ২০ মিনিটে নিজে থেকেই পরীক্ষা হয়।' : 'Checked every 20 minutes.'}>
+            <Section fold icon="auto-fix" title={bn ? 'কোন কাজে কোনটা এখন সেরা' : 'Best AI for each job'} hint={bn ? 'প্রতি ২০ মিনিটে নিজে থেকেই পরীক্ষা হয়।' : 'Checked every 20 minutes.'}>
               {JOBS.map(([tk, icon, lbn, len]) => (
                 <View key={tk} style={st.row}>
                   <View style={[st.jobIcon, { backgroundColor: ctx.ocean.soft, borderColor: ctx.ocean.border }]}>
@@ -229,7 +229,7 @@ export default function AiScreen() {
             );
           })}
 
-          <Section tone="emerald" icon="key-plus" title={bn ? 'নতুন বুদ্ধির চাবি যোগ করুন' : 'Add a new AI key'} hint={bn ? '১. সেবা বাছুন → ২. লিংকে গিয়ে চাবি কপি করুন → ৩. “পেস্ট করে চালু করুন” চাপুন।' : 'Pick a service → copy a key → tap “Paste & Connect”.'}>
+          <Section fold tone="emerald" icon="key-plus" title={bn ? 'নতুন বুদ্ধির চাবি যোগ করুন' : 'Add a new AI key'} hint={bn ? '১. সেবা বাছুন → ২. লিংকে গিয়ে চাবি কপি করুন → ৩. “পেস্ট করে চালু করুন” চাপুন।' : 'Pick a service → copy a key → tap “Paste & Connect”.'}>
             <Choices<ProviderKey> options={PRIMARY_PROVIDERS} value={provider} labelOf={(p) => (bn ? PROVIDER_NAME[p].bn : PROVIDER_NAME[p].en)} onChange={setProvider} />
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: moreProviders }} onPress={() => setMoreProviders((v) => !v)} style={st.row}>
               <AppIcon name={moreProviders ? 'chevron-up' : 'chevron-down'} size={18} color={ctx.emerald.base} />
@@ -291,7 +291,7 @@ export default function AiScreen() {
 
           {moreOpen ? (
             <>
-              <Section tone="gold" icon="wallet-outline" title={bn ? 'টাকা লাগে এমন চাবির নিয়ম' : 'Paid AI rule'}>
+              <Section fold tone="gold" icon="wallet-outline" title={bn ? 'টাকা লাগে এমন চাবির নিয়ম' : 'Paid AI rule'}>
                 <View style={st.row}>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={[st.label, ink]}>{bn ? 'ফ্রি শেষ হলে টাকার চাবি চলবে' : 'Use paid AI when free runs out'}</Text>
@@ -307,11 +307,11 @@ export default function AiScreen() {
                 ) : null}
               </Section>
 
-              <Section tone="ocean" icon="cellphone" title={bn ? 'ফোনের নিজের সহকারী' : 'On-phone small AI'} hint={bn ? 'ইন্টারনেট ছাড়াও ফোনের ভেতরে চলে। ফোন দেখে নিজেই সেরা ধরন বেছে দেয়।' : 'Runs inside the phone, even offline.'}>
+              <Section fold tone="ocean" icon="cellphone" title={bn ? 'ফোনের নিজের সহকারী' : 'On-phone small AI'} hint={bn ? 'ইন্টারনেট ছাড়াও ফোনের ভেতরে চলে। ফোন দেখে নিজেই সেরা ধরন বেছে দেয়।' : 'Runs inside the phone, even offline.'}>
                 <Pill tone="primary" icon="download" label={bn ? 'পাতা খুলুন' : 'Open the page'} onPress={() => router.push('/ondevice' as never)} />
               </Section>
 
-              <Section icon="send-outline" title={bn ? 'এখনই পরীক্ষা করে দেখুন' : 'Try it now'}>
+              <Section fold icon="send-outline" title={bn ? 'এখনই পরীক্ষা করে দেখুন' : 'Try it now'}>
                 <GlassInput value={question} onChangeText={setQuestion} placeholder={bn ? 'কিছু জিজ্ঞেস করুন (খালি রাখলে নমুনা প্রশ্ন যাবে)' : 'Ask something (empty sends a sample)'} />
                 <Pill tone="neutral" icon="send" label={bn ? 'উত্তর দেখুন' : 'Show the answer'} loading={busy === 'try'} onPress={() => void act('try', async () => setAnswer(await va.aiTry('chat', question)))} />
                 {answer ? (

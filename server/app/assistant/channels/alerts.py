@@ -84,7 +84,7 @@ def infer_open_path(body: str | None, msg_id: object = None) -> str:
     text = body or ""
     first = text.split("\n", 1)[0]
     if msg_id is None:
-        if text.startswith("☀"):
+        if text.startswith("☀") or text.startswith("সকালের সারাংশ"):
             return "digest"
         if text.startswith("⏸"):
             return "inbox?view=waiting"
@@ -844,7 +844,7 @@ async def send_app_digest(db: AsyncSession) -> bool:
     if not waiting and not tasks and not digest_held and not any(y_counts.values()):
         return False
     n = brain.bn_digits
-    lines = [f"☀ সকালের সারাংশ: {n(len(waiting))} জন উত্তরের অপেক্ষায় (জরুরি {n(len(urgent))} জন), আজকের/মেয়াদোত্তীর্ণ কাজ {n(len(tasks))}টি।"]
+    lines = [f"সকালের সারাংশ: {n(len(waiting))} জন উত্তরের অপেক্ষায় (জরুরি {n(len(urgent))} জন), আজকের/সময় পেরিয়ে গেছে কাজ {n(len(tasks))}টি।"]
     lines += truth_lines
     if digest_held:
         names = ", ".join(dict.fromkeys(str(i.get("who") or "") for _, i in digest_held if i.get("who")))[:200]

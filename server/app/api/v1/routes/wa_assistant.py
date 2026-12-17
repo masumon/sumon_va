@@ -2054,7 +2054,7 @@ async def smart_organize_tasks(db: AsyncSession = Depends(get_db), _a: str = Dep
     n = brain.bn_digits
     return ApiResponse(data={"confirmed": 0, "proposed": len(proposed), "total_open": len(open_tasks), "overdue": len(overdue),
                              "items": [{"id": str(t.id), "title": t.title, "due_at": _iso(t.due_at)} for t in proposed[:20]]},
-                       message=f"খোলা কাজ {n(len(open_tasks))}টি (মেয়াদোত্তীর্ণ {n(len(overdue))}টি) — প্রস্তাবিত {n(len(proposed))}টি আপনার নিশ্চিতকরণের অপেক্ষায়, কোনোটিই নিজে থেকে নিশ্চিত করা হয়নি")
+                       message=f"খোলা কাজ {n(len(open_tasks))}টি (সময় পেরিয়ে গেছে {n(len(overdue))}টি) — প্রস্তাবিত {n(len(proposed))}টি আপনার নিশ্চিতকরণের অপেক্ষায়, কোনোটিই নিজে থেকে নিশ্চিত করা হয়নি")
 
 
 # ── Phase 0 — "AI কী দেখল" (AI disclosure audit) ─────────────────────────────
@@ -2141,7 +2141,7 @@ async def digest_latest(db: AsyncSession = Depends(get_db), _a: str = Depends(ow
     n = brain.bn_digits
     lines: list[str] = []
     if waiting or tasks:
-        lines = [f"☀ সকালের সারাংশ: {n(len(waiting))} জন উত্তরের অপেক্ষায় (জরুরি {n(len(urgent))} জন), আজকের/মেয়াদোত্তীর্ণ কাজ {n(len(tasks))}টি।"]
+        lines = [f"সকালের সারাংশ: {n(len(waiting))} জন উত্তরের অপেক্ষায় (জরুরি {n(len(urgent))} জন), আজকের/সময় পেরিয়ে গেছে কাজ {n(len(tasks))}টি।"]
         for c in urgent[:5]:
             who = c.name or c.phone.split(":", 1)[-1]
             lines.append(f"• {who}" + ("" if (c.is_family or privacy.is_private(c)) else f": {(c.need or c.summary or '')[:70]}"))

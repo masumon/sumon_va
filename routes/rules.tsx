@@ -127,7 +127,7 @@ export default function RulesScreen() {
               <MoreBox
                 title={bn ? 'আরও বিস্তারিত দেখুন (দ্বিতীয় WhatsApp, ভূমিকা ও সময়সূচি)' : 'Show more details (second WhatsApp, roles & routine)'}
               >
-                <Card icon="whatsapp" title={bn ? 'আমার দ্বিতীয় WhatsApp নম্বর (সব খবর)' : 'My second WhatsApp number'}>
+                <Card fold icon="whatsapp" title={bn ? 'আমার দ্বিতীয় WhatsApp নম্বর (সব খবর)' : 'My second WhatsApp number'}>
                   <ToggleRow icon="bell-ring-outline" label={bn ? 'নম্বরে alert পাঠান' : 'Send alerts to the number'} hint={bn ? 'চালু থাকলে জরুরি জানান, সারাংশ ও রিপোর্ট এই নম্বরে যাবে (আগে WhatsApp, না গেলে SMS)। বন্ধ থাকলে নম্বরে কিছুই যাবে না — WhatsApp-ও নয়, SMS-ও নয়। একই জানান বারবার যাবে না।' : 'On: alerts, summaries and reports go to this number (WhatsApp first, SMS only if that fails). Off: nothing goes to the number at all. The same alert is never repeated.'} value={c.owner_alert_to_number ?? true} onChange={(v) => void save({ owner_alert_to_number: v })} />
                   <Field label={bn ? 'খবর পাওয়ার WhatsApp নম্বর' : 'Second WhatsApp number'} value={ownerWa ?? (c.owner_whatsapp ?? '')} onChangeText={setOwnerWa} placeholder={bn ? 'যেমন: 017XXXXXXXX' : 'e.g. 017XXXXXXXX'} hint={bn ? 'বট দেখার সময় না পেলেও জরুরি জানান, খসড়া ও সারাংশ আপনার এই আলাদা WhatsApp নম্বরে যাবে।' : 'Urgent alerts & summaries also go to this number.'} />
                   <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
@@ -152,7 +152,7 @@ export default function RulesScreen() {
                   </View>
                 </Card>
 
-                <Card icon="account-tie-outline" title={bn ? 'সহকারীর ভূমিকা' : 'Assistant roles'}>
+                <Card fold icon="account-tie-outline" title={bn ? 'সহকারীর ভূমিকা' : 'Assistant roles'}>
                   <InfoHint text={bn ? 'একসঙ্গে দুটি, তিনটি বা সবগুলো ভূমিকাই চালু রাখতে পারবেন — একটা চালু করলে বাকিগুলো বন্ধ হবে না। চালু সব ভূমিকা মিলেই সহকারী উত্তর দেবে। কোনো নির্দেশে সংঘর্ষ হলে নিরাপদ নিয়ম চলবে: ব্যক্তিগত তথ্যের সুরক্ষা সবার উপরে, আর “শুধু জরুরি ফিল্টার” চালু থাকলে অজরুরি উত্তর নিজে না গিয়ে আপনার কাছে ধরা থাকবে। অন্তত একটি ভূমিকা চালু রাখতে হবে।' : 'Keep two, three or all roles on together — turning one on never turns another off. If instructions conflict, the safe rule wins: private information is protected first, and with the urgent-only filter on, non-urgent replies wait for you. At least one role stays on.'} />
                   {(c.custom_roles ?? []).length > 1 && activeRoleIds(c).length < (c.custom_roles ?? []).length ? (
                     <AppButton variant="secondary" icon="check-all" label={bn ? 'সবগুলো ভূমিকা একসঙ্গে চালু করুন' : 'Turn all roles on together'}
@@ -200,7 +200,7 @@ export default function RulesScreen() {
                   />
                 </Card>
 
-                <Card icon="calendar-clock" title={bn ? 'সময়সূচি, অবস্থা ও জায়গা' : 'Routine, status and places'}>
+                <Card fold icon="calendar-clock" title={bn ? 'সময়সূচি, অবস্থা ও জায়গা' : 'Routine, status and places'}>
                   <AppButton variant="secondary" icon="calendar-clock" label={bn ? 'সময়সূচি ও স্থান খুলুন' : 'Open routine & places'} onPress={() => router.push('/routine' as never)} />
                 </Card>
               </MoreBox>
@@ -227,7 +227,7 @@ export default function RulesScreen() {
 
           {tab === 'categories' ? (
             <>
-              <Card icon="shape-outline" title={bn ? 'কাদের উত্তর যাবে — ১৫টি ভাগের নিয়ম' : 'Who gets replies — 15 categories'}>
+              <Card fold icon="shape-outline" title={bn ? 'কাদের উত্তর যাবে — ১৫টি ভাগের নিয়ম' : 'Who gets replies — 15 categories'}>
                 <InfoHint text={bn ? 'সহকারী প্রতিটি বার্তা পড়ে ১৫টি বিভাগে আলাদা করে। কোনগুলোতে নিজে উত্তর দেবে তা এখানে ঠিক করুন।' : 'Choose where the assistant may answer by itself.'} />
                 {(showAllCats ? CATEGORY_KEYS.filter((k) => k !== 'spam') : CATEGORY_KEYS.slice(0, 4)).map((k) => (
                   <ToggleRow key={k} icon={CATEGORY[k].icon} label={`${bn ? CATEGORY[k].bn : CATEGORY[k].en}: ${(c.categories?.[k]?.auto ?? k === 'business') ? (bn ? 'নিজে উত্তর দেবে' : 'replies by itself') : (bn ? 'শুধু খসড়া' : 'drafts only')}`}
@@ -242,7 +242,7 @@ export default function RulesScreen() {
                 <InfoHint text={c.ai.family_ai ? (bn ? 'পরিবারেও সহকারীর নিজে উত্তর চালু আছে — বদলাতে “মূল ও কল” অংশের পরিবারের সুইচ দেখুন। স্প্যাম আলাদা হয়ে যায়।' : 'Family replies by itself are on — change it with the family switch on the Main tab. Spam is still separated.') : (bn ? 'পরিবার সব সময় ব্যক্তিগত, সেখানে সহকারী কখনও নিজে উত্তর দেয় না। স্প্যাম আলাদা হয়ে যায়।' : 'Family never gets unapproved auto-replies.')} />
               </Card>
 
-              <Card icon="account-edit-outline" title={bn ? 'নাম ও কথার ধরন' : 'Names and wording'}>
+              <Card fold icon="account-edit-outline" title={bn ? 'নাম ও কথার ধরন' : 'Names and wording'}>
                 <Field label={bn ? 'সহকারীর নিজের নাম (ঐচ্ছিক)' : "Assistant's own name (optional)"} value={names.given ?? c.assistant_given_name ?? ''} onChangeText={(v) => setNames((s) => ({ ...s, given: v }))}
                   hint={bn ? `যেমন: রিয়া — তখন পরিচয় দেবে “${(names.given ?? c.assistant_given_name ?? '') || 'রিয়া'}, ${names.assistant ?? c.assistant_name}”। খালি রাখলে শুধু ভূমিকার নাম।` : 'e.g. Ria — it then introduces itself by that name. Leave empty for the role name only.'} />
                 <Field label={bn ? 'সহকারীর নাম' : 'Assistant name'} value={names.assistant ?? c.assistant_name} onChangeText={(v) => setNames((s) => ({ ...s, assistant: v }))} />
@@ -252,7 +252,7 @@ export default function RulesScreen() {
                   onPress={() => void save({ assistant_given_name: (names.given ?? c.assistant_given_name ?? '').trim(), assistant_name: names.assistant ?? c.assistant_name, owner_name: names.owner ?? c.owner_name, reply_by: names.replyBy ?? c.reply_by }).then((ok) => { if (ok) setNames({}); })} />
               </Card>
 
-              <Card icon="text-box-edit-outline" title={bn ? 'বাঁধা উত্তর ও পরীক্ষা' : 'Ready answers and testing'}>
+              <Card fold icon="text-box-edit-outline" title={bn ? 'বাঁধা উত্তর ও পরীক্ষা' : 'Ready answers and testing'}>
                 <AppButton variant="secondary" icon="text-box-edit-outline" label={bn ? 'সহকারীর বাঁধা উত্তর বদলান' : 'Edit ready answers'} onPress={() => router.push('/scripts' as never)} />
                 <AppButton variant="secondary" icon="flask-outline" label={bn ? 'সহকারীকে পরখ করুন' : 'Try the assistant'} onPress={() => router.push('/simulate' as never)} />
               </Card>
@@ -265,14 +265,14 @@ export default function RulesScreen() {
             <>
               <VoiceSettingsCard voice={c.voice} onSave={save} />
 
-              <Card icon="speedometer" title={bn ? 'গতি ও সীমা' : 'Speed and limits'}>
+              <Card fold icon="speedometer" title={bn ? 'গতি ও সীমা' : 'Speed and limits'}>
                 <ChipGroup<(typeof SECS)[number]> label={bn ? 'উত্তরের আগে অপেক্ষা (সর্বোচ্চ সেকেন্ড)' : 'Wait before replying (max seconds)'} options={SECS} value={String(c.delay.max) as (typeof SECS)[number]} labelOf={(s) => num(s, bn)} onChange={(s) => { if (s) void save({ delay: { min: Math.min(20, Number(s)), max: Number(s) } }); }} />
                 <ChipGroup<(typeof PER_HOUR)[number]> label={bn ? 'একজনকে ঘণ্টায় সর্বোচ্চ নিজে উত্তর' : 'Max replies by itself to one person per hour'} options={PER_HOUR} value={String(c.per_sender_hour) as (typeof PER_HOUR)[number]} labelOf={(s) => num(s, bn)} onChange={(s) => { if (s) void save({ per_sender_hour: Number(s) }); }} />
                 <ChipGroup<(typeof HOLD)[number]> label={bn ? 'আমি নিজে উত্তর দিলে সহকারী চুপ থাকবে (ঘণ্টা)' : 'Stay quiet after I answer (hours)'} options={HOLD} value={String(c.hold_hours) as (typeof HOLD)[number]} labelOf={(s) => num(s, bn)} onChange={(s) => { if (s) void save({ hold_hours: Number(s) }); }} />
               </Card>
 
               <MoreBox title={bn ? 'আরও বিস্তারিত দেখুন (দল বাঁধা ও মনে করিয়ে দেওয়া)' : 'Show more details (putting together & reminders)'}>
-                <Card icon="brain" title={bn ? 'দল বাঁধা ও মনে করিয়ে দেওয়া' : 'Putting together & reminders'}>
+                <Card fold icon="brain" title={bn ? 'দল বাঁধা ও মনে করিয়ে দেওয়া' : 'Putting together & reminders'}>
                   <ChipGroup<(typeof GROUP)[number]> label={bn ? 'একই মানুষের কয়েকটি বার্তা একসঙ্গে ধরে একটি উত্তর (মিনিট)' : 'Group messages (minutes)'} options={GROUP} value={String(c.grouping?.window_min ?? 5) as (typeof GROUP)[number]} labelOf={(s) => (s === '0' ? (bn ? 'বন্ধ' : 'Off') : num(s, bn))}
                     onChange={(s) => { if (s) void save({ grouping: { window_min: Number(s) } }); }} hint={bn ? 'জরুরি বার্তা অপেক্ষা করে না।' : 'Urgent messages never wait.'} />
                   <ChipGroup<(typeof REMIND)[number]> label={bn ? '“উত্তর বাকি” মনে করানো (মিনিট পর)' : '“Still unanswered” reminder (minutes)'} options={REMIND} value={String(c.reminders?.unanswered_min ?? 0) as (typeof REMIND)[number]} labelOf={(s) => (s === '0' ? (bn ? 'বন্ধ' : 'Off') : num(s, bn))}
@@ -289,7 +289,7 @@ export default function RulesScreen() {
 
           {tab === 'spam' ? (
             <>
-              <Card icon="email-off-outline" title={bn ? 'স্প্যাম ও প্রচার' : 'Spam and promotions'}>
+              <Card fold icon="email-off-outline" title={bn ? 'স্প্যাম ও প্রচার' : 'Spam and promotions'}>
                 <ToggleRow icon="filter-remove-outline" label={bn ? 'অপারেটর ও দোকানের অফার স্প্যামে পাঠাও' : 'Send operator and shop offers to spam'} hint={bn ? 'GP, Robi, Banglalink, Airtel, Teletalk, Circle ও অ্যাপের বিজ্ঞাপন। bKash, ব্যাংক বা কোডের SMS কখনো নয়।' : 'Never bKash, bank or code SMS.'}
                   value={c.promo?.enabled ?? true} onChange={(v) => void save({ promo: { enabled: v } })} />
                 <Field label={bn ? 'কখনো স্প্যাম নয় (নাম/নম্বর, কমা দিয়ে)' : 'Never spam (comma separated)'} value={lists.allow ?? (c.promo?.allow ?? []).join(', ')} onChangeText={(v) => setLists((s) => ({ ...s, allow: v }))} />
@@ -298,7 +298,7 @@ export default function RulesScreen() {
                   onPress={() => { const split = (t?: string, d: string[] = []) => (t === undefined ? d : t.split(',').map((x) => x.trim()).filter(Boolean)); void save({ promo: { allow: split(lists.allow, c.promo?.allow), block: split(lists.block, c.promo?.block) } }).then((ok) => { if (ok) setLists({}); }); }} />
               </Card>
 
-              <Card icon="bell-outline" title={bn ? 'জানানোর সীমা, সারাংশ ও সংরক্ষণ' : 'Alert limits, morning summary & how long kept'}>
+              <Card fold icon="bell-outline" title={bn ? 'জানানোর সীমা, সারাংশ ও সংরক্ষণ' : 'Alert limits, morning summary & how long kept'}>
                 <ToggleRow icon="bell-alert-outline" label={bn ? 'জরুরি হলে আমাকে জানান' : 'Tell me when urgent'} value={c.notify.urgent} onChange={(v) => void save({ notify: { urgent: v } })} />
                 <ToggleRow icon="calendar-today" label={bn ? 'প্রতিদিন সারাংশ' : 'Daily summary'} hint={c.notify.digest ? (bn ? `প্রতিদিন ${num(c.notify.digest_time, true)}-এ` : `Every day at ${c.notify.digest_time}`) : undefined} value={c.notify.digest} onChange={(v) => void save({ notify: { digest: v } })} />
                 <ChipGroup<(typeof URGENT_PER_DAY)[number]> label={bn ? 'দিনে সর্বোচ্চ জরুরি জানান' : 'Max urgent alerts per day'} options={URGENT_PER_DAY} value={String(c.limits?.urgent_per_day ?? 5) as (typeof URGENT_PER_DAY)[number]} labelOf={(s) => num(s, bn)}

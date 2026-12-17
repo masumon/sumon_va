@@ -107,7 +107,7 @@ export default function VivoSetupScreen() {
         const auto = vivoStepDone(s.key, bridge);
         const done = auto === true || (auto === null && doneManual.includes(s.key));
         return (
-          <Card key={s.key} title={`${done ? '✓ ' : ''}${s.titleBn}`}>
+          <Card fold key={s.key} title={`${done ? '✓ ' : ''}${s.titleBn}`}>
             {s.howBn.map((h, i) => (
               <Text key={i} style={{ fontSize: 13.5, lineHeight: 21, color: colors.textPrimary }}>• {h}</Text>
             ))}
@@ -141,7 +141,7 @@ export default function VivoSetupScreen() {
           </Card>
         );
       })}
-      <Card icon="bell-ring-outline" title={bn ? 'সহকারীর কাছ থেকে ফোন জাগানো' : 'Wake the phone from the assistant system'}>
+      <Card fold icon="bell-ring-outline" title={bn ? 'সহকারীর কাছ থেকে ফোন জাগানো' : 'Wake the phone from the assistant system'}>
         {firebaseHere ? (
           <ToggleRow
             label={bn ? 'সহকারীর কাছ থেকে জাগানো চালু' : 'Wake from the assistant system'}

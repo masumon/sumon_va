@@ -14,7 +14,7 @@ async def health_check():
         "status": "ok",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "service": "Sumon VA API",
-        "version": "1.0.2",
+        "version": "2.0.0",
         "commit": commit,
         # 2026-12-15: whether the minute scheduler is alive (no secrets, just a yes/no and how long ago it ticked)
         "scheduler": _scheduler_state(),

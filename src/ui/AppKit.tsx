@@ -354,9 +354,11 @@ export function Stat({ label, value, hint, tone, onPress }: { label: string; val
 }
 
 /** A titled box. With `onPress` the whole box opens the matching page (a small arrow shows it can be tapped). */
-export function Card({ title, icon, children, style, onPress }: { title?: string; icon?: IconName; children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
+export function Card({ title, icon, children, style, onPress, fold }: { title?: string; icon?: IconName; children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void; fold?: boolean | 'open' }) {
   const { s, colors } = useKit();
-  const chevron = onPress ? <AppIcon name="chevron-right" size={20} color={colors.textMuted} /> : null;
+  const [open, setOpen] = useState(fold !== true);
+  const folds = !!fold && !!title && !onPress;
+  const chevron = onPress ? <AppIcon name="chevron-right" size={20} color={colors.textMuted} /> : folds ? <AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={colors.textMuted} /> : null;
   const head = title && icon ? (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
       <SoftIcon name={icon} size={40} />
@@ -369,13 +371,18 @@ export function Card({ title, icon, children, style, onPress }: { title?: string
         <Text numberOfLines={2} style={[s.cardTitle, { flex: 1 }]}>{title}</Text>
         {chevron}
       </View>
+    ) : folds ? (
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Text numberOfLines={2} style={[s.cardTitle, { flex: 1 }]}>{title}</Text>
+        {chevron}
+      </View>
     ) : <Text numberOfLines={2} style={s.cardTitle}>{title}</Text>
   ) : null;
   // SUMONIX: every titled box is the Nocturne glass card (.card).
   return (
     <GlassCard accessibilityLabel={onPress ? title : undefined} onPress={onPress ? () => { tapLight(); onPress(); } : undefined} style={[s.card, style]}>
-      {head}
-      {children}
+      {folds ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen((v) => !v)}>{head}</Pressable> : head}
+      {!folds || open ? children : null}
       {onPress && !title ? <View style={{ position: 'absolute', top: 12, right: 12 }}>{chevron}</View> : null}
     </GlassCard>
   );

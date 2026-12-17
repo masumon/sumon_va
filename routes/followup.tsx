@@ -105,7 +105,7 @@ export default function FollowUpScreen() {
             </View>
           </Section>
           {d.next.length ? (
-            <Section icon="arrow-right-circle-outline" title={bn ? 'এরপর যা করতে হবে' : 'What comes next'}>
+            <Section fold icon="arrow-right-circle-outline" title={bn ? 'এরপর যা করতে হবে' : 'What comes next'}>
               {d.next.map((t) => (
                 <Pressable key={t.id} accessibilityRole="button" onPress={() => router.push('/tasks' as never)} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 40 }, pressed && { opacity: 0.75 }]}>
                   <AppIcon name={t.late ? 'clock-alert-outline' : 'checkbox-blank-circle-outline'} size={18} color={t.late ? k.danger : k.accent} />
@@ -118,7 +118,7 @@ export default function FollowUpScreen() {
         </>
       ) : null}
 
-      <Section icon="brain" title={bn ? 'আপনার মনে রাখা কথা' : 'Your remembered notes'} hint={bn ? 'আপনার সিদ্ধান্ত, পছন্দ, নিষেধ আর দরকারি তথ্য — সহকারী নতুন কাজ শুরুর আগে দেখে নেয়।' : 'Your decisions, preferences, things never to do, and useful facts — checked before new work.'}>
+      <Section fold icon="brain" title={bn ? 'আপনার মনে রাখা কথা' : 'Your remembered notes'} hint={bn ? 'আপনার সিদ্ধান্ত, পছন্দ, নিষেধ আর দরকারি তথ্য — সহকারী নতুন কাজ শুরুর আগে দেখে নেয়।' : 'Your decisions, preferences, things never to do, and useful facts — checked before new work.'}>
         {mem.data?.summary ? <Text style={{ fontSize: 13.5, lineHeight: 21, fontFamily: fonts.bold, color: k.pal.textPrimary }}>{mem.data.summary}</Text> : null}
         <Status loading={mem.loading && !mem.data} error={mem.error ?? null} onRetry={() => void mem.reload()} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
         {entries.length ? (
@@ -174,7 +174,7 @@ export default function FollowUpScreen() {
         </View>
       </Section>
 
-      <Section icon={editing ? 'pencil-outline' : 'plus-circle-outline'} title={editing ? (bn ? 'কথাটি বদলান' : 'Change this') : (bn ? 'নতুন কথা মনে রাখুন' : 'Remember something new')} hint={bn ? 'ধরন বাছুন — একাধিকও বাছা যায়।' : 'Pick one or more kinds.'}>
+      <Section fold icon={editing ? 'pencil-outline' : 'plus-circle-outline'} title={editing ? (bn ? 'কথাটি বদলান' : 'Change this') : (bn ? 'নতুন কথা মনে রাখুন' : 'Remember something new')} hint={bn ? 'ধরন বাছুন — একাধিকও বাছা যায়।' : 'Pick one or more kinds.'}>
         <Choices<OwnerMemoryKind>
           multi
           options={OWNER_MEMORY_KINDS}

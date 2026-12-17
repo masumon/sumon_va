@@ -3,7 +3,7 @@
 // looks like one designed thing in dark and light mode: frosted glass, emerald for "do it",
 // gold for "the assistant prepared this", red only for "stop / failed". No flat grey pills, no
 // drop shadows (the old look). Text never cuts: every label wraps or shrinks, never clips.
-import { type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppText as Text, AppTextInput as TextInput } from '../../ui/AppText';
@@ -122,9 +122,11 @@ export function Choices<T extends string>({
 
 /** A glass box with an optional icon + title row — the info sheet's sections. */
 export function Section({
-  title, icon, hint, tone, children, style,
+  title, icon, hint, tone, children, style, fold,
 }: {
   title?: string;
+  /** Folds the section: the title opens and closes it. 'open' starts open. */
+  fold?: boolean | 'open';
   icon?: IconName;
   hint?: string;
   tone?: 'emerald' | 'gold' | 'danger' | 'ocean';
@@ -134,20 +136,24 @@ export function Section({
   const k = useChatColors();
   const t = tone ? k.ctx[tone] : null;
   const grad: [string, string] = t && k.dark ? [t.cardStart, t.cardEnd] : k.inGrad;
+  const [open, setOpen] = useState(fold !== true);
+  const shown = !fold || open;
   return (
     <LinearGradient colors={grad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.section, { borderColor: t ? t.border : k.pal.glassBorder }, style]}>
       {title ? (
-        <View style={s.sectionHead}>
+        <Pressable disabled={!fold} onPress={() => setOpen((v) => !v)} accessibilityRole={fold ? 'button' : undefined}
+          accessibilityState={fold ? { expanded: open } : undefined} style={s.sectionHead}>
           {icon ? (
             <View style={[s.sectionIcon, { backgroundColor: t ? t.soft : k.ctx.emerald.soft, borderColor: t ? t.border : k.ctx.emerald.border }]}>
               <AppIcon name={icon} size={17} color={t ? (k.dark ? t.hi : t.base) : k.accent} />
             </View>
           ) : null}
-          <Text style={[s.sectionTitle, { color: k.pal.textPrimary }]}>{title}</Text>
-        </View>
+          <Text style={[s.sectionTitle, { color: k.pal.textPrimary }, fold ? { flex: 1 } : null]}>{title}</Text>
+          {fold ? <AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={k.pal.textSecondary} /> : null}
+        </Pressable>
       ) : null}
-      {hint ? <Text style={[s.hint, { color: k.pal.textSecondary }]}>{hint}</Text> : null}
-      {children}
+      {shown && hint ? <Text style={[s.hint, { color: k.pal.textSecondary }]}>{hint}</Text> : null}
+      {shown ? children : null}
     </LinearGradient>
   );
 }
