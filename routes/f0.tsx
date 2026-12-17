@@ -133,7 +133,12 @@ export default function F0Screen() {
   const send = async (cmd: string) => {
     setBusy(true); setResult(null);
     try {
-      const r = await va.f0Command(cmd);
+      let r = await va.f0Command(cmd);
+      if (r.intent === 'ai_busy') {
+        // Online brains all busy: the phone's own brain answers if it is on the phone.
+        const local = await localAnswer(db, cmd).catch(() => null);
+        if (local) r = { ...r, answer: local };
+      }
       if (res?.answer && asked) setPast((p) => [...p.slice(-5), { q: asked, a: res.answer }]);
       setRes(r); setBody(r.draft?.body ?? ''); setText('');
       if (r.sent) setResult(outcome(r.sent, bn));

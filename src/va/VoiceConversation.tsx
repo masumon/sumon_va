@@ -191,8 +191,14 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     setState('thinking');
     setStep(bn ? 'আপনার কথা বুঝে অ্যাপের তথ্য দেখছি' : 'Understanding you and checking the app');
     try {
-      const r = await va.f0Command(text);
+      let r = await va.f0Command(text);
       if (!alive.current) return;
+      if (r.intent === 'ai_busy') {
+        // Online brains all busy: the phone's own brain answers if it is on the phone.
+        const local = await localAnswer(db, text).catch(() => null);
+        if (!alive.current) return;
+        if (local) r = { ...r, answer: local };
+      }
       const lines = [r.answer, ...r.items.map((it) => (it.subtitle ? `${it.title} — ${it.subtitle}` : it.title))].filter(Boolean);
       if (r.sent && (r.sent.status === 'failed' || r.sent.status === 'skipped')) {
         lines.push(bn ? 'বার্তাটা পাঠানো যায়নি। বার্তার বাক্সে দেখে নিন।' : 'The message could not be sent. Please check your messages.');

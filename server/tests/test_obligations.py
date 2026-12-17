@@ -334,7 +334,7 @@ async def test_f0_without_ai_still_gives_the_help_text(Session, monkeypatch):
     async with Session() as s:
         r = await f0.run(s, "এটা কোনো চেনা কথা না")
     # free text now goes to the AI; when the AI is down F0 says so honestly instead of pretending to understand
-    assert r["intent"] == "ai_answer" and "সাড়া দিতে পারেনি" in r["answer"] and "কমান্ড" in r["answer"]
+    assert r["intent"] == "ai_busy" and "একটু পরে" in r["answer"] and "মিসড কল" in r["answer"] and "AI" not in r["answer"]  # owner 2026-12-17: plain words; the phone's brain answers instead
 
 
 # -- Telegram bot = the same assistant as F0 ---------------------------------------------------
