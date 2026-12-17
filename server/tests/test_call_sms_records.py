@@ -269,3 +269,17 @@ async def test_outgoing_otp_is_masked_in_record(Session):
                                   direction="out", kind="text"))
         m = (await all_msgs(s))[0]
         assert "483920" not in m.body and m.meta.get("masked") is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.only_wa_business
+async def test_only_whatsapp_business_is_taken_from_the_phone(Session):
+    """Owner 2026-12-17: SMS and every other app (Gmail, Messenger, WhatsApp Personal...) are dropped, never stored."""
+    async with Session() as s:
+        dev = await make_device(s)
+        r, _ = await ingest(s, dev,
+                            item(body="ব্যাংক বার্তা", ext_id="x:1"),
+                            item(body="gmail", ext_id="x:2", channel="notif", app="com.google.android.gm"),
+                            item(body="personal", ext_id="x:3", channel="notif", app="com.whatsapp"))
+        assert r["skipped"] == 3
+        assert await all_msgs(s) == []

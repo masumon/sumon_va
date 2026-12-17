@@ -73,7 +73,9 @@ object Store {
     "com.linkedin.android", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.facebook.katana", "com.facebook.lite",
   )
 
-  fun packages(c: Context): Set<String> = prefs(c).getStringSet("packages", null) ?: DEFAULT_PACKAGES
+  // Owner 2026-12-17: ONLY WhatsApp Business is read — every other app is ignored whatever an old saved list says.
+  fun packages(@Suppress("UNUSED_PARAMETER") c: Context): Set<String> = ONLY_PACKAGES
+  val ONLY_PACKAGES = setOf("com.whatsapp.w4b")
   fun setPackages(c: Context, list: Set<String>) = prefs(c).edit().putStringSet("packages", list).apply()
   /** How strongly each kind of alert vibrates/rings: 0 off, 1 soft, 2 medium, 3 strong. Chosen by the owner in Settings. */
   fun level(c: Context, key: String, def: Int) = prefs(c).getInt("alert_$key", def).coerceIn(0, 3)

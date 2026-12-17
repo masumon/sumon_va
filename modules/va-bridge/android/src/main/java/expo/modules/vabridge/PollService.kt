@@ -391,9 +391,9 @@ class PollService : Service() {
       val ok = healthy(ctx)
       val line = if (ok) "বার্তার দিকে নজর রাখছি — জরুরি কিছু এলে সঙ্গে সঙ্গে জানাব"
         else "কিছু একটা ঠিকমতো চলছে না — অ্যাপ খুলে দেখুন"
-      val b = Notification.Builder(ctx, CH_SERVICE).setContentTitle("সহকারী চলছে")
+      val b = Notification.Builder(ctx, CH_SERVICE).setContentTitle(if (ok) "SUMONIX AI চালু আছে" else "SUMONIX AI — মনোযোগ দিন")
         .setContentText(line)
-        .setSubText(if (ok) "সব ঠিক আছে" else "মনোযোগ দিন")
+        .setSubText(if (ok) "🟢 সব ঠিক আছে" else "🟡 একটু দেখে নিন")
         .setStyle(Notification.BigTextStyle().bigText(line))
         .setSmallIcon(smallIcon(ctx))
         .setColor(if (ok) NotifUi.BRAND else NotifUi.PROBLEM_AMBER)
@@ -500,7 +500,7 @@ class PollService : Service() {
         .setSubText(chip)
         .setAutoCancel(true).setCategory(if (urgent) Notification.CATEGORY_ALARM else Notification.CATEGORY_MESSAGE)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
-        .setPublicVersion(Notification.Builder(ctx, channel).setSmallIcon(smallIcon(ctx)).setColor(color).setContentTitle(if (urgent) "জরুরি বার্তা" else if (problem) "অ্যাপের সমস্যা" else "নতুন বার্তা").build())
+        .setPublicVersion(Notification.Builder(ctx, channel).setSmallIcon(smallIcon(ctx)).setColor(color).setContentTitle(if (urgent) "SUMONIX AI • জরুরি বার্তা" else if (problem) "SUMONIX AI • অ্যাপে সমস্যা" else "SUMONIX AI • নতুন বার্তা").build())
       // WhatsApp-style opened panel for a person's message; plain whole words for app problems.
       if (p.ok && !problem) b.setStyle(NotifUi.messagingStyle(title, letter, color, bigText, System.currentTimeMillis()))
       else b.setStyle(Notification.BigTextStyle().bigText(bigText))
@@ -537,7 +537,7 @@ class PollService : Service() {
     // ---- how serious it is, in plain words (the colour says which app) ----
     private fun zoneOf(target: String, id: String): String =
       if (target == "p1" || id == "problem-401") "danger" else if (target == "p2" || id.startsWith("problem-")) "warning" else "info"
-    private fun zoneWord(zone: String) = when (zone) { "danger" -> "জরুরি"; "warning" -> "গুরুত্বপূর্ণ"; else -> "নতুন বার্তা" }
+    private fun zoneWord(zone: String) = when (zone) { "danger" -> "🔴 জরুরি"; "warning" -> "🟡 গুরুত্বপূর্ণ"; else -> "🟢 নতুন বার্তা" }
 
     private fun inboxAction(ctx: Context): Notification.Action? = try {
       val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("sumonva://inbox?view=waiting")).setPackage(ctx.packageName)

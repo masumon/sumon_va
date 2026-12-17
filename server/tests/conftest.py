@@ -29,3 +29,12 @@ def _all_platforms_on_baseline(request, monkeypatch):
     monkeypatch.setattr(platforms, "ON_BY_DEFAULT", (*platforms.KEYS, "other"))
     monkeypatch.setitem(wc.DEFAULT_CONFIG, "platforms", platforms.default_block())
     yield
+
+
+@pytest.fixture(autouse=True)
+def _all_phone_apps_for_old_tests(request, monkeypatch):
+    """Owner 2026-12-17: the live server reads only WhatsApp Business from the phone. Older tests exercise the
+    general intake path, so they run with the filter off; tests marked `only_wa_business` keep it on."""
+    if request.node.get_closest_marker("only_wa_business") is None:
+        from app.api.v1.routes import inbox as _inbox
+        monkeypatch.setattr(_inbox, "ONLY_PHONE_APP", None)

@@ -546,9 +546,11 @@ object ReplyBoxes {
   }
 }
 
+private const val SMS_OFF = true
+
 class SmsReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
-    if (!Store.paired(context)) return
+    if (SMS_OFF || !Store.paired(context)) return  // owner 2026-12-17: only WhatsApp Business — SMS is not read
     val pending = goAsync()
     Thread {
       try {

@@ -58,7 +58,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'sms', brand: 'sms', icon: 'message-text-outline', tone: 'orange', bn: 'SMS ও কল', en: 'SMS and calls', hintBn: 'সাধারণ SMS ও মিসড কল, নম্বরসহ', hintEn: 'Plain SMS and missed calls (which number)', sources: ['sms'], auto: 'sms' },
   { key: 'email', brand: 'email', icon: 'email-outline', tone: 'red', bn: 'ইমেইল', en: 'E-mail', hintBn: 'ইমেইল ও Gmail', hintEn: 'E-mail and Gmail', sources: ['email', 'notif:com.google.android.gm'], auto: 'none', apps: [{ pkg: 'com.google.android.gm', bn: 'Gmail', en: 'Gmail' }] },
   {
-    key: 'telegram', brand: 'telegram', icon: 'send', tone: 'blue', bn: 'Telegram (বট ও ব্যক্তিগত)', en: 'Telegram (bot and personal)', hintBn: 'আপনার বট ও ব্যক্তিগত Telegram', hintEn: 'Your bot and your personal Telegram',
+    key: 'telegram', brand: 'telegram', icon: 'send', tone: 'blue', bn: 'Telegram বট', en: 'Telegram bot', hintBn: 'লগইন ও জরুরি খবর আপনার Telegram-এ পাঠায়', hintEn: 'Your bot and your personal Telegram',
     sources: ['telegram', 'notif:org.telegram.messenger', 'notif:org.thunderdog.challegram'], auto: 'telegram',
     apps: [{ pkg: 'org.telegram.messenger', bn: 'Telegram', en: 'Telegram' }, { pkg: 'org.thunderdog.challegram', bn: 'Telegram X', en: 'Telegram X' }],
   },

@@ -96,6 +96,8 @@ async def _tg_mark(db: AsyncSession, uid: object) -> None:
         await db.rollback()
 
 
+ONLY_PHONE_APP = "com.whatsapp.w4b"  # the one phone app the assistant reads (owner 2026-12-17)
+
 @router.post("/telegram/webhook", dependencies=[Depends(rate_limit("tg-hook", 600, 60))])
 async def telegram_webhook(request: Request, background: BackgroundTasks, db: AsyncSession = Depends(get_db)):
     await telegram.ensure_loaded(db)
@@ -462,6 +464,10 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
                 key = f"sms:{sender}" if it.channel == "sms" else f"notif:{(app_ or 'app')[:30]}:{sender}"
                 if it.type == "guard":  # someone is switching off the app's protection / access on the phone: tell the owner on Telegram at once
                     await _guard_alert(db, dev, text_in)
+                    continue
+                if ONLY_PHONE_APP and it.type not in ("call", "guard") and not (it.channel == "notif" and (app_ or "") == ONLY_PHONE_APP):
+                    # Owner 2026-12-17: only WhatsApp Business (and phone calls) — every other app/SMS is dropped, never stored.
+                    skipped += 1
                     continue
                 if it.type == "record":  # owner's outgoing SMS/call, answered call: stored only, never alerts/auto-replies
                     stored_record = await _store_record(db, dev, it, key=key, sender=sender, name=name,

@@ -19,13 +19,16 @@ import { getStatus, installedApps, isInstalled, setPackages } from '../modules/v
 import { computeChecks, verdict } from '../src/va/connect';
 
 /** মাধ্যম ও অ্যাপ: কোন মাধ্যম সচল, কোনটি যুক্ত করা বাকি — সচলগুলো সবার ওপরে। */
+const KEEP_CHANNELS = ['whatsapp-business', 'telegram'];
+
 export default function ModulesScreen() {
   const { bn, colors, accents, language } = useKit();
   const { showSnackbar } = useAppFeedback();
   const n = (v: number) => formatBangladeshNumber(v, language);
   const customApps = useShell((st) => st.customApps);
   const setCustomApps = useShell((st) => st.setCustomApps);
-  const modules = useMemo<ModuleDef[]>(() => [...MODULES, ...customApps.map(customToModule)], [customApps]);
+  // Owner 2026-12-17: only WhatsApp Business (+ the Telegram bot for login & urgent alerts). Every other app is gone.
+  const modules = useMemo<ModuleDef[]>(() => MODULES.filter((m) => KEEP_CHANNELS.includes(m.key)), []);
   const moduleKeys = modules.map((m) => m.key).join(',');
   const overview = useLoad(() => va.overview(), 'overview', 20000);
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);
