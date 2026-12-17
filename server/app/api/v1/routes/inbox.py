@@ -1168,6 +1168,24 @@ async def device_presence(body: PresenceIn, dev: InboxDevice = Depends(current_d
     return {"ok": True}
 
 
+class FcmTokenIn(BaseModel):
+    token: str = Field(default="", max_length=512)
+
+
+@router.post("/device/fcm-token", dependencies=[Depends(rate_limit("dev-fcm", 30, 600))])
+async def device_fcm_token(body: FcmTokenIn, dev: InboxDevice = Depends(current_device), db: AsyncSession = Depends(get_db)):
+    """Store or clear this phone's Firebase Cloud Messaging token so high-priority alerts can wake Vivo/Doze."""
+    tok = body.token.strip()
+    meta = dict(dev.meta or {})
+    if tok:
+        meta["fcm_token"] = tok
+    else:
+        meta.pop("fcm_token", None)
+    dev.meta = meta
+    await db.commit()
+    return {"ok": True, "has_token": bool(tok)}
+
+
 @router.post("/admin/inbox/contacts/{cid}/clear", response_model=ApiResponse)
 async def clear_chat(cid: uuid.UUID, db: AsyncSession = Depends(get_db), admin_id: str = Depends(owner_or_device(OWNER))):
     """Empty one person's saved messages (keeps the person, their tags and notes). The person itself can only be erased from the admin."""
