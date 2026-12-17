@@ -33,11 +33,11 @@ export const HELD_P45_BN = 'এগুলো এখনই জরুরি নয�
 export const HELD_P45_EN = 'These are not urgent right now, so no alarm now; they will be told together in the morning summary. Not lost — they are in the list.';
 
 export const MODE: Record<Contact['mode'], { bn: string; en: string }> = {
-  inherit: { bn: 'সাধারণ নিয়ম', en: 'Default rule' },
-  auto: { bn: 'নিজে উত্তর দেবে', en: 'Auto-reply' },
-  draft: { bn: 'শুধু খসড়া তৈরি', en: 'Drafts only' },
-  notify: { bn: 'শুধু জানাবে', en: 'Notify only' },
-  telegram: { bn: 'Telegram-এ অনুমতি নেবে', en: 'Approve in Telegram' },
+  inherit: { bn: 'সাধারণ নিয়মে', en: 'Default rule' },
+  auto: { bn: 'নিজে উত্তর দেবে', en: 'Replies itself' },
+  draft: { bn: 'আমি দেখে পাঠাব', en: 'I check first' },
+  notify: { bn: 'শুধু জানাবে', en: 'Only tell me' },
+  telegram: { bn: 'Telegram-এ জিজ্ঞেস করবে', en: 'Ask on Telegram' },
 };
 
 export const MESSAGE_STATUS: Record<Message['status'], { bn: string; en: string }> = {
