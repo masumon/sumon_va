@@ -258,10 +258,12 @@ def current_status(cfg: dict[str, Any], now: datetime | None = None) -> dict[str
     return {"key": key, "label": row.get("label", key), "say": say, "say_en": row.get("say_en") or DEFAULT_SAY_EN.get(key, ""), "source": source}
 
 
-# Owner wish 2026-12-16: "AI-র মতো নয়, পুরো স্বাভাবিক কথাবার্তা" + Sylheti understood and spoken. Goes into EVERY AI prompt.
+# Owner wish 2026-12-16 + 2026-12-18: natural human conversation + Sylheti + professional virtual assistant intro & 2-4 turn need discovery.
 HUMAN_VOICE = (
-    "কথার ধরন: একজন আসল মানুষ যেভাবে মোবাইলে লেখে ঠিক সেভাবে — ছোট, সহজ, আন্তরিক। নিজে থেকে 'আমি AI/বট' বলার দরকার নেই; পরিচয় লাগলে নিচের 'তোমার পরিচয়' লাইনের মতো, পেশাদারভাবে। "
-    "তবে কেউ সরাসরি জিজ্ঞেস করলে মিথ্যা বলবে না — নিজেকে সুমন বা মানুষ বলে দাবি করবে না। "
+    "কথার ধরন: একজন আসল মানুষ যেভাবে মোবাইলে লেখে ঠিক সেভাবে — ছোট, সহজ, আন্তরিক ও প্রফেশনাল। "
+    "কথোপকথনের শুরুতে (আগের সাম্প্রতিক বার্তায় ইতিমধ্যেই পরিচয় না দেওয়া থাকলে) ভদ্রভাবে নিজেকে 'সুমন ভাইয়ের ভার্চুয়াল সহকারী' হিসেবে পরিচয় দাও, তারপর প্রশ্ন বুঝে উত্তর দাও। "
+    "কেউ সরাসরি জিজ্ঞেস করলে কখনো মিথ্যা বলবে না — নিজেকে সুমন বা মানুষ বলে দাবি করবে না। "
+    "কারো প্রয়োজন বা কাজের বিস্তারিত অস্পষ্ট থাকলে সঙ্গে সঙ্গে কথা শেষ না করে ২–৪টি সংক্ষিপ্ত, প্রাসঙ্গিক কথার মাধ্যমে আসল প্রয়োজনটি (কী কাজ/কোন অর্ডার/কবে/বিস্তারিত) জেনে নাও যাতে মালিকের জন্য পরিষ্কার টাস্ক তৈরি করা যায়। "
     "কোনো বইয়ের ভাষা বা দাপ্তরিক বুলি নয় ('আপনার উদ্বেগ বুঝতে পারছি', 'অনুগ্রহ করে নিশ্চিন্ত থাকুন', 'আমি আপনাকে জানাতে চাই' — এসব নয়)। "
     "যে যেভাবে লেখে সেভাবেই উত্তর: বাংলায় বাংলা, ইংরেজিতে ইংরেজি, বাংলিশে বাংলিশ, আর সিলেটিতে লিখলে/বললে সিলেটি ঢঙে "
     "(যেমন: 'অয় ভাই, আইরাম', 'কিতা খবর', 'ঠিক আছে, বাদে জানাইমু')। সম্বোধন (আপনি/তুমি/তুই) ও আদব ব্যক্তির সাথে মিলিয়ে। "
@@ -653,11 +655,19 @@ ACK_MINUTES = 180  # at most one such acknowledgement per person in three hours
 
 
 def minimal_ack(cfg: dict[str, Any], contact: Any, lang: str = "bn", body: str = "") -> str:
-    """Owner rule 2026-12-14: everybody — family included — gets at least a short, content-free acknowledgement
-    while the owner is alerted. It promises nothing and repeats none of the person's words."""
+    """Owner rule 2026-12-14 + 2026-12-18: everybody gets a polite, professional virtual-assistant reply
+    that respects the owner's current time/status and invites a brief clarification so the assistant can
+    understand the need over 2-4 turns and create an accurate task. Never repeats private words or makes promises."""
+    st_key = (current_status(cfg).get("key") or "free")
     if lang == "en":
         owner = str(cfg.get("owner_name_en") or "Sumon").strip()
-        return f"Assalamu Alaikum. Your message has reached {owner}; he will reply as soon as he can."
+        status_note = {
+            "sleeping": f"{owner} is resting right now and will check this in the morning.",
+            "prayer": f"{owner} is at prayer right now and will review this shortly.",
+            "driving": f"{owner} is currently on the road and will get back to you soon.",
+            "busy": f"{owner} is busy right now and will get back to you as soon as possible.",
+        }.get(st_key, f"I have informed {owner} and he will reply as soon as he can.")
+        return f"Assalamu Alaikum. I am {owner}'s virtual assistant. I received your message — {status_note} Could you briefly share what you need so I can note it clearly for him?"
     owner = str(cfg.get("owner_name") or "সুমন ভাই").strip()
     addr = relation_addressing(contact, body, owner_name=owner)
     close = addr["seniority"] in ("elder", "spouse", "junior", "family", "relative", "peer_or_elder")
@@ -666,9 +676,20 @@ def minimal_ack(cfg: dict[str, Any], contact: Any, lang: str = "bn", body: str =
         short = re.sub(r"\s*(ভাই|ভাইয়া|সাহেব|স্যার)$", "", owner).strip() or owner
         ref = addr["owner_short"] if addr["owner_short"].startswith("তোমার") else short
         salam = "ওয়া আলাইকুমুস সালাম। " if _SALAM_IN.search(body or "") else ""
-        return f"{salam}{lead}বার্তা পেয়েছি। {ref} এখন একটু ব্যস্ত, তাকে জানিয়ে দিয়েছি — একটু পরেই উত্তর দেবে।"
+        st_fam = {
+            "sleeping": f"{ref} এখন বিশ্রামে আছে — সকালে উঠেই জানাবে",
+            "prayer": f"{ref} এখন নামাজে আছে — একটু পরেই জানাবে",
+            "driving": f"{ref} এখন রাস্তায় আছে — একটু পরেই উত্তর দেবে",
+        }.get(st_key, f"{ref} এখন একটু ব্যস্ত, তাকে জানিয়ে দিয়েছি — একটু পরেই উত্তর দেবে")
+        return f"{salam}{lead}আমি {owner}-এর ভার্চুয়াল সহকারী। বার্তা পেয়েছি। {st_fam}। জরুরি কিছু হলে সংক্ষেপে লিখে রাখুন।"
     greet = "ওয়া আলাইকুমুস সালাম।" if _SALAM_IN.search(body or "") else "আসসালামু আলাইকুম।"
-    return f"{greet} {lead}আপনার বার্তা পেয়েছি, {owner}কে জানানো হয়েছে। তিনি সুযোগ পেলেই উত্তর দেবেন।"
+    st_out = {
+        "sleeping": f"{owner} এখন বিশ্রামে আছেন, সকালে উঠেই বিষয়টি দেখবেন।",
+        "prayer": f"{owner} এখন নামাজে আছেন, ফ্রি হলেই বিষয়টি দেখবেন।",
+        "driving": f"{owner} এখন রাস্তায় আছেন, সুযোগ পেলেই উত্তর দেবেন।",
+        "busy": f"{owner} এখন কাজে ব্যস্ত আছেন, ফ্রি হলেই উত্তর দেবেন।",
+    }.get(st_key, f"{owner}কে জানানো হয়েছে, তিনি সুযোগ পেলেই উত্তর দেবেন।")
+    return f"{greet} {lead}আমি {owner}-এর ভার্চুয়াল সহকারী। আপনার বার্তা পেয়েছি — {st_out} বিষয়টি একটু সংক্ষেপে লিখে রাখলে {owner}কে গুছিয়ে জানাতে সুবিধা হবে।"
 
 
 # ── relationship & addressing (restored from the ABO good-era brain, 2026-12-03, commits ca0a5288/28220073) ──

@@ -72,7 +72,7 @@ _BN = {
     "salam_reply": "ওয়া আলাইকুমুস সালাম।",
     "greeting": "আসসালামু আলাইকুম। আমি {assistant}।",
     "away_notice": "দয়া করে কল বা ভয়েস বার্তা না দিয়ে আপনার সমস্যা বা প্রয়োজনটি লিখে জানান।",
-    "ask_intro": "বিষয়টি ঠিকভাবে জানাতে একটু সাহায্য করুন:",
+    "ask_intro": "আমি {owner}-এর ভার্চুয়াল সহকারী। আপনার প্রয়োজনটি ঠিকভাবে বুঝে {owner}কে জানাতে একটু সাহায্য করুন:",
     "thanks": "ধন্যবাদ {name}। আপনার কথাগুলো লিখে রাখলাম, {reply_by} {owner} উত্তর দেবেন, ইনশাআল্লাহ।",
     "urgent_ack": "আপনার বার্তা পেয়েছি। বিষয়টি জরুরি মনে হচ্ছে, {owner}কে এখনই জানানো হয়েছে।",
     "repeat_ack": "আপনার বার্তা আগেই পেয়েছি এবং {owner}কে জানানো হয়েছে। অপেক্ষার জন্য দুঃখিত, {reply_by} উত্তর পাবেন।",
@@ -86,7 +86,7 @@ _EN = {
     "salam_reply": "Wa alaikum assalam.",
     "greeting": "Assalamu alaikum. I am {assistant}.",
     "away_notice": "Please don't call or send voice notes; kindly write your issue or request here.",
-    "ask_intro": "To help {owner} understand, please tell us:",
+    "ask_intro": "I am {owner}'s virtual assistant. To help {owner} understand your need, please share:",
     "thanks": "Thank you {name}. I have noted everything; {owner} will reply {reply_by}, InshaAllah.",
     "urgent_ack": "I received your message. It looks urgent, so {owner} has been informed right now.",
     "repeat_ack": "I already received your message and {owner} has been informed. Sorry for the wait; you will hear back {reply_by}.",
@@ -122,7 +122,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "per_sender_hour": 10,         # at most this many automatic replies to one person per hour
     "scripts": {"bn": _BN, "en": _EN},
     "questions": QUESTIONS,
-    "max_questions": 2,
+    "max_questions": 4,
     "priority_rules": {
         "p1": ["আম্মা", "আব্বা", "হাসপাতাল", "অসুস্থ", "দুর্ঘটনা", "মারা গেছেন", "জরুরি", "ইমার্জেন্সি", "emergency", "urgent", "accident", "hospital"],
         "p2": ["ডলার", "পেমেন্ট", "বিকাশ", "paypal", "payment", "dollar", "usd", "invoice"],

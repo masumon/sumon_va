@@ -29,6 +29,8 @@ Done, verified (tsc 0 errors, 195/195 frontend Jest, 1,829/1,829 backend pytest,
 - Dashboard direct-read feed (`routes/index.tsx`): added "ভাই, কে কী জানালেন" card showing urgent/family/waiting messages directly on the home screen so the owner can read and tap straight into any chat.
 - Bangladesh time & sensor auto-status (`server/app/assistant/presence.py`): auto-selects `driving` (moving), `sleeping` (still 22:00–06:00), `prayer` (BD Fajr/Dhuhr/Jumma/Asr/Maghrib/Isha when idle/still), `busy` (still 10:00–20:00), plus saved GPS places (`timectx.detect_place`).
 - Real-phone permission & service audit: all runtime permissions (`READ/SEND/RECEIVE_SMS`, `POST_NOTIFICATIONS`, `USE_FULL_SCREEN_INTENT`, `READ_CALL_LOG`, `CALL_PHONE`, `ACCESS_FINE_LOCATION`, `ACTIVITY_RECOGNITION`, `RECORD_AUDIO`, `BLUETOOTH_CONNECT`, `READ_CONTACTS`) = GRANTED; battery exemption = whitelisted; `VaNotificationListener`, `PollService`, `VaAutoSendService` = all running.
-STILL TO TEST / OPTIONAL:
-- Real WhatsApp auto-reply test (needs an outside message).
-- Optional: configure Firebase FCM wake keys in `vivo-setup` for instant wake if Vivo ever deep-sleeps the socket.
+- Real WhatsApp auto-reply verified live (03:19 am inbound → 03:20 am auto-reply sent).
+- Assistant persona & 2–4 turn discovery (`server/app/assistant/wa_brain.py`, `server/app/assistant/wa_config.py`): introduces itself professionally as owner's virtual assistant, reflects current status (sleeping/prayer/driving/busy), asks clarifying questions (max_questions=4) over 2–4 turns before creating tasks/drafts. All 1,829 backend tests passed.
+- Server FCM token endpoint added (`POST /api/v1/device/fcm-token` in `server/app/api/v1/routes/inbox.py`).
+STILL OPTIONAL:
+- Firebase Push Wake: needs fresh `firebase login` (or `android/app/google-services.json` + Render `FCM_PROJECT_ID` & `FCM_SERVICE_ACCOUNT_JSON`).
