@@ -50,8 +50,10 @@ describe('menu integrity', () => {
       expect(m.sources.length).toBeGreaterThan(0);
       expect(m.bn).toBeTruthy();
       expect(m.en).toBeTruthy();
-      expect(ALL_ITEMS.some((i) => i.href === `/m/${m.key}`)).toBe(true);
     }
+    // Owner 2026-12-17: only WhatsApp Business and the Telegram bot are offered — through one connections page.
+    expect(ALL_ITEMS.some((i) => i.href === '/channels')).toBe(true);
+    expect(ALL_ITEMS.some((i) => i.href.startsWith('/m/'))).toBe(false);
   });
 });
 
@@ -59,13 +61,10 @@ describe('the two WhatsApps are separate entries with separate settings', () => 
   const business = MODULES.find((m) => m.key === 'whatsapp-business')!;
   const personal = MODULES.find((m) => m.key === 'whatsapp-personal')!;
 
-  it('both appear in the menu, business first, each to its own page', () => {
+  it('only WhatsApp Business is offered (owner 2026-12-17) — WhatsApp Personal is gone from the menu', () => {
     const hrefs = ALL_ITEMS.map((i) => i.href);
-    expect(hrefs).toContain('/m/whatsapp-business');
-    expect(hrefs).toContain('/m/whatsapp-personal');
-    expect(hrefs.indexOf('/m/whatsapp-business')).toBeLessThan(hrefs.indexOf('/m/whatsapp-personal'));
-    expect(ALL_ITEMS.find((i) => i.href === '/m/whatsapp-business')?.bn).toBe('WhatsApp Business (Co Existence)');
-    expect(ALL_ITEMS.find((i) => i.href === '/m/whatsapp-personal')?.bn).toBe('WhatsApp Personal');
+    expect(hrefs).not.toContain('/m/whatsapp-personal');
+    expect(ALL_ITEMS.find((i) => i.href === '/channels')?.bn).toBe('WhatsApp Business ও Telegram বট');
   });
 
   it('their conversations never mix, and together they cover the old single WhatsApp', () => {

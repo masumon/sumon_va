@@ -5,7 +5,7 @@ import { MODULES, allModules } from './modules';
  * The ONE list of everything in the app. The bottom bar, the side drawer and the "More" page all read it,
  * so a feature added here appears everywhere and can never exist in one place and be missing in another.
  *
- * Three groups, exactly as the approved demo: প্রতিদিনের · মাধ্যম ও অ্যাপ · সেটিং ও হিসাব.
+ * Owner 2026-12-17: eight groups, one per main page; each page's helpers sit under it, nothing twice.
  * Every route and every module (including apps the owner added himself) is listed here, so nothing
  * is hidden: the drawer may skip a disconnected module, but "More" and Channels still show it.
  */
@@ -35,53 +35,74 @@ const modulesSection: MenuSection = {
 
 export const MENU: MenuSection[] = [
   {
-    key: 'assistant', bn: 'প্রতিদিনের', en: 'Every day',
+    key: 'home', bn: 'হোম', en: 'Home',
     items: [
       { href: '/', icon: 'view-dashboard-outline', bn: 'হোম', en: 'Home', hintBn: 'আজকের অবস্থা', hintEn: 'Today at a glance' },
-      { href: '/inbox', icon: 'inbox-outline', bn: 'বার্তা', en: 'Messages', hintBn: 'সব অ্যাপের বার্তা এক জায়গায়', hintEn: 'Every message' },
-      { href: '/f0', icon: 'microphone-message', bn: 'কথা বলুন', en: 'Talk', hintBn: 'মুখে বলুন বা লিখুন', hintEn: 'Speak or type' },
-      { href: '/alerts', icon: 'bell-outline', bn: 'বিজ্ঞপ্তি', en: 'Alerts', hintBn: 'জরুরি খবর সবার আগে', hintEn: 'Urgent news first' },
-      { href: '/tasks', icon: 'checkbox-marked-circle-outline', bn: 'কাজ', en: 'Tasks', hintBn: 'কাকে কী কথা দিয়েছেন, কী বাকি', hintEn: 'What you promised and what is left' },
-      { href: '/pending', icon: 'clipboard-list-outline', bn: 'বাকি কাজ', en: 'Pending', hintBn: 'যা যা বাকি, এক জায়গায়', hintEn: 'Everything still waiting, in one place' },
-      { href: '/shop', icon: 'bell-ring-outline', bn: 'দোকানের খবর', en: 'Shop news', hintBn: 'অর্ডার, বুকিং, টাকা মেলানো', hintEn: 'Orders, bookings, payments' },
-      { href: '/coex', icon: 'storefront-outline', bn: 'দোকান ও পেমেন্ট', en: 'Shop & payments', hintBn: 'হিসাব ও পণ্য', hintEn: 'Accounts and products' },
-      { href: '/rules', icon: 'robot-outline', bn: 'নিয়ম ও অবস্থা', en: 'Rules & status', hintBn: 'সব চালু/বন্ধ সুইচ ও ধরন', hintEn: 'All on/off switch and modes' },
-    ],
-  },
-  modulesSection,
-  {
-    key: 'settings', bn: 'সেটিং ও হিসাব', en: 'Settings & records',
-    items: [
-      { href: '/settings', icon: 'cog-outline', bn: 'সেটিংস', en: 'Settings', hintBn: 'পছন্দ ও সুরক্ষা', hintEn: 'Preferences and safety' },
-      { href: '/ai', icon: 'brain', bn: 'সহকারীর বুদ্ধি (চাবি)', en: 'AI connection (keys)', hintBn: 'বুদ্ধির সংযোগ', hintEn: 'The assistant’s brain' },
-      { href: '/health', icon: 'heart-pulse', bn: 'সব ঠিক আছে কি না', en: 'Is everything OK?', hintBn: 'সমস্যা থাকলে এক চাপে ঠিক করুন', hintEn: 'Find and fix problems' },
-      { href: '/setup', icon: 'shield-check-outline', bn: 'অনুমতি', en: 'Permissions', hintBn: 'ফোনের অনুমতি', hintEn: 'Phone permissions' },
-      { href: '/vivo-setup', icon: 'cellphone-cog', bn: 'ফোনের সাজানো (Vivo)', en: 'Phone setup (Vivo)', hintBn: 'অ্যাপ যাতে বন্ধ না হয়', hintEn: 'So the app keeps running' },
-      { href: '/report', icon: 'chart-box-outline', bn: 'রিপোর্ট', en: 'Report', hintBn: 'সপ্তাহের হিসাব', hintEn: 'The week in numbers' },
-      { href: '/scripts', icon: 'text-box-edit-outline', bn: 'তৈরি উত্তর', en: 'Ready answers', hintBn: 'বারবার লাগে এমন উত্তর', hintEn: 'Answers used again and again' },
-    ],
-  },
-  {
-    key: 'records', bn: 'হিসাব ও স্মৃতি', en: 'Records & memory', folded: true,
-    items: [
-      { href: '/tracking', icon: 'clipboard-check-outline', bn: 'কাজের হিসাব', en: 'Work tracking', hintBn: 'শেষ, বাকি, দেরি, আটকে', hintEn: 'Done, pending, late, stuck' },
-      { href: '/followup', icon: 'brain', bn: 'মনে রাখা ও বাকি কাজ', en: 'Memory & follow-up', hintBn: 'কী শেষ, কী বাকি', hintEn: 'Done and pending' },
-      { href: '/memory', icon: 'brain', bn: 'স্মৃতি', en: 'Memory', hintBn: 'প্রতি মানুষের কথা মনে রাখা', hintEn: 'What to remember per person' },
       { href: '/digest', icon: 'newspaper-variant-outline', bn: 'সকালের সারাংশ', en: 'Morning summary', hintBn: 'আজকের দিন এক নজরে', hintEn: 'Today at a glance' },
-      { href: '/sent-audit', icon: 'send-check', bn: 'যা পাঠানো হয়েছে', en: 'What was sent', hintBn: 'সহকারীর পাঠানো বার্তা', hintEn: 'Messages the assistant sent' },
-      { href: '/call-log', icon: 'phone-missed', bn: 'কলের হিসাব', en: 'Call records', hintBn: 'আসা, যাওয়া ও মিসড কল', hintEn: 'Incoming, outgoing and missed calls' },
-      { href: '/ai-audit', icon: 'shield-lock-outline', bn: 'সহকারী কী করেছে', en: 'What the assistant did', hintBn: 'সিদ্ধান্ত ও গোপনীয়তার হিসাব', hintEn: 'Decisions and privacy counts' },
       { href: '/master-plan', icon: 'clipboard-check-outline', bn: 'সব ব্যবস্থা এক নজরে', en: 'Everything at a glance', hintBn: 'বার্তা, কল, কাজ — সব এক জায়গায়', hintEn: 'Messages, calls and work in one place' },
     ],
   },
   {
-    key: 'advanced', bn: 'আরও সেটিং ও পরিচিতি', en: 'More settings & intro', folded: true,
+    key: 'inbox', bn: 'ইনবক্স', en: 'Inbox',
     items: [
+      { href: '/inbox', icon: 'inbox-outline', bn: 'বার্তা', en: 'Messages', hintBn: 'WhatsApp Business-এর বার্তা', hintEn: 'Every message' },
+      { href: '/communication', icon: 'forum-outline', bn: 'সব কথোপকথন', en: 'All chats', hintBn: 'নাম লিখে খুঁজুন', hintEn: 'Search by name' },
+    ],
+  },
+  {
+    key: 'talk', bn: 'সহকারী', en: 'Assistant',
+    items: [
+      { href: '/f0', icon: 'microphone-message', bn: 'কথা বলুন', en: 'Talk', hintBn: 'মুখে বলুন বা লিখুন', hintEn: 'Speak or type' },
+      { href: '/scripts', icon: 'text-box-edit-outline', bn: 'তৈরি উত্তর', en: 'Ready answers', hintBn: 'বারবার লাগে এমন উত্তর', hintEn: 'Answers used again and again' },
+    ],
+  },
+  {
+    key: 'people', bn: 'মানুষ', en: 'People', folded: true,
+    items: [
+      { href: '/profile', icon: 'account-group-outline', bn: 'মানুষ ও সম্পর্ক', en: 'People', hintBn: 'কে কে, কীভাবে কথা বলবে', hintEn: 'Who is who' },
+      { href: '/memory', icon: 'brain', bn: 'স্মৃতি', en: 'Memory', hintBn: 'প্রতি মানুষের কথা মনে রাখা', hintEn: 'What to remember per person' },
+      { href: '/call-log', icon: 'phone-missed', bn: 'কলের হিসাব', en: 'Call records', hintBn: 'আসা, যাওয়া ও মিসড কল', hintEn: 'Incoming, outgoing and missed calls' },
+    ],
+  },
+  {
+    key: 'tasks', bn: 'কাজ', en: 'Tasks', folded: true,
+    items: [
+      { href: '/tasks', icon: 'checkbox-marked-circle-outline', bn: 'কাজ', en: 'Tasks', hintBn: 'কাকে কী কথা দিয়েছেন, কী বাকি', hintEn: 'What you promised and what is left' },
+      { href: '/pending', icon: 'clipboard-list-outline', bn: 'বাকি কাজ', en: 'Pending', hintBn: 'যা যা বাকি, এক জায়গায়', hintEn: 'Everything still waiting, in one place' },
+      { href: '/followup', icon: 'brain', bn: 'মনে রাখা ও বাকি কাজ', en: 'Memory & follow-up', hintBn: 'কী শেষ, কী বাকি', hintEn: 'Done and pending' },
+      { href: '/tracking', icon: 'clipboard-check-outline', bn: 'কাজের হিসাব', en: 'Work tracking', hintBn: 'শেষ, বাকি, দেরি, আটকে', hintEn: 'Done, pending, late, stuck' },
       { href: '/routine', icon: 'calendar-clock', bn: 'সময়সূচি ও জায়গা', en: 'Routine & places', hintBn: 'কখন কোন অবস্থা চলবে', hintEn: 'Which mode runs when' },
-      { href: '/simulate', icon: 'flask-outline', bn: 'উত্তর পরীক্ষা', en: 'Test a reply', hintBn: 'পাঠানোর আগে দেখে নিন', hintEn: 'See it before anything is sent' },
+    ],
+  },
+  {
+    key: 'shop', bn: 'দোকান (ABO)', en: 'Shop (ABO)', folded: true,
+    items: [
+      { href: '/shop', icon: 'bell-ring-outline', bn: 'দোকানের খবর', en: 'Shop news', hintBn: 'অর্ডার, বুকিং, টাকা মেলানো', hintEn: 'Orders, bookings, payments' },
+      { href: '/coex', icon: 'storefront-outline', bn: 'দোকান ও পেমেন্ট', en: 'Shop & payments', hintBn: 'হিসাব ও পণ্য', hintEn: 'Accounts and products' },
+      { href: '/report', icon: 'chart-box-outline', bn: 'রিপোর্ট', en: 'Report', hintBn: 'সপ্তাহের হিসাব', hintEn: 'The week in numbers' },
+    ],
+  },
+  {
+    key: 'alerts', bn: 'জরুরি খবর ও হিসাব', en: 'Alerts & history', folded: true,
+    items: [
+      { href: '/alerts', icon: 'bell-outline', bn: 'জরুরি খবর', en: 'Alerts', hintBn: 'জরুরি খবর সবার আগে', hintEn: 'Urgent news first' },
+      { href: '/sent-audit', icon: 'send-check', bn: 'যা পাঠানো হয়েছে', en: 'What was sent', hintBn: 'সহকারীর পাঠানো বার্তা', hintEn: 'Messages the assistant sent' },
+      { href: '/ai-audit', icon: 'shield-lock-outline', bn: 'সহকারী কী করেছে', en: 'What the assistant did', hintBn: 'সিদ্ধান্ত ও গোপনীয়তার হিসাব', hintEn: 'Decisions and privacy counts' },
+    ],
+  },
+  {
+    key: 'settings', bn: 'সেটিংস', en: 'Settings',
+    items: [
+      { href: '/settings', icon: 'cog-outline', bn: 'সেটিংস', en: 'Settings', hintBn: 'পছন্দ ও সুরক্ষা', hintEn: 'Preferences and safety' },
+      { href: '/rules', icon: 'robot-outline', bn: 'নিয়ম ও অবস্থা', en: 'Rules & status', hintBn: 'সব চালু/বন্ধ সুইচ ও ধরন', hintEn: 'All on/off switch and modes' },
+      { href: '/ai', icon: 'brain', bn: 'সহকারীর বুদ্ধি (চাবি)', en: 'AI connection (keys)', hintBn: 'বুদ্ধির সংযোগ', hintEn: 'The assistant’s brain' },
+      { href: '/ondevice', icon: 'cellphone-cog', bn: 'ফোনের নিজের বুদ্ধি', en: 'Phone brain', hintBn: 'ইন্টারনেট ছাড়াও উত্তর', hintEn: 'Answers without internet' },
+      { href: '/channels', icon: 'apps', bn: 'WhatsApp Business ও Telegram বট', en: 'WhatsApp Business & Telegram bot', hintBn: 'সংযোগ চালু বা বন্ধ', hintEn: 'Turn the connection on or off' },
+      { href: '/setup', icon: 'shield-check-outline', bn: 'অনুমতি', en: 'Permissions', hintBn: 'ফোনের অনুমতি', hintEn: 'Phone permissions' },
+      { href: '/vivo-setup', icon: 'cellphone-cog', bn: 'ফোনের সাজানো (Vivo)', en: 'Phone setup (Vivo)', hintBn: 'অ্যাপ যাতে বন্ধ না হয়', hintEn: 'So the app keeps running' },
       { href: '/lock-setup', icon: 'cellphone-lock', bn: 'অ্যাপের তালা', en: 'App lock', hintBn: 'PIN দিয়ে সুরক্ষা', hintEn: 'Protected with a PIN' },
-      { href: '/login', icon: 'login', bn: 'ঢোকা', en: 'Sign in', hintBn: 'অ্যাকাউন্টে ঢুকুন', hintEn: 'Sign in to your account' },
-      { href: '/pair', icon: 'link-variant', bn: 'কোড দিয়ে যুক্ত করুন', en: 'Pair with a code', hintBn: 'নতুন ফোন যুক্ত করুন', hintEn: 'Connect a new phone' },
+      { href: '/health', icon: 'heart-pulse', bn: 'সব ঠিক আছে কি না', en: 'Is everything OK?', hintBn: 'সমস্যা থাকলে এক চাপে ঠিক করুন', hintEn: 'Find and fix problems' },
+      { href: '/simulate', icon: 'flask-outline', bn: 'উত্তর পরীক্ষা', en: 'Test a reply', hintBn: 'পাঠানোর আগে দেখে নিন', hintEn: 'See it before anything is sent' },
       { href: '/tour', icon: 'school-outline', bn: 'এক নজরে দেখুন', en: 'Quick tour', hintBn: 'ছোট্ট পরিচিতি', hintEn: 'A short introduction' },
       { href: '/about', icon: 'information-outline', bn: 'অ্যাপ সম্পর্কে', en: 'About', hintBn: 'তথ্য ও সংস্করণ', hintEn: 'Information and version' },
     ],
@@ -92,15 +113,7 @@ export const MENU: MenuSection[] = [
 export const allMenuItems = (): MenuItem[] => MENU.flatMap((s) => s.items);
 
 /** Built-in entries only (kept for callers that need a stable list); use allMenuItems() for the live list. */
-export const ALL_ITEMS: MenuItem[] = [
-  ...MENU[0]!.items,
-  hubItem,
-  channelsItem,
-  ...MODULES.map((m) => ({ href: `/m/${m.key}`, icon: m.icon, bn: m.bn, en: m.en, hintBn: m.hintBn, hintEn: m.hintEn })),
-  ...MENU[2]!.items,
-  ...MENU[3]!.items,
-  ...MENU[4]!.items,
-];
+export const ALL_ITEMS: MenuItem[] = MENU.flatMap((x) => x.items);
 
 /** Title for the header bar from the current path. */
 export function titleFor(pathname: string, bn: boolean): string {

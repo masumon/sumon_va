@@ -198,17 +198,50 @@ export default function SettingsScreen() {
     } catch { setAskOffPin(true); }
   };
 
-  const links: { icon: NocturneIconName; title: string; sub: string; href: string }[] = [
-    { icon: 'cpu', title: bn ? 'বুদ্ধির চাবি যোগ করুন' : 'Add AI keys', sub: bn ? 'বিনা খরচের চাবি বসালে সহকারী সবসময় সচল থাকবে' : 'Keep free AI keys active', href: '/ai' },
-    { icon: 'send', title: bn ? 'Telegram বট সংযোগ করুন' : 'Connect Telegram bot', sub: bn ? 'এক ট্যাপে বটের বার্তা আসার পথ চালু করুন' : 'Turn on the Telegram link', href: '/m/telegram' },
-    { icon: 'shield', title: bn ? 'Vivo ব্যাটারি সাজানো' : 'Vivo battery setup', sub: bn ? 'অ্যাপ না খুললেও ২–৩ দিন পেছনে চলবে' : 'Keeps running in the background', href: '/vivo-setup' },
-    { icon: 'list', title: bn ? 'সব চালু/বন্ধ সুইচ ও নিয়ম' : 'All switches & rules', sub: bn ? 'সহকারী চালু/খসড়া এবং পরিবার ও ব্যবসার নিয়ম' : 'Assistant on/drafts and chat rules', href: '/rules' },
-    { icon: 'grid', title: bn ? 'সংযোগ ও অ্যাপগুলো' : 'Connections & apps', sub: bn ? 'কোন অ্যাপের বার্তা সহকারী দেখবে' : 'Which apps the assistant reads', href: '/channels' },
-    { icon: 'bookmark', title: bn ? 'অ্যাপ চেনানো (গাইড)' : 'App tour (guide)', sub: bn ? 'কোন পাতায় কী আছে ধাপে ধাপে' : 'What is where, step by step', href: '/tour' },
+  // Owner 2026-12-17: every setting in ONE place, in five plain groups — no switch hidden on another page.
+  const groups: { title: string; links: { icon: NocturneIconName; title: string; sub: string; href: string }[] }[] = [
+    { title: bn ? '১. সহকারী' : '1. Assistant', links: [
+      { icon: 'list', title: bn ? 'নিয়ম ও অবস্থা' : 'Rules & status', sub: bn ? 'নিজে উত্তর না খসড়া, পরিবার ও ব্যবসার নিয়ম' : 'Auto or draft, family and business rules', href: '/rules' },
+      { icon: 'cpu', title: bn ? 'অনলাইন বুদ্ধি' : 'Online brain', sub: bn ? 'বিনা খরচের চাবি — একটা না চললে অন্যটা' : 'Free keys — one fails, the next answers', href: '/ai' },
+      { icon: 'ai', title: bn ? 'ফোনের নিজের বুদ্ধি' : 'Phone brain', sub: bn ? 'পরীক্ষায় পাস করলে তবেই যুক্ত হয়' : 'Connected only after it passes a test', href: '/ondevice' },
+    ] },
+    { title: bn ? '২. সংযোগ' : '2. Connections', links: [
+      { icon: 'whatsapp', title: bn ? 'WhatsApp Business' : 'WhatsApp Business', sub: bn ? 'একমাত্র বার্তার মাধ্যম — চালু বা বন্ধ' : 'The only message channel — on or off', href: '/channels' },
+      { icon: 'send', title: bn ? 'Telegram বট সংযোগ করুন' : 'Connect Telegram bot', sub: bn ? 'এক ট্যাপে বটের বার্তা আসার পথ চালু করুন' : 'Turn on the Telegram link', href: '/m/telegram' },
+    ] },
+    { title: bn ? '৩. ফোন' : '3. Phone', links: [
+      { icon: 'check', title: bn ? 'ফোনের অনুমতি' : 'Phone permissions', sub: bn ? 'বার্তা পড়া ও নিজে পাঠানোর অনুমতি' : 'Read and send permissions', href: '/setup' },
+      { icon: 'shield', title: bn ? 'Vivo ব্যাটারি সাজানো' : 'Vivo battery setup', sub: bn ? 'অ্যাপ যেন পেছনে বন্ধ না হয়' : 'So the app keeps running', href: '/vivo-setup' },
+      { icon: 'bell', title: bn ? 'সব ঠিক আছে কি না' : 'Is everything OK?', sub: bn ? 'সমস্যা থাকলে এক চাপে ঠিক করুন' : 'Find and fix problems', href: '/health' },
+    ] },
+    { title: bn ? '৪. তালা ও গোপনীয়তা' : '4. Lock & privacy', links: [
+      { icon: 'shield', title: bn ? 'অ্যাপের তালা' : 'App lock', sub: bn ? 'PIN বা আঙুলের ছাপ' : 'PIN or fingerprint', href: '/lock-setup' },
+    ] },
+    { title: bn ? '৫. সাহায্য ও পরীক্ষা' : '5. Help & tests', links: [
+      { icon: 'bookmark', title: bn ? 'অ্যাপ চেনানো' : 'App tour', sub: bn ? 'কোন পাতায় কী আছে' : 'What is where', href: '/tour' },
+      { icon: 'list', title: bn ? '৫০০ পরীক্ষা' : '500 tests', sub: bn ? 'কোন কথায় কী উত্তর দেবে' : 'How it answers each case', href: '/simulate' },
+      { icon: 'grid', title: bn ? 'অ্যাপ সম্পর্কে' : 'About', sub: bn ? 'সংস্করণ ও তথ্য' : 'Version & info', href: '/about' },
+    ] },
   ];
 
+
   return (
-    <Page title={bn ? 'সেটিংস ও গাইড' : 'Settings & guide'} subtitle={bn ? 'নীতি, সুরক্ষা ও অ্যাপের পছন্দ' : 'Policy, safety and preferences'}>
+    <Page title={bn ? 'সেটিংস' : 'Settings'} subtitle={bn ? 'সব সেটিং এক জায়গায়' : 'Every setting in one place'}>
+      <GlassCard style={{ gap: 2 }}>
+        {groups.map((g) => (<View key={g.title} style={{ gap: 6, marginBottom: 8 }}>
+        <Title>{g.title}</Title>
+        {g.links.map((it) => (
+          <GlassCard key={it.href} onPress={() => router.push(it.href as never)} accessibilityLabel={it.title} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, marginTop: 6 }}>
+            <View style={[s.iconBox, { backgroundColor: ctx.emerald.soft, borderColor: ctx.emerald.border }]}><NocturneIcon name={it.icon} size={17} color={ctx.emerald.hi} /></View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[s.rowTitle, { color: pal.textPrimary }]}>{it.title}</Text>
+              <Text style={[s.meta, { color: pal.textSecondary }]}>{it.sub}</Text>
+            </View>
+            <Text style={{ color: pal.textMuted, fontSize: 16 }}>›</Text>
+          </GlassCard>
+        ))}
+        </View>))}
+      </GlassCard>
       <GlassCard style={{ gap: 2 }}>
         <Title>{bn ? 'নীতিমালা ও সুরক্ষা কন্ট্রোল' : 'Policy & safety controls'}</Title>
         <Row locked title={bn ? 'মালিকের সাথে প্রধান ভাষা সিলেটি' : 'Understands and speaks your Sylheti'} hint={bn ? 'কঠিন বিষয় সিলেটিতে সহজ করে বুঝাবে।' : 'Explains hard things simply in Sylheti.'} />
@@ -235,19 +268,6 @@ export default function SettingsScreen() {
         </View>
       </GlassCard>
 
-      <GlassCard style={{ gap: 2 }}>
-        <Title>{bn ? 'মালিকের দ্রুত সাজানো' : 'Owner quick setup'}</Title>
-        {links.map((it, i) => (
-          <GlassCard key={it.href} onPress={() => router.push(it.href as never)} accessibilityLabel={it.title} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, marginTop: i === 0 ? 6 : 6 }}>
-            <View style={[s.iconBox, { backgroundColor: ctx.emerald.soft, borderColor: ctx.emerald.border }]}><NocturneIcon name={it.icon} size={17} color={ctx.emerald.hi} /></View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={[s.rowTitle, { color: pal.textPrimary }]}>{it.title}</Text>
-              <Text style={[s.meta, { color: pal.textSecondary }]}>{it.sub}</Text>
-            </View>
-            <Text style={{ color: pal.textMuted, fontSize: 16 }}>›</Text>
-          </GlassCard>
-        ))}
-      </GlassCard>
 
       <GlassCard style={{ gap: 2 }}>
         <Title>{bn ? 'নিজে নিজে কাজ' : 'Automatic work'}</Title>
