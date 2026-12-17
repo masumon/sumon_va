@@ -41,3 +41,4 @@ expo-env.d.ts
 # Firebase local config & private keys (never commit)
 android/app/google-services.json
 *-firebase-adminsdk-*.json
+docs/ফায়ারবেজ/
