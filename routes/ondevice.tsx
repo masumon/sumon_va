@@ -11,6 +11,7 @@ import { PREF_ONDEVICE_ENABLED, writeBoolPref } from '../src/va/localPrefs';
 import { HEAT_THERMAL_STOP, downloadProgressBn } from '../src/va/onDevice';
 import { MODEL_CATALOG, findModel, modelFits, pickBestModel, sizeLabel, slowNoteBn, whyNotFitBn, type CatalogModel } from '../src/va/localLlm/catalog';
 import { downloadAndInstall, removeModel, selectedModelId, setSelectedModelId, verifiedModel } from '../src/va/localLlm/installer';
+import { runSelfTest } from '../src/va/localLlm/selfTest';
 import { askLocal, closeModel } from '../src/va/localLlm/runtime';
 
 const GB = 1024 * 1024 * 1024;
@@ -65,8 +66,12 @@ export default function OnDeviceScreen() {
       const res = await downloadAndInstall(db, m, ({ written, total }) => setProgress(downloadProgressBn(written, total)));
       setStep('check');
       if (res.ok) {
-        await writeBoolPref(db, PREF_ONDEVICE_ENABLED, true);
-        showSnackbar(bn ? `${m.labelBn} বসানো হয়েছে ও চালু আছে` : `${m.labelEn} installed and on`, 'success');
+        // Real test on the phone first: connected automatically only when it truly answers right.
+        setProgress(bn ? 'সত্যি কাজ করে কি না পরীক্ষা হচ্ছে…' : 'Testing that it really answers…');
+        const t = await runSelfTest(db);
+        showSnackbar(t.ok
+          ? (bn ? `✓ ${m.labelBn} পরীক্ষায় পাস — ফোনের বুদ্ধি যুক্ত হয়েছে` : `✓ ${m.labelEn} passed the test and is connected`)
+          : (bn ? `${t.whyBn}। আবার নামিয়ে দেখুন।` : 'The phone brain did not pass the test, so it was not connected.'), t.ok ? 'success' : 'danger');
       } else {
         showSnackbar(installFailBn(res.code), 'danger');
       }

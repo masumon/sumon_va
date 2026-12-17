@@ -8,6 +8,7 @@ import { PREF_ONDEVICE_ENABLED, readBoolPref, type PrefDb } from '../localPrefs'
 import { HEAT_THERMAL_STOP } from '../onDevice';
 import { verifiedModel } from './installer';
 import { askLocal } from './runtime';
+import { localBrainProven } from './selfTest';
 
 export type LocalDraftInput = { name: string; lastMessage: string; instruction: string };
 
@@ -26,6 +27,7 @@ export function localDraftPrompt(i: LocalDraftInput): { system: string; user: st
 export async function localDraft(db: PrefDb, input: LocalDraftInput): Promise<string | null> {
   if (!input.lastMessage && !input.instruction) return null;
   if (!(await readBoolPref(db, PREF_ONDEVICE_ENABLED, false))) return null;
+  if (!(await localBrainProven(db))) return null; // only a model that passed the real on-phone test answers
   if (thermalStatus() >= HEAT_THERMAL_STOP) return null;
   const v = await verifiedModel(db);
   if (!v) return null;
@@ -50,6 +52,7 @@ export function localAnswerPrompt(question: string): { system: string; user: str
 export async function localAnswer(db: PrefDb, question: string): Promise<string | null> {
   if (!question.trim()) return null;
   if (!(await readBoolPref(db, PREF_ONDEVICE_ENABLED, false))) return null;
+  if (!(await localBrainProven(db))) return null; // only a model that passed the real on-phone test answers
   if (thermalStatus() >= HEAT_THERMAL_STOP) return null;
   const v = await verifiedModel(db);
   if (!v) return null;
