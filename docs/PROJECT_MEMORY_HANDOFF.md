@@ -1,0 +1,70 @@
+# SUMONIX AI (Sumon VA) — প্রজেক্ট মেমরি ও হ্যান্ডওভার নোট
+
+**সর্বশেষ হালনাগাদ:** ১৮ ডিসেম্বর ২০২৬ · **সংস্করণ:** `2.0.0` (Android `versionCode 53`) · **ব্রাঞ্চ:** `main`
+**মালিক:** সুমন ভাই (ABO Enterprise) · **প্যাকেজ আইডি:** `com.masumon.sumonva`
+**লাইভ সার্ভার:** `https://va-api.aboenterprise.com` (Render, `/health` সচল ও শিডিউলার রানিং)
+**Firebase প্রজেক্ট (Push Wake):** `sumonix-ai` (লোকাল `android/app/google-services.json`, gitignored)
+
+---
+
+## ১. প্রজেক্ট কাঠামো (Architecture & Folder Map)
+
+| ফোল্ডার / ফাইল | কাজ |
+|---|---|
+| `routes/` | Expo Router-এর সব স্ক্রিন (হোম `index.tsx`, লগিন `login.tsx`, চ্যাট `contact.tsx`, ইনবক্স `inbox.tsx`, অ্যালার্ট `alerts.tsx`, মানুষ ও সম্পর্ক `profile.tsx`, সেটিংস `settings.tsx`, অনুমতি `setup.tsx`, Vivo সাজানো `vivo-setup.tsx`, F0 সহকারী `f0.tsx`, অন-ফোন AI `ondevice.tsx`) |
+| `src/va/` | অ্যাপের কোর লজিক, API ক্লায়েন্ট (`api.ts`), নতুন ডিজাইন কিট (`ui/Kit.ts`, `chat/ChatKit.tsx`), পারমিশন ডেফিনিশন (`permissions.ts`), ব্যাকআপ ও SMS কার্ড (`BackupCard.tsx`, `SmsHistoryCard.tsx`), লোকাল LLM (`localLlm/`) |
+| `modules/va-bridge/` | নেটিভ Android Kotlin মডিউল (`PollService.kt`, `VaFirebaseMessagingService.kt`, `NotifUi.kt`, `Receivers.kt`, `VaAutoSendService.kt`, `VaBridgeModule.kt`) — নোটিফিকেশন লিসেনার, লং-পোল, অ্যালার্ম, অটো-সেন্ড, শেয়ার-টু-F0, FCM Push Wake |
+| `server/` | FastAPI + SQLAlchemy ব্যাকএন্ড (`app/api/v1/routes/`, `app/assistant/` — ব্রেইন `wa_brain.py`, ফ্লো `wa_flow.py`, বাংলাদেশ সময়/লোকেশন `timectx.py` + `presence.py`, ভয়েস TTS `wa_voice_tts.py`, টেলিগ্রাম বট `channels/telegram.py`, অ্যালার্ট/FCM `channels/alerts.py`) |
+| `docs/new impliment/` | চূড়ান্ত ডিজাইন রেফারেন্স ও ইমপ্লিমেন্টেশন ডকুমেন্টস (**সংরক্ষিত**) |
+| `docs/REMAINING_WORK.md` | দৈনন্দিন কাজের লগ ও বাকি কাজের সংক্ষিপ্ত তালিকা |
+
+---
+
+## ২. প্রমাণিত সম্পন্ন কাজ (১৮ ডিসেম্বর ২০২৬ পর্যন্ত)
+
+### ক. ব্রেইন, AI, ভয়েস ও বাংলাদেশ কনটেক্সট (ব্যাকএন্ড)
+- **স্বচ্ছ ভার্চুয়াল সহকারী পরিচয় ও ২–৪ ধাপে প্রয়োজন বোঝা (`wa_brain.py`, `wa_config.py`)**: প্রথম বার্তায় নিজেকে *"সুমন ভাইয়ের ভার্চুয়াল সহকারী"* হিসেবে পরিচয় দেয়, `max_questions=4` ধরে ২–৪টি কথার মাধ্যমে ৫W (কে, কী, কখন, কীভাবে, কেন) জেনে নেয়; যা নিজে শেষ করা সম্ভব তা শেষ করে, না পারলে পরিষ্কার টাস্ক ও খসড়া বানায়।
+- **সিলেটি, সিলেটি বাংলিশ, বাংলাদেশি বাংলিশ, বাংলা ও ইংরেজি**: সব ঢং বুঝে প্রাপকের সম্পর্ক ও টোন অনুযায়ী উত্তর দেয়।
+- **ভয়েস-টু-ভয়েস উত্তর (`wa_voice_tts.py`)**: ভয়েস মেসেজ এলে বাংলাদেশি কণ্ঠে (`bn-BD-PradeepNeural` / `bn-BD-NabanitaNeural`) OGG/Opus ভয়েস নোটে উত্তর পাঠায় (`voice_reply: True`)।
+- **প্রতিটি উত্তরের উৎস ব্যাজ (`wa_assistant.py`)**: চ্যাটে সহকারীর প্রতিটি উত্তরের নিচে পরিষ্কার দেখায় — `ফোনের লোকাল AI`, `ক্লাউড AI`, `ক্লাউড AI + ব্রেইন সমন্বয়ে`, `ব্রেইন ও নিয়ম`, বা `ব্রেইন (অপেক্ষা বার্তা)`।
+- **বাংলাদেশ সময় ও সেন্সর অটো-স্ট্যাটাস (`presence.py`)**: সংরক্ষিত GPS জায়গা > চলমান হলে `driving` > রাত ২২:০০–০৬:০০ স্থির থাকলে `sleeping` > বাংলাদেশের ৫ ওয়াক্ত ও শুক্রবার জুমার নামাজের সময় ফোন হাতে না থাকলে `prayer` > সকাল ১০:০০–রাত ২০:০০ ফোন স্থির থাকলে `busy`।
+- **আসল WhatsApp অটো-রিপ্লাই প্রমাণিত**: লাইভ ফোনে ০৩:১৯ am-এর মেসেজে ০৩:২০ am-এ অটো-রিপ্লাই গেছে।
+
+### খ. অ্যাপ UI/UX ও নেটিভ Android (ফ্রন্টএন্ড + ব্রিজ)
+- **প্রফেশনাল লগিন পেজ (`routes/login.tsx`)**: নতুন হিরো, আইকনযুক্ত ইনপুট, পাসওয়ার্ড দেখুন/লুকান চোখ আইকন (রিসেট ট্যাবেও), কিবোর্ড Done-এ সরাসরি লগিন, বাংলা ডিজিট (`০১৭...`) মোবাইল নম্বর ফিক্স, সিকিউরিটি ফুটার।
+- **ড্যাশবোর্ডে সরাসরি মেসেজ পড়া (`routes/index.tsx`)**: *"ভাই, কে কী জানালেন"* কার্ডে জরুরি/পরিবার/অপেক্ষমাণ মেসেজ সরাসরি পড়া ও ট্যাপে চ্যাটে যাওয়া; *"কারা কথা বলছেন"* চার্টের প্রতিটি ভাগ ক্লিকেবল।
+- **দ্রুত ও প্রফেশনাল নোটিফিকেশন (`PollService.kt`)**: লং-পোল অপ্টিমাইজ (`wait=20`, `readMs=26s`, দ্রুত রিট্রাই) এবং সহজ বাংলা কপি (*"ভাই, [নাম] জানিয়েছেন: ..."*)।
+- **Share-to-F0 ফিক্স (`MainActivity.kt`, `VaBridgeModule.kt`, `_layout.tsx`)**: যেকোনো অ্যাপ থেকে ছবি/রসিদ/ভয়েস Share করলে সরাসরি `/f0` খুলে বিশ্লেষণ করে (রিয়েল ফোনে `receipt_test.png` দিয়ে ক্র্যাশমুক্ত প্রমাণিত)।
+- **সব কার্ড ও পারমিশন ক্লিকেবল (`setup.tsx`, `permissions.ts`, `alerts.tsx`, `profile.tsx`)**: সব পারমিশন কার্ড ট্যাপে সঠিক Android সেটিংসে যায় (`voicefiles` ওয়াকথ্রুতে যুক্ত), মানুষের পাতায় ফোল্ড, ব্যাকআপ ও পুরোনো SMS নতুন Kit লুক, অ্যালার্টে `P1`–`P4` ও `✅`/`⏸` পরিষ্কার, Vivo পাতায় `✓` সরানো।
+- **Firebase Push Wake (`VaFirebaseMessagingService.kt`, `POST /api/v1/device/fcm-token`, `alerts.py`)**: Android ও সার্ভার দুই দিকেই সম্পূর্ণ কোড ও `google-services.json` বসানো হয়েছে।
+
+### গ. টেস্ট ও রিয়েল-ফোন যাচাই প্রমাণ
+- **TypeScript (`tsc --noEmit`)**: ০ এরর।
+- **ফ্রন্টএন্ড Jest**: ৩১/৩১ স্যুট, **১৯৫/১৯৫ পাস**।
+- **ব্যাকএন্ড Pytest**: **১,৮২৯/১,৮২৯ পাস**।
+- **রিয়েল ফোন (`10EDAX04RL0002X`, Vivo Android 15)**: ১৭টির মধ্যে **১৬টি পারমিশন চালু** (`VaNotificationListener`, `VaAutoSendService`, `GuardAdmin`, Battery whitelist, All Files Access, Full Screen Intent, SMS, Calls, Location, Activity, Audio, Bluetooth, Contacts) এবং ৩টি ব্যাকগ্রাউন্ড সার্ভিসই সচল।
+- **অফলাইন অন-ফোন AI**: Gemma 1B ৬ সেকেন্ডে অফলাইনে উত্তর দিয়েছে।
+
+---
+
+## ৩. শুধুমাত্র যা বাকি আছে (মালিকের ২টি ছোট কাজ)
+
+1. **ফোনে ১টি পারমিশন অন করা**: অ্যাপের `অনুমতি (Permissions)` পাতায় গিয়ে **`সঠিক সময়ে অ্যালার্ম` (`SCHEDULE_EXACT_ALARM`)** কার্ডে ট্যাপ করে সুইচটি চালু করা।
+2. **Render-এ Firebase সার্ভার চাবি বসানো**: Render ড্যাশবোর্ডে (`sumon-va-api` → Environment):
+   - `FCM_PROJECT_ID` = `sumonix-ai`
+   - `FCM_SERVICE_ACCOUNT_JSON` = পিসির `E:\download\sumonix-ai-firebase-adminsdk-*.json` ফাইলের কনটেন্ট (কখনো গিটে কমিট করবেন না)।
+
+---
+
+## ৪. ডেভেলপার কমান্ড ও সেফটি রুলস
+
+- **ফ্রন্টএন্ড চেক**: `npx tsc --noEmit` এবং `npx jest --silent --maxWorkers=2`
+- **ব্যাকএন্ড চেক**: `cd server && python -m pytest -q`
+- **রিলিজ APK বিল্ড ও ফোনে ইনস্টল**:
+  ```powershell
+  cd android; .\gradlew.bat assembleRelease; cd ..; adb install -r android\app\build\outputs\apk\release\app-release.apk
+  ```
+- **কঠোর নিরাপত্তা নিয়ম**:
+  - `android/app/google-services.json` এবং `*-firebase-adminsdk-*.json` কখনোই গিটে কমিট করা যাবে না (`.gitignore`-এ যুক্ত)।
+  - মালিকের অনুমতি ছাড়া ডাটাবেজে নতুন টেবিল/কলাম যোগ করা বা বাইরের সার্ভারে তথ্য পাঠানো নিষেধ।
+  - `docs/new impliment/` এবং `_private/` কখনো মোছা যাবে না।
