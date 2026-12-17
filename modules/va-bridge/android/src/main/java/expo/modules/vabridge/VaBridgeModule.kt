@@ -746,6 +746,10 @@ class VaBridgeModule : Module() {
         .putExtra(android.app.admin.DevicePolicyManager.EXTRA_ADD_EXPLANATION, "চালু থাকলে কেউ SUMONIX AI মুছতে বা সুরক্ষা বন্ধ করতে চাইলে আপনার Telegram-এ সঙ্গে সঙ্গে খবর যাবে। এটি কখনো ফোনের কিছু মোছে না।"))
     }
     Function("openAppSettings") { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName))) }
+    Function("hasSharedMedia") {
+      val intent = appContext.currentActivity?.intent
+      intent != null && intent.action == Intent.ACTION_SEND
+    }
     AsyncFunction("readSharedMedia") { promise: Promise ->
       val act = appContext.currentActivity
       val intent = act?.intent

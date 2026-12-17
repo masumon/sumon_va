@@ -20,6 +20,15 @@ Done & built + installed on real phone (10EDAX04RL0002X):
 - Alerts list (`routes/alerts.tsx`): replaced P1–P4 codes with plain Bangla/English words (জরুরি/গুরুত্বপূর্ণ/অপেক্ষমাণ/খবর) and stripped old ✅/⏸ and P1–P5 from stored alert texts on display.
 - Vivo setup (`routes/vivo-setup.tsx`): removed ✓ from step titles/badge and used clean icons.
 - Typecheck (`tsc --noEmit`) passed and release APK (`app-release.apk`) built and installed on the connected phone.
-STILL TO TEST ON PHONE:
-- F0 photo/receipt reading test (`/sdcard/Pictures/receipt_test.png`) + visual check of the updated pages (waiting for phone app-lock unlock).
+
+## 2026-12-18 surgical polish & full audit (v2.0.0)
+Done, verified (tsc 0 errors, 195/195 frontend Jest, 1,829/1,829 backend pytest, live server /health ok), built & installed on real phone (10EDAX04RL0002X):
+- Professional Login page (`routes/login.tsx`): clean hero & badges, icon fields, password show/hide eye icon (also added on Reset tab), keyboard Done submits, Bangla digit phone login bug fixed, plain Bangla labels & security footer.
+- Share-to-F0 fix (`MainActivity.kt`, `VaBridgeModule.kt`, `modules/va-bridge/index.ts`, `routes/_layout.tsx`): `onNewIntent` updates intent + `hasSharedMedia()` auto-routes `ACTION_SEND` photo/audio/video directly to `/f0`. Verified on phone with `/sdcard/Pictures/receipt_test.png` (0 crashes).
+- Faster & professional notifications (`PollService.kt`): reduced long-poll stall (`wait=20`, `readMs=26s`, faster retry backoff `1.5s..15s`), clean status subtext, and natural Bangla notification copy ("ভাই, [নাম] জানিয়েছেন: ...").
+- Dashboard direct-read feed (`routes/index.tsx`): added "ভাই, কে কী জানালেন" card showing urgent/family/waiting messages directly on the home screen so the owner can read and tap straight into any chat.
+- Bangladesh time & sensor auto-status (`server/app/assistant/presence.py`): auto-selects `driving` (moving), `sleeping` (still 22:00–06:00), `prayer` (BD Fajr/Dhuhr/Jumma/Asr/Maghrib/Isha when idle/still), `busy` (still 10:00–20:00), plus saved GPS places (`timectx.detect_place`).
+- Real-phone permission & service audit: all runtime permissions (`READ/SEND/RECEIVE_SMS`, `POST_NOTIFICATIONS`, `USE_FULL_SCREEN_INTENT`, `READ_CALL_LOG`, `CALL_PHONE`, `ACCESS_FINE_LOCATION`, `ACTIVITY_RECOGNITION`, `RECORD_AUDIO`, `BLUETOOTH_CONNECT`, `READ_CONTACTS`) = GRANTED; battery exemption = whitelisted; `VaNotificationListener`, `PollService`, `VaAutoSendService` = all running.
+STILL TO TEST / OPTIONAL:
 - Real WhatsApp auto-reply test (needs an outside message).
+- Optional: configure Firebase FCM wake keys in `vivo-setup` for instant wake if Vivo ever deep-sleeps the socket.

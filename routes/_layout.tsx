@@ -17,7 +17,7 @@ import { AppErrorBoundary } from '../src/ui/AppErrorBoundary';
 import { LockGate } from '../src/ui/LockGate';
 import { PrimaryNav, primaryNavItems } from '../src/ui/PrimaryNav';
 import { getWindowSizeClass, layout } from '../src/theme';
-import { getStatus, setSecure } from '../modules/va-bridge';
+import { getStatus, hasSharedMedia, setSecure } from '../modules/va-bridge';
 import { Splash } from '../src/va/Splash';
 import { AppHeader } from '../src/va/AppHeader';
 import { Drawer } from '../src/va/Drawer';
@@ -67,6 +67,17 @@ function AppNavigator() {
   useEffect(() => {
     if (prefsLoaded && !openRoutes.includes(pathname) && !getStatus().paired) router.replace('/login');
   }, [pathname, prefsLoaded]);
+
+  // Share-to-SUMONIX: if another app shares a photo/audio/video to this app, open /f0 automatically.
+  useEffect(() => {
+    if (!prefsLoaded || !signedIn) return;
+    const checkShare = () => {
+      if (pathname !== '/f0' && hasSharedMedia()) router.push('/f0' as never);
+    };
+    checkShare();
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') checkShare(); });
+    return () => sub.remove();
+  }, [pathname, prefsLoaded, signedIn]);
 
   if (!prefsLoaded) return null;
   return (

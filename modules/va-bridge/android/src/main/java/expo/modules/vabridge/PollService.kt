@@ -114,8 +114,8 @@ class PollService : Service() {
         failures++
         Store.note(ctx, "সিঙ্ক ব্যর্থ: ${e.javaClass.simpleName}")
       }
-      // Normal case: the server already held the call for up to 25 s, so a short breath is enough. Trouble: back off, never hammer.
-      val pause = if (failures == 0) 800L else minOf(30_000L, 3_000L * failures)
+      // Normal case: the server already held the call for up to 20 s, so a short breath is enough. Trouble: quick retry, bounded backoff.
+      val pause = if (failures == 0) 500L else minOf(15_000L, 1_500L * failures)
       // Hold wake lock only for short healthy pauses; never hold a 30s wake lock during offline backoff so Doze & battery stay healthy.
       try {
         if (failures == 0) {
@@ -129,7 +129,7 @@ class PollService : Service() {
 
   /** One long-poll round. True when the server answered. The server holds the call until something arrives, so news is instant. */
   private fun pollOnce(ctx: Context, mine: Int): Boolean {
-    val r = Http.call(ctx, "GET", "/device/poll?wait=25", readMs = 35000)
+    val r = Http.call(ctx, "GET", "/device/poll?wait=20", readMs = 26000)
     if (mine != generation) return false  // stopped/restarted while waiting: this answer belongs to a dead loop, never act on it
     if (r.code == 401) {
       Store.note(ctx, "ফোনের অনুমতি বাতিল বা মেয়াদ শেষ — আবার লগইন করুন")
@@ -393,7 +393,7 @@ class PollService : Service() {
         else "কিছু একটা ঠিকমতো চলছে না — অ্যাপ খুলে দেখুন"
       val b = Notification.Builder(ctx, CH_SERVICE).setContentTitle(if (ok) "SUMONIX AI চালু আছে" else "SUMONIX AI — মনোযোগ দিন")
         .setContentText(line)
-        .setSubText(if (ok) "🟢 সব ঠিক আছে" else "🟡 একটু দেখে নিন")
+        .setSubText(if (ok) "সব ঠিক আছে" else "মনোযোগ দিন")
         .setStyle(Notification.BigTextStyle().bigText(line))
         .setSmallIcon(smallIcon(ctx))
         .setColor(if (ok) NotifUi.BRAND else NotifUi.PROBLEM_AMBER)
@@ -471,10 +471,20 @@ class PollService : Service() {
       val family = text.startsWith("👪")
       val zone = zoneOf(target, id)
       val plainFamily = if (p.ok) p.plain else "পরিবারের বার্তা"
-      val shownText = if (family) plainFamily else if (p.ok) p.text else text.lineSequence().first().take(120)
+      val rawShown = if (family) plainFamily else if (p.ok) p.text else text.lineSequence().first().take(120)
       // The opened panel shows the whole message, never cut short.
-      val bigText = if (family) plainFamily else if (p.ok) p.full else text
+      val rawBig = if (family) plainFamily else if (p.ok) p.full else text
       val title = if (p.ok) p.title else if (urgent) "জরুরি বার্তা" else "নতুন বার্তা"
+      val shownText = when {
+        problem || !p.ok || rawShown.startsWith("ভাই,") -> rawShown
+        family -> "ভাই, পরিবারের $title জানিয়েছেন: $rawShown"
+        else -> "ভাই, $title জানিয়েছেন: $rawShown"
+      }
+      val bigText = when {
+        problem || !p.ok || rawBig.startsWith("ভাই,") -> rawBig
+        family -> "ভাই, পরিবারের $title জানিয়েছেন:\n$rawBig"
+        else -> "ভাই, $title জানিয়েছেন:\n$rawBig"
+      }
       val letter = if (family) "প" else if (problem) "!" else (title.firstOrNull { it.isLetterOrDigit() }?.toString() ?: "ব")
 
       // Answering straight from the note is offered only when it can really

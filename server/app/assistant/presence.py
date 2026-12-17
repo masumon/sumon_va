@@ -110,13 +110,41 @@ def is_owner_holding_phone(p: dict[str, Any], now: datetime | None = None, windo
     return bool(touched and 0 <= (now - touched).total_seconds() <= window_s)
 
 
+# Bangladesh (Dhaka/Sylhet) approximate daily prayer windows in local minutes from midnight.
+# Only used when the owner is NOT holding the phone (idle/still) and has set no manual/schedule status.
+_PRAYER_WINDOWS = (
+    (4 * 60 + 50, 5 * 60 + 30),    # Fajr
+    (13 * 60, 13 * 60 + 30),       # Dhuhr
+    (16 * 60 + 15, 16 * 60 + 45),  # Asr
+    (17 * 60 + 30, 18 * 60),       # Maghrib
+    (19 * 60 + 45, 20 * 60 + 15),  # Isha
+)
+
+
+def _is_bd_prayer_time(local_dt: datetime) -> bool:
+    minute = local_dt.hour * 60 + local_dt.minute
+    if local_dt.weekday() == 4 and (12 * 60 + 45) <= minute <= (14 * 60):
+        return True  # Friday Jumma
+    return any(a <= minute <= z for a, z in _PRAYER_WINDOWS)
+
+
 def hint(p: dict[str, Any], cfg: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
     from app.assistant import timectx
 
     now = now or datetime.now(timezone.utc)
     st = state(p, now)
-    hour = now.astimezone(DHAKA).hour
-    key = "driving" if st == "moving" else "sleeping" if st == "still" and (hour >= 22 or hour < 6) else None
+    local_dt = now.astimezone(DHAKA)
+    hour = local_dt.hour
+    if st == "moving":
+        key = "driving"
+    elif st == "still" and (hour >= 22 or hour < 6):
+        key = "sleeping"
+    elif cfg.get("auto_prayer", True) and st in ("idle", "still") and _is_bd_prayer_time(local_dt):
+        key = "prayer"
+    elif st == "still" and 10 <= hour < 20:
+        key = "busy"
+    else:
+        key = None
     return {
         "key": key,
         "place": timectx.detect_place(cfg.get("places"), p.get("pos"), now),

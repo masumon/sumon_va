@@ -354,6 +354,48 @@ export default function HomeScreen() {
         </GlassCard>
       ) : null}
 
+      {/* Direct readable dashboard feed: "ভাই, কে কী জানালেন" */}
+      {decisions.length > 0 ? (
+        <GlassCard style={{ gap: 8 }}>
+          <SectionTitle
+            title={bn ? 'ভাই, কে কী জানালেন' : 'Latest messages for you'}
+            right={<NocturneButton size="sm" variant="secondary" label={bn ? 'সব দেখুন' : 'See all'} onPress={() => go('/inbox')} />}
+          />
+          {decisions.slice(0, 4).map((x, idx) => {
+            const who = displayName(x);
+            const msgText = (x.need || x.summary || x.preview || '').trim();
+            const isFam = x.is_family || x.category === 'family';
+            const isUrg = (x.priority ?? 5) <= 2;
+            const badgeTone = isUrg ? 'danger' : isFam ? 'ocean' : 'gold';
+            const badgeLabel = isUrg ? (bn ? 'জরুরি' : 'Urgent') : isFam ? (bn ? 'পরিবার' : 'Family') : (bn ? 'অপেক্ষমাণ' : 'Waiting');
+            return (
+              <Pressable
+                key={`brief-${x.id}`}
+                accessibilityRole="button"
+                onPress={() => openContact(x)}
+                style={({ pressed }) => [
+                  { gap: 4, paddingTop: idx > 0 ? 9 : 2, borderTopWidth: idx > 0 ? 1 : 0, borderTopColor: pal.glassBorder },
+                  pressed && { opacity: 0.75 },
+                ]}
+              >
+                <View style={s.secRow}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
+                    <ContextBadge tone={badgeTone} label={badgeLabel} />
+                    <Text numberOfLines={1} style={[s.stateLabel, { color: pal.textPrimary, flex: 1 }]}>{who}</Text>
+                  </View>
+                  {x.ago ? <Text style={[s.meta, { color: pal.textMuted }]}>{x.ago}</Text> : null}
+                </View>
+                <Text numberOfLines={3} style={[s.body, { color: pal.textSecondary }]}>
+                  {bn
+                    ? `ভাই, ${who} জানিয়েছেন: ${msgText || 'নতুন বার্তা পাঠিয়েছেন — খুলে দেখুন।'}`
+                    : `${who}: ${msgText || 'Sent a new message — tap to open.'}`}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </GlassCard>
+      ) : null}
+
       {/* Asymmetric spatial bento */}
       <View style={s.bento}>
         <GlassCard tone="emerald" onPress={() => go('/inbox')} style={s.bentoTall}>

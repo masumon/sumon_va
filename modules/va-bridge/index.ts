@@ -149,6 +149,7 @@ type Native = {
   passkeyRegister?(base: string): Promise<PasskeyResult>;
   alertHistory?(): AlertHistoryItem[];
   clearAlertHistory?(): boolean;
+  hasSharedMedia?(): boolean;
   readSharedMedia?(): Promise<SharedMediaResult | null>;
   readMediaUri?(uri: string, mimeHint: string): Promise<SharedMediaResult>;
   readChatFile?(uri: string): Promise<{ ok: boolean; text?: string; error?: string }>;
@@ -402,6 +403,9 @@ export const passkeyRegister = async (base: string): Promise<PasskeyResult> => {
 };
 
 export type SharedMediaResult = { ok: boolean; mime?: string; name?: string; dataB64?: string; error?: string };
+export const hasSharedMedia = (): boolean => {
+  try { return Boolean(native?.hasSharedMedia?.()); } catch { return false; }
+};
 export const readSharedMedia = async (): Promise<SharedMediaResult | null> => {
   try { return (await native?.readSharedMedia?.()) ?? null; } catch { return null; }
 };
