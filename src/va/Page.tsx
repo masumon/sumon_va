@@ -10,7 +10,7 @@ import { ScreenHeader } from '../ui/AppKit';
 import { useAppPreferences } from '../app/AppPreferences';
 import { getWindowSizeClass, layout, spacing, type ThemeColors } from '../theme';
 import { AppBackdrop } from '../ui/AppBackdrop';
-import { NAV_BAR_GAP, NAV_BAR_HEIGHT, primaryNavItems } from '../ui/PrimaryNav';
+import { NAV_BAR_GAP, NAV_BAR_HEIGHT, NOCTURNE_DOCK_ROUTES } from '../ui/PrimaryNav';
 import { setPageHeader } from './AppHeader';
 
 /**
@@ -60,9 +60,9 @@ export function Page({ title, subtitle, right, back, children, onRefresh, refres
     }
     return undefined;
   }, [shellHeader, wantsHeader, pathname, title, subtitle, back, right]));
-  // On the screens that show the floating bar, the content must end above it: bar + its gap + the phone's bottom inset + 16.
-  const barShown = primaryNavItems.some((i) => i.href === pathname) && getWindowSizeClass(width) !== 'expanded';
-  const bottom = bottomPadding ?? (barShown ? NAV_BAR_HEIGHT + NAV_BAR_GAP + insets.bottom + 16 : layout.compactNavHeight + spacing.xl);
+  // On every screen that shows the floating Nocturne dock (all 11 routes), scrollable content must end cleanly above it.
+  const barShown = NOCTURNE_DOCK_ROUTES.includes(pathname) && getWindowSizeClass(width) !== 'expanded';
+  const bottom = bottomPadding ?? (barShown ? NAV_BAR_HEIGHT + NAV_BAR_GAP + insets.bottom + 24 : layout.compactNavHeight + insets.bottom + spacing.xl);
   const header = !wantsHeader || shellHeader ? null : <ScreenHeader title={title} subtitle={subtitle} right={right} backLabel={back} hideBack={!back} />;
   const body = <View style={[styles.body, hideHeader && !back && { marginTop: 4 }, !scroll && { flex: 1 }]}>{children}</View>;
   return (
@@ -84,7 +84,9 @@ export function Page({ title, subtitle, right, back, children, onRefresh, refres
           {body}
         </ScrollView>
       ) : (
-        <View style={[styles.scroll, styles.content, { paddingBottom: bottom, flex: 1 }]}>
+        // scroll=false (e.g. FlatList in Inbox/Chat): never clip the outer container above the bottom dock;
+        // the child FlatList sets its own contentContainerStyle paddingBottom so rows scroll smoothly behind the dock.
+        <View style={[styles.scroll, styles.content, { paddingBottom: bottomPadding ?? 0, flex: 1 }]}>
           {header}
           {body}
         </View>

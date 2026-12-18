@@ -80,6 +80,14 @@ export default function F0Screen() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ text: string; ok: boolean } | null>(null);
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config');
+  const ov = useLoad(() => va.overview(), 'overview', 30000);
+  const localCtx = ov.data ? {
+    status: ov.data.status_now?.label,
+    waiting: ov.data.waiting,
+    urgent: ov.data.urgent_total ?? ov.data.urgent,
+    tasksOpen: ov.data.tasks_open,
+    drafts: ov.data.drafts,
+  } : undefined;
   const auto = !!cfg.data?.config.f0?.auto_send;
   const setAuto = async (v: boolean) => {
     try {
@@ -161,8 +169,8 @@ export default function F0Screen() {
     try {
       let r = await va.f0Command(cmd);
       if (r.intent === 'ai_busy' || r.intent === 'unknown') {
-        // Online brains all busy/unsure: the phone's own brain (Gemma 1B) catches it automatically.
-        const local = await localAnswer(db, cmd).catch(() => null);
+        // Online brains all busy/unsure: the phone's own brain (Gemma 1B) catches it automatically with cached app context.
+        const local = await localAnswer(db, cmd, localCtx).catch(() => null);
         if (local) r = { ...r, intent: 'ai_answer', answer: (bn ? 'ফোনের লোকাল AI: ' : 'On-phone AI: ') + local };
       }
       if (res?.answer && asked) setPast((p) => [...p.slice(-5), { q: asked, a: res.answer }]);
@@ -170,7 +178,7 @@ export default function F0Screen() {
       if (r.sent) setResult(outcome(r.sent, bn));
     } catch (e) {
       // No internet / slow: the phone's own assistant answers if it is installed and on (one fails, the other catches).
-      const local = isReachError(e) ? await localAnswer(db, cmd).catch(() => null) : null;
+      const local = isReachError(e) ? await localAnswer(db, cmd, localCtx).catch(() => null) : null;
       if (local) {
         setRes({ intent: 'ai_answer', answer: (bn ? 'ইন্টারনেট ছাড়া ফোনের সহকারী বলছে: ' : 'Offline answer: ') + local, items: [], choices: [], draft: null });
         setText('');

@@ -36,21 +36,37 @@ export async function localDraft(db: PrefDb, input: LocalDraftInput): Promise<st
   return text.replace(/^উত্তর:\s*/, '').replace(/^"|"$/g, '').trim() || null;
 }
 
+export type LocalAppContext = {
+  status?: string;
+  waiting?: number;
+  urgent?: number;
+  tasksOpen?: number;
+  drafts?: number;
+};
+
 /**
  * Owner 2026-12-16 ("একটি সমস্যা হলে আরেকটি ধরবে"): when the assistant cannot be reached (no internet / server slow),
  * the "কথা বলুন" page and the voice conversation answer with the phone's own assistant if it is installed and on.
- * It knows nothing of the inbox (that lives with the assistant), so it says so honestly and never invents facts.
+ * Receives the phone's latest cached app snapshot (counts & status) so even offline it stays aware of the app!
  */
-export function localAnswerPrompt(question: string): { system: string; user: string } {
+export function localAnswerPrompt(question: string, ctx?: LocalAppContext): { system: string; user: string } {
+  const ctxBits: string[] = [];
+  if (ctx?.status) ctxBits.push(`বর্তমান অবস্থা: ${ctx.status}`);
+  if (typeof ctx?.waiting === 'number') ctxBits.push(`উত্তর বাকি: ${ctx.waiting} জন`);
+  if (typeof ctx?.urgent === 'number') ctxBits.push(`জরুরি: ${ctx.urgent}টি`);
+  if (typeof ctx?.drafts === 'number') ctxBits.push(`খসড়া: ${ctx.drafts}টি`);
+  if (typeof ctx?.tasksOpen === 'number') ctxBits.push(`বাকি কাজ: ${ctx.tasksOpen}টি`);
+  const snap = ctxBits.length > 0 ? `\nঅ্যাপের সর্বশেষ সংরক্ষিত তথ্য: ${ctxBits.join(' · ')}।` : '';
   return {
     system:
-      'তুমি সুমন ভাইয়ের ব্যক্তিগত ভার্চুয়াল সহকারী, এখন ইন্টারনেট ছাড়া ফোনের ভেতরে চলছ। ছোট (১–৩ বাক্য), প্রফেশনাল ও সহজ বাংলা/সিলেটিতে উত্তর দাও। ' +
-      'কার বার্তা এসেছে, কাজের তালিকা, দাম বা টাকার হিসাব এখন তোমার কাছে নেই — এমন প্রশ্নে বলো "সংযোগ ফিরলে দেখে বলছি"। কিছু বানিয়ে বলবে না।',
-    user: `সুমন ভাই বললেন: "${question.slice(0, 600)}"\nউত্তর:`,
+      'তুমি সুমন ভাইয়ের ব্যক্তিগত ভার্চুয়াল সহকারী (SUMONIX AI), এখন ফোনের ভেতরের লোকাল AI হিসেবে চলছ। ' +
+      'ছোট (১–৩ বাক্য), গুছানো, প্রফেশনাল ও সহজ বাংলা/সিলেটিতে উত্তর দাও। ' +
+      'উপরের সংরক্ষিত তথ্য থাকলে তা ব্যবহার করে উত্তর দাও; নির্দিষ্ট চ্যাটের ভেতরের লেখা বা দাম জানা না থাকলে বলো "অনলাইন সংযোগ ফিরলে দেখে জানাচ্ছি"। কিছু বানিয়ে বলবে না।',
+    user: `${snap ? `${snap}\n` : ''}সুমন ভাই বললেন: "${question.slice(0, 600)}"\nউত্তর:`,
   };
 }
 
-export async function localAnswer(db: PrefDb, question: string): Promise<string | null> {
+export async function localAnswer(db: PrefDb, question: string, ctx?: LocalAppContext): Promise<string | null> {
   if (!question.trim()) return null;
   if (!(await readBoolPref(db, PREF_ONDEVICE_ENABLED, false))) return null;
   if (!(await localBrainProven(db))) return null; // only a model that passed the real on-phone test answers
@@ -58,7 +74,7 @@ export async function localAnswer(db: PrefDb, question: string): Promise<string 
   const v = await verifiedModel(db);
   if (!v) return null;
   try {
-    const text = await askLocal(v.model, v.uri, deviceMemory()?.cores ?? 4, { ...localAnswerPrompt(question), maxTokens: 200, timeoutMs: 45_000 });
+    const text = await askLocal(v.model, v.uri, deviceMemory()?.cores ?? 4, { ...localAnswerPrompt(question, ctx), maxTokens: 200, timeoutMs: 45_000 });
     return text.replace(/^উত্তর:\s*/, '').replace(/^"|"$/g, '').trim() || null;
   } catch {
     return null;

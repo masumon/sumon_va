@@ -77,6 +77,17 @@ async def overview_text(db: AsyncSession, cfg: dict[str, Any]) -> str:
         lines.append("গত ২৪ ঘণ্টার মিসড কল:")
         for c, n in list(call_counts.values())[:6]:
             lines.append(f"- {_who(c)}: {n} বার মিসড কল")
+    try:
+        from app.assistant import owner_memory as om
+        om_items = await om.list_facts(db)
+        if om_items:
+            lines.append("মালিকের সংরক্ষিত স্মৃতি:")
+            for item in om_items[:6]:
+                txt = str(item.get("text") or "").strip()
+                if txt:
+                    lines.append(f"- {txt[:90]}")
+    except Exception:  # noqa: BLE001 — owner memory is optional context
+        pass
     return "\n".join(lines)
 
 

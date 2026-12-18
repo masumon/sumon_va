@@ -60,8 +60,19 @@ object Store {
   fun setAccount(c: Context, name: String?, email: String?) = prefs(c).edit().putString("account_name", name).putString("account_email", email).apply()
 
   fun note(c: Context, error: String?) {
-    val e = prefs(c).edit().putLong("last_try", System.currentTimeMillis())
-    if (error == null) e.putLong("last_ok", System.currentTimeMillis()).remove("last_error") else e.putString("last_error", error.take(200))
+    val p = prefs(c)
+    val e = p.edit().putLong("last_try", System.currentTimeMillis())
+    if (error == null) {
+      e.putLong("last_ok", System.currentTimeMillis()).putInt("error_streak", 0).remove("last_error")
+    } else {
+      val streak = p.getInt("error_streak", 0) + 1
+      e.putInt("error_streak", streak)
+      // Require 3 consecutive failures (or a real 401/403 auth error) before showing a persistent "problem" notice,
+      // so 1-second Wi-Fi/4G handoffs never trigger false "app problem" alerts.
+      if (streak >= 3 || error.contains("401") || error.contains("403")) {
+        e.putString("last_error", error.take(200))
+      }
+    }
     e.apply()
   }
 

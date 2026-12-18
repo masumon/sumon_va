@@ -5,7 +5,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKit } from '../src/ui/AppKit';
-import { fonts, layout } from '../src/theme';
+import { fonts } from '../src/theme';
+import { NAV_BAR_GAP, NAV_BAR_HEIGHT } from '../src/ui/PrimaryNav';
 import { NocturneSheet, useNocturnePalette } from '../src/ui/nocturne/NocturnePrimitives';
 import { Pill, Section } from '../src/va/chat/ChatKit';
 import { NocturneIcon } from '../src/ui/nocturne/NocturneIcons';
@@ -353,7 +354,7 @@ export default function InboxScreen() {
         renderItem={renderItem}
         stickyHeaderIndices={[1]}
         ItemSeparatorComponent={RowSeparator}
-        contentContainerStyle={{ paddingBottom: layout.compactNavHeight + insets.bottom + 20 }}
+        contentContainerStyle={{ paddingBottom: NAV_BAR_HEIGHT + NAV_BAR_GAP + insets.bottom + 28 }}
         showsVerticalScrollIndicator={false}
         keyboardDismissMode="on-drag"
         keyboardShouldPersistTaps="handled"

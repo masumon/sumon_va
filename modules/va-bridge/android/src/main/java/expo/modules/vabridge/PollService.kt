@@ -386,13 +386,16 @@ class PollService : Service() {
     fun serviceOpenIntent(ctx: Context): PendingIntent? =
       if (healthy(ctx)) openIntent(ctx, 0) else NotifUi.openPendingIntent(ctx, "health", 0)
 
-    private fun healthy(ctx: Context) = try { Store.prefs(ctx).getString("last_error", null) == null } catch (_: Exception) { true }
+    private fun healthy(ctx: Context) = try {
+      val p = Store.prefs(ctx)
+      p.getString("last_error", null) == null || p.getInt("error_streak", 0) < 3
+    } catch (_: Exception) { true }
 
     /** The quiet "running" note the service must show: the new logo, brand colour, whole words when opened. */
     fun serviceNote(ctx: Context): Notification {
       val ok = healthy(ctx)
       val line = if (ok) "বার্তার দিকে নজর রাখছি — জরুরি কিছু এলে সঙ্গে সঙ্গে জানাব"
-        else "কিছু একটা ঠিকমতো চলছে না — অ্যাপ খুলে দেখুন"
+        else "সার্ভারের সাথে সংযোগ বিচ্ছিন্ন — ইন্টারনেট দেখুন বা অ্যাপ খুলুন"
       val b = Notification.Builder(ctx, CH_SERVICE).setContentTitle(if (ok) "SUMONIX AI চালু আছে" else "SUMONIX AI — মনোযোগ দিন")
         .setContentText(line)
         .setSubText(if (ok) "সব ঠিক আছে" else "মনোযোগ দিন")

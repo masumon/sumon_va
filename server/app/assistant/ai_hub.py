@@ -119,7 +119,7 @@ def parse_retry_after(exc: httpx.HTTPStatusError, now: float | None = None) -> f
 
 _VISION = re.compile(r"gemini|gpt-4o|gpt-4\.1|gpt-5|claude|llama-4|maverick|scout|vision|gemma-?[34]|qwen.*vl|-vl|pixtral|grok-4|nemotron.*vl|glm-[\d.]+v", re.I)
 _NOT_CHAT = re.compile(r"embed|whisper|tts|audio|image-gen|dall|moderation|realtime|transcri|guard|rerank|bge|sdxl|flux|stable-diff|speech|ocr-only", re.I)
-_GOOD = re.compile(r"gemini|gpt|claude|llama-3\.3-70b|llama-4|qwen|gemma|deepseek|mistral|nemotron|kimi|glm|grok|gpt-oss", re.I)
+_GOOD = re.compile(r"gemini|gpt-oss|gpt|claude|llama-3\.3-70b|llama-4|qwen|inkling|gemma|deepseek|mistral|nemotron|kimi|glm|grok", re.I)
 _BN = re.compile(r"[ঀ-৿]")
 
 _state: dict[str, Any] = {"at": 0.0, "conns": None, "prefs": None, "stats": None, "dirty_at": 0.0}
@@ -814,6 +814,74 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
         and _rest.get(c["id"], 0) <= now_ts
         and _rest.get(f"{c['id']}|{m['id']}", 0) <= now_ts
     ]
+    # Hedged Parallel Racing for interactive chat: if 2+ distinct free providers are ready,
+    # start #1 immediately and race #2 after 0.85s if #1 hasn't answered yet — fastest wins, loser cancelled.
+    if task == "chat" and not images and len(active_pairs) >= 2:
+        p1 = active_pairs[0]
+        p2 = next((x for x in active_pairs[1:6] if x[0]["id"] != p1[0]["id"] and x[0].get("tier") != "paid"), None)
+        if p2 is not None and p1[0].get("tier") != "paid":
+            t0_race = time.monotonic()
+
+            async def _race_one(pair: tuple[dict[str, Any], dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any], str]:
+                c_, m_ = pair
+                txt = await _call(c_, m_["id"], system, user, images=images, json_mode=json_mode,
+                                  max_tokens=max_tokens, timeout=min(per_call, budget))
+                if not txt:
+                    raise ValueError("empty reply")
+                return c_, m_, txt
+
+            task1 = asyncio.create_task(_race_one(p1))
+            task2: asyncio.Task[tuple[dict[str, Any], dict[str, Any], str]] | None = None
+            try:
+                done, _ = await asyncio.wait({task1}, timeout=0.85)
+                if not done:
+                    task2 = asyncio.create_task(_race_one(p2))
+                    pending_set: set[asyncio.Task[Any]] = {task1, task2}
+                    while pending_set:
+                        done, pending_set = await asyncio.wait(pending_set, return_when=asyncio.FIRST_COMPLETED)
+                        for dt in done:
+                            if dt.cancelled() or dt.exception() is not None:
+                                continue
+                            win_c, win_m, win_txt = dt.result()
+                            for pt in pending_set:
+                                pt.cancel()
+                            ms_win = (time.monotonic() - t0_race) * 1000
+                            _record(win_c["id"], win_m["id"], task, True, ms_win, False)
+                            _clear_quota(win_c["id"])
+                            _outage_event("up")
+                            _audit(str(win_c.get("provider") or ""), gate["tier"], bool(_mapping), message_id,
+                                   model=str(win_m.get("id") or ""), kind=task, chars=len(user))
+                            if cacheable and not (_mapping and not cache_person):
+                                exact_cache_put(_exact_cache, cache_key, win_txt)
+                                semantic_cache_put(_semantic_cache, user, win_txt, person=cache_person, topic=cache_topic)
+                            if meta is not None:
+                                meta.update(label=win_c.get("label"), model=win_m["id"], ms=round(ms_win), raced=True)
+                            await _flush_stats()
+                            return privacy.restore(win_txt, _mapping)
+                elif not task1.cancelled() and task1.exception() is None:
+                    win_c, win_m, win_txt = task1.result()
+                    ms_win = (time.monotonic() - t0_race) * 1000
+                    _record(win_c["id"], win_m["id"], task, True, ms_win, False)
+                    _clear_quota(win_c["id"])
+                    _outage_event("up")
+                    _audit(str(win_c.get("provider") or ""), gate["tier"], bool(_mapping), message_id,
+                           model=str(win_m.get("id") or ""), kind=task, chars=len(user))
+                    if cacheable and not (_mapping and not cache_person):
+                        exact_cache_put(_exact_cache, cache_key, win_txt)
+                        semantic_cache_put(_semantic_cache, user, win_txt, person=cache_person, topic=cache_topic)
+                    if meta is not None:
+                        meta.update(label=win_c.get("label"), model=win_m["id"], ms=round(ms_win))
+                    await _flush_stats()
+                    return privacy.restore(win_txt, _mapping)
+            except Exception:  # noqa: BLE001 — fall through to full sequential loop
+                pass
+            finally:
+                for t_ in (task1, task2):
+                    if t_ is not None and not t_.done():
+                        t_.cancel()
+            # Drop the two already-failed raced pairs so sequential fallback tries fresh ones first
+            raced_keys = {(p1[0]["id"], p1[1]["id"]), (p2[0]["id"], p2[1]["id"])}
+            active_pairs = [x for x in active_pairs if (x[0]["id"], x[1]["id"]) not in raced_keys]
     for conn, model in active_pairs[:12]:
         left = budget - (time.monotonic() - started)
         if left < 3:
@@ -1280,13 +1348,28 @@ async def _send_owner_notice(db: AsyncSession, text: str, target: str = "p3") ->
 # request, the owner hears it at once (at most every 6 hours), and again when an answer works again.
 # Rules keep running meanwhile, and the phone's own model answers in the app if it is installed.
 OUTAGE_RETELL_SEC = 6 * 3600
-_OUTAGE: dict[str, float] = {"told_at": 0.0}
+_OUTAGE: dict[str, float] = {"told_at": 0.0, "fails": 0.0}
 _BG_TASKS: set[asyncio.Task[Any]] = set()
+
+
+def _has_short_rate_recovery(now: float) -> bool:
+    """True when at least one enabled connection is merely on a short (<90s) rate cooldown."""
+    for c in (_state.get("conns") or []):
+        if not c.get("enabled"):
+            continue
+        q = _quota.get(c["id"]) or {}
+        if q.get("kind") == "rate" and float(q.get("rest_until") or 0) - now <= 90:
+            return True
+    return False
 
 
 def _outage_event(kind: str) -> None:
     now = time.time()
     if kind == "down":
+        _OUTAGE["fails"] = _OUTAGE.get("fails", 0.0) + 1.0
+        # Never fire a scary "whole cloud down" alert on a single transient miss or a 60s rate cooldown.
+        if _OUTAGE["fails"] < 2 or _has_short_rate_recovery(now):
+            return
         if now - _OUTAGE["told_at"] < OUTAGE_RETELL_SEC:
             return
         _OUTAGE["told_at"] = now
@@ -1294,6 +1377,7 @@ def _outage_event(kind: str) -> None:
                 "ফোনে নিজের AI থাকলে সেটা কাজ করছে। সীমা আবার শুরু হলে নিজে থেকেই চালু হবে — তখন জানাব।")
         target = "p2"
     else:
+        _OUTAGE["fails"] = 0.0
         if not _OUTAGE["told_at"]:
             return
         _OUTAGE["told_at"] = 0.0

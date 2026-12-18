@@ -24,9 +24,9 @@ PROVIDERS: dict[str, dict[str, Any]] = {
     "openrouter": {"label": "OpenRouter", "kind": "openai", "base": "https://openrouter.ai/api/v1",
                    "models": ("openrouter/auto", "google/gemini-2.5-flash", "openai/gpt-4o-mini")},
     "groq": {"label": "Groq", "kind": "openai", "base": "https://api.groq.com/openai/v1",
-             "models": ("llama-3.3-70b-versatile", "llama-3.1-8b-instant")},
+             "models": ("openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile")},
     "cerebras": {"label": "Cerebras", "kind": "openai", "base": "https://api.cerebras.ai/v1",
-                 "models": ("llama-3.3-70b", "llama3.1-8b", "qwen-3-32b")},
+                 "models": ("gpt-oss-120b", "qwen-3.8-27b", "inkling-2-small", "qwen-3-32b")},
     "sambanova": {"label": "SambaNova", "kind": "openai", "base": "https://api.sambanova.ai/v1",
                   "models": ("Meta-Llama-3.3-70B-Instruct", "Meta-Llama-3.1-8B-Instruct", "DeepSeek-V3-0324")},
     "huggingface": {"label": "Hugging Face", "kind": "openai", "base": "https://router.huggingface.co/v1",
@@ -115,7 +115,7 @@ def kind_of(provider: str) -> str:
 CAPABILITY_PROVIDERS: dict[str, tuple[str, ...]] = {
     "voice": ("groq", "gemini", "cloudflare", "openrouter"),       # Whisper / audio
     "video": ("gemini", "zai", "openrouter", "siliconflow"),       # vision models
-    "bangla": ("gemini", "groq", "cerebras", "openrouter", "cohere"),  # Bangla chat/writing
+    "bangla": ("cerebras", "groq", "gemini", "openrouter", "cohere"),  # ultra-fast free-first Bangla/Sylheti chat
     "vision": ("gemini", "zai", "openrouter", "siliconflow"),
     "translate": ("gemini", "cohere", "openrouter", "groq"),
     "writing": ("gemini", "cohere", "openrouter", "cerebras"),
