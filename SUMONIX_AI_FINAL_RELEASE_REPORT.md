@@ -120,6 +120,8 @@
 4. **Voice TTS Latency:** Added `compactSpokenLead()` in `src/va/voiceSession.ts`, reduced TTS cap (`6s → 3.2s`) and turn recovery (`350ms → 180ms`) in `src/va/VoiceConversation.tsx`. Verified by `npx jest`.
 5. **Secondary Legacy UI & Home Contention:** Migrated `routes/health.tsx` to Nocturne Kit; staggered secondary Home loads in `routes/index.tsx`. Verified by `tsc`, `eslint`, `jest`, and live Vivo startup.
 6. **Midnight-Hour Test Flake:** Fixed `server/tests/test_followup_truth.py` (`00:00`–`00:59` Dhaka hour wrap/falsy bug) so all `1,847` backend tests pass at any hour.
+7. **Live Vivo Phone Bug #1 (`f0.py` How-To / Policy Hijack):** Live on-device testing of `"Assalamu alikum, offline AI kila chalu kormu?"` revealed `f0.py`'s `ai_parse()` and `_RULES` hijacked how-to/policy questions as `system`/`rules` status commands. Fixed with `_HOWTO_OR_KB` guard + `_AI_SYSTEM` rule + regression test in `test_product_vision_p0.py`.
+8. **Live Vivo Phone Bug #2 (`routes/coex.tsx` Blank Wait):** Live sweep showed `/coex` stayed blank until `coexStatus()` completed. Relaxed render guard to `(st || abo.data || payments.data)` with safe optional chaining so the page paints immediately.
 
 ---
 

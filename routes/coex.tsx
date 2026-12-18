@@ -97,9 +97,9 @@ export default function ShopAndPaymentsScreen() {
       onRefresh={reloadAll}
       refreshing={!!st && (status.loading || abo.loading || payments.loading)}
     >
-      <Status loading={status.loading && !st} error={st ? null : status.error} onRetry={reloadAll} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
+      <Status loading={status.loading && !st && !abo.data && !payments.data} error={(st || abo.data || payments.data) ? null : status.error} onRetry={reloadAll} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
 
-      {st ? (
+      {(st || abo.data || payments.data) ? (
         <>
           {/* Compact summary header + 3 stat tiles */}
           <GlassCard tone="gold" style={{ gap: 10 }}>
@@ -122,7 +122,7 @@ export default function ShopAndPaymentsScreen() {
                 <Text style={[styles.statLbl, { color: pal.textSecondary }]}>{bn ? 'সেবা ও কম্বো' : 'Services'}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" onPress={() => setTab('pay')} style={[styles.statTile, { borderColor: ctx.gold.border, backgroundColor: ctx.gold.soft }]}>
-                <Text style={[styles.statVal, { color: ctx.gold.hi }]}>{n(st.payments_total ?? 0)}</Text>
+                <Text style={[styles.statVal, { color: ctx.gold.hi }]}>{n(st?.payments_total ?? payments.data?.items?.length ?? 0)}</Text>
                 <Text style={[styles.statLbl, { color: pal.textSecondary }]}>{bn ? 'পেমেন্ট' : 'Payments'}</Text>
               </Pressable>
             </View>
@@ -169,8 +169,8 @@ export default function ShopAndPaymentsScreen() {
                     </View>
                     <NocturneSwitch
                       accessibilityLabel={bn ? 'ব্যবসায়িক চ্যাটে দোকানের তথ্য ব্যবহার' : 'Use shop facts in business chats'}
-                      value={Boolean(st.abo?.enabled)}
-                      onChange={(v) => void act(() => va.saveAssistantConfig({ abo: { ...(st.abo || {}), enabled: v, info: v } }), bn ? 'সংরক্ষণ হয়েছে' : 'Saved')}
+                      value={Boolean(st?.abo?.enabled)}
+                      onChange={(v) => void act(() => va.saveAssistantConfig({ abo: { ...(st?.abo || {}), enabled: v, info: v } }), bn ? 'সংরক্ষণ হয়েছে' : 'Saved')}
                     />
                   </View>
                   <View style={[styles.toggleRow, { borderTopWidth: 1, borderTopColor: pal.glassBorder, paddingTop: 9 }]}>
@@ -180,8 +180,8 @@ export default function ShopAndPaymentsScreen() {
                     </View>
                     <NocturneSwitch
                       accessibilityLabel={bn ? 'গ্রাহক দাম চাইলে সংরক্ষিত দাম বলা' : 'Quote saved prices when asked'}
-                      value={Boolean(st.abo?.prices)}
-                      onChange={(v) => void act(() => va.saveAssistantConfig({ abo: { ...(st.abo || {}), prices: v } }), bn ? 'সংরক্ষণ হয়েছে' : 'Saved')}
+                      value={Boolean(st?.abo?.prices)}
+                      onChange={(v) => void act(() => va.saveAssistantConfig({ abo: { ...(st?.abo || {}), prices: v } }), bn ? 'সংরক্ষণ হয়েছে' : 'Saved')}
                     />
                   </View>
                   <View style={[styles.toggleRow, { borderTopWidth: 1, borderTopColor: pal.glassBorder, paddingTop: 9 }]}>
@@ -190,8 +190,8 @@ export default function ShopAndPaymentsScreen() {
                     </View>
                     <NocturneSwitch
                       accessibilityLabel={bn ? '৬ ঘণ্টা পরপর স্বয়ংক্রিয় হালনাগাদ' : 'Auto-refresh every 6 hours'}
-                      value={st.abo?.auto_sync !== false}
-                      onChange={(v) => void act(() => va.saveAssistantConfig({ abo: { ...(st.abo || {}), auto_sync: v } }), bn ? 'সংরক্ষণ হয়েছে' : 'Saved')}
+                      value={st?.abo?.auto_sync !== false}
+                      onChange={(v) => void act(() => va.saveAssistantConfig({ abo: { ...(st?.abo || {}), auto_sync: v } }), bn ? 'সংরক্ষণ হয়েছে' : 'Saved')}
                     />
                   </View>
                 </View>

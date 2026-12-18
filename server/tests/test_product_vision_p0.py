@@ -98,3 +98,11 @@ async def test_pr01_wa_ai_ask_switches_to_standard_bangla_when_configured(monkey
     await wa_ai.ask(None, "আজকের খবর কী?")
     assert "সিলেটি-প্রথম" not in captured["system"]
     assert "স্বাভাবিক ও গুছানো বাংলায় উত্তর দেবে" in captured["system"]
+
+
+def test_pr04_f0_parse_does_not_hijack_howto_or_policy_questions():
+    # Regression for live Vivo phone bug: "Assalamu alikum, offline AI kila chalu kormu?" was hijacked as system/rules
+    assert f0.parse("Assalamu alikum, offline AI kila chalu kormu?")["intent"] == "unknown"
+    assert f0.parse("ABO রিটার্ন নিয়ম কী?")["intent"] == "unknown"
+    assert f0.parse("সেটিংস কীভাবে বদলাব?")["intent"] == "unknown"
+    assert f0._HOWTO_OR_KB.search("Assalamu alikum, offline AI kila chalu kormu?") is not None

@@ -152,6 +152,12 @@ _SEARCH_Q = re.compile(r"(?:খুঁজো|খুঁজুন|খোঁজো|�
 _ALERTS = re.compile(r"অ্যালার্ট|জরুর[িী]|urgent|alerts?|joruri", re.I)
 _DRAFTS = re.compile(r"খসড়া|খসড়া|drafts?|khosra", re.I)
 _HISTORY = re.compile(r"কী\s*কী\s*পাঠানো|কী\s*পাঠানো|সাম্প্রতিক\s*কাজ|পাঠানোর\s*ইতিহাস|recent\s+(?:actions|sent)|action\s+history", re.I)
+_HOWTO_OR_KB = re.compile(
+    r"কীভাবে|কিভাবে|কিলা\s+(?:চালু|সেট|ব্যবহার|করমু|করব|করে|হয়|হয়|অয়|অয়)|kila\s+(?:chalu|set|use|kormu|korbo)|"
+    r"kibhabe|how\s+to\b|offline\s+ai|অফলাইন\s*ai|gemma|জেমা|রিটার্ন|রিফান্ড|ওয়ারেন্টি|ওয়ারেন্টি|"
+    r"return\s+policy|refund\s+policy|warranty|abo\s+policy|ডেমো\s*বুকিং",
+    re.I,
+)
 _SYSTEM = re.compile(r"সহকারী(?:র)?\s*(?:অবস্থা|স্ট্যাটাস)|সব\s*ঠিক\s*আছে|\bhealth\b|\bstatus\b|sohokarir\s+obostha|shob\s+thik\s+ache", re.I)
 _RULES = re.compile(r"নিয়ম|সেটিং|\brules?\b|\bsettings?\b", re.I)
 _BULK_SPAM = re.compile(r"(?:সব\s*)?স্প্যাম\s*(?:মুছ|সাফ|ডিলিট|পরিষ্কার|ক্লিয়ার)|clear\s+spam|delete\s+(?:all\s+)?spam", re.I)
@@ -276,6 +282,8 @@ def parse(text: str) -> dict[str, Any]:
         return {"intent": "toggle_auto", "name": "", "msg": "on" if st in ("চালু", "অন", "on") else "off", "contact_id": cid}
     for rx, intent in ((_HISTORY, "history"), (_DRAFTS, "drafts"), (_ALERTS, "alerts"), (_SYSTEM, "system"), (_RULES, "rules"), (_HELP, "help")):
         if rx.search(t):
+            if intent in ("system", "rules") and _HOWTO_OR_KB.search(t):
+                continue
             return {"intent": intent, "name": "", "msg": "", "contact_id": cid}
     mm = _PERSON.match(t)
     if mm:
@@ -298,6 +306,7 @@ _AI_SYSTEM = (
     "bulk_clean_spam = delete all spam; bulk_organize = organize/sort inbox and prepare drafts; bulk_approve_drafts = send all waiting drafts; "
     "smart_tasks = organize/confirm tasks; send_report_wa = send summary report to 2nd WhatsApp; "
     "switch_role = activate a role by name in msg; toggle_auto = turn reply by itself on/off (msg='on' or 'off'). "
+    "IMPORTANT: For how-to questions ('how to enable offline AI', 'kila chalu kormu'), app help, ABO business/policy questions (return/refund/warranty/delivery), or general conversation, ALWAYS return {\"intent\": \"unknown\"}. "
     "Keep the message in the owner's own language and words; never invent facts, prices or dates. Unknown: {\"intent\": \"unknown\"}."
 )
 
@@ -537,7 +546,8 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
     p = parse(text)
     if p["intent"] == "unknown":  # free words: let the connected AI read the owner's own command
         clean = _ID.sub("", text or "").strip()
-        ai = await ai_parse(db, clean) if len(clean) >= 3 else None
+        # Never let ai_parse hijack how-to / app-help / ABO-policy questions into system/rules status commands
+        ai = (await ai_parse(db, clean)) if (len(clean) >= 3 and not _HOWTO_OR_KB.search(clean)) else None
         if ai:
             ai["contact_id"] = p["contact_id"]
             p = ai
