@@ -15,10 +15,10 @@ def _should_echo_sql() -> bool:
 
 engine = create_async_engine(
     _url,
-    # Supabase free's session pooler allows only 15 clients in total, shared by the running
-    # instance, the new one during a Render deploy, backups and any script. 2+3 = 5 per process
-    # keeps two overlapping instances well under the cap; extra requests simply wait their turn.
-    pool_size=2,
+    # Supabase free's session pooler allows 15 clients in total; 3+3 = 6 per process
+    # gives 50% more ready connections for parallel home requests while keeping two
+    # overlapping Render deploy instances (12) safely under the 15-client cap.
+    pool_size=3,
     max_overflow=3,
     pool_timeout=30,
     pool_pre_ping=True,

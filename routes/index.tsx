@@ -276,7 +276,7 @@ export default function HomeScreen() {
     { id: 'contacts', label: bn ? 'সম্পর্ক' : 'Relations', icon: 'users', grad: ['#0E7490', '#38BDF8'], fg: '#7DD3FC', onPress: () => go('/profile') },
     { id: 'tasks', label: bn ? 'কাজ' : 'Tasks', icon: 'shield', grad: ['#0E7490', '#10B981'], fg: '#34D399', pip: o?.tasks_late, onPress: () => go('/tasks') },
     { id: 'brain', label: bn ? 'বুদ্ধি' : 'Brain', icon: 'cpu', grad: ['#10B981', '#0E7490'], fg: '#34D399', onPress: () => go('/ai-audit') },
-    { id: 'tests', label: bn ? 'পরীক্ষা' : 'Tests', icon: 'list', grad: ['#F59E0B', '#38BDF8'], fg: '#FBBF24', onPress: () => go('/simulate') },
+    { id: 'settings', label: bn ? 'সেটিংস' : 'Settings', icon: 'settings', grad: ['#38BDF8', '#10B981'], fg: '#7DD3FC', onPress: () => go('/settings') },
   ];
 
   const p1First = o?.alerts_held?.items?.[0] ?? null;
@@ -457,6 +457,28 @@ export default function HomeScreen() {
           </View>
         </View>
       </GlassCard>
+
+      {/* Today's AI & Brain 1-line summary card (tappable -> /ai-audit) */}
+      {o ? (
+        <GlassCard tone="ocean" onPress={() => go('/ai-audit')} style={{ paddingVertical: 11 }}>
+          <View style={s.secRow}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
+              <SquareIconBox icon="cpu" tone="ocean" size={32} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text numberOfLines={1} style={[s.stateLabel, { color: pal.textPrimary }]}>
+                  {bn ? 'আজকের AI ও ব্রেইন হিসাব' : "Today's AI & brain summary"}
+                </Text>
+                <Text numberOfLines={1} style={[s.meta, { color: pal.textSecondary }]}>
+                  {bn
+                    ? `আজ ${n(o.sent_today ?? 0)}টি উত্তর · ${n(o.drafts)}টি খসড়া · কোন মডেল কী করেছে দেখুন`
+                    : `${o.sent_today ?? 0} replies today · ${o.drafts} drafts · tap for model details`}
+                </Text>
+              </View>
+            </View>
+            <Text style={[s.link, { color: ctx.ocean.hi }]}>→</Text>
+          </View>
+        </GlassCard>
+      ) : null}
 
       {/* Owner approval queue */}
       <GlassCard style={{ gap: 8 }}>

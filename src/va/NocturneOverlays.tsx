@@ -98,7 +98,9 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
   const showSetup = signedIn && (!onboarded || forceOnboarding);
   const [setupStep, setSetupStep] = useState(1);
   useEffect(() => {
-    if (showSetup) setSetupStep(1);
+    if (!showSetup) return undefined;
+    const t = setTimeout(() => setSetupStep(1), 0);
+    return () => clearTimeout(t);
   }, [showSetup]);
 
   const finishSetup = () => {
@@ -113,8 +115,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
 
   useEffect(() => {
     if (!loggingOut) return undefined;
-    setLogoutPct(20);
-    setLogoutDone(false);
+    const t0 = setTimeout(() => { setLogoutPct(20); setLogoutDone(false); }, 0);
     if (!reduceMotion) {
       spin.value = 0;
       spin.value = withRepeat(withTiming(360, { duration: 1100, easing: Easing.linear }), -1, false);
@@ -132,6 +133,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
       router.replace('/login' as never);
     }, 1060);
     return () => {
+      clearTimeout(t0);
       clearTimeout(t1);
       clearTimeout(t2);
       clearTimeout(t3);
@@ -148,7 +150,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
     { href: '/profile', icon: 'users', label: bn ? 'মানুষ ও সম্পর্ক' : 'People', tone: 'ocean' },
     { href: '/tasks', icon: 'check', label: bn ? 'কাজ ও গোপন খাতা' : 'Tasks & notes', tone: 'emerald' },
     { href: '/ai-audit', icon: 'cpu', label: bn ? 'সহকারী কী পারে' : 'What it can do', tone: 'emerald' },
-    { href: '/simulate', icon: 'list', label: bn ? '৫০০ পরীক্ষা' : '500 tests', tone: 'gold' },
+    { href: '/setup', icon: 'shield', label: bn ? 'অনুমতি' : 'Permissions', tone: 'gold' },
     { href: '/alerts', icon: 'bell', label: bn ? 'জরুরি খবর' : 'Urgent alerts', tone: 'danger' },
     { href: '/settings', icon: 'settings', label: bn ? 'সেটিংস' : 'Settings', tone: 'ocean' },
   ];
@@ -460,13 +462,13 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
                     <Text style={[styles.obDesc, { color: pal.textSecondary }]}>
                       {bn
                         ? 'হোম, ইনবক্স, সিলেটি কথা বলা, ABO দোকান ও ৫০০ পরীক্ষা — সব প্রস্তুত।'
-                        : 'Home, inbox, Sylheti voice, ABO shop & 500 tests — all ready.'}
+                        : 'Home, inbox, Sylheti voice, ABO shop & smart alerts — all ready.'}
                     </Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                       <ContextBadge tone="emerald" label={bn ? 'জরুরি খবর' : 'Urgent alerts'} />
                       <ContextBadge tone="gold" label={bn ? 'ABO-র ১৪ ধরনের প্রশ্ন' : 'ABO: 14 question types'} />
                       <ContextBadge tone="ocean" label="5-Mode Per Contact" />
-                      <ContextBadge tone="emerald" label={bn ? '৫০০ পরীক্ষা' : '500 tests'} />
+                      <ContextBadge tone="emerald" label={bn ? 'নিরাপদ সহকারী' : 'Secure Assistant'} />
                     </View>
                   </>
                 ) : null}

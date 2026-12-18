@@ -13,6 +13,8 @@ import { HindSiliguri_600SemiBold } from '@expo-google-fonts/hind-siliguri/600Se
 import { HindSiliguri_700Bold } from '@expo-google-fonts/hind-siliguri/700Bold';
 import { AppProviders } from '../src/app/AppProviders';
 import { useAppPreferences } from '../src/app/AppPreferences';
+import { useSQLiteContext } from 'expo-sqlite';
+import { setSoundEnabled } from '../src/ui/haptics';
 import { AppErrorBoundary } from '../src/ui/AppErrorBoundary';
 import { LockGate } from '../src/ui/LockGate';
 import { PrimaryNav, primaryNavItems } from '../src/ui/PrimaryNav';
@@ -34,6 +36,12 @@ const openRoutes = ['/login', '/pair'];
 
 function AppNavigator() {
   const { colors, themeMode, prefsLoaded, reduceMotion, blockScreenshots } = useAppPreferences();
+  const db = useSQLiteContext();
+  useEffect(() => {
+    db.getFirstAsync<{ value: string }>("SELECT value FROM app_preferences WHERE key = 'uiSoundEnabled'")
+      .then((row) => { if (row) setSoundEnabled(row.value !== '0'); })
+      .catch(() => {});
+  }, [db]);
   const pathname = usePathname();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -122,8 +130,8 @@ export default function RootLayout() {
   const canRender = fontsLoaded || Boolean(fontError) || fontTimedOut;
   const [splashDone, setSplashDone] = useState(false);
   const finishSplash = useCallback(() => setSplashDone(true), []);
-  // Safety net, independent of the splash's own timer: whatever happens, the splash is gone after 5.3 s.
-  useEffect(() => { const t = setTimeout(() => { setSplashDone(true); }, 5300); return () => clearTimeout(t); }, []);
+  // Safety net, independent of the splash's own timer: whatever happens, the splash is gone after 6.5 s.
+  useEffect(() => { const t = setTimeout(() => { setSplashDone(true); }, 6500); return () => clearTimeout(t); }, []);
   const hidden = useRef(false);
   useEffect(() => {
     if (canRender && !hidden.current) { hidden.current = true; void SplashScreen.hideAsync().catch(() => {}); }

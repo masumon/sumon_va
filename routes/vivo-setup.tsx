@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { AppText as Text } from '../src/ui/AppText';
-import { AppBadge, AppButton } from '../src/ui/AppSurface';
-import { Card, ToggleRow, useKit } from '../src/ui/AppKit';
+import { AppIcon } from '../src/ui/AppIcon';
+import { useKit } from '../src/ui/AppKit';
+import { ContextBadge, HeroBento, NocturneSwitch } from '../src/ui/nocturne/NocturnePrimitives';
+import { Pill, Section, useKitColors } from '../src/va/ui/Kit';
+import { fonts } from '../src/theme';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { Page } from '../src/va/Page';
-import { Hero } from '../src/va/Hero';
 import { useAppActive } from '../src/va/hooks';
 import { num } from '../src/va/bd';
 import { getStatus, isFcmWakeAvailable, openAppSettings, openAutostartSettings, openBatterySettings, openBatteryUsageSettings, openVivoBackgroundPowerSettings, setFcmWake } from '../modules/va-bridge';
@@ -14,19 +16,17 @@ import { PREF_FCM_WAKE, PREF_VIVO_DONE, readBoolPref, readPref, writeBoolPref, w
 import { VIVO_STEPS, fcmNoteBn, vivoStepDone, type VivoStepKey } from '../src/va/vivoSetup';
 
 /**
- * Phase 10 — Vivo সেটআপ চেকলিস্ট: ফোন ২–৩ দিন না খুলে চলতে Vivo-র ব্যাটারি-সেভারকে
- * হারাতে হয় — কোড দিয়ে হয় না, মালিকের হাতের কাজ। ধাপে ধাপে সহজ বাংলা, যেখানে
- * সিস্টেম সেটিংস খোলা যায় সেখানে "খুলুন" বোতাম। জোর করে কিছু চাওয়া হয় না।
+ * Vivo সেটআপ চেকলিস্ট (Nocturne Kit): ফোন ২–৩ দিন না খুলে চলতে Vivo-র ব্যাটারি-সেভার
+ * ঠিক করার সহজ বাংলা গাইড + Firebase Push Wake সুইচ।
  */
 export default function VivoSetupScreen() {
-  const { bn, colors, pal } = useKit();
+  const { bn } = useKit();
+  const { pal, ctx } = useKitColors();
   const db = useSQLiteContext();
   const { showSnackbar } = useAppFeedback();
   const [doneManual, setDoneManual] = useState<VivoStepKey[]>([]);
   const [fcmOn, setFcmOn] = useState(false);
   const appActive = useAppActive();
-  // Setup পাতার মতো ২ সেকেন্ডে একবার অবস্থা আবার পড়া হয় — সেটিংস থেকে ফিরে
-  // এলে যাচাই-করা ধাপের টিক (ব্যাটারি-ছাড়) সাথে সাথে ঠিক দেখায়।
   const [, setTick] = useState(0);
   useEffect(() => {
     if (!appActive) return undefined;
@@ -57,104 +57,135 @@ export default function VivoSetupScreen() {
 
   const toggleFcm = async (on: boolean) => {
     if (on && !firebaseHere) {
-      showSnackbar(bn ? 'এটা এখনো বসানো হয়নি — এই সুইচ এখন কিছু করবে না' : 'This is not set up yet — the switch does nothing for now', 'info');
+      showSnackbar(bn ? 'এটা এখনো বসানো হয়নি — এই সুইচ এখন কিছু করবে না' : 'This is not set up yet', 'info');
       return;
     }
     const applied = setFcmWake(on);
     if (on && !applied) {
-      showSnackbar(bn ? 'চালু করা যায়নি — এটা এখনো বসানো হয়নি' : 'Could not turn it on — it is not set up yet', 'danger');
+      showSnackbar(bn ? 'চালু করা যায়নি — এটা এখনো বসানো হয়নি' : 'Could not turn it on', 'danger');
       return;
     }
     setFcmOn(on);
     await writeBoolPref(db, PREF_FCM_WAKE, on);
-    showSnackbar(on ? (bn ? 'সহকারীর কাছ থেকে জাগানো চালু হয়েছে' : 'Wake from the assistant system enabled') : (bn ? 'সহকারীর কাছ থেকে জাগানো বন্ধ হয়েছে' : 'Wake from the assistant system disabled'), 'success');
+    showSnackbar(on ? (bn ? 'সহকারীর কাছ থেকে জাগানো চালু হয়েছে' : 'Wake from assistant enabled') : (bn ? 'সহকারীর কাছ থেকে জাগানো বন্ধ হয়েছে' : 'Wake from assistant disabled'), 'success');
   };
 
-  const doneCount = VIVO_STEPS.filter((s) => {
-    const auto = vivoStepDone(s.key, bridge);
-    return auto === true || (auto === null && doneManual.includes(s.key));
+  const doneCount = VIVO_STEPS.filter((st) => {
+    const auto = vivoStepDone(st.key, bridge);
+    return auto === true || (auto === null && doneManual.includes(st.key));
   }).length;
-  // হাতে টিক দেওয়া ধাপ যাচাই হয়নি — সেটা যাচাই-করা টিকের মতো দেখানো যাবে না।
-  // (৪টি ধাপ ফোন যাচাই করতেই পারে না, তাই "সব প্রস্তুত" শুধু তখনই যখন হাতে টিক
-  // দেওয়ার কিছুই বাকি নেই — আর যাচাই-হয়নি সংখ্যাটা ব্যাজেই লেখা থাকে।)
-  const manualDoneCount = VIVO_STEPS.filter((s) => vivoStepDone(s.key, bridge) === null && doneManual.includes(s.key)).length;
+  const manualDoneCount = VIVO_STEPS.filter((st) => vivoStepDone(st.key, bridge) === null && doneManual.includes(st.key)).length;
   const allDone = doneCount === VIVO_STEPS.length;
   const allVerified = allDone && manualDoneCount === 0;
+  const pct = Math.round((doneCount / VIVO_STEPS.length) * 100);
 
   return (
     <Page title={bn ? 'ফোনের সাজানো (Vivo)' : 'Phone setup (Vivo)'} subtitle={bn ? 'অ্যাপ যাতে বন্ধ না হয়' : 'So the app keeps running'} back={bn ? 'আরও' : 'More'}>
-      <Hero icon="cellphone-cog" eyebrow={bn ? 'ফোনের সাজানো' : 'Phone setup'} title={bn ? 'একবার করে নিলেই হবে' : 'Do it once'} subtitle={bn ? 'কী করবেন: নিচের ধাপগুলো একটা একটা করে শেষ করুন, তাহলে অ্যাপ না খুললেও সহকারী চলতে থাকবে।' : 'Finish the steps below one by one, and the assistant keeps working even if you do not open the app.'} />
-      <Card title={bn ? `হয়েছে ${num(doneCount, bn)}টি / মোট ${num(VIVO_STEPS.length, bn)}টি` : `${doneCount} of ${VIVO_STEPS.length} done`}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-          <View style={{ flex: 1, height: 8, borderRadius: 999, backgroundColor: pal.glass, overflow: 'hidden' }}>
-            <View style={{ width: `${Math.round((doneCount / VIVO_STEPS.length) * 100)}%`, height: '100%', borderRadius: 999, backgroundColor: allVerified ? colors.success : colors.primary }} />
+      <HeroBento style={{ gap: 10 }}>
+        <View style={s.row}>
+          <View style={[s.heroIcon, { backgroundColor: ctx.emerald.soft, borderColor: ctx.emerald.border }]}>
+            <AppIcon name="cellphone-cog" size={22} color={ctx.emerald.hi} />
           </View>
-          <AppBadge tone={allVerified ? 'success' : 'warning'} label={allVerified ? (bn ? 'সব প্রস্তুত' : 'All ready') : allDone ? (bn ? `সব টিক · ${num(manualDoneCount, bn)}টি যাচাই হয়নি` : `All ticked · ${manualDoneCount} unverified`) : (bn ? `আর ${num(VIVO_STEPS.length - doneCount, bn)}টি বাকি` : `${VIVO_STEPS.length - doneCount} left`)} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[s.heroTitle, { color: pal.textPrimary }]}>{bn ? 'একবার করে নিলেই হবে' : 'Do it once'}</Text>
+            <Text style={[s.hint, { color: pal.textSecondary }]}>
+              {bn ? `হয়েছে ${num(doneCount, true)}টি / মোট ${num(VIVO_STEPS.length, true)}টি` : `${doneCount} of ${VIVO_STEPS.length} done`}
+            </Text>
+          </View>
+          <ContextBadge
+            tone={allVerified ? 'emerald' : 'gold'}
+            label={allVerified ? (bn ? 'সব প্রস্তুত' : 'All ready') : allDone ? (bn ? `সব টিক · ${num(manualDoneCount, true)} যাচাই বাকি` : `All ticked · ${manualDoneCount} unverified`) : (bn ? `আর ${num(VIVO_STEPS.length - doneCount, true)}টি বাকি` : `${VIVO_STEPS.length - doneCount} left`)}
+          />
         </View>
-        {allDone && !allVerified ? (
-          <Text style={{ marginBottom: 8, fontSize: 12.5, lineHeight: 18, color: colors.warning }}>
-            {bn ? 'হাতে টিক দেওয়া ধাপগুলো ফোন নিজে যাচাই করতে পারে না — সেটিংসে গিয়ে একবার দেখে নিন, সত্যিই চালু আছে কি না।' : 'Steps you ticked by hand cannot be checked by the phone — check once in Settings that they are really on.'}
+        <View style={[s.barTrack, { backgroundColor: pal.glass }]}>
+          <View style={[s.barFill, { width: `${pct}%`, backgroundColor: allVerified ? ctx.emerald.base : ctx.gold.base }]} />
+        </View>
+        <Text style={[s.body, { color: pal.textSecondary }]}>
+          {bn ? 'Vivo ফোন ব্যাটারি বাঁচাতে পেছনে চলা অ্যাপ বন্ধ করে দেয়। নিচের ধাপগুলো করে নিলে ২–৩ দিন অ্যাপ না খুললেও WhatsApp আর SMS চলবে।' : 'Vivo phones stop background apps to save battery. Complete these steps once so WhatsApp and SMS keep running.'}
+        </Text>
+        <View style={s.row}>
+          <AppIcon name={bridge.serviceAlive ? 'check-circle-outline' : 'alert-circle-outline'} size={15} color={bridge.serviceAlive ? ctx.emerald.hi : ctx.gold.hi} />
+          <Text style={[s.hint, { color: bridge.serviceAlive ? ctx.emerald.hi : ctx.gold.hi }]}>
+            {bn ? `পেছনে চলা সংযোগ: ${bridge.serviceAlive ? 'চলছে' : 'এখন বন্ধ আছে'}` : `Background service: ${bridge.serviceAlive ? 'running' : 'stopped'}`}
           </Text>
-        ) : null}
-        <Text style={{ lineHeight: 22, color: colors.textPrimary }}>
-          {bn ? 'Vivo ফোন ব্যাটারি বাঁচাতে পেছনে চলা অ্যাপ বন্ধ করে দেয়। নিচের ধাপগুলো করে নিলে ২–৩ দিন অ্যাপ না খুললেও WhatsApp আর SMS চলবে।' : 'Vivo phones kill background apps to save battery. Do these steps once and WhatsApp (assistant path) and SMS keep working for 2–3 days without opening the app.'}
-        </Text>
-        <Text style={{ marginTop: 6, fontSize: 12.5, color: colors.textMuted }}>
-          {bn ? `পেছনে চলা সংযোগ: ${bridge.serviceAlive ? 'চলছে' : 'এখন বন্ধ আছে'}` : `Updating service: ${bridge.serviceAlive ? 'running' : 'stopped — open the app to start updating again'}`}
-        </Text>
-      </Card>
-      {VIVO_STEPS.map((s) => {
-        const auto = vivoStepDone(s.key, bridge);
-        const done = auto === true || (auto === null && doneManual.includes(s.key));
+        </View>
+      </HeroBento>
+
+      {VIVO_STEPS.map((st) => {
+        const auto = vivoStepDone(st.key, bridge);
+        const done = auto === true || (auto === null && doneManual.includes(st.key));
         return (
-          <Card fold key={s.key} icon={done ? 'check-circle-outline' : 'circle-outline'} title={s.titleBn}>
-            {s.howBn.map((h, i) => (
-              <Text key={i} style={{ fontSize: 13.5, lineHeight: 21, color: colors.textPrimary }}>• {h}</Text>
+          <Section
+            fold
+            key={st.key}
+            tone={done ? 'emerald' : undefined}
+            icon={done ? 'check-circle-outline' : 'circle-outline'}
+            title={st.titleBn}
+          >
+            {st.howBn.map((h, i) => (
+              <View key={i} style={s.bulletRow}>
+                <View style={[s.dot, { backgroundColor: done ? ctx.emerald.base : pal.textMuted }]} />
+                <Text style={[s.body, { color: pal.textPrimary, flex: 1 }]}>{h}</Text>
+              </View>
             ))}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-              {s.open === 'vivoPower' ? (
-                <AppButton variant="secondary" icon="battery-charging" label={bn ? 'Vivo-র ব্যাটারি পাতা খুলুন' : 'Open Vivo battery page'} onPress={() => {
-                  if (!openVivoBackgroundPowerSettings()) showSnackbar(bn ? 'Vivo-র সঠিক পাতা সরাসরি খোলা যায়নি — ব্যাটারি ব্যবহারের পাতা খুলেছে, সেখান থেকে ফিরে সেটিংস → ব্যাটারি → Background power consumption management খুঁজুন' : 'The exact Vivo page could not be opened directly — the battery usage page opened instead', 'info');
+            <View style={s.btnRow}>
+              {st.open === 'vivoPower' ? (
+                <Pill tone="neutral" icon="battery-charging" label={bn ? 'Vivo-র ব্যাটারি পাতা খুলুন' : 'Open Vivo battery page'} onPress={() => {
+                  if (!openVivoBackgroundPowerSettings()) showSnackbar(bn ? 'ব্যাটারি ব্যবহারের পাতা খুলেছে — সেখান থেকে Background power management খুঁজুন' : 'Battery usage page opened instead', 'info');
                 }} />
-              ) : s.open === 'autostart' ? (
-                <AppButton variant="secondary" icon="cog-outline" label={bn ? 'নিজে চালু হওয়ার পাতা খুলুন' : 'Open autostart page'} onPress={() => {
-                  if (!openAutostartSettings()) showSnackbar(bn ? 'নিজে চালু হওয়ার পাতা সরাসরি খোলা যায়নি — অ্যাপের তথ্য খুলেছে, সেখান থেকে ফিরে সেটিংসে “Autostart” খুঁজুন' : 'The autostart page could not be opened directly — app info opened instead', 'info');
+              ) : st.open === 'autostart' ? (
+                <Pill tone="neutral" icon="cog-outline" label={bn ? 'নিজে চালু হওয়ার পাতা খুলুন' : 'Open autostart page'} onPress={() => {
+                  if (!openAutostartSettings()) showSnackbar(bn ? 'অ্যাপের তথ্য খুলেছে — সেখান থেকে Autostart খুঁজুন' : 'App info opened instead', 'info');
                 }} />
-              ) : s.open === 'batteryUsage' ? (
-                <AppButton variant="secondary" icon="battery-charging" label={bn ? 'ব্যাটারি ব্যবহার খুলুন' : 'Open battery usage'} onPress={() => { if (!openBatteryUsageSettings()) showSnackbar(bn ? 'ব্যাটারি ব্যবহারের পাতা খোলা যায়নি' : 'Could not open the battery usage page', 'danger'); }} />
-              ) : s.open === 'battery' ? (
-                <AppButton variant="secondary" icon="battery-charging" label={bn ? 'ব্যাটারি-ছাড় চান' : 'Request battery exemption'} onPress={() => { if (!openBatterySettings()) showSnackbar(bn ? 'ব্যাটারি-ছাড়ের পাতা খোলা যায়নি' : 'Could not open the battery exemption page', 'danger'); }} />
-              ) : s.open === 'app' ? (
-                <AppButton variant="secondary" icon="cog-outline" label={bn ? 'অ্যাপের তথ্য খুলুন' : 'Open app info'} onPress={() => { if (!openAppSettings()) showSnackbar(bn ? 'অ্যাপের তথ্যের পাতা খোলা যায়নি' : 'Could not open app info', 'danger'); }} />
+              ) : st.open === 'batteryUsage' ? (
+                <Pill tone="neutral" icon="battery-charging" label={bn ? 'ব্যাটারি ব্যবহার খুলুন' : 'Open battery usage'} onPress={() => { if (!openBatteryUsageSettings()) showSnackbar(bn ? 'ব্যাটারি ব্যবহারের পাতা খোলা যায়নি' : 'Could not open battery usage', 'danger'); }} />
+              ) : st.open === 'battery' ? (
+                <Pill tone="neutral" icon="battery-charging" label={bn ? 'ব্যাটারি-ছাড় চান' : 'Request battery exemption'} onPress={() => { if (!openBatterySettings()) showSnackbar(bn ? 'ব্যাটারি-ছাড়ের পাতা খোলা যায়নি' : 'Could not open battery settings', 'danger'); }} />
+              ) : st.open === 'app' ? (
+                <Pill tone="neutral" icon="cog-outline" label={bn ? 'অ্যাপের তথ্য খুলুন' : 'Open app info'} onPress={() => { if (!openAppSettings()) showSnackbar(bn ? 'অ্যাপের তথ্যের পাতা খোলা যায়নি' : 'Could not open app info', 'danger'); }} />
               ) : null}
               {auto === null ? (
-                <AppButton variant={done ? 'secondary' : 'primary'} label={done ? (bn ? 'করেছি' : 'Done') : (bn ? 'করেছি, টিক দিন' : 'Mark done')} onPress={() => toggleManual(s.key, !done)} />
+                <Pill tone={done ? 'soft' : 'primary'} icon={done ? 'check' : 'check-circle-outline'} label={done ? (bn ? 'করেছি' : 'Done') : (bn ? 'করেছি, টিক দিন' : 'Mark done')} onPress={() => toggleManual(st.key, !done)} />
               ) : (
-                <Text style={{ alignSelf: 'center', fontSize: 13, fontWeight: '700', color: done ? colors.success : colors.warning }}>
-                  {done ? s.doneLabelBn : (bn ? 'এখনো ছাড় পাওয়া যায়নি — বোতামে খুলে করুন' : 'Not exempt yet — open with the button')}
-                </Text>
+                <ContextBadge tone={done ? 'emerald' : 'gold'} label={done ? st.doneLabelBn : (bn ? 'এখনো ছাড় পাওয়া যায়নি' : 'Not exempt yet')} />
               )}
             </View>
             {auto === null && done ? (
-              <Text style={{ marginTop: 6, fontSize: 12.5, color: colors.textMuted }}>{bn ? 'আপনি টিক দিয়েছেন — ফোন এটা যাচাই করতে পারে না।' : 'Ticked by you — the phone cannot verify this.'}</Text>
+              <Text style={[s.hint, { color: pal.textMuted }]}>{bn ? 'আপনি টিক দিয়েছেন — ফোন এটা নিজে যাচাই করতে পারে না।' : 'Ticked by you — the phone cannot verify this automatically.'}</Text>
             ) : null}
-          </Card>
+          </Section>
         );
       })}
-      <Card fold icon="bell-ring-outline" title={bn ? 'সহকারীর কাছ থেকে ফোন জাগানো' : 'Wake the phone from the assistant system'}>
+
+      <Section fold="open" tone={firebaseHere ? 'emerald' : 'ocean'} icon="bell-ring-outline" title={bn ? 'সহকারীর কাছ থেকে ফোন জাগানো (Firebase)' : 'Wake phone from assistant (Firebase)'}>
         {firebaseHere ? (
-          <ToggleRow
-            label={bn ? 'সহকারীর কাছ থেকে জাগানো চালু' : 'Wake from the assistant system'}
-            hint={fcmNoteBn({ switchOn: fcmOn, firebaseConfigured: firebaseHere })}
-            value={fcmOn}
-            onChange={(v) => void toggleFcm(v)}
-          />
+          <View style={s.row}>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text style={[s.itemTitle, { color: pal.textPrimary }]}>{bn ? 'সহকারীর কাছ থেকে জাগানো চালু' : 'Wake from assistant system'}</Text>
+              <Text style={[s.hint, { color: pal.textSecondary }]}>{fcmNoteBn({ switchOn: fcmOn, firebaseConfigured: firebaseHere })}</Text>
+            </View>
+            <NocturneSwitch value={fcmOn} onChange={(v) => void toggleFcm(v)} accessibilityLabel={bn ? 'সহকারীর কাছ থেকে জাগানো চালু' : 'Wake from assistant system'} />
+          </View>
         ) : (
-          <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary }}>
-            {bn ? 'শীঘ্রই আসছে — জাগানোর চাবি যুক্ত হলে এখান থেকে চালু করা যাবে। ততদিন ওপরের ব্যাটারি ছাড়গুলো চালু রাখলেই অ্যাপ ঠিকমতো চলবে।' : 'Coming soon — once wake-up keys are added, you can turn this on here.'}
+          <Text style={[s.body, { color: pal.textSecondary }]}>
+            {bn ? 'জাগানোর চাবি যুক্ত হলে এখান থেকে চালু করা যাবে। ততদিন ওপরের ব্যাটারি ছাড়গুলো চালু রাখলেই অ্যাপ ঠিকমতো চলবে।' : 'Once wake-up keys are added, you can turn this on here.'}
           </Text>
         )}
-      </Card>
+      </Section>
     </Page>
   );
 }
+
+const s = StyleSheet.create({
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  heroIcon: { width: 42, height: 42, borderRadius: 13, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  heroTitle: { fontSize: 17, lineHeight: 23, fontFamily: fonts.displayBold },
+  itemTitle: { fontSize: 14, lineHeight: 20, fontFamily: fonts.bold },
+  body: { fontSize: 13, lineHeight: 20, fontFamily: fonts.medium },
+  hint: { fontSize: 12, lineHeight: 17, fontFamily: fonts.medium },
+  barTrack: { height: 8, borderRadius: 999, overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 999 },
+  bulletRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
+  dot: { width: 6, height: 6, borderRadius: 3, marginTop: 7 },
+  btnRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 4 },
+});

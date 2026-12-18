@@ -15,6 +15,7 @@ import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { NocturneSwitch } from '../src/ui/nocturne/NocturnePrimitives';
 import { fonts } from '../src/theme';
 import { useAppPreferences } from '../src/app/AppPreferences';
+import { isSoundEnabled, setSoundEnabled } from '../src/ui/haptics';
 import { SmsHistoryCard } from '../src/va/SmsHistoryCard';
 import { BackupCard } from '../src/va/BackupCard';
 import { va, type Limits, errTone } from '../src/va/api';
@@ -32,6 +33,7 @@ const SIZES = ['0.9', '1', '1.1', '1.2'] as const;
 const CAPS = ['3', '5', '8', '12'] as const;
 const FROM = ['21:00', '22:00', '23:00', '00:00'] as const;
 const TO = ['05:00', '06:00', '07:00', '08:00'] as const;
+const DIGEST_TIMES = ['07:00', '08:00', '09:00', '10:00'] as const;
 const LEVELS = ['0', '1', '2', '3'] as const;
 const VOLS = ['1', '2', '3'] as const;
 
@@ -144,6 +146,25 @@ export default function SettingsScreen() {
   const [askOffPin, setAskOffPin] = useState(false);
   const [offPin, setOffPin] = useState('');
   const [pkBusy, setPkBusy] = useState(false);
+  const [uiSound, setUiSound] = useState(() => isSoundEnabled());
+  useEffect(() => {
+    let alive = true;
+    db.getFirstAsync<{ value: string }>("SELECT value FROM app_preferences WHERE key = 'uiSoundEnabled'")
+      .then((row) => {
+        if (!alive || !row) return;
+        const on = row.value !== '0';
+        setUiSound(on);
+        setSoundEnabled(on);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [db]);
+  const toggleUiSound = (on: boolean) => {
+    setUiSound(on);
+    setSoundEnabled(on);
+    void db.runAsync("INSERT INTO app_preferences (key, value) VALUES ('uiSoundEnabled', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", on ? '1' : '0').catch(() => {});
+    showSnackbar(on ? (bn ? 'অ্যাপের ভেতরের শব্দ চালু হয়েছে' : 'In-app sounds on') : (bn ? 'অ্যাপের ভেতরের শব্দ বন্ধ হয়েছে' : 'In-app sounds off'), 'success');
+  };
   // Is a fingerprint/face set up on this phone? Asked again when the owner comes back from the phone's settings.
   const appActive = useAppActive();
   const [bio, setBio] = useState<boolean | null>(null);
@@ -207,6 +228,8 @@ export default function SettingsScreen() {
         <HelperLinks group="settings" here="/settings" title={bn ? 'সহকারী, সংযোগ ও ফোন' : 'Assistant, connections & phone'} />
 
         <Section fold tone="danger" icon="bell-outline" title={bn ? 'জানানো ও অ্যালার্ম' : 'Alerts & alarms'}>
+          <SwitchRow icon="volume-high" title={bn ? 'অ্যাপের ভেতরের শব্দ' : 'In-app sounds'} hint={bn ? 'বোতাম চাপা, মেসেজ পাঠানো ও সফল/সতর্কতার হালকা শব্দ (ফোন সাইলেন্ট থাকলে চুপ থাকে)।' : 'Subtle tap, send and feedback chimes (silent when phone is muted).'}
+            value={uiSound} onChange={toggleUiSound} />
           <SwitchRow icon="alert-decagram-outline" title={bn ? 'জরুরি খবর সাথে সাথে জানাবে' : 'Tell me urgent news at once'} hint={bn ? 'বন্ধ করলে জরুরি খবরও শুধু তালিকায় থাকবে।' : 'Off: urgent news only waits in the list.'}
             value={cfg?.notify?.urgent ?? true} onChange={(v) => void saveCfg({ notify: { ...(cfg?.notify ?? {}), urgent: v } })} />
           <AlertStrength bn={bn} />
@@ -275,6 +298,16 @@ export default function SettingsScreen() {
           <SwitchRow icon="broom" title={bn ? 'পুরোনো বিজ্ঞাপন মুছে ফেলা' : 'Clear old ads'} hint={bn ? '৩ দিনের পুরোনো বিজ্ঞাপন নিজে সরে যাবে।' : 'Ads older than 3 days go away by themselves.'} value={autoCfg?.auto_spam_clean ?? true} onChange={(v) => void saveAuto({ auto_spam_clean: v })} />
           <SwitchRow icon="check-circle-outline" title={bn ? 'উত্তর দিলে কাজ শেষ' : 'Reply closes the task'} hint={bn ? 'আপনি উত্তর দিলে বা কল ফেরত দিলে কাজটি শেষ ধরা হবে।' : 'When you reply or call back, the task is marked done.'} value={autoCfg?.auto_callback_done ?? true} onChange={(v) => void saveAuto({ auto_callback_done: v })} />
           <SwitchRow icon="weather-sunset-up" title={bn ? 'সকালের সারাংশ' : 'Morning summary'} hint={bn ? 'প্রতিদিন সকালে জরুরি বার্তা ও কাজের খবর WhatsApp ও Telegram-এ যাবে।' : 'Every morning, urgent messages and tasks go to WhatsApp and Telegram.'} value={autoCfg?.daily_briefing ?? true} onChange={(v) => void saveAuto({ daily_briefing: v })} />
+          {(autoCfg?.daily_briefing ?? true) ? (
+            <Pick<(typeof DIGEST_TIMES)[number]>
+              icon="clock-outline"
+              label={bn ? 'সকালের সারাংশ পাঠানোর সময়' : 'Morning summary time'}
+              options={DIGEST_TIMES}
+              labelOf={(t) => num(t, bn)}
+              value={(cfg?.notify?.digest_time ?? '08:00') as (typeof DIGEST_TIMES)[number]}
+              onChange={(t) => void saveCfg({ notify: { ...(cfg?.notify ?? {}), digest_time: t } })}
+            />
+          ) : null}
         </Section>
 
         <Section fold icon="cloud-upload-outline" title={bn ? 'ব্যাকআপ ও পুরোনো SMS' : 'Backup & old SMS'}>

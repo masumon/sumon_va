@@ -115,6 +115,7 @@ type Native = {
   isInstalled(pkg: string): boolean;
   setAlertLevels(urgent: number, important: number, normal: number, volume: number): boolean;
   testAlertLevel(level: number, volume: number): boolean;
+  playSound?(kind: 'tap' | 'type' | 'send' | 'normal' | 'success' | 'warn' | 'urgent'): boolean;
   notify(target: string, body: string, id: string): boolean;
   openNotificationAccess(): boolean;
   openDndAccess(): boolean;
@@ -277,6 +278,10 @@ export const testAlert = call('testAlert');
 export const isInstalled = (pkg: string): boolean => { try { return !!native?.isInstalled(pkg); } catch { return false; } };
 export const setAlertLevels = call('setAlertLevels');
 export const testAlertLevel = call('testAlertLevel');
+export type UiSoundKind = 'tap' | 'type' | 'send' | 'normal' | 'success' | 'warn' | 'urgent';
+export const playSound = (kind: UiSoundKind): boolean => {
+  try { return Boolean(native?.playSound?.(kind)); } catch { return false; }
+};
 export const notify = call('notify');
 export const openNotificationAccess = call('openNotificationAccess');
 export const openDndAccess = call('openDndAccess');

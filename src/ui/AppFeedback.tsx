@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { AppText as Text } from './AppText';
+import { soundNormal, success as soundSuccess, warn as soundWarn } from './haptics';
 import Animated, { Easing, FadeInUp, FadeOutUp, ZoomIn, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppIcon } from './AppIcon';
@@ -26,6 +27,9 @@ export function AppFeedbackProvider({ children }: PropsWithChildren) {
       : message;
     const durationMs = action ? 6500 : tone === 'danger' ? 4500 : 3000;
     sequence.current += 1;
+    if (tone === 'success') soundSuccess();
+    else if (tone === 'danger' || tone === 'warning') soundWarn();
+    else soundNormal();
     setSnackbar({ id: sequence.current, message: shown, tone, action, durationMs });
   }, [feedbackLanguage]);
 

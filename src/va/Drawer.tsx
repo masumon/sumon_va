@@ -163,7 +163,7 @@ export function Drawer() {
       lbl: bn ? 'নিয়ন্ত্রণ ও পরীক্ষা' : 'Control & tests',
       rows: [
         { pageId: 'brain', href: '/ai-audit', icon: 'cpu', labelBn: NOCTURNE_PAGES.brain.bn, labelEn: NOCTURNE_PAGES.brain.en },
-        { pageId: 'tests', href: '/simulate', icon: 'list', labelBn: NOCTURNE_PAGES.tests.bn, labelEn: NOCTURNE_PAGES.tests.en, badge: '500', badgeTone: 'gold' },
+        { href: '/setup', icon: 'shield', labelBn: 'অনুমতি ও সুরক্ষা', labelEn: 'Permissions' },
         { pageId: 'alerts', href: '/alerts', icon: 'bell', labelBn: NOCTURNE_PAGES.alerts.bn, labelEn: NOCTURNE_PAGES.alerts.en, badge: unreadAlerts || undefined, badgeTone: 'danger' },
         { pageId: 'settings', href: '/settings', icon: 'settings', labelBn: NOCTURNE_PAGES.settings.bn, labelEn: NOCTURNE_PAGES.settings.en },
         { href: '/more', icon: 'grid', labelBn: 'আরও সব পাতা', labelEn: 'All pages' },

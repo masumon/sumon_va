@@ -334,8 +334,9 @@ class PollService : Service() {
         enableVibration(false)
         setShowBadge(false)
       })
-      nm.createNotificationChannel(NotificationChannel(CH_NORMAL, "গুরুত্বপূর্ণ বার্তা", NotificationManager.IMPORTANCE_HIGH).apply {
-        description = "নতুন বার্তা — খুললে পুরো লেখা ও উত্তর দেওয়ার জায়গা"
+      nm.createNotificationChannel(NotificationChannel(CH_NORMAL, "গুরুত্বপূর্ণ ও সাধারণ বার্তা", NotificationManager.IMPORTANCE_HIGH).apply {
+        description = "নতুন বার্তা — পরিষ্কার নোটিফিকেশন শব্দ, খুললে পুরো লেখা ও উত্তর দেওয়ার জায়গা"
+        setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).build())
         enableVibration(false)  // vibration is done by Alert.vibrate at the strength the owner chose
         lockscreenVisibility = Notification.VISIBILITY_PRIVATE
       })

@@ -580,6 +580,35 @@ class VaBridgeModule : Module() {
     Function("setAlertLevels") { urgent: Int, important: Int, normal: Int, volume: Int -> Store.setLevels(ctx, urgent, important, normal, volume); true }
     /** Settings test buttons: feel/hear exactly this strength (level 1–3) and loudness (1–3). */
     Function("testAlertLevel") { level: Int, volume: Int -> PollService.test(ctx, level, volume); true }
+    /** Lightweight in-app UI & alert sound effects (tap, type, send, normal, success, warn, urgent). Respects silent mode except urgent. */
+    Function("playSound") { kind: String ->
+      try {
+        val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
+        val silent = am != null && am.ringerMode != android.media.AudioManager.RINGER_MODE_NORMAL
+        if (silent && kind != "urgent") {
+          false
+        } else {
+          when (kind) {
+            "tap" -> { am?.playSoundEffect(android.media.AudioManager.FX_KEY_CLICK, 0.35f); true }
+            "type" -> { am?.playSoundEffect(android.media.AudioManager.FX_KEYPRESS_STANDARD, 0.22f); true }
+            else -> {
+              val (tone, vol, ms) = when (kind) {
+                "send" -> Triple(android.media.ToneGenerator.TONE_PROP_ACK, 42, 75)
+                "success" -> Triple(android.media.ToneGenerator.TONE_PROP_BEEP2, 48, 110)
+                "warn" -> Triple(android.media.ToneGenerator.TONE_PROP_NACK, 52, 130)
+                "urgent" -> Triple(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 85, 240)
+                else -> Triple(android.media.ToneGenerator.TONE_PROP_BEEP, 40, 85) // normal / receive
+              }
+              val stream = if (kind == "urgent") android.media.AudioManager.STREAM_ALARM else android.media.AudioManager.STREAM_NOTIFICATION
+              val tg = android.media.ToneGenerator(stream, vol)
+              tg.startTone(tone, ms)
+              android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ try { tg.release() } catch (_: Exception) {} }, (ms + 120).toLong())
+              true
+            }
+          }
+        }
+      } catch (_: Exception) { false }
+    }
     /** Is this app installed on the phone? (Only the chat apps listed in the manifest's <queries> can be asked about.) */
     Function("isInstalled") { pkg: String -> try { val info = ctx.packageManager.getApplicationInfo(pkg, 0); info.enabled && (info.flags and android.content.pm.ApplicationInfo.FLAG_INSTALLED) != 0 && ctx.packageManager.getLaunchIntentForPackage(pkg) != null } catch (_: Exception) { false } }
     Function("testAlert") { PollService.showAlert(ctx, "p1", "পরীক্ষা: এভাবেই জরুরি বার্তা বাজবে", "test-" + System.currentTimeMillis()); true }
