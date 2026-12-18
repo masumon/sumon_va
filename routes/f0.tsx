@@ -12,7 +12,7 @@ import { va, errTone, type F0Result } from '../src/va/api';
 import { Page } from '../src/va/Page';
 import { useAppActive, useLoad } from '../src/va/hooks';
 import { CHANNEL, MESSAGE_STATUS } from '../src/va/labels';
-import { readMediaUri, readSharedMedia, startVoiceInput, type SharedMediaResult } from '../modules/va-bridge';
+import { readMediaUri, readSharedMedia, type SharedMediaResult } from '../modules/va-bridge';
 import { VoiceConversationModal } from '../src/va/VoiceConversation';
 import { useSQLiteContext } from 'expo-sqlite';
 import { isReachError, localAnswer } from '../src/va/localLlm/draft';
@@ -40,6 +40,23 @@ const QUICK: readonly { bn: string; en: string; cmd: string; icon: IconName }[] 
   { bn: 'কাজ সাজাও', en: 'Organize work', cmd: 'কাজ সাজাও', icon: 'checkbox-multiple-marked-outline' },
   { bn: 'WhatsApp রিপোর্ট', en: 'WhatsApp Report', cmd: 'রিপোর্ট পাঠাও', icon: 'whatsapp' },
 ];
+
+function ExpandableAnswer({ text, bn, bodyStyle, linkColor }: { text: string; bn: boolean; bodyStyle: object; linkColor: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > 220;
+  return (
+    <View style={{ gap: 4 }}>
+      <Text numberOfLines={long && !open ? 5 : undefined} style={bodyStyle}>{text}</Text>
+      {long ? (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} hitSlop={8} onPress={() => setOpen((v) => !v)} style={{ alignSelf: 'flex-start' }}>
+          <Text style={{ fontSize: 11.5, fontFamily: fonts.bold, color: linkColor }}>
+            {open ? (bn ? 'ছোট করে দেখুন ▴' : 'Show less ▴') : (bn ? 'পুরোটা পড়ুন ▾' : 'Read more ▾')}
+          </Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
 
 export default function F0Screen() {
   const { bn } = useKit();
@@ -219,7 +236,7 @@ export default function F0Screen() {
         {past.map((pp, i) => (
           <View key={i} style={{ gap: 6 }}>
             <View style={bubbleUser}><Text style={[bodyText, { color: '#FFFFFF' }]}>{pp.q}</Text></View>
-            <View style={bubbleIn}><Text style={bodyText}>{pp.a}</Text></View>
+            <View style={bubbleIn}><ExpandableAnswer text={pp.a} bn={bn} bodyStyle={bodyText} linkColor={ctx.emerald.hi} /></View>
           </View>
         ))}
         {res && asked ? (
@@ -230,7 +247,7 @@ export default function F0Screen() {
         ) : null}
         {res ? (
           <View style={[bubbleIn, { gap: 4 }]}>
-            {res.answer ? <Text style={bodyText}>{res.answer}</Text> : null}
+            {res.answer ? <ExpandableAnswer text={res.answer} bn={bn} bodyStyle={bodyText} linkColor={ctx.emerald.hi} /> : null}
             {res.items.map((it, i) => (
               <Pressable
                 key={i}
@@ -318,13 +335,10 @@ export default function F0Screen() {
           />
           <NocturneIconButton
             icon="mic"
-            accessibilityLabel={bn ? 'ভয়েস কমান্ড দিন' : 'Voice command'}
+            accessibilityLabel={bn ? 'অ্যাপের ভেতরে কথা বলুন' : 'Talk inside the app'}
             onPress={() => {
               if (busy) return;
-              void startVoiceInput(bn ? 'bn-BD' : 'en-US').then((v) => {
-                if (v.ok && v.text) { setText(v.text); setAsked(v.text); void send(v.text); }
-                else if (v.error) showSnackbar(v.error, 'info');
-              });
+              setVoiceOpen(true);
             }}
           />
           <NocturneIconButton icon="plus" accessibilityLabel={bn ? 'ভয়েস, ছবি বা ভিডিও বাছুন' : 'Pick voice, photo or video'} onPress={() => { if (!busy) void pickMedia(); }} />

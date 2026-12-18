@@ -5,11 +5,10 @@ import { useEffect } from 'react';
 import type { ComponentProps, ReactNode } from 'react';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { AppIcon } from './AppIcon';
-import { control, elevation, layout, radius, spacing, typography } from '../theme';
+import { control, fonts, layout, radius, spacing, typography } from '../theme';
 import { useAppPreferences } from '../app/AppPreferences';
 import { useNocturnePalette } from './nocturne/NocturnePrimitives';
 import { NOCTURNE_RADII } from '../theme/nocturne';
-import { fonts } from '../theme';
 
 type AppCardProps={children:ReactNode;style?:StyleProp<ViewStyle>;elevated?:boolean};
 export function AppCard({children,style,elevated=false}:AppCardProps){const{pal}=useNocturnePalette();void elevated;return <View style={[styles.card,{backgroundColor:pal.glass,borderColor:pal.glassBorder,borderRadius:NOCTURNE_RADII.card},style]}>{children}</View>}

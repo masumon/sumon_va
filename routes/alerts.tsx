@@ -5,7 +5,7 @@
  * counts that open the inbox lists, "problems right now", open-its-place on tap, clear history.
  * "Read" is a time mark kept on the phone — nothing is deleted by it.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -51,13 +51,11 @@ export default function AlertsScreen() {
   const [readUntil, setReadUntil] = useState(0);
   const [confirm, setConfirm] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const load = useCallback(() => { setItems([...alertHistory()].sort((a, b) => b.at - a.at)); }, []);
   useFocusEffect(useCallback(() => { load(); }, [load]));
   useEffect(() => {
     void db.getFirstAsync<{ value: string }>('SELECT value FROM app_preferences WHERE key = ?', READ_KEY)
       .then((r) => setReadUntil(Number(r?.value) || 0)).catch(() => undefined);
-    return () => { if (timer.current) clearTimeout(timer.current); };
   }, [db]);
 
   const markAllRead = () => {
@@ -65,11 +63,6 @@ export default function AlertsScreen() {
     setReadUntil(at);
     void db.runAsync('INSERT INTO app_preferences (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', READ_KEY, String(at)).catch(() => undefined);
     showSnackbar(bn ? 'সব অ্যালার্ট পঠিত হয়েছে' : 'All alerts marked read', 'success');
-  };
-  const showPreview = (p: Preview) => {
-    setPreview(p);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => setPreview(null), 6000);
   };
 
   // Every alert opens its place: the destination stamped on it (validated, never an arbitrary route),

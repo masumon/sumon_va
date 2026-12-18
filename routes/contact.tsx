@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FlatList, Image, KeyboardAvoidingView, Linking, Modal, Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { FlatList, Image, KeyboardAvoidingView, Linking, Modal, PermissionsAndroid, Platform, Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
@@ -42,8 +42,9 @@ import {
   playAudioBase64,
   speakBriefing,
   sendDirectSms,
-  startVoiceInput,
+  startLiveListen,
   stopAudio,
+  stopLiveListen,
 } from '../modules/va-bridge';
 import { mediaRoute } from '../src/va/onDevice';
 import { localDraft } from '../src/va/localLlm/draft';
@@ -1085,14 +1086,39 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   };
 
   const handleVoiceDictate = async () => {
-    if (listening) return;
+    if (listening) {
+      stopLiveListen();
+      return;
+    }
+    if (Platform.OS === 'android') {
+      try {
+        const has = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
+        const ok = has || (await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, {
+          title: bn ? 'মাইক্রোফোন' : 'Microphone',
+          message: bn ? 'অ্যাপের ভেতরেই কথা বলে লেখা টাইপ করার জন্য মাইক্রোফোন অনুমতি দিন।' : 'Allow microphone access to dictate directly inside the app.',
+          buttonPositive: bn ? 'ঠিক আছে' : 'OK',
+        })) === PermissionsAndroid.RESULTS.GRANTED;
+        if (!ok) {
+          showSnackbar(bn ? 'মাইক্রোফোন অনুমতি না থাকায় শোনা যায়নি।' : 'Microphone permission is required.', 'info');
+          return;
+        }
+      } catch {
+        showSnackbar(bn ? 'মাইক্রোফোন চালু করা যায়নি।' : 'Could not open microphone.', 'info');
+        return;
+      }
+    }
     setListening(true);
     try {
-      const r = await startVoiceInput('bn-BD');
+      const r = await startLiveListen(bn ? 'bn-BD' : 'en-US', 2400);
       if (r.ok && r.text) {
         setText((prev) => (prev.trim() ? `${prev.trim()} ${r.text}` : r.text!));
-      } else if (r.error) {
-        showSnackbar(r.error, 'info');
+      } else if (r.error && r.error !== 'cancelled') {
+        showSnackbar(
+          r.error === 'network'
+            ? (bn ? 'ইন্টারনেট দুর্বল, কথা লেখা যায়নি।' : 'Weak internet, could not transcribe.')
+            : (bn ? 'কথা শোনা যায়নি — আবার মাইকে চাপুন।' : 'Could not hear clearly — tap mic again.'),
+          'info',
+        );
       }
     } finally {
       setListening(false);

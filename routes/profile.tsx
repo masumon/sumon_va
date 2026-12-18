@@ -165,7 +165,7 @@ function ContactsList() {
 
 /** The owner's own saved names (assistant name, owner name, reply wording) — read-only here; edited in Rules. */
 function OwnerProfile() {
-  const { bn, pal } = useNocturnePalette();
+  const { bn } = useNocturnePalette();
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config-owner');
   const c = cfg.data?.config;
   const notSet = bn ? 'ঠিক করা হয়নি' : 'Not set';

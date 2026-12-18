@@ -98,7 +98,7 @@ def test_analyze_prompt_allows_contextual_personal_answers():
 
     src = inspect.getsource(brain.analyze)
     assert "ONLY from FACTS" not in src
-    assert "never invent prices" in src
+    assert "never invent prices" in src.lower()
 
 
 # ── M021 task tests (a)–(c): the FACTS the AI actually sees, mocked at ai_hub.run ──

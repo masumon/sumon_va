@@ -124,6 +124,7 @@ export function AppHeader() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={bn ? 'ভাষা বদলান' : 'Switch language'}
+          hitSlop={8}
           onPress={toggleLang}
           style={[
             styles.langPill,

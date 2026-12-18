@@ -65,7 +65,7 @@ export function TileGrid({ tiles, columns = 4 }: { tiles: Tile[]; columns?: 3 | 
 
 const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 5, borderRadius: 16, borderWidth: 1, height: 100 },
+  tile: { alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 6, borderRadius: 16, borderWidth: 1, minHeight: 96 },
   tileLight: { shadowColor: '#0F172A', shadowOpacity: 0.05, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   icon: { width: 44, height: 44, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   label: { fontSize: 11.5, lineHeight: 16, fontFamily: fonts.semibold, textAlign: 'center' },

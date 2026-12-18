@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, View } from 'react-native';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKit } from '../src/ui/AppKit';
 import { fonts, layout } from '../src/theme';
 import { ChipScroll, useNocturnePalette } from '../src/ui/nocturne/NocturnePrimitives';
-import { Pill, Section, ToolTile } from '../src/va/chat/ChatKit';
+import { Pill, Section } from '../src/va/chat/ChatKit';
 import { NocturneIcon } from '../src/ui/nocturne/NocturneIcons';
 import { AppIcon } from '../src/ui/AppIcon';
 import { va, type Contact, type View as InboxView } from '../src/va/api';
@@ -141,39 +141,85 @@ export default function InboxScreen() {
 
   const viewMeta = VIEWS.find((v) => v.key === view) ?? VIEWS[0]!;
   const intro = (
-    <View style={{ gap: 10, paddingBottom: 2 }}>
-      {/* শিরোনাম + কয়জন */}
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10, paddingTop: 2 }}>
+    <View style={{ gap: 8, paddingBottom: 2 }}>
+      {/* শিরোনাম + কয়জন + সংযোগ স্ট্যাটাস পিল (এক লাইনে কম্প্যাক্ট) */}
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 2 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ fontSize: 24, lineHeight: 32, fontFamily: fonts.displayBold, color: pal.textPrimary }}>{bn ? 'ইনবক্স' : 'Inbox'}</Text>
-          <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 19, fontFamily: fonts.medium, color: pal.textMuted }}>
+          <Text style={{ fontSize: 22, lineHeight: 28, fontFamily: fonts.displayBold, color: pal.textPrimary }}>{bn ? 'ইনবক্স' : 'Inbox'}</Text>
+          <Text numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 18, fontFamily: fonts.medium, color: pal.textMuted }}>
             {bn ? `${viewMeta.bn} · ${num(total, true)} জন` : `${viewMeta.en} · ${total}`}
           </Text>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={bn ? 'WhatsApp Business যুক্ত আছে — সংযোগ দেখুন' : 'WhatsApp Business connected — see connection'}
+          hitSlop={6}
+          onPress={() => router.push('/channels' as never)}
+          style={({ pressed }) => [{
+            flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, paddingHorizontal: 10,
+            borderRadius: 999, borderWidth: 1, borderColor: ctx.emerald.border, backgroundColor: ctx.emerald.soft,
+            opacity: pressed ? 0.8 : 1,
+          }]}
+        >
+          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: ctx.emerald.base }} />
+          <Text numberOfLines={1} style={{ fontSize: 11.5, lineHeight: 15, fontFamily: fonts.bold, color: dark ? ctx.emerald.hi : '#047857' }}>
+            {bn ? 'WhatsApp যুক্ত' : 'WhatsApp'}
+          </Text>
+          <AppIcon name="chevron-right" size={15} color={dark ? ctx.emerald.hi : '#047857'} />
+        </Pressable>
       </View>
-      {/* সংযোগের এক লাইন — চাপলে সংযোগের পাতা */}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={bn ? 'WhatsApp Business যুক্ত আছে — সংযোগ দেখুন' : 'WhatsApp Business connected — see connection'}
-        onPress={() => router.push('/channels' as never)}
-        style={({ pressed }) => [pressed && { opacity: 0.85 }]}
-      >
-        <Section tone="emerald" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9 }}>
-          <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: ctx.emerald.base }} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, fontFamily: fonts.bold, color: dark ? ctx.emerald.hi : '#047857' }}>{bn ? 'WhatsApp Business যুক্ত আছে' : 'WhatsApp Business connected'}</Text>
-            <Text numberOfLines={2} style={{ fontSize: 11.5, lineHeight: 17, fontFamily: fonts.medium, color: pal.textSecondary }}>{bn ? 'আপনার ব্যবসার নম্বরের বার্তা এখানে আসে। কল ও ভয়েস কল আলাদা থাকে।' : 'Messages to your business number arrive here. Calls stay separate.'}</Text>
-          </View>
-          <AppIcon name="chevron-right" size={20} color={pal.textMuted} />
-        </Section>
-      </Pressable>
-      {/* তিনটা কাজ — প্রতিটার নিচে নাম লেখা */}
-      <View style={{ flexDirection: 'row', gap: 6 }}>
-        <ToolTile icon="auto-fix" label={bn ? 'সাজিয়ে দিন' : 'Organize'} disabled={bulkBusy} accessibilityLabel={bn ? 'সহকারী সব বার্তা সাজাবে ও উত্তর লিখে রাখবে' : 'Organize all messages'} onPress={() => { if (!bulkBusy) void runBulk('auto_organize'); }} />
-        <ToolTile icon="send-check-outline" label={bn ? 'সব উত্তর পাঠান' : 'Send all'} disabled={bulkBusy} accessibilityLabel={bn ? 'তৈরি থাকা সব উত্তর একসঙ্গে পাঠান' : 'Send all ready replies'} onPress={() => { if (!bulkBusy) void runBulk('approve_all_drafts'); }} />
-        <ToolTile icon={selectMode ? 'close' : 'checkbox-multiple-marked-outline'} label={selectMode ? (bn ? 'বাছাই বন্ধ' : 'Stop') : (bn ? 'বেছে নিন' : 'Select')} active={selectMode} accessibilityLabel={selectMode ? (bn ? 'বাছাই শেষ করুন' : 'Stop selecting') : (bn ? 'কয়েকজনকে বেছে একসঙ্গে কাজ করুন' : 'Select several')} onPress={() => { setSelectMode((v) => !v); setSelectedIds([]); }} />
-        <ToolTile icon="forum-outline" label={bn ? 'সব কথোপকথন' : 'All chats'} accessibilityLabel={bn ? 'সব কথোপকথন ও কল দেখুন' : 'See all conversations and calls'} onPress={() => router.push('/communication' as never)} />
-      </View>
+
+      {/* কম্প্যাক্ট হরাইজন্টাল কুইক অ্যাকশন টুলবার (সব ৪টি কাজ অক্ষত, স্ক্রিনে চ্যাট তালিকাকে অগ্রাধিকার) */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 2 }}>
+        {([
+          {
+            key: 'org', icon: 'auto-fix' as const, label: bn ? 'সাজিয়ে দিন' : 'Organize',
+            a11y: bn ? 'সহকারী সব বার্তা সাজাবে ও উত্তর লিখে রাখবে' : 'Organize all messages',
+            disabled: bulkBusy, active: false,
+            onPress: () => { if (!bulkBusy) void runBulk('auto_organize'); },
+          },
+          {
+            key: 'send', icon: 'send-check-outline' as const, label: bn ? 'সব উত্তর পাঠান' : 'Send all',
+            a11y: bn ? 'তৈরি থাকা সব উত্তর একসঙ্গে পাঠান' : 'Send all ready replies',
+            disabled: bulkBusy, active: false,
+            onPress: () => { if (!bulkBusy) void runBulk('approve_all_drafts'); },
+          },
+          {
+            key: 'sel', icon: selectMode ? ('close' as const) : ('checkbox-multiple-marked-outline' as const),
+            label: selectMode ? (bn ? 'বাছাই বন্ধ' : 'Stop') : (bn ? 'বেছে নিন' : 'Select'),
+            a11y: selectMode ? (bn ? 'বাছাই শেষ করুন' : 'Stop selecting') : (bn ? 'কয়েকজনকে বেছে একসঙ্গে কাজ করুন' : 'Select several'),
+            disabled: false, active: selectMode,
+            onPress: () => { setSelectMode((v) => !v); setSelectedIds([]); },
+          },
+          {
+            key: 'all', icon: 'forum-outline' as const, label: bn ? 'সব কথোপকথন' : 'All chats',
+            a11y: bn ? 'সব কথোপকথন ও কল দেখুন' : 'See all conversations and calls',
+            disabled: false, active: false,
+            onPress: () => router.push('/communication' as never),
+          },
+        ]).map((act) => (
+          <Pressable
+            key={act.key}
+            accessibilityRole="button"
+            accessibilityLabel={act.a11y}
+            accessibilityState={{ selected: act.active, disabled: act.disabled }}
+            disabled={act.disabled}
+            onPress={act.onPress}
+            style={({ pressed }) => [{
+              flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 12,
+              borderRadius: 12, borderWidth: 1,
+              borderColor: act.active ? ctx.emerald.border : pal.glassBorder,
+              backgroundColor: act.active ? ctx.emerald.soft : pal.glass,
+              opacity: act.disabled ? 0.45 : pressed ? 0.78 : 1,
+            }]}
+          >
+            <AppIcon name={act.icon} size={17} color={act.active ? (dark ? ctx.emerald.hi : '#047857') : (dark ? ctx.emerald.hi : '#059669')} />
+            <Text numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 17, fontFamily: fonts.bold, color: act.active ? (dark ? ctx.emerald.hi : '#047857') : pal.textPrimary }}>
+              {act.label}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
       {selectMode ? (
         <Section style={{ gap: 8, paddingVertical: 10 }}>
           <Text style={{ fontSize: 12.5, lineHeight: 18, fontFamily: fonts.semibold, color: pal.textSecondary }}>

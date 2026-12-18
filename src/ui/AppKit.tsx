@@ -23,11 +23,10 @@ import { AppIcon, type IconName } from './AppIcon';
 import { tapLight, tapSelect } from './haptics';
 import { useAppPreferences } from '../app/AppPreferences';
 import { common } from '../i18n/common';
-import { border, control, icon, layout, radius, spacing, typography, type AccentRole, type ThemeAccents, type ThemeColors } from '../theme';
+import { border, fonts, icon, layout, radius, spacing, type AccentRole, type ThemeAccents, type ThemeColors } from '../theme';
 import type { DesignTokens } from '../theme/designs';
 import { GlassCard, useNocturnePalette } from './nocturne/NocturnePrimitives';
 import { NOCTURNE_RADII } from '../theme/nocturne';
-import { fonts } from '../theme';
 
 /**
  * Theme, shared styles and shared copy — memoised once per screen.
@@ -617,7 +616,7 @@ export function MoreBox({
   defaultOpen?: boolean;
   children: ReactNode;
 }) {
-  const { bn, colors } = useKit();
+  const { bn } = useKit();
   const { pal, ctx } = useNocturnePalette();
   const [open, setOpen] = useState(defaultOpen);
   const label = title || (bn ? 'আরও বিস্তারিত দেখুন' : 'Show more details');

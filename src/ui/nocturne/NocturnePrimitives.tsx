@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
@@ -221,6 +221,7 @@ export function NocturneButton({
       accessibilityRole="button"
       accessibilityLabel={label}
       disabled={disabled}
+      hitSlop={size === 'sm' ? 6 : undefined}
       onPress={() => { tapSelect(); onPress(); }}
       style={({ pressed }) => [disabled && { opacity: 0.45 }, pressed && !disabled && { transform: [{ scale: 0.97 }] }, style]}
     >
@@ -396,7 +397,7 @@ export function PulseRail({ nodes }: { nodes: PulseRailNode[] }) {
               </View>
             ) : null}
           </LinearGradient>
-          <Text style={[styles.pulseLbl, { color: pal.textSecondary }]} numberOfLines={1} maxFontSizeMultiplier={1.1}>
+          <Text style={[styles.pulseLbl, { color: pal.textSecondary }]} numberOfLines={2} maxFontSizeMultiplier={1.15}>
             {n.label}
           </Text>
         </Pressable>
@@ -614,8 +615,10 @@ export function HeadsUpCard({
   priorityBadge?: string;
   read?: boolean;
 }) {
-  const { dark, pal, ctx } = useNocturnePalette();
+  const { bn, dark, pal, ctx } = useNocturnePalette();
+  const [expanded, setExpanded] = useState(false);
   const tok = ctx[tone];
+  const isLong = body.length > 130;
   return (
     <LinearGradient
       colors={dark ? ['rgba(17, 27, 41, 0.94)', 'rgba(8, 15, 26, 0.97)'] : ['rgba(255,255,255,0.96)', 'rgba(244,249,252,0.94)']}
@@ -624,7 +627,7 @@ export function HeadsUpCard({
         {
           borderColor: tok.border,
           borderLeftColor: tok.base,
-          opacity: read ? 0.75 : 1,
+          opacity: read ? 0.78 : 1,
         },
       ]}
     >
@@ -633,25 +636,38 @@ export function HeadsUpCard({
           <Text style={{ color: tok.hi, fontFamily: fonts.bold }}>● </Text>
           {metaLeft}
         </Text>
-        {metaRight ? <Text style={[styles.andNotifMetaText, { color: pal.textMuted }]}>{metaRight}</Text> : null}
+        {metaRight ? <Text style={[styles.andNotifTime, { color: pal.textMuted }]}>{metaRight}</Text> : null}
       </View>
       <Text style={[styles.andNotifTitle, { color: pal.textPrimary }]}>{title}</Text>
-      <Text style={[styles.andNotifBody, { color: pal.textSecondary }]}>{body}</Text>
+      <Text numberOfLines={expanded ? undefined : 3} style={[styles.andNotifBody, { color: pal.textSecondary }]}>{body}</Text>
+      {isLong ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          hitSlop={8}
+          onPress={() => setExpanded((v) => !v)}
+          style={{ alignSelf: 'flex-start', paddingVertical: 2 }}
+        >
+          <Text style={[styles.andNotifActText, { color: tok.hi }]}>
+            {expanded ? (bn ? 'ছোট করে দেখুন ▴' : 'Show less ▴') : (bn ? 'পুরোটা পড়ুন ▾' : 'Read more ▾')}
+          </Text>
+        </Pressable>
+      ) : null}
       <View style={[styles.andNotifActs, { borderTopColor: 'rgba(148, 163, 184, 0.14)' }]}>
-        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
           {actionLabel && onAction ? (
-            <Pressable accessibilityRole="button" onPress={() => { tapSelect(); onAction(); }} style={styles.andNotifActBtn}>
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { tapSelect(); onAction(); }} style={styles.andNotifActBtn}>
               <Text style={[styles.andNotifActText, { color: tok.hi }]}>{actionLabel}</Text>
             </Pressable>
           ) : null}
           {secondLabel && onSecond ? (
-            <Pressable accessibilityRole="button" onPress={() => { tapSelect(); onSecond(); }} style={styles.andNotifActBtn}>
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={() => { tapSelect(); onSecond(); }} style={styles.andNotifActBtn}>
               <Text style={[styles.andNotifActText, { color: pal.textMuted }]}>{secondLabel}</Text>
             </Pressable>
           ) : null}
         </View>
         {isPrivate ? (
-          <ContextBadge tone="ocean" label="VISIBILITY_PRIVATE" />
+          <ContextBadge tone="ocean" label={bn ? 'গোপন (তালা-পর্দায় লুকানো)' : 'Private'} />
         ) : priorityBadge ? (
           <ContextBadge tone="muted" label={priorityBadge} />
         ) : null}
@@ -792,7 +808,7 @@ const styles = StyleSheet.create({
   slimProg: { width: 96, height: 4, borderRadius: 99, backgroundColor: 'rgba(148, 163, 184, 0.24)', overflow: 'hidden' },
   glowDivider: { height: 1.5, width: '46%', alignSelf: 'center', marginVertical: 10 },
   pulseRail: { gap: 10, paddingVertical: 4, paddingHorizontal: 2 },
-  pulseNode: { alignItems: 'center', gap: 5, width: 58 },
+  pulseNode: { alignItems: 'center', gap: 5, minWidth: 62, maxWidth: 70 },
   pulseRing: { width: 50, height: 50, borderRadius: 17, padding: 2, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   pulseIn: { width: '100%', height: '100%', borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
   pulsePip: {
@@ -808,7 +824,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  pulseLbl: { fontSize: 10.5, lineHeight: 14, fontFamily: fonts.bold, maxWidth: 58 },
+  pulseLbl: { fontSize: 11, lineHeight: 15, fontFamily: fonts.bold, textAlign: 'center' },
   tabsWrap: { borderBottomWidth: 1, marginBottom: 10 },
   tabBtn: { paddingVertical: 8, paddingHorizontal: 11, minHeight: 38, borderBottomWidth: 2, borderBottomColor: 'transparent', justifyContent: 'center' },
   tabText: { fontSize: 12, lineHeight: 16, fontFamily: fonts.bold },
@@ -821,14 +837,15 @@ const styles = StyleSheet.create({
   swipeWrap: { position: 'relative', borderRadius: 18, overflow: 'hidden', backgroundColor: 'rgba(16, 185, 129, 0.18)', borderWidth: 1 },
   swipeBg: { ...StyleSheet.absoluteFill, justifyContent: 'center', paddingLeft: 16 },
   swipeBgText: { fontSize: 12, fontFamily: fonts.bold, color: '#34D399' },
-  andNotif: { borderRadius: 18, paddingVertical: 11, paddingHorizontal: 12, borderWidth: 1, borderLeftWidth: 3.5, gap: 5 },
+  andNotif: { borderRadius: 16, paddingVertical: 12, paddingHorizontal: 13, borderWidth: 1, borderLeftWidth: 3.5, gap: 6 },
   andNotifMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  andNotifMetaText: { fontSize: 10.5, lineHeight: 14, fontFamily: fonts.semibold, flexShrink: 1 },
-  andNotifTitle: { fontSize: 13.8, lineHeight: 18, fontFamily: fonts.displayBold },
-  andNotifBody: { fontSize: 12, lineHeight: 18, fontFamily: fonts.medium },
+  andNotifMetaText: { fontSize: 11, lineHeight: 15, fontFamily: fonts.semibold, flexShrink: 1 },
+  andNotifTime: { fontSize: 11, lineHeight: 15, fontFamily: fonts.medium, flexShrink: 0 },
+  andNotifTitle: { fontSize: 14, lineHeight: 20, fontFamily: fonts.displayBold },
+  andNotifBody: { fontSize: 12.5, lineHeight: 19.5, fontFamily: fonts.medium },
   andNotifActs: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6, paddingTop: 6, borderTopWidth: 1, marginTop: 2 },
-  andNotifActBtn: { paddingVertical: 4, paddingHorizontal: 6, minHeight: 28, justifyContent: 'center' },
-  andNotifActText: { fontSize: 11.5, fontFamily: fonts.bold },
+  andNotifActBtn: { paddingVertical: 5, paddingHorizontal: 6, minHeight: 32, justifyContent: 'center' },
+  andNotifActText: { fontSize: 12, fontFamily: fonts.bold },
   sheetBackdrop: { flex: 1, backgroundColor: 'rgba(4, 8, 16, 0.64)', justifyContent: 'flex-end' },
   sheetBox: { width: '100%', maxHeight: '88%', borderTopLeftRadius: 24, borderTopRightRadius: 24, borderTopWidth: 1, paddingTop: 10, paddingHorizontal: 16 },
   sheetHandle: { width: 44, height: 4, borderRadius: 99, backgroundColor: 'rgba(148, 163, 184, 0.45)', alignSelf: 'center', marginBottom: 12 },

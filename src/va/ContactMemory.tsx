@@ -33,7 +33,7 @@ const STATUS: Record<Fact['status'], { bn: string; en: string } | null> = {
 
 /** A compact card that starts closed: the header is one 48 dp button. */
 function Fold({ title, count, hint, children }: { title: string; count?: number; hint?: string; children: ReactNode }) {
-  const { colors, bn, pal } = useKit();
+  const { colors, bn } = useKit();
   const [open, setOpen] = useState(false);
   return (
     <Card>
@@ -51,7 +51,7 @@ function Fold({ title, count, hint, children }: { title: string; count?: number;
 }
 
 function Muted({ children }: { children: ReactNode }) {
-  const { colors, pal } = useKit();
+  const { colors } = useKit();
   return <Text style={{ ...typography.caption, color: colors.textMuted }}>{children}</Text>;
 }
 
@@ -117,7 +117,7 @@ function SamePerson({ contactId }: { contactId: string }) {
 
 /** "Remembered facts" — what the assistant keeps about this person; the owner can add, correct, delete. */
 function Facts({ contactId }: { contactId: string }) {
-  const { bn, colors, pal } = useKit();
+  const { bn, pal } = useKit();
   const { showSnackbar } = useAppFeedback();
   const facts = useLoad(() => va.facts(contactId), `facts:${contactId}`);
   const [adding, setAdding] = useState('');

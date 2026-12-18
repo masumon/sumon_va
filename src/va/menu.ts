@@ -1,5 +1,5 @@
 import type { IconName } from '../ui/AppKit';
-import { MODULES, allModules } from './modules';
+import { allModules } from './modules';
 
 /**
  * The ONE list of everything in the app. The bottom bar, the side drawer and the "More" page all read it,
@@ -12,26 +12,6 @@ import { MODULES, allModules } from './modules';
 export type MenuItem = { href: string; icon: IconName; bn: string; en: string; hintBn: string; hintEn: string };
 /** folded: shown closed on the "More" page (one tap opens it) — fewer buttons for a busy day, nothing removed. */
 export type MenuSection = { key: string; bn: string; en: string; items: MenuItem[]; folded?: boolean };
-
-const moduleItems = (): MenuItem[] =>
-  allModules().map((m) => ({ href: `/m/${m.key}`, icon: m.icon, bn: m.bn, en: m.en, hintBn: m.hintBn, hintEn: m.hintEn }));
-
-const hubItem: MenuItem = {
-  href: '/communication', icon: 'forum-outline', bn: 'যোগাযোগ কেন্দ্র', en: 'Communication Hub',
-  hintBn: 'সব মাধ্যম এক জায়গায়', hintEn: 'Every way in one place',
-};
-const channelsItem: MenuItem = {
-  href: '/channels', icon: 'apps', bn: 'মাধ্যম ও অ্যাপ', en: 'Ways & apps',
-  hintBn: 'সংযোগ চালু বা বন্ধ করুন', hintEn: 'Turn connections on or off',
-};
-
-/** The মাধ্যম ও অ্যাপ group: its items are read live, so an app the owner adds himself appears here too. */
-const modulesSection: MenuSection = {
-  key: 'modules', bn: 'বার্তা আসার মাধ্যম', en: 'Ways messages arrive',
-  get items() {
-    return [hubItem, channelsItem, ...moduleItems()];
-  },
-};
 
 export const MENU: MenuSection[] = [
   {

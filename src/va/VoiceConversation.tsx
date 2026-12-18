@@ -11,11 +11,11 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { isReachError, localAnswer } from './localLlm/draft';
 import { readPref, writePref } from './localPrefs';
 import {
-  cleanSpokenText, consumeVoiceAutoListen, createVoiceAutoListenGuard, onlyFiller, PREF_TALK_VOICE, voiceLabel, voiceListenHint, voiceListenPill,
+  cleanSpokenText, consumeVoiceAutoListen, createVoiceAutoListenGuard, onlyFiller, PREF_TALK_VOICE, voiceLabel, voiceListenHint,
   voicePanelState, type AssistantVoice,
 } from './voiceSession';
 import {
-  cancelLiveListen, onAudioState, onVoiceLive, playAudioBase64, setSpeechVoice, speakBriefing, startLiveListen, startVoiceInput, stopAudio, stopLiveListen,
+  cancelLiveListen, onAudioState, onVoiceLive, playAudioBase64, setSpeechVoice, speakBriefing, startLiveListen, stopAudio, stopLiveListen,
 } from '../../modules/va-bridge';
 
 // The server's Bangladeshi voice must never keep him waiting: at most this long, and after a failure the phone's own
@@ -56,7 +56,7 @@ function spokenOf(text: string): string {
 }
 
 export function VoiceConversationModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { language, reduceMotion, design } = useAppPreferences();
+  const { language, reduceMotion } = useAppPreferences();
   const bn = language === 'bn';
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
@@ -178,7 +178,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     if (!ok) { afterSpeaking(); return; }
     if (speakTimer.current) clearTimeout(speakTimer.current);
     speakTimer.current = setTimeout(() => { if (alive.current && stateRef.current === 'speaking') afterSpeaking(); }, Math.min(30000, Math.max(2200, text.length * 85)));
-  }, [afterSpeaking, bn, speaker, voice]);
+  }, [afterSpeaking, speaker, voice]);
 
   const ask = useCallback(async (raw: string) => {
     const text = raw.trim();
@@ -285,20 +285,32 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     setStep('');
     const live = await canListenLive();
     if (!alive.current) return;
+    if (!live) {
+      // Never launch the external Google Speech pop-up — stay inside SUMONIX AI and guide the owner cleanly.
+      liveMode.current = null;
+      talkOn.current = false;
+      setState('idle');
+      setNote(bn
+        ? 'অ্যাপের ভেতরে কথা বলার জন্য মাইক্রোফোন অনুমতি দিন, তারপর আবার মাইকে চাপুন — অথবা নিচে “লিখুন” চাপুন।'
+        : 'Allow microphone permission to talk inside SUMONIX AI, then tap the mic again — or tap Type below.');
+      return;
+    }
     const began = Date.now();
-    let v = live ? await startLiveListen(bn ? 'bn-BD' : 'en-US', 2600) : await startVoiceInput(bn ? 'bn-BD' : 'en-US');
+    let v = await startLiveListen(bn ? 'bn-BD' : 'en-US', 2600);
     if (!alive.current) return;
     // Right after the permission pop-up (or a busy speech service) the first start can fail at once: try once more.
-    if (live && !v.ok && !v.text && Date.now() - began < 1500 && v.error !== 'cancelled' && v.error !== 'no_permission' && v.error !== 'no_service') {
+    if (!v.ok && !v.text && Date.now() - began < 1500 && v.error !== 'cancelled' && v.error !== 'no_permission' && v.error !== 'no_service') {
       await new Promise((r) => setTimeout(r, 500));
       if (!alive.current) return;
       v = await startLiveListen(bn ? 'bn-BD' : 'en-US', 2600);
       if (!alive.current) return;
     }
-    if (live && !v.ok && (v.error === 'no_service' || v.error === 'no_permission')) {
-      liveMode.current = false; // this phone cannot listen inside the app: use the pop-up from now on
+    if (!v.ok && (v.error === 'no_service' || v.error === 'no_permission')) {
+      talkOn.current = false;
       setState('idle');
-      void listenRef.current();
+      setNote(v.error === 'no_permission'
+        ? (bn ? 'মাইক্রোফোন অনুমতি বন্ধ আছে — অ্যাপের অনুমতি থেকে চালু করে আবার চেষ্টা করুন।' : 'Microphone permission is off — enable it in settings and try again.')
+        : (bn ? 'ফোনের ইন-অ্যাপ স্পিচ সার্ভিস এখন সাড়া দিচ্ছে না। একটু পরে আবার চেষ্টা করুন বা “লিখুন” ব্যবহার করুন।' : 'In-app speech service is unavailable right now. Please retry or use Type.'));
       return;
     }
     setLiveText('');

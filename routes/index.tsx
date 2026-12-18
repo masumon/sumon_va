@@ -145,6 +145,73 @@ function HomeBusiness() {
   );
 }
 
+/** Isolated 30s clock for "last updated" age so the whole HomeScreen never re-renders on every tick. */
+function FreshnessNote({ updatedAt, fails, bn, n }: { updatedAt: number | null; fails: number; bn: boolean; n: (v: number) => string }) {
+  const { pal, ctx } = useNocturnePalette();
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+  const age = snapshotAgeLabel(updatedAt, nowMs, bn, n);
+  const stale = fails > 0 || stalenessLevel(updatedAt, nowMs) === 'old';
+  return (
+    <Text accessibilityLiveRegion="polite" style={[s.meta, { color: stale ? ctx.gold.hi : pal.textMuted }]}>
+      {fails > 0
+        ? (bn ? `⚠ সহকারীর সাথে যোগাযোগ হচ্ছে না — শেষ হালনাগাদ ${age}` : `⚠ Cannot reach the assistant — last updated ${age}`)
+        : (bn ? `শেষ হালনাগাদ: ${age}` : `Last updated: ${age}`)}
+    </Text>
+  );
+}
+
+/** One expandable row in the dashboard "ভাই, কে কী জানালেন" feed (clear hierarchy, never hides long messages). */
+function DashboardFeedRow({ contact, first, bn, onOpen }: { contact: Contact; first: boolean; bn: boolean; onOpen: (c: Contact) => void }) {
+  const { pal, ctx } = useNocturnePalette();
+  const [expanded, setExpanded] = useState(false);
+  const who = displayName(contact);
+  const msgText = (contact.need || contact.summary || contact.preview || '').trim();
+  const fullText = bn
+    ? (msgText ? `ভাই, ${who} জানিয়েছেন: ${msgText}` : `ভাই, ${who} নতুন বার্তা পাঠিয়েছেন — খুলে দেখুন।`)
+    : `${who}: ${msgText || 'Sent a new message — tap to open.'}`;
+  const isLong = fullText.length > 105;
+  const isFam = contact.is_family || contact.category === 'family';
+  const isUrg = (contact.priority ?? 5) <= 2;
+  const badgeTone = isUrg ? 'danger' : isFam ? 'ocean' : 'gold';
+  const badgeLabel = isUrg ? (bn ? 'জরুরি' : 'Urgent') : isFam ? (bn ? 'পরিবার' : 'Family') : (bn ? 'অপেক্ষমাণ' : 'Waiting');
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => onOpen(contact)}
+      style={({ pressed }) => [
+        { gap: 5, paddingTop: first ? 2 : 10, borderTopWidth: first ? 0 : 1, borderTopColor: pal.glassBorder },
+        pressed && { opacity: 0.78 },
+      ]}
+    >
+      <View style={s.secRow}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, flex: 1, minWidth: 0 }}>
+          <ContextBadge tone={badgeTone} label={badgeLabel} />
+          <Text numberOfLines={1} style={[s.feedTitle, { color: pal.textPrimary, flex: 1 }]}>{who}</Text>
+        </View>
+        {contact.ago ? <Text style={[s.meta, { color: pal.textMuted, flexShrink: 0 }]}>{contact.ago}</Text> : null}
+      </View>
+      <Text numberOfLines={expanded ? undefined : 2} style={[s.feedBody, { color: pal.textSecondary }]}>{fullText}</Text>
+      {isLong ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ expanded }}
+          hitSlop={8}
+          onPress={() => setExpanded((v) => !v)}
+          style={{ alignSelf: 'flex-start', paddingVertical: 2 }}
+        >
+          <Text style={[s.link, { color: ctx.emerald.hi }]}>
+            {expanded ? (bn ? 'ছোট করে দেখুন ▴' : 'Show less ▴') : (bn ? 'পুরোটা পড়ুন ▾' : 'Read more ▾')}
+          </Text>
+        </Pressable>
+      ) : null}
+    </Pressable>
+  );
+}
+
 export default function HomeScreen() {
   const { bn, pal, ctx } = useNocturnePalette();
   const language = bn ? 'bn' : 'en';
@@ -153,11 +220,7 @@ export default function HomeScreen() {
   const [statusOpen, setStatusOpen] = useState(false);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNowMs(Date.now()), 30000);
-    return () => clearInterval(t);
-  }, []);
+  const [mountMs] = useState(() => Date.now());
   const overview = useLoad(() => va.overview(), 'overview', 30000);
   const family = useLoad(() => va.contacts('family'), 'family', 60000);
   const urgent = useLoad(() => va.contacts('urgent'), 'urgent', 60000);
@@ -193,8 +256,6 @@ export default function HomeScreen() {
     : (typeof aiHub.data?.working === 'number' ? aiHub.data.working : (aiStatus?.working ?? null));
   const aiLimitCount = hubConns ? hubConns.filter((x) => x.enabled && x.status === 'limit').length : 0;
   const waWatched = bridge.notificationAccess && bridge.packages.some((p) => p.includes('whatsapp'));
-  const overviewAge = snapshotAgeLabel(overview.updatedAt, nowMs, bn, n);
-  const overviewStale = overview.fails > 0 || stalenessLevel(overview.updatedAt, nowMs) === 'old';
   const lastKnown = !o ? overview.countsSnapshot : null;
   const decisions = decisionList(family.data?.items ?? [], urgent.data?.items ?? [], drafts.data?.items ?? []);
 
@@ -205,7 +266,6 @@ export default function HomeScreen() {
   // Context split from real contact counts (no invented percentages).
   const famN = family.data?.total ?? 0;
   const bizN = business.data?.total ?? 0;
-  const urgN = urgent.data?.total ?? 0;
   const allN = everyone.data?.total ?? 0;
   const spamN = spamHome.data?.total ?? 0;
   const personalN = Math.max(0, allN - famN - bizN - spamN);
@@ -329,11 +389,7 @@ export default function HomeScreen() {
             <Text style={[s.hello, { color: pal.textPrimary }]}>{greeting(bn)}</Text>
             <Text style={[s.body, { color: pal.textSecondary }]}>{summary}</Text>
             {o && (overview.updatedAt || overview.fails > 0) ? (
-              <Text accessibilityLiveRegion="polite" style={[s.meta, { color: overviewStale ? ctx.gold.hi : pal.textMuted }]}>
-                {overview.fails > 0
-                  ? (bn ? `⚠ সহকারীর সাথে যোগাযোগ হচ্ছে না — শেষ হালনাগাদ ${overviewAge}` : `⚠ Cannot reach the assistant — last updated ${overviewAge}`)
-                  : (bn ? `শেষ হালনাগাদ: ${overviewAge}` : `Last updated: ${overviewAge}`)}
-              </Text>
+              <FreshnessNote updatedAt={overview.updatedAt} fails={overview.fails} bn={bn} n={n} />
             ) : null}
           </View>
           <SvgCircleRing pct={handledPct} color="#34D399" size={68} />
@@ -348,51 +404,22 @@ export default function HomeScreen() {
         <GlassCard tone="gold" onPress={() => go('/health')}>
           <Text style={[s.body, { color: pal.textSecondary }]}>
             {bn
-              ? `নতুন হিসাব এখনো আসেনি। ${snapshotAgeLabel(lastKnown.savedAt, nowMs, bn, n)} হিসাব ছিল: জরুরি ${n(lastKnown.counts.urgent + lastKnown.counts.held)} · উত্তর বাকি ${n(lastKnown.counts.waiting)} · খসড়া ${n(lastKnown.counts.drafts)} · বাকি কাজ ${n(lastKnown.counts.tasks_open)}। এখন বদলে যেতে পারে।`
-              : `No fresh counts yet. ${snapshotAgeLabel(lastKnown.savedAt, nowMs, bn, n)}: urgent ${lastKnown.counts.urgent + lastKnown.counts.held}, waiting ${lastKnown.counts.waiting}, drafts ${lastKnown.counts.drafts}, tasks ${lastKnown.counts.tasks_open}.`}
+              ? `নতুন হিসাব এখনো আসেনি। ${snapshotAgeLabel(lastKnown.savedAt, mountMs, bn, n)} হিসাব ছিল: জরুরি ${n(lastKnown.counts.urgent + lastKnown.counts.held)} · উত্তর বাকি ${n(lastKnown.counts.waiting)} · খসড়া ${n(lastKnown.counts.drafts)} · বাকি কাজ ${n(lastKnown.counts.tasks_open)}। এখন বদলে যেতে পারে।`
+              : `No fresh counts yet. ${snapshotAgeLabel(lastKnown.savedAt, mountMs, bn, n)}: urgent ${lastKnown.counts.urgent + lastKnown.counts.held}, waiting ${lastKnown.counts.waiting}, drafts ${lastKnown.counts.drafts}, tasks ${lastKnown.counts.tasks_open}.`}
           </Text>
         </GlassCard>
       ) : null}
 
       {/* Direct readable dashboard feed: "ভাই, কে কী জানালেন" */}
       {decisions.length > 0 ? (
-        <GlassCard style={{ gap: 8 }}>
+        <GlassCard style={{ gap: 9 }}>
           <SectionTitle
             title={bn ? 'ভাই, কে কী জানালেন' : 'Latest messages for you'}
             right={<NocturneButton size="sm" variant="secondary" label={bn ? 'সব দেখুন' : 'See all'} onPress={() => go('/inbox')} />}
           />
-          {decisions.slice(0, 4).map((x, idx) => {
-            const who = displayName(x);
-            const msgText = (x.need || x.summary || x.preview || '').trim();
-            const isFam = x.is_family || x.category === 'family';
-            const isUrg = (x.priority ?? 5) <= 2;
-            const badgeTone = isUrg ? 'danger' : isFam ? 'ocean' : 'gold';
-            const badgeLabel = isUrg ? (bn ? 'জরুরি' : 'Urgent') : isFam ? (bn ? 'পরিবার' : 'Family') : (bn ? 'অপেক্ষমাণ' : 'Waiting');
-            return (
-              <Pressable
-                key={`brief-${x.id}`}
-                accessibilityRole="button"
-                onPress={() => openContact(x)}
-                style={({ pressed }) => [
-                  { gap: 4, paddingTop: idx > 0 ? 9 : 2, borderTopWidth: idx > 0 ? 1 : 0, borderTopColor: pal.glassBorder },
-                  pressed && { opacity: 0.75 },
-                ]}
-              >
-                <View style={s.secRow}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, minWidth: 0 }}>
-                    <ContextBadge tone={badgeTone} label={badgeLabel} />
-                    <Text numberOfLines={1} style={[s.stateLabel, { color: pal.textPrimary, flex: 1 }]}>{who}</Text>
-                  </View>
-                  {x.ago ? <Text style={[s.meta, { color: pal.textMuted }]}>{x.ago}</Text> : null}
-                </View>
-                <Text numberOfLines={3} style={[s.body, { color: pal.textSecondary }]}>
-                  {bn
-                    ? `ভাই, ${who} জানিয়েছেন: ${msgText || 'নতুন বার্তা পাঠিয়েছেন — খুলে দেখুন।'}`
-                    : `${who}: ${msgText || 'Sent a new message — tap to open.'}`}
-                </Text>
-              </Pressable>
-            );
-          })}
+          {decisions.slice(0, 4).map((x, idx) => (
+            <DashboardFeedRow key={`brief-${x.id}`} contact={x} first={idx === 0} bn={bn} onOpen={openContact} />
+          ))}
         </GlassCard>
       ) : null}
 
@@ -744,6 +771,8 @@ const s = StyleSheet.create({
   stateIc: { width: 34, height: 34, borderRadius: 11, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   stateLabel: { fontSize: 13, lineHeight: 18, fontFamily: fonts.bold },
   stateValue: { fontSize: 11.5, lineHeight: 16, fontFamily: fonts.medium },
+  feedTitle: { fontSize: 13.8, lineHeight: 19, fontFamily: fonts.displayBold },
+  feedBody: { fontSize: 12.6, lineHeight: 19.5, fontFamily: fonts.medium },
   tileGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tile: { flexBasis: '47%', flexGrow: 1, borderRadius: 14, borderWidth: 1, padding: 10 },
   tileVal: { fontSize: 20, lineHeight: 25, fontFamily: fonts.bold },

@@ -1,5 +1,5 @@
 import { memo, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText as Text } from '../ui/AppText';
 import { useAppFeedback } from '../ui/AppFeedback';
 import { useAppPreferences } from '../app/AppPreferences';
@@ -27,6 +27,7 @@ export const DecisionCard = memo(function DecisionCard({ contact, onOpen, onChan
   const { showSnackbar } = useAppFeedback();
   const refreshAll = useShell((st) => st.refresh);
   const [busy, setBusy] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const name = displayName(contact);
   const urgent = contact.priority === 1;
   const tone = urgent ? 'danger' : contact.is_family ? 'ocean' : 'gold';
@@ -39,8 +40,8 @@ export const DecisionCard = memo(function DecisionCard({ contact, onOpen, onChan
   const need = localizeMediaText(contact.need || contact.summary || contact.purpose || contact.preview, bn).replace(/\n+/g, ' · ')
     || (bn ? 'নতুন কিছু এসেছে — খুলে দেখুন' : 'Something new — open to see');
   const draft = contact.draft_id && contact.draft_body ? fillOwner(contact.draft_body, null, { bn }) : '';
-  const draftCut = (contact.draft_body?.length ?? 0) >= 160;
-  const prio = urgent ? 'P1' : contact.is_family ? (bn ? 'পরিবার' : 'Family') : (bn ? 'অনুমোদন' : 'Approval');
+  const draftLong = draft.length > 110;
+  const prio = urgent ? (bn ? 'জরুরি' : 'Urgent') : contact.is_family ? (bn ? 'পরিবার' : 'Family') : (bn ? 'অনুমোদন' : 'Approval');
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     if (busy) return;
@@ -68,9 +69,22 @@ export const DecisionCard = memo(function DecisionCard({ contact, onOpen, onChan
       </View>
       {draft ? (
         <View style={[s.draft, { borderLeftColor: '#34D399' }]}>
-          <Text style={s.draftLabel}>{bn ? 'সহকারী লিখে রেখেছে:' : 'Ready reply:'}</Text>
-          <Text numberOfLines={4} style={[s.draftText, { color: pal.textSecondary }]}>{draftCut ? `${draft.trimEnd()}…` : draft}</Text>
-          {draftCut ? <Text style={[s.draftMore, { color: pal.textMuted }]}>{bn ? 'পুরোটা দেখতে “বদলান” চাপুন' : 'Tap Edit to see all of it'}</Text> : null}
+          <View style={s.metaRow}>
+            <Text style={s.draftLabel}>{bn ? 'সহকারী লিখে রেখেছে' : 'Ready reply'}</Text>
+            {draftLong ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded }}
+                hitSlop={8}
+                onPress={() => setExpanded((v) => !v)}
+              >
+                <Text style={[s.draftToggle, { color: pal.textSecondary }]}>
+                  {expanded ? (bn ? 'ছোট করুন ▴' : 'Less ▴') : (bn ? 'পুরোটা ▾' : 'More ▾')}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <Text numberOfLines={expanded ? undefined : 2} style={[s.draftText, { color: pal.textSecondary }]}>{draft}</Text>
         </View>
       ) : null}
       <View style={s.acts}>
@@ -96,16 +110,16 @@ export const DecisionCard = memo(function DecisionCard({ contact, onOpen, onChan
 });
 
 const s = StyleSheet.create({
-  card: { padding: 11, gap: 7 },
+  card: { paddingVertical: 10, paddingHorizontal: 11, gap: 6 },
   metaRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  when: { fontSize: 10.5, fontFamily: fonts.medium },
-  who: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  when: { fontSize: 11, fontFamily: fonts.medium },
+  who: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   brand: { position: 'absolute', right: -3, bottom: -3, width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   title: { fontSize: 13.5, lineHeight: 19, fontFamily: fonts.displayBold },
   sub: { fontSize: 11, lineHeight: 15, fontFamily: fonts.medium, marginTop: 1 },
-  draft: { backgroundColor: 'rgba(16, 185, 129, 0.10)', borderRadius: 12, padding: 10, borderLeftWidth: 3 },
-  draftLabel: { fontSize: 11, fontFamily: fonts.bold, color: '#34D399', marginBottom: 2 },
-  draftText: { fontSize: 12.5, lineHeight: 19, fontFamily: fonts.medium },
-  draftMore: { fontSize: 11, marginTop: 3, fontFamily: fonts.medium },
-  acts: { flexDirection: 'row', gap: 6, marginTop: 2 },
+  draft: { backgroundColor: 'rgba(16, 185, 129, 0.09)', borderRadius: 11, paddingVertical: 7, paddingHorizontal: 9, borderLeftWidth: 3, gap: 2 },
+  draftLabel: { fontSize: 11, fontFamily: fonts.bold, color: '#34D399' },
+  draftToggle: { fontSize: 11, fontFamily: fonts.bold },
+  draftText: { fontSize: 12.5, lineHeight: 18.5, fontFamily: fonts.medium },
+  acts: { flexDirection: 'row', gap: 6, marginTop: 1 },
 });
