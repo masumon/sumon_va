@@ -9,6 +9,7 @@ import { useAppPreferences } from '../app/AppPreferences';
 import { va, VaError, type F0Result } from './api';
 import { useSQLiteContext } from 'expo-sqlite';
 import { isReachError, localAnswer } from './localLlm/draft';
+import { useGeminiLiveVoice } from './useGeminiLiveVoice';
 import { readPref, writePref } from './localPrefs';
 import {
   cleanSpokenText, compactSpokenLead, consumeVoiceAutoListen, createVoiceAutoListenGuard, onlyFiller, PREF_TALK_VOICE, voiceLabel, voiceListenHint,
@@ -92,6 +93,38 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   const liveMode = useRef<boolean | null>(null); // null = not asked yet; false = no mic permission → pop-up fallback
   const playingServerVoice = useRef(false);
   const listenRef = useRef<() => Promise<void>>(async () => {});
+  const [liveAvailable, setLiveAvailable] = useState(false);
+  const getLiveTicket = useCallback(async () => {
+    const r = await va.liveVoiceTicket();
+    return r?.ticket || null;
+  }, []);
+  const geminiLive = useGeminiLiveVoice({
+    getTicket: getLiveTicket,
+    voice: voice === 'male' ? 'Charon' : 'Aoede',
+    onUserText: (txt) => setTurns((t) => [...t, { who: 'me', text: txt }]),
+    onAiText: (txt) => setTurns((t) => [...t, { who: 'ai', text: txt }]),
+  });
+  const stopGeminiLive = geminiLive.stop;
+
+  useEffect(() => {
+    if (!visible) { stopGeminiLive(); return; }
+    let active = true;
+    va.liveVoiceStatus()
+      .then((res) => { if (active) setLiveAvailable(Boolean(res?.available)); })
+      .catch(() => { if (active) setLiveAvailable(false); });
+    return () => { active = false; };
+  }, [visible, stopGeminiLive]);
+
+  const toggleGeminiLive = useCallback(() => {
+    if (geminiLive.state === 'live' || geminiLive.state === 'connecting') {
+      geminiLive.stop();
+      return;
+    }
+    talkOn.current = false;
+    cancelLiveListen();
+    stopAudio();
+    void geminiLive.start();
+  }, [geminiLive]);
 
   useEffect(() => {
     alive.current = visible;
@@ -425,6 +458,23 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
               <View style={[styles.liveDot, { backgroundColor: state === 'idle' ? N.muted : tone }]} />
               <Text style={styles.liveBadgeText} numberOfLines={1}>{bn ? 'কথা চলছে · SUMONIX AI' : 'Talking · SUMONIX AI'}</Text>
             </View>
+            {liveAvailable ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={bn ? 'Gemini লাইভ ভয়েস চালু বা বন্ধ' : 'Toggle Gemini Live voice'}
+                onPress={toggleGeminiLive}
+                style={({ pressed }) => [
+                  styles.glassPill,
+                  (geminiLive.state === 'live' || geminiLive.state === 'connecting') && { borderColor: N.emeraldHi, backgroundColor: 'rgba(16,185,129,0.22)' },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <AppIcon name="waveform" size={16} color={geminiLive.state === 'live' ? N.emeraldHi : N.text} />
+                <Text style={styles.glassPillText}>
+                  {geminiLive.state === 'live' ? (bn ? 'লাইভ চালু' : 'Live On') : geminiLive.state === 'connecting' ? (bn ? 'জুড়ছি…' : 'Connecting…') : (bn ? 'লাইভ' : 'Live')}
+                </Text>
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={bn ? `কণ্ঠ বদলান — এখন ${voiceLabel(voice, true)}` : `Change voice — now ${voiceLabel(voice, false)}`}

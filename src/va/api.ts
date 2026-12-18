@@ -433,6 +433,8 @@ export const va = {
   aboApprovals: (status?: string) => call<{ items: AboApproval[] }>('GET', `/admin/wa/integrations/abo/approvals${status ? `?status=${encodeURIComponent(status)}` : ''}`),
   decideAboApproval: (id: string, decision: 'approve' | 'reject', note = '') =>
     call<{ ok: boolean; message: string; item?: AboApproval }>('POST', `/admin/wa/integrations/abo/approvals/${encodeURIComponent(id)}/decide`, { decision, note, execute_abo: true }),
+  liveVoiceStatus: () => call<{ available: boolean; model: string; input_sample_rate: number; output_sample_rate: number; ws_path: string }>('GET', '/admin/wa/live-voice/status'),
+  liveVoiceTicket: () => call<{ ticket: string; expires_in: number }>('POST', '/admin/wa/live-voice/ticket', {}),
   saveCallLine: (d: CallLineIn) => call<{ call_line: CallLineStatus }>('PUT', '/admin/wa/master-plan/call-line', d),
   connectCallLine: () => call<{ ok: boolean; reason?: string; note?: string; missing?: string[] }>('POST', '/admin/wa/master-plan/call-line/connect', {}),
   sentAudit: (days = 7) => cachedGet<SentAudit>(`/admin/wa/master-plan/sent-audit?days=${days}`, 15000),

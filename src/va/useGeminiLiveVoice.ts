@@ -7,20 +7,18 @@ export type GeminiLiveState = 'idle' | 'connecting' | 'live' | 'error';
 /**
  * GAP-06: Optional full-duplex real-time voice hook for Gemini 4 Live.
  *
- * Connects to the backend WebSocket relay (`/api/v1/admin/wa/live-voice/ws`),
- * streams 16 kHz PCM mic audio from `PcmDuplex.kt`, plays 24 kHz PCM responses
- * immediately, and handles barge-in interruption cleanly.
- *
- * Existing `LiveVoice.kt` + Edge-TTS path remains the default fallback if the
- * backend key is unavailable or the connection drops.
+ * Uses a short-lived, single-use server ticket (`lvt_...`) requested through the native bridge,
+ * so the long-lived device token never enters JavaScript.
+ * Streams 16 kHz PCM mic audio from `PcmDuplex.kt`, plays 24 kHz PCM responses immediately,
+ * and handles barge-in interruption cleanly. Existing `LiveVoice.kt` + Edge-TTS remains fallback.
  */
 export function useGeminiLiveVoice({
-  token,
+  getTicket,
   voice = 'Aoede',
   onUserText,
   onAiText,
 }: {
-  token: string | null;
+  getTicket: () => Promise<string | null>;
   voice?: string;
   onUserText?: (text: string) => void;
   onAiText?: (text: string) => void;
@@ -41,17 +39,18 @@ export function useGeminiLiveVoice({
     setState('idle');
   }, []);
 
-  const start = useCallback((): boolean => {
-    if (!token) {
-      setError('লাইভ ভয়েসের জন্য লগইন টোকেন পাওয়া যায়নি।');
-      setState('error');
-      return false;
-    }
+  const start = useCallback(async (): Promise<boolean> => {
     stop();
     setError('');
     setState('connecting');
+    const ticket = await getTicket().catch(() => null);
+    if (!ticket) {
+      setError('লাইভ ভয়েসের অনুমতি টিকিট পাওয়া যায়নি — সাধারণ ভয়েস চালু থাকছে।');
+      setState('error');
+      return false;
+    }
     const wsBase = SERVER.replace(/^http/i, 'ws').replace(/\/+$/, '');
-    const url = `${wsBase}/api/v1/admin/wa/live-voice/ws?token=${encodeURIComponent(token)}&voice=${encodeURIComponent(voice)}`;
+    const url = `${wsBase}/api/v1/admin/wa/live-voice/ws?token=${encodeURIComponent(ticket)}&voice=${encodeURIComponent(voice)}`;
     try {
       const ws = new WebSocket(url);
       wsRef.current = ws;
@@ -109,7 +108,7 @@ export function useGeminiLiveVoice({
       stop();
       return false;
     }
-  }, [onAiText, onUserText, stop, token, voice]);
+  }, [getTicket, onAiText, onUserText, stop, voice]);
 
   const interrupt = useCallback(() => {
     stopPcmPlayback();

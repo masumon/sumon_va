@@ -52,3 +52,13 @@ def test_live_voice_setup_payload_contract():
 @pytest.mark.asyncio
 async def test_live_voice_ws_rejects_empty_token():
     assert await live_route._verify_ws_token(None, "") is False
+
+
+@pytest.mark.asyncio
+async def test_live_voice_ws_ticket_is_single_use():
+    ticket, ttl = live_route.mint_ws_ticket()
+    assert ticket.startswith("lvt_")
+    assert ttl == 60
+    assert await live_route._verify_ws_token(None, ticket) is True
+    # Replay must be rejected
+    assert await live_route._verify_ws_token(None, ticket) is False
