@@ -33,6 +33,7 @@ class VaBridgeModule : Module() {
   @Volatile private var activeTts: android.speech.tts.TextToSpeech? = null
   @Volatile private var activeTtsSco: Boolean = false
   private var liveVoice: LiveVoice? = null
+  private var pcmDuplex: PcmDuplex? = null
   @Volatile private var speechGender: String = "female"
 
   /** The phone's own Bangla voice in the gender the owner chose (Google's voice names carry it: …-bnf-… / …-bnm-…). */
@@ -55,6 +56,10 @@ class VaBridgeModule : Module() {
   private fun live(): LiveVoice = liveVoice ?: LiveVoice(ctx.applicationContext) { ev ->
     try { sendEvent("voiceLive", ev) } catch (_: Exception) {}
   }.also { liveVoice = it }
+
+  private fun duplex(): PcmDuplex = pcmDuplex ?: PcmDuplex { b64 ->
+    try { sendEvent("pcmChunk", mapOf("data" to b64)) } catch (_: Exception) {}
+  }.also { pcmDuplex = it }
 
   private fun emitAudioState(playing: Boolean) {
     try { sendEvent("audioState", mapOf("playing" to playing, "at" to System.currentTimeMillis())) } catch (_: Exception) {}
@@ -150,7 +155,7 @@ class VaBridgeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("VaBridge")
 
-    Events("inboxChanged", "audioState", "voiceLive")
+    Events("inboxChanged", "audioState", "voiceLive", "pcmChunk")
 
     // চ্যাটের ভেতরে ভিডিও (VaVideoView.kt) — Android-এর নিজের player, নতুন library নয়।
     View(VaVideoView::class) {
@@ -867,6 +872,13 @@ class VaBridgeModule : Module() {
     Function("stopLiveListen") { liveVoice?.stop(); true }
     Function("setSpeechVoice") { gender: String -> speechGender = if (gender == "male") "male" else "female"; true }
     Function("cancelLiveListen") { liveVoice?.cancel(); true }
+    /** GAP-06: Optional full-duplex PCM audio streaming for Gemini 4 Live (PcmDuplex.kt). */
+    Function("startPcmDuplex") {
+      if (!granted(Manifest.permission.RECORD_AUDIO)) false else duplex().start()
+    }
+    Function("stopPcmDuplex") { pcmDuplex?.stop(); true }
+    Function("playPcmChunk") { b64: String -> pcmDuplex?.playChunk(b64) ?: false }
+    Function("stopPcmPlayback") { pcmDuplex?.stopPlayback(); true }
     OnActivityResult { _, payload ->
       if (payload.requestCode == VOICE_REQ_CODE) {
         val p = voicePromise
@@ -934,6 +946,7 @@ class VaBridgeModule : Module() {
     }
     OnDestroy {
       liveVoice?.cancel()
+      pcmDuplex?.stop()
       stopAudioPlayer()
       try { audioExec.shutdownNow() } catch (_: Exception) {}
       try { io.shutdownNow() } catch (_: Exception) {}

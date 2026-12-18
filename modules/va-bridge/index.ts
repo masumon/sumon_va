@@ -103,6 +103,11 @@ type Native = {
   addListener(event: 'inboxChanged', listener: (ev: { at: number }) => void): { remove(): void };
   addListener(event: 'audioState', listener: (ev: { playing?: boolean; at?: number }) => void): { remove(): void };
   addListener(event: 'voiceLive', listener: (ev: VoiceLiveEvent) => void): { remove(): void };
+  addListener(event: 'pcmChunk', listener: (ev: { data?: string }) => void): { remove(): void };
+  startPcmDuplex?(): boolean;
+  stopPcmDuplex?(): boolean;
+  playPcmChunk?(b64: string): boolean;
+  stopPcmPlayback?(): boolean;
   request(method: string, path: string, body: string | null): Promise<{ status: number; body: string }>;
   flush(): Promise<boolean>;
   startService(): boolean;
@@ -510,3 +515,27 @@ export function getVaVideoView(): ComponentType<VaVideoViewProps> | null {
   }
   return cachedVideoView;
 }
+
+/** GAP-06: Optional full-duplex PCM streaming helpers for Gemini 4 Live (safe no-op on old builds). */
+export const startPcmDuplex = (): boolean => {
+  try { return Boolean(native?.startPcmDuplex?.()); } catch { return false; }
+};
+export const stopPcmDuplex = (): void => {
+  try { native?.stopPcmDuplex?.(); } catch { /* ignore */ }
+};
+export const playPcmChunk = (b64: string): boolean => {
+  try { return Boolean(native?.playPcmChunk?.(b64)); } catch { return false; }
+};
+export const stopPcmPlayback = (): void => {
+  try { native?.stopPcmPlayback?.(); } catch { /* ignore */ }
+};
+export const onPcmChunk = (listener: (b64: string) => void): (() => void) => {
+  try {
+    const sub = native?.addListener?.('pcmChunk', (ev) => {
+      if (ev?.data) listener(ev.data);
+    });
+    return () => { try { sub?.remove?.(); } catch { /* ignore */ } };
+  } catch {
+    return () => {};
+  }
+};
