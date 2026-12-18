@@ -9,6 +9,7 @@ import { useAppPreferences } from '../../app/AppPreferences';
 import { fonts } from '../../theme';
 import {
   CONTEXT_TOKENS,
+  CONTEXT_TOKENS_LIGHT,
   HONEST_STATUS_META,
   NOCTURNE_DARK,
   NOCTURNE_LIGHT,
@@ -23,7 +24,8 @@ export function useNocturnePalette() {
   const { themeMode, language, reduceMotion } = useAppPreferences();
   const dark = themeMode !== 'light';
   const pal = dark ? NOCTURNE_DARK : NOCTURNE_LIGHT;
-  return { dark, bn: language === 'bn', reduceMotion, pal, ctx: CONTEXT_TOKENS };
+  const ctx = dark ? CONTEXT_TOKENS : CONTEXT_TOKENS_LIGHT;
+  return { dark, bn: language === 'bn', reduceMotion, pal, ctx };
 }
 
 /** Frosted Glass Card (.card / .card-emerald / .card-gold / .card-ocean / .card-danger) */
@@ -42,19 +44,18 @@ export function GlassCard({
 }) {
   const { dark, pal, ctx } = useNocturnePalette();
   const tok = tone === 'default' ? null : ctx[tone];
-  const gradColors: [string, string] = !dark
-    ? [pal.glassCardStart, pal.glassCardEnd]
-    : tok
-      ? [tok.cardStart, tok.cardEnd]
-      : [pal.glassCardStart, pal.glassCardEnd];
+  const gradColors: [string, string] = tok
+    ? [tok.cardStart, tok.cardEnd]
+    : [pal.glassCardStart, pal.glassCardEnd];
   const borderColor = tok ? tok.border : pal.glassBorder;
+  const lightLift = !dark ? { shadowColor: '#0F172A', shadowOpacity: 0.06, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 } : null;
 
   const inner = (
     <LinearGradient
       colors={gradColors}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
-      style={[styles.card, { borderColor }, style]}
+      style={[styles.card, { borderColor }, lightLift, style]}
     >
       {children}
     </LinearGradient>

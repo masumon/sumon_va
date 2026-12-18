@@ -24,19 +24,54 @@ export const NOCTURNE_DARK = {
 } as const;
 
 export const NOCTURNE_LIGHT = {
-  bgOuter: '#DCEAEF',
-  bgCanvas1: '#EDF5F7',
-  bgCanvas2: '#F1F5FF',
-  bgCanvas3: '#FCF6E8',
-  glass: 'rgba(255, 255, 255, 0.74)',
-  glassDeep: 'rgba(255, 255, 255, 0.92)',
-  glassCardStart: 'rgba(255, 255, 255, 0.90)',
-  glassCardEnd: 'rgba(244, 249, 252, 0.84)',
-  glassBorder: 'rgba(15, 157, 138, 0.22)',
-  glassHi: 'rgba(255, 255, 255, 0.92)',
-  textPrimary: '#0F172A',
+  bgOuter: '#D5E1EB',
+  bgCanvas1: '#DDE7F0',
+  bgCanvas2: '#E5EDF5',
+  bgCanvas3: '#E3EFEA',
+  glass: 'rgba(15, 23, 42, 0.055)',
+  glassDeep: '#FFFFFF',
+  glassCardStart: '#FFFFFF',
+  glassCardEnd: '#F8FAFC',
+  glassBorder: 'rgba(15, 23, 42, 0.13)',
+  glassHi: 'rgba(255, 255, 255, 0.96)',
+  textPrimary: '#0B1220',
   textSecondary: '#334155',
-  textMuted: '#64748B',
+  textMuted: '#475569',
+} as const;
+
+export const CONTEXT_TOKENS_LIGHT = {
+  emerald: {
+    base: '#059669',
+    hi: '#047857',
+    soft: 'rgba(5, 150, 105, 0.12)',
+    border: 'rgba(5, 150, 105, 0.36)',
+    cardStart: '#ECFDF5',
+    cardEnd: '#FFFFFF',
+  },
+  gold: {
+    base: '#D97706',
+    hi: '#B45309',
+    soft: 'rgba(217, 119, 6, 0.12)',
+    border: 'rgba(217, 119, 6, 0.38)',
+    cardStart: '#FFFBEB',
+    cardEnd: '#FFFFFF',
+  },
+  ocean: {
+    base: '#0284C7',
+    hi: '#0369A1',
+    soft: 'rgba(2, 132, 199, 0.11)',
+    border: 'rgba(2, 132, 199, 0.34)',
+    cardStart: '#F0F9FF',
+    cardEnd: '#FFFFFF',
+  },
+  danger: {
+    base: '#DC2626',
+    hi: '#B91C1C',
+    soft: 'rgba(220, 38, 38, 0.11)',
+    border: 'rgba(220, 38, 38, 0.36)',
+    cardStart: '#FEF2F2',
+    cardEnd: '#FFFFFF',
+  },
 } as const;
 
 export const CONTEXT_TOKENS = {
