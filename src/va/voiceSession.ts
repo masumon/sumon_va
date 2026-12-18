@@ -87,6 +87,21 @@ export function voiceLabel(v: AssistantVoice, bn: boolean): string {
 export type VoicePanelState = 'idle' | 'listening' | 'thinking' | 'speaking';
 
 /**
+ * Keep voice synthesis snappy (under ~2s): trim long replies cleanly at a sentence
+ * boundary so the owner hears the core answer immediately while reading the full
+ * bullet list on screen.
+ */
+export function compactSpokenLead(raw: string, maxChars = 260): string {
+  const clean = (raw || '').replace(/[✓✅📴🙂🌙•·]/gu, ' ').replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxChars) return clean;
+  const slice = clean.slice(0, maxChars);
+  const cut = Math.max(slice.lastIndexOf('।'), slice.lastIndexOf('.'), slice.lastIndexOf('?'), slice.lastIndexOf('!'));
+  if (cut >= Math.floor(maxChars * 0.45)) return slice.slice(0, cut + 1).trim();
+  const sp = slice.lastIndexOf(' ');
+  return (sp > 40 ? slice.slice(0, sp) : slice).trim();
+}
+
+/**
  * ভয়েস প্যানেলের অবস্থা — এক নজরে বোঝা যায় এমন সহজ বাংলা:
  * বড় করে কী হচ্ছে (শুনছি/ভাবছি/বলছি), নিচে ছোট করে এখন কী করতে হবে।
  */

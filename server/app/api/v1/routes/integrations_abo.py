@@ -545,3 +545,24 @@ async def abo_link_action(body: dict, _a: str = Depends(owner_or_device("wa.mana
     action = _s(body.get("action"), 40)
     data = body.get("data") if isinstance(body.get("data"), dict) else {}
     return ApiResponse(data=await abo_link.act(db, action, data))
+
+
+@router.get("/admin/wa/integrations/abo/approvals", response_model=ApiResponse)
+async def abo_approvals(status: str | None = None, limit: int = 40,
+                        _a: str = Depends(owner_or_device("wa.manage")), db: AsyncSession = Depends(get_db)):
+    """List pending/recent business workflow items (orders, returns, refunds, warranty, demo) awaiting owner decision."""
+    from app.assistant import business_workflow as bw
+    items = await bw.list_approvals(db, status=status, limit=limit)
+    return ApiResponse(data={"items": items})
+
+
+@router.post("/admin/wa/integrations/abo/approvals/{approval_id}/decide", response_model=ApiResponse)
+async def abo_approval_decide(approval_id: str, body: dict,
+                              _a: str = Depends(owner_or_device("wa.manage")), db: AsyncSession = Depends(get_db)):
+    """Approve or reject a pending business request with idempotent state validation and verified abo_link execution."""
+    from app.assistant import business_workflow as bw
+    decision = _s(body.get("decision"), 20)
+    note = _s(body.get("note"), 200)
+    execute_abo = bool(body.get("execute_abo", True))
+    res = await bw.decide_approval(db, approval_id, decision=decision, note=note, execute_abo=execute_abo)
+    return ApiResponse(data=res)

@@ -110,15 +110,36 @@ async def ask(db: AsyncSession, question: str, contact_id: uuid.UUID | None = No
                 f"{'সে' if m.direction == 'in' else 'আমরা'}: {(privacy.unseal(m.transcript or m.body) or '')[:140]}" for m in reversed(msgs))
     owner = str(cfg.get("owner_name") or "সুমন ভাই").strip()
     my_name = str(cfg.get("secretary_name") or cfg.get("assistant_name") or "সহকারী").strip()
+    lang_mode = str(cfg.get("owner_language_mode") or "sylheti").strip().lower()
+    if lang_mode not in ("sylheti", "bangla"):
+        lang_mode = "sylheti"
+    try:
+        from app.assistant import knowledge_base as kb
+        kb_entries = kb.retrieve(question, cfg=cfg, audience="owner", limit=3)
+        kb_block = kb.format_context(kb_entries)
+        if kb_block:
+            context += "\n\n" + kb_block
+    except Exception:  # noqa: BLE001
+        pass
+    owner_lang_rule = (
+        "(২) ভাষা ও সুর (সিলেটি-প্রথম): মালিকের সাথে সবসময় স্বাভাবিক, আন্তরিক ও সম্মানজনক সিলেটি বাংলায় উত্তর দেবে "
+        "(যেমন: 'জি ভাই', 'কিতা', 'অইছে', 'খবর', 'অখন', 'কররাম/করমু', 'জানাইরাম', 'লাগি', 'পাইবা/পাইবেন') — "
+        "যেন সিলেটের নিজের একজন বুদ্ধিমান ব্যক্তিগত সহকারী কথা বলছে। সংখ্যা, নাম, তারিখ ও অ্যাপের পাতার নাম পরিষ্কার রাখবে; "
+        "তবে ইংরেজিতে প্রশ্ন করলে বা ইংরেজি অনুবাদ চাইলে ইংরেজি ব্যবহার করবে। "
+        if lang_mode == "sylheti"
+        else "(২) সাধারণ জ্ঞান, পরামর্শ, লেখা, হিসাব, অনুবাদ বা গল্প-আলাপের প্রশ্নে "
+        "একজন দক্ষ ও বুদ্ধিমান সহকারীর মতো স্বাভাবিক ও গুছানো বাংলায় উত্তর দেবে। "
+    )
     system = (
         # Owner audit 2026-12-14: this box is used ONLY by the owner himself. It used to carry the outward "role" text and
         # answered him like a stranger, refused every general question, and greeted him wrongly.
         f"তুমি {owner}-এর নিজের ব্যক্তিগত সহকারী (তোমার নাম: {my_name})। এখন তোমার সঙ্গে কথা বলছেন {owner} নিজে — তোমার মালিক, "
         "অন্য কেউ নয়। তাঁকে 'আপনি' বা নাম ধরে সম্মান দিয়ে বলবে; কখনো তাঁকে বাইরের কেউ ভেবে 'সুমন ভাই এখন ব্যস্ত' জাতীয় কথা বলবে না। "
         "তিনি সালাম দিলে 'ওয়া আলাইকুমুস সালাম' দিয়ে শুরু করবে; 'আদাব' বলবে না। তোমার নাম ধরে ডাকলে বুঝবে তোমাকেই ডাকছেন।\n"
-        "নিয়ম: (১) তাঁর মানুষজন, বার্তা, SMS, কল, কাজ, টাকা বা ব্যবসার প্রশ্নে শুধু CONTEXT থেকে বলবে; সেখানে না থাকলে সোজা বলবে "
-        "'এই তথ্য আমার কাছে নেই' — কখনো বানাবে না। (২) সাধারণ জ্ঞান, পরামর্শ, লেখা, হিসাব, অনুবাদ বা গল্প-আলাপের প্রশ্নে "
-        "একজন দক্ষ ও বুদ্ধিমান সহকারীর মতো স্বাভাবিক ও গুছানো বাংলায় উত্তর দেবে। (৩) প্রশ্নটি প্রায়ই মুখে বলা সিলেটি, সিলেটি-বাংলিশ "
+        "নিয়ম: (১) তাঁর মানুষজন, বার্তা, SMS, কল, কাজ, টাকা, ABO ব্যবসা বা SUMONIX অ্যাপের প্রশ্নে শুধু CONTEXT ও যাচাইকৃত জ্ঞানভাণ্ডার থেকে বলবে; সেখানে না থাকলে সোজা বলবে "
+        + ("'ই তথ্য আমার কাছে নাই — আন্দাজে বানাইতাম না' — কখনো বানাবে না। " if lang_mode == "sylheti" else "'এই তথ্য আমার কাছে নেই' — কখনো বানাবে না। ")
+        + owner_lang_rule
+        + "(৩) প্রশ্নটি প্রায়ই মুখে বলা সিলেটি, সিলেটি-বাংলিশ "
         "(যেমন: কিতা, কিলা, অইছে, খইছইন, যাইমু, আইমু, টেখা, বাক্কা, খাইল, আইজ, অখন) বা বাংলা ভয়েস-টু-টেক্সট থেকে আসে — "
         "শব্দে বানান-ভুল, ভাঙা বা অর্ধেক থাকতে পারে। আগের কথা, সিলেটি টান ও প্রসঙ্গ দেখে সবচেয়ে সম্ভাব্য অর্থটা ধরবে; "
         "অর্থ পরিষ্কার হলে সরাসরি গুছিয়ে উত্তর দেবে (সন্দেহ থাকলে এক লাইনে 'আপনি সম্ভবত জানতে চাইছেন: …' বলে উত্তর দেবে)। "
@@ -258,12 +279,20 @@ async def suggest_reply(db: AsyncSession, contact_id: uuid.UUID, instruction: st
         + _clone_dna_block(cfg, c)
         + brain.ai_context(cfg, include_roles=False)
     )
+    kb_customer_block = ""
+    if not private and (c.category == "business" or bool((cfg.get("abo") or {}).get("enabled"))):
+        try:
+            from app.assistant import knowledge_base as kb
+            kb_customer_block = kb.format_context(kb.retrieve(last_text, cfg=cfg, audience="customer", limit=2))
+        except Exception:  # noqa: BLE001
+            kb_customer_block = ""
     user = (f"PROFILE: সম্বোধন={address or c.name or ''}; সুর={p.get('tone', '')}; সম্পর্ক={c.relation or ''}; বৈশিষ্ট্য={p.get('reply_length') or p.get('style', '')}\n"
             f"শেষ বার্তার ধরন: {pat.label} — {pat.hint}\n"
             f"লেখার ধরন: {dw.TONE_HINT[tone] or 'স্বাভাবিক'}\n"
             f"আমার অবস্থা: {_status_label(st)} ({_status_say(cfg, st)}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"
             f"বাকি কাজ: {'; '.join(open_tasks) or '—'}\n"
             f"NOTES: {'; '.join(notes) or '—'}\nসুমনের নির্দেশ: {instruction[:300] or '—'}\n"
+            + (f"{kb_customer_block}\n" if kb_customer_block else "")
             + (("আগের খসড়াগুলো সুমনের পছন্দ হয়নি — এগুলোর মতো লিখবে না, অন্য ভাষায় ও অন্যভাবে লেখো:\n" + "\n".join(f"- {a}" for a in avoid) + "\n") if avoid else "")
             + f"\nকথোপকথন:\n{thread}")
     _priv = privacy.is_private(c)

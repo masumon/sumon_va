@@ -16,7 +16,7 @@ import {
 } from '../src/ui/nocturne/NocturnePrimitives';
 import { SvgBarChart, SvgMultiDonut } from '../src/ui/nocturne/NocturneCharts';
 import { ABO_14_INTENTS } from '../src/theme/nocturne';
-import { va, errTone, type AboEvent, type QuickCatalogItem } from '../src/va/api';
+import { va, errTone, type AboApproval, type AboEvent, type QuickCatalogItem } from '../src/va/api';
 import { useLoad } from '../src/va/hooks';
 import { Page, Status } from '../src/va/Page';
 import { bd } from '../src/va/bd';
@@ -61,6 +61,7 @@ export default function AboScreen() {
   const { showSnackbar } = useAppFeedback();
   const [tab, setTab] = useState<Tab>('orders');
   const ev = useLoad(() => va.aboEvents(), 'abo-events');
+  const appr = useLoad(() => va.aboApprovals(), 'abo-approvals');
   // one look at the website when the page opens (no timer — owner rule: never poll ABO)
   const link = useLoad(() => va.aboLink(true), 'abo-link');
   const biz = useLoad(() => va.business(), 'business');
@@ -111,7 +112,19 @@ export default function AboScreen() {
     try {
       await fn();
       showSnackbar(ok, 'success');
-      await Promise.all([link.reload(), ev.reload()]);
+      await Promise.all([link.reload(), ev.reload(), appr.reload()]);
+    } catch (e) {
+      showSnackbar(e instanceof Error ? e.message : 'হলো না — আবার চেষ্টা করুন', errTone(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const decideApproval = async (item: AboApproval, decision: 'approve' | 'reject') => {
+    setBusy(true);
+    try {
+      const res = await va.decideAboApproval(item.id, decision);
+      showSnackbar(res.message || (decision === 'approve' ? 'অনুমোদিত হয়েছে' : 'বাতিল করা হয়েছে'), res.ok ? 'success' : 'info');
+      await Promise.all([appr.reload(), link.reload()]);
     } catch (e) {
       showSnackbar(e instanceof Error ? e.message : 'হলো না — আবার চেষ্টা করুন', errTone(e));
     } finally {
@@ -176,6 +189,34 @@ export default function AboScreen() {
                   <Text style={[s.tileLbl, { color: pal.textSecondary }]}>{x.t}</Text>
                 </GlassCard>
               ))}
+            </View>
+          ) : null}
+          {(appr.data?.items?.length ?? 0) > 0 ? (
+            <View style={{ gap: 8 }}>
+              <Text style={[s.cardTitle, { color: pal.textPrimary }]}>মালিকের অনুমোদন ও সাপোর্ট কেস ({bd(appr.data?.items?.length ?? 0)})</Text>
+              {(appr.data?.items ?? []).slice(0, 8).map((ap) => {
+                const pending = ap.state === 'pending_owner_approval';
+                const tone = ap.state === 'completed' ? 'emerald' : ap.state === 'failed' || ap.state === 'rejected' ? 'danger' : pending ? 'gold' : 'ocean';
+                return (
+                  <GlassCard key={ap.id} tone={tone} style={{ gap: 6 }}>
+                    <View style={s.row}>
+                      <ContextBadge tone={tone} label={`${ap.kind_label} · ${ap.state_label}`} />
+                      <Text style={[s.meta, { color: pal.textMuted }]}>{ago(ap.updated_at)}</Text>
+                    </View>
+                    <Text style={[s.cardTitle, { color: pal.textPrimary }]}>{ap.customer_name}</Text>
+                    <Text style={[s.body, { color: pal.textSecondary }]}>{ap.summary}</Text>
+                    {ap.abo_text ? <Text style={[s.meta, { color: pal.textMuted }]}>ABO অবস্থা: {ap.abo_text}</Text> : null}
+                    {pending ? (
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 2 }}>
+                        <NocturneButton style={{ flex: 1 }} size="sm" variant="primary" label="✓ অনুমোদন দিন" disabled={busy}
+                          onPress={() => void decideApproval(ap, 'approve')} />
+                        <NocturneButton style={{ flex: 1 }} size="sm" variant="secondary" label="✕ বাতিল" disabled={busy}
+                          onPress={() => void decideApproval(ap, 'reject')} />
+                      </View>
+                    ) : null}
+                  </GlassCard>
+                );
+              })}
             </View>
           ) : null}
           {/* ডান-বাম স্ক্রল ছাড়াই ৪টি ফিট ফিল্টার */}

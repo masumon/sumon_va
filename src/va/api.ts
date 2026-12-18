@@ -288,6 +288,21 @@ export type AboIntegrationStatus = {
 };
 
 export type AboEvent = { id: string; kind: string; color: 'red' | 'yellow' | 'green' | string; title: string; body: string; read: boolean; repeats: number; at: string | null };
+export type AboApproval = {
+  id: string;
+  kind: string;
+  kind_label: string;
+  state: string;
+  state_label: string;
+  customer_name: string;
+  contact_id: string;
+  summary: string;
+  abo_action: string | null;
+  abo_result: string | null;
+  abo_text: string;
+  created_at: string;
+  updated_at: string;
+};
 export type AboAuditRow = { at: string; what: string; result: string; detail: string };
 export type AboLink = {
   stopped: boolean; keys: { sms: boolean; actions: boolean }; last_event_at: string | null;
@@ -415,6 +430,9 @@ export const va = {
   aboLink: (check = false) => call<AboLink>('GET', `/admin/wa/integrations/abo/link${check ? '?check=true' : ''}`),
   aboStop: (stopped: boolean) => call<{ stopped: boolean }>('POST', '/admin/wa/integrations/abo/stop', { stopped }),
   aboKeys: (k: { sms_token?: string; actions_token?: string }) => call<{ sms: boolean; actions: boolean }>('POST', '/admin/wa/integrations/abo/keys', k),
+  aboApprovals: (status?: string) => call<{ items: AboApproval[] }>('GET', `/admin/wa/integrations/abo/approvals${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  decideAboApproval: (id: string, decision: 'approve' | 'reject', note = '') =>
+    call<{ ok: boolean; message: string; item?: AboApproval }>('POST', `/admin/wa/integrations/abo/approvals/${encodeURIComponent(id)}/decide`, { decision, note, execute_abo: true }),
   saveCallLine: (d: CallLineIn) => call<{ call_line: CallLineStatus }>('PUT', '/admin/wa/master-plan/call-line', d),
   connectCallLine: () => call<{ ok: boolean; reason?: string; note?: string; missing?: string[] }>('POST', '/admin/wa/master-plan/call-line/connect', {}),
   sentAudit: (days = 7) => cachedGet<SentAudit>(`/admin/wa/master-plan/sent-audit?days=${days}`, 15000),

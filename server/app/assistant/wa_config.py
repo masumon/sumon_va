@@ -107,6 +107,7 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "assistant_given_name": "",    # owner 2026-12-17: an optional own name ("রিয়া") → "রিয়া, সুমন ভাইয়ের ভার্চুয়াল সহকারী"
     "assistant_given_name_en": "",
     "owner_name": "সুমন ভাই",
+    "owner_language_mode": "sylheti",  # PR-01: "sylheti" (natural Sylheti for owner) | "bangla" (standard Bangla)
     "status": {"key": "free", "until": None, "custom": "", "set_at": ""},  # set_at: stamped by save_config
     "statuses": STATUSES,
     "places": [],                  # [{"key","label","say","lat","lng","radius_m"}] saved places; see timectx.normalize_places

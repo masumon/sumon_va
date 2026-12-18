@@ -486,38 +486,52 @@ _HEAR_CHECK = re.compile(r"(?:কথা|আওয়াজ|আমারে|আ�
                          r"can\s+you\s+(?:hear|understand)\s+me|do\s+you\s+understand(?:\s+me)?\s*\??$|hello\s*\?\s*hello", re.I)
 
 
-def small_talk(text: str) -> str:
+def small_talk(text: str, sylheti: bool = False) -> str:
     """The owner's own greeting / thanks / "how are you" to his assistant ('' = not small talk). He is the owner: a salam back,
     never "আদাব", never the stranger's "সুমন ভাই এখন ব্যস্ত"."""
     t = (text or "").strip()
     if not t or len(t) > 60:
         return ""
     if _HEAR_CHECK.search(t):  # "আমার কথা বুঝতে পারছেন?" — the owner checks the line, like with any assistant
-        return "জি, আমি আপনার কথা পরিষ্কার শুনতে ও বুঝতে পারছি। বলুন, কী সাহায্য করতে হবে বা কী করতে হবে?"
+        return (
+            "জি ভাই, আমি আপনার মাত পরিষ্কার শুনরাম আর বুঝরাম। কইন, কিতা সাহায্য করতাম?"
+            if sylheti
+            else "জি, আমি আপনার কথা পরিষ্কার শুনতে ও বুঝতে পারছি। বলুন, কী সাহায্য করতে হবে বা কী করতে হবে?"
+        )
     if brain._HOW_ARE_YOU_ONLY.match(t):  # noqa: SLF001
         salam = "ওয়া আলাইকুমুস সালাম! " if brain._SALAM_IN.search(t) else ""  # noqa: SLF001
-        return f"{salam}আলহামদুলিল্লাহ, ভালো আছি 🙂 আপনি কেমন আছেন? বলুন, কী করতে পারি?"
+        return (
+            f"{salam}আলহামদুলিল্লাহ, ভালো আছি 🙂 আপনি কিলা আছেন ভাই? কইন, কিতা করতাম?"
+            if sylheti
+            else f"{salam}আলহামদুলিল্লাহ, ভালো আছি 🙂 আপনি কেমন আছেন? বলুন, কী করতে পারি?"
+        )
     if re.fullmatch(r"\W*(শুভ\s*(সকাল|দুপুর|বিকাল|সন্ধ্যা|রাত্রি|রাত)|good\s*(morning|night|evening|afternoon))\W*", t, re.I):
         if re.search(r"রাত|night", t, re.I):
-            return "শুভ রাত্রি 🌙 ভালো করে বিশ্রাম নিন। জরুরি কিছু এলে আমি জানাব।"
-        return f"{t.strip(' !।.')}! 🙂 আজ কী করতে পারি?"
+            return (
+                "শুভ রাত্রি 🌙 ভালো করি বিশ্রাম লউন ভাই। জরুরি কিছু আইলে আমি জানাইমু।"
+                if sylheti
+                else "শুভ রাত্রি 🌙 ভালো করে বিশ্রাম নিন। জরুরি কিছু এলে আমি জানাব।"
+            )
+        return f"{t.strip(' !।.')}! 🙂 আইজ কিতা করতাম?" if sylheti else f"{t.strip(' !।.')}! 🙂 আজ কী করতে পারি?"
     if brain.is_salam_only(t):
-        return "ওয়া আলাইকুমুস সালাম! 🙂 বলুন, কী করতে পারি?"
+        return "ওয়া আলাইকুমুস সালাম! 🙂 কইন ভাই, কিতা করতাম?" if sylheti else "ওয়া আলাইকুমুস সালাম! 🙂 বলুন, কী করতে পারি?"
     if brain._THANKS_ONLY.search(t):  # noqa: SLF001
-        return "আপনাকেও ধন্যবাদ 🙂 আর কিছু লাগলে বলবেন।"
+        return "আপনারেও ধন্যবাদ ভাই 🙂 আরও কিছু লাগলে কইবা।" if sylheti else "আপনাকেও ধন্যবাদ 🙂 আর কিছু লাগলে বলবেন।"
     return ""
 
 
 async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[str, Any]:
     now = now or flow.utcnow()
+    _cfg: dict[str, Any] = {}
     try:
         _cfg = await wcfg.load_config(db)
         text = strip_address(text, [str(_cfg.get("secretary_name") or ""), str(_cfg.get("assistant_name") or "")])
     except Exception:  # noqa: BLE001 — addressing is a nicety
         pass
+    is_sylheti = str(_cfg.get("owner_language_mode") or "sylheti").strip().lower() != "bangla"
     if not (text or "").strip():
-        return _reply("ai_answer", "জি, বলুন — কী করতে হবে? 🙂")
-    small = small_talk(text)
+        return _reply("ai_answer", "জি ভাই, কইন — কিতা করতাম? 🙂" if is_sylheti else "জি, বলুন — কী করতে হবে? 🙂")
+    small = small_talk(text, sylheti=is_sylheti)
     if small:  # the owner greets / thanks his assistant: answered warmly even with the AI off
         return _reply("ai_answer", small)
     p = parse(text)
@@ -559,6 +573,13 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
                     return _reply("ai_answer", ans)
             except Exception:  # noqa: BLE001 — cloud AI unavailable/blocked: try real-DB brain fallback first
                 try:
+                    # First check verified ABO / SUMONIX AI knowledge base for direct grounded answers
+                    from app.assistant import knowledge_base as kb
+                    kb_hits = kb.retrieve(clean_q, cfg=_cfg, audience="owner", limit=2)
+                    if kb_hits and not re.search(r"কে\s+(?:বার্তা|মেসেজ|কল)|কারা\s+অপেক্ষা|মিসড\s*কল", clean_q, re.I):
+                        header = "যাচাইকৃত তথ্য (ব্রেইন):" if not is_sylheti else "ভাই, যাচাই করা তথ্য (ব্রেইন):"
+                        body = "\n".join(f"• {e.topic}: {e.content_bn}" for e in kb_hits)
+                        return _reply("brain_fallback", f"{header}\n{body}")
                     # If the question is about WhatsApp messages/tasks/status, answer directly from real DB data
                     # instead of giving up with "উত্তর দিতে পারছি না".
                     if re.search(r"বার্তা|মেসেজ|হোয়াটসঅ্যাপ|whatsapp|অপেক্ষা|জরুরি|কাজ|খাজ|কল|খল|অবস্থা|কে|কারা|আজ|কাইল|হিসাব", clean_q, re.I):
@@ -573,7 +594,7 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
                         )).scalars().all()
                         st_now = brain.current_status(cfg_fb)
                         st_lbl = (st_now.get("label") or st_now.get("key") or "") if isinstance(st_now, dict) else str(st_now)
-                        lines = [f"ব্রেইন সারাংশ (এখনকার অবস্থা: {st_lbl}):"]
+                        lines = [f"ব্রেইন সারাংশ ({'অখনর অবস্থা' if is_sylheti else 'এখনকার অবস্থা'}: {st_lbl}):"]
                         lines.append(f"• উত্তর বাকি: {len(waiting_rows)} জন" + (f" ({', '.join(_label(c) for c in waiting_rows[:3])})" if waiting_rows else ""))
                         lines.append(f"• বাকি কাজ: {len(open_tasks)}টি" + (f" ({open_tasks[0].title[:50]})" if open_tasks else ""))
                         items_fb = [{"title": _label(c), "subtitle": _clip(c.need or c.summary or "নতুন বার্তা", 70), "contact_id": str(c.id)} for c in waiting_rows]

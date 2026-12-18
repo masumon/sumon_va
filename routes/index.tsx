@@ -221,16 +221,19 @@ export default function HomeScreen() {
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [mountMs] = useState(() => Date.now());
+  // Wave 1 (above-the-fold critical): overview, status config, urgent, family, drafts
   const overview = useLoad(() => va.overview(), 'overview', 30000);
+  const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);
   const family = useLoad(() => va.contacts('family'), 'family', 60000);
   const urgent = useLoad(() => va.contacts('urgent'), 'urgent', 60000);
   const drafts = useLoad(() => va.contacts('drafts'), 'drafts-home', 60000);
-  const business = useLoad(() => va.contacts('business'), 'contacts:business-home', 60000);
-  const bizHome = useLoad(() => va.business(), 'business');
-  const spamHome = useLoad(() => va.contacts('spam'), 'contacts:spam-home', 60000);
-  const everyone = useLoad(() => va.contacts('all'), 'contacts:all-home', 120000);
-  const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);
-  const aiHub = useLoad(() => va.aiHub(), 'ai-hub', 60000);
+  // Wave 2 (below-the-fold charts & summary): starts right after overview arrives so DB pool isn't saturated on cold open
+  const wave2 = Boolean(overview.data);
+  const business = useLoad(() => va.contacts('business'), 'contacts:business-home', 60000, { enabled: wave2 });
+  const bizHome = useLoad(() => va.business(), 'business', undefined, { enabled: wave2 });
+  const spamHome = useLoad(() => va.contacts('spam'), 'contacts:spam-home', 60000, { enabled: wave2 });
+  const everyone = useLoad(() => va.contacts('all'), 'contacts:all-home', 120000, { enabled: wave2 });
+  const aiHub = useLoad(() => va.aiHub(), 'ai-hub', 60000, { enabled: wave2 });
   const [busy, setBusy] = useState(false);
   const [forKey, setForKey] = useState('');
   const bridge = getStatus();

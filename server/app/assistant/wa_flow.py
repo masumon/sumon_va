@@ -1559,8 +1559,22 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             if _case_person:
                 _kind = support_case.detect(text_in)
                 if _kind and _kind != "policy" and support_case.open_case(contact, _kind, now):
-                    d.tasks = [*(d.tasks or []), {"title": support_case.task_title(_kind, contact.name or "", text_in), "due": None}]
+                    _case_title = support_case.task_title(_kind, contact.name or "", text_in)
+                    d.tasks = [*(d.tasks or []), {"title": _case_title, "due": None}]
                     d.notify, d.priority = True, min(int(d.priority or 3), 3)
+                    try:
+                        from app.assistant import business_workflow as bw
+                        await bw.create_approval_request(
+                            db,
+                            kind=_kind,
+                            customer_name=contact.name or "",
+                            contact_id=str(contact.id),
+                            summary=_case_title,
+                            payload={"contact_id": str(contact.id), "customer_name": contact.name or "", "kind": _kind, "text": text_in[:300]},
+                            idempotency_key=f"case:{contact.id}:{_kind}",
+                        )
+                    except Exception:  # noqa: BLE001
+                        pass
             if support_case.claims_done(d.reply):
                 d.hold_for_owner = True
                 d.note = (d.note + " · " if d.note else "") + "উত্তরে রিফান্ড/বদল/ডেমো 'হয়ে গেছে' বলা ছিল — সিদ্ধান্ত আপনার, তাই পাঠানো হয়নি"
@@ -1606,10 +1620,25 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 _order = await shop_chat.read_order(db, _thread)
                 _last = ((contact.profile or {}).get(shop_chat.ORDER_KEY) or {}).get("last_sig")
                 if _order and _order["complete"] and shop_chat.order_sig(_order) != _last:
-                    d.tasks = [*(d.tasks or []), {"title": shop_chat.order_task_title(_order), "due": None}]
-                    d.summary = shop_chat.order_task_title(_order)
+                    _ord_title = shop_chat.order_task_title(_order)
+                    d.tasks = [*(d.tasks or []), {"title": _ord_title, "due": None}]
+                    d.summary = _ord_title
                     d.notify, d.priority = True, min(int(d.priority or 3), 3)
-                    shop_chat.close_order(contact, shop_chat.order_sig(_order), now)
+                    _sig = shop_chat.order_sig(_order)
+                    shop_chat.close_order(contact, _sig, now)
+                    try:
+                        from app.assistant import business_workflow as bw
+                        await bw.create_approval_request(
+                            db,
+                            kind="order_draft",
+                            customer_name=str(_order.get("name") or contact.name or ""),
+                            contact_id=str(contact.id),
+                            summary=_ord_title,
+                            payload={**_order, "contact_id": str(contact.id)},
+                            idempotency_key=f"order:{contact.id}:{_sig}",
+                        )
+                    except Exception:  # noqa: BLE001
+                        pass
         except Exception:  # noqa: BLE001 — order reading must never break the flow
             _skipped.append("shop_order")  # F-23: a silently skipped step is named in the trace
             pass

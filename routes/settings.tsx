@@ -244,7 +244,11 @@ export default function SettingsScreen() {
         </Section>
 
         <Section fold tone="ocean" icon="palette-outline" title={bn ? 'দেখতে কেমন' : 'Look'}>
-          <Pick<Lang> icon="translate" label={bn ? 'ভাষা' : 'Language'} options={['bn', 'en']} labelOf={(l) => (l === 'bn' ? 'বাংলা' : 'English')} value={p.language} onChange={(l) => void p.setLanguage(l)} />
+          <Pick<Lang> icon="translate" label={bn ? 'অ্যাপের ভাষা' : 'App language'} options={['bn', 'en']} labelOf={(l) => (l === 'bn' ? 'বাংলা' : 'English')} value={p.language} onChange={(l) => void p.setLanguage(l)} />
+          <Pick<'sylheti' | 'bangla'> icon="chat-processing-outline" label={bn ? 'সহকারী আপনার সাথে যে ভাষায় কথা বলবে' : 'Assistant language with you'} options={['sylheti', 'bangla']}
+            labelOf={(m) => (m === 'sylheti' ? (bn ? 'সিলেটি (ডিফল্ট)' : 'Sylheti (default)') : (bn ? 'প্রমিত বাংলা' : 'Standard Bangla'))}
+            value={((cfg as { owner_language_mode?: 'sylheti' | 'bangla' } | undefined)?.owner_language_mode ?? 'sylheti')}
+            onChange={(m) => void saveCfg({ owner_language_mode: m })} />
           <Pick<ThemeChoice> icon="theme-light-dark" label={bn ? 'দিন ও রাত' : 'Day and night'} options={THEME_OPTIONS.map((t) => t.value)} labelOf={(v) => { const t = THEME_OPTIONS.find((x) => x.value === v); return t ? (bn ? t.bn : t.en) : v; }} value={p.themeSetting} onChange={(t) => void p.setThemeMode(t)} />
           <Pick<(typeof SIZES)[number]> icon="format-size" label={bn ? 'লেখার মাপ' : 'Text size'} options={SIZES} value={String(p.textScale) as (typeof SIZES)[number]}
             labelOf={(v) => (v === '0.9' ? (bn ? 'ছোট' : 'Small') : v === '1' ? (bn ? 'স্বাভাবিক' : 'Normal') : v === '1.1' ? (bn ? 'বড়' : 'Large') : (bn ? 'আরও বড়' : 'Larger'))}

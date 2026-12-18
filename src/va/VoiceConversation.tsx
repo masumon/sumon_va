@@ -11,17 +11,17 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { isReachError, localAnswer } from './localLlm/draft';
 import { readPref, writePref } from './localPrefs';
 import {
-  cleanSpokenText, consumeVoiceAutoListen, createVoiceAutoListenGuard, onlyFiller, PREF_TALK_VOICE, voiceLabel, voiceListenHint,
+  cleanSpokenText, compactSpokenLead, consumeVoiceAutoListen, createVoiceAutoListenGuard, onlyFiller, PREF_TALK_VOICE, voiceLabel, voiceListenHint,
   voicePanelState, type AssistantVoice,
 } from './voiceSession';
 import {
   cancelLiveListen, onAudioState, onVoiceLive, playAudioBase64, setSpeechVoice, speakBriefing, startLiveListen, stopAudio, stopLiveListen,
 } from '../../modules/va-bridge';
 
-// The server's Bangladeshi voice must never keep him waiting: at most this long, and after a failure the phone's own
-// voice is used straight away for a while (a free voice service can refuse the server for some time).
-const SERVER_VOICE_WAIT_MS = 6000;
-const SERVER_VOICE_REST_MS = 10 * 60 * 1000;
+// Keep user-perceived voice latency snappy: wait at most 3.2s for server neural voice,
+// then fall back immediately to the phone's own instant voice (retrying server after 3m).
+const SERVER_VOICE_WAIT_MS = 3200;
+const SERVER_VOICE_REST_MS = 3 * 60 * 1000;
 let serverVoiceRestUntil = 0;
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
@@ -50,9 +50,9 @@ type VoiceState = 'idle' | 'listening' | 'thinking' | 'speaking';
 const SUGGESTIONS_BN = ['আমার কথা বুঝতে পারছেন?', 'কালকে কে কল করেছে?', 'কী কাজ বাকি আছে?', 'কে অপেক্ষা করছে?'];
 const SUGGESTIONS_EN = ['Can you hear me?', 'Who called yesterday?', 'What work is pending?', 'Who is waiting?'];
 
-/** What the voice says: the answer itself (the list stays on screen), without symbols a voice would read out. */
+/** What the voice says: a crisp lead of the answer (the full list stays on screen), without symbols a voice would read out. */
 function spokenOf(text: string): string {
-  return text.replace(/[✓✅📴🙂🌙•·]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 600);
+  return compactSpokenLead(text, 280);
 }
 
 export function VoiceConversationModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
@@ -137,7 +137,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     if (!alive.current) return;
     setState('idle');
     setStep('');
-    if (talkOn.current) setTimeout(() => { if (alive.current && talkOn.current && stateRef.current === 'idle') void listenRef.current(); }, 350);
+    if (talkOn.current) setTimeout(() => { if (alive.current && talkOn.current && stateRef.current === 'idle') void listenRef.current(); }, 180);
   }, []);
 
   useEffect(() => onAudioState((playing) => {

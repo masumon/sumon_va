@@ -228,9 +228,9 @@ async def test_cron_sets_digest_slots_only_when_something_was_sent(Session, monk
     monkeypatch.setattr(ai_hub, "summary", _no_ai)
     (mk, _engine) = Session
     async with mk() as s:
-        # digest time one hour ago (Dhaka): the time gate is open, so the test
-        # really exercises "nothing to send → slot not set", not a closed gate.
-        past = (wa_flow.brain.now_dhaka() - timedelta(hours=1)).strftime("%H:%M")
+        # digest time earlier today (Dhaka): clamp to 00:01 during the midnight hour so it never wraps to 23:xx or 0-falsy.
+        _now_d = wa_flow.brain.now_dhaka()
+        past = "00:01" if _now_d.hour == 0 else (_now_d - timedelta(hours=1)).strftime("%H:%M")
         for scope in ("web", "app"):
             await wcfg.save_config(s, {"enabled": True, "notify": {"digest": True, "digest_time": past}}, scope=scope)
         await s.commit()
