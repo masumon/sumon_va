@@ -5,7 +5,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import type { IconName } from '../src/ui/AppIcon';
 import { useKit } from '../src/ui/AppKit';
-import { ChipScroll, ContextBadge, GlassCard, HonestStatusBadge, NocturneButton, NocturneIconButton, NocturneSwitch, useNocturnePalette } from '../src/ui/nocturne/NocturnePrimitives';
+import { ContextBadge, GlassCard, HonestStatusBadge, NocturneButton, NocturneIconButton, NocturneSheet, NocturneSwitch, useNocturnePalette } from '../src/ui/nocturne/NocturnePrimitives';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { fonts } from '../src/theme';
 import { va, errTone, type F0Result } from '../src/va/api';
@@ -94,6 +94,7 @@ export default function F0Screen() {
   };
   const [past, setPast] = useState<{ q: string; a: string }[]>([]);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const [quickOpen, setQuickOpen] = useState(false);
   const dictation = useLiveDictation({
     bn,
     text,
@@ -323,12 +324,44 @@ export default function F0Screen() {
         </GlassCard>
       ) : null}
 
-      {/* HTML .composer: quick prompts + box */}
+      {/* HTML .composer: zero-scroll 3 pinned quick prompts + "আরও ▾" sheet + box */}
       <GlassCard style={{ gap: 8, padding: 10 }}>
-        <ChipScroll
-          items={QUICK.map((q) => ({ key: q.cmd, label: bn ? q.bn : q.en }))}
-          onChange={(cmd) => { if (busy) return; setText(cmd); setAsked(cmd); void send(cmd); }}
-        />
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          {QUICK.slice(0, 3).map((q) => (
+            <Pressable
+              key={q.cmd}
+              accessibilityRole="button"
+              disabled={busy}
+              onPress={() => { if (busy) return; setText(q.cmd); setAsked(q.cmd); void send(q.cmd); }}
+              style={({ pressed }) => [{
+                flex: 1, minHeight: 34, paddingHorizontal: 6, borderRadius: 10, borderWidth: 1,
+                borderColor: pal.glassBorder, backgroundColor: pal.glass,
+                alignItems: 'center', justifyContent: 'center',
+                opacity: busy ? 0.45 : pressed ? 0.78 : 1,
+              }]}
+            >
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={{ fontSize: 11.5, lineHeight: 15, fontFamily: fonts.bold, color: pal.textSecondary }}>
+                {bn ? q.bn : q.en}
+              </Text>
+            </Pressable>
+          ))}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={bn ? 'আরও দ্রুত কমান্ড দেখুন' : 'More quick commands'}
+            disabled={busy}
+            onPress={() => setQuickOpen(true)}
+            style={({ pressed }) => [{
+              minHeight: 34, paddingHorizontal: 10, borderRadius: 10, borderWidth: 1,
+              borderColor: ctx.emerald.border, backgroundColor: ctx.emerald.soft,
+              alignItems: 'center', justifyContent: 'center',
+              opacity: busy ? 0.45 : pressed ? 0.78 : 1,
+            }]}
+          >
+            <Text style={{ fontSize: 11.5, lineHeight: 15, fontFamily: fonts.bold, color: ctx.emerald.hi }}>
+              {bn ? 'আরও ▾' : 'More ▾'}
+            </Text>
+          </Pressable>
+        </View>
         <View style={{ flexDirection: 'row', gap: 6 }}>
           {([
             { k: 'audio' as const, bn: 'ভয়েস নোট', en: 'Voice' },
@@ -372,6 +405,37 @@ export default function F0Screen() {
         </View>
       </GlassCard>
       <VoiceConversationModal visible={voiceOpen} onClose={() => setVoiceOpen(false)} />
+      <NocturneSheet
+        visible={quickOpen}
+        onClose={() => setQuickOpen(false)}
+        title={bn ? 'দ্রুত কমান্ড বাছুন' : 'Quick commands'}
+        subtitle={bn ? 'এক ট্যাপেই সহকারী কাজ করবে' : 'Tap any command to run'}
+      >
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 18 }}>
+          {QUICK.map((q) => (
+            <Pressable
+              key={q.cmd}
+              accessibilityRole="button"
+              onPress={() => {
+                setQuickOpen(false);
+                if (busy) return;
+                setText(q.cmd);
+                setAsked(q.cmd);
+                void send(q.cmd);
+              }}
+              style={({ pressed }) => [{
+                flexBasis: '48%', flexGrow: 1, minHeight: 44, paddingHorizontal: 12, paddingVertical: 10,
+                borderRadius: 13, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glass,
+                justifyContent: 'center', opacity: pressed ? 0.78 : 1,
+              }]}
+            >
+              <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, fontFamily: fonts.bold, color: pal.textPrimary }}>
+                {bn ? q.bn : q.en}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      </NocturneSheet>
     </Page>
   );
 }

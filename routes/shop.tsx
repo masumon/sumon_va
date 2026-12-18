@@ -6,13 +6,13 @@
  * Owner rules kept: the website is checked once when the page opens (never polled); keys are never shown back.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { fonts } from '../src/theme';
 import {
-  ChipScroll, ContextBadge, GlassCard, NocturneButton, NocturneSwitch, NocturneTabs, useNocturnePalette,
+  ContextBadge, GlassCard, NocturneButton, NocturneSwitch, useNocturnePalette,
 } from '../src/ui/nocturne/NocturnePrimitives';
 import { SvgBarChart, SvgMultiDonut } from '../src/ui/nocturne/NocturneCharts';
 import { ABO_14_INTENTS } from '../src/theme/nocturne';
@@ -134,18 +134,31 @@ export default function AboScreen() {
         </Text>
       </GlassCard>
 
-      <NocturneTabs<Tab>
-        accent="gold"
-        value={tab}
-        onChange={setTab}
-        items={[
-          { key: 'orders', label: 'অর্ডার ও ফেরত' },
-          { key: 'charts', label: 'হিসাব' },
-          { key: 'catalog', label: 'পণ্য ও স্টক' },
-          { key: 'intents', label: 'গ্রাহক কী চায়' },
-          { key: 'website', label: 'ওয়েবসাইট গাইড' },
-        ]}
-      />
+      {/* ডান-বাম স্ক্রল ছাড়াই ৫টি ফিট ট্যাব */}
+      <View style={[s.tabsBar, { borderBottomColor: pal.glassBorder }]}>
+        {([
+          { key: 'orders' as const, label: 'অর্ডার' },
+          { key: 'charts' as const, label: 'হিসাব' },
+          { key: 'catalog' as const, label: 'পণ্য' },
+          { key: 'intents' as const, label: 'গ্রাহক' },
+          { key: 'website' as const, label: 'সাইট' },
+        ]).map((it) => {
+          const active = tab === it.key;
+          return (
+            <Pressable
+              key={it.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              onPress={() => setTab(it.key)}
+              style={[s.tabItem, active && { borderBottomColor: ctx.gold.hi }]}
+            >
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={[s.tabText, { color: active ? ctx.gold.hi : pal.textSecondary }]}>
+                {it.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       {tab === 'orders' ? (
         <View style={{ gap: 10 }}>
@@ -165,16 +178,37 @@ export default function AboScreen() {
               ))}
             </View>
           ) : null}
-          <ChipScroll
-            items={[
-              { key: 'all', label: `সব (${bd(all.length)})` },
-              { key: 'red', label: `${DOT.red} (${bd(count('red'))})` },
-              { key: 'yellow', label: `${DOT.yellow} (${bd(count('yellow'))})` },
-              { key: 'green', label: `${DOT.green} (${bd(count('green'))})` },
-            ]}
-            value={filter}
-            onChange={(k) => setFilter(k as typeof filter)}
-          />
+          {/* ডান-বাম স্ক্রল ছাড়াই ৪টি ফিট ফিল্টার */}
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {([
+              { key: 'all' as const, label: `সব (${bd(all.length)})` },
+              { key: 'red' as const, label: `জরুরি (${bd(count('red'))})` },
+              { key: 'yellow' as const, label: `পরে (${bd(count('yellow'))})` },
+              { key: 'green' as const, label: `ভালো (${bd(count('green'))})` },
+            ]).map((f) => {
+              const active = filter === f.key;
+              return (
+                <Pressable
+                  key={f.key}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setFilter(f.key)}
+                  style={({ pressed }) => [
+                    s.filterBtn,
+                    {
+                      borderColor: active ? ctx.emerald.border : pal.glassBorder,
+                      backgroundColor: active ? ctx.emerald.base : pal.glass,
+                      opacity: pressed ? 0.8 : 1,
+                    },
+                  ]}
+                >
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78} style={[s.filterText, { color: active ? '#FFFFFF' : pal.textSecondary }]}>
+                    {f.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
           {items.length === 0 ? (
             <GlassCard>
               <Text style={[s.body, { color: pal.textSecondary }]}>এখনো কোনো খবর আসেনি। ওয়েবসাইটে নতুন অর্ডার, বুকিং বা টাকার সমস্যা হলে এখানে দেখাবে।</Text>
@@ -391,4 +425,9 @@ const s = StyleSheet.create({
   legend: { fontSize: 11.5, lineHeight: 16, fontFamily: fonts.medium, flexShrink: 1 },
   legendVal: { fontSize: 11.8, fontFamily: fonts.bold },
   input: { minHeight: 44, borderRadius: 14, borderWidth: 1, paddingHorizontal: 12, fontSize: 13, fontFamily: fonts.medium },
+  tabsBar: { flexDirection: 'row', borderBottomWidth: 1, marginBottom: 4 },
+  tabItem: { flex: 1, minHeight: 38, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, borderBottomWidth: 2, borderBottomColor: 'transparent' },
+  tabText: { fontSize: 12.5, lineHeight: 17, fontFamily: fonts.bold },
+  filterBtn: { flex: 1, minHeight: 36, borderRadius: 11, borderWidth: 1, paddingHorizontal: 4, alignItems: 'center', justifyContent: 'center' },
+  filterText: { fontSize: 11.5, lineHeight: 15, fontFamily: fonts.bold },
 });

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, ScrollView, View } from 'react-native';
+import { FlatList, Pressable, View } from 'react-native';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import { router, useLocalSearchParams } from 'expo-router';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useKit } from '../src/ui/AppKit';
 import { fonts, layout } from '../src/theme';
-import { ChipScroll, useNocturnePalette } from '../src/ui/nocturne/NocturnePrimitives';
+import { NocturneSheet, useNocturnePalette } from '../src/ui/nocturne/NocturnePrimitives';
 import { Pill, Section } from '../src/va/chat/ChatKit';
 import { NocturneIcon } from '../src/ui/nocturne/NocturneIcons';
 import { AppIcon } from '../src/ui/AppIcon';
@@ -78,6 +78,8 @@ export default function InboxScreen() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [askBulkDelete, setAskBulkDelete] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const { showSnackbar } = useAppFeedback();
   const [term, setTerm] = useState('');
   useEffect(() => { const t = setTimeout(() => { setTerm(q); setPage(1); setItems([]); }, 350); return () => clearTimeout(t); }, [q]);
@@ -140,86 +142,53 @@ export default function InboxScreen() {
   const rowChanged = useCallback(() => { if (pageRef.current === 1) void reloadRef.current(); else setPage(1); }, []);
 
   const viewMeta = VIEWS.find((v) => v.key === view) ?? VIEWS[0]!;
+  const primaryViews: InboxView[] = ['waiting', 'urgent', 'drafts'];
+  const isSecondaryView = !primaryViews.includes(view);
+
   const intro = (
     <View style={{ gap: 8, paddingBottom: 2 }}>
-      {/* শিরোনাম + কয়জন + সংযোগ স্ট্যাটাস পিল (এক লাইনে কম্প্যাক্ট) */}
+      {/* এক লাইনে স্ট্যাটাস + WhatsApp সংযোগ + অ্যাকশন মেনু (ডান-বাম স্ক্রল ছাড়াই) */}
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, paddingTop: 2 }}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ fontSize: 22, lineHeight: 28, fontFamily: fonts.displayBold, color: pal.textPrimary }}>{bn ? 'ইনবক্স' : 'Inbox'}</Text>
-          <Text numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 18, fontFamily: fonts.medium, color: pal.textMuted }}>
-            {bn ? `${viewMeta.bn} · ${num(total, true)} জন` : `${viewMeta.en} · ${total}`}
-          </Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={bn ? 'WhatsApp Business যুক্ত আছে — সংযোগ দেখুন' : 'WhatsApp Business connected — see connection'}
-          hitSlop={6}
-          onPress={() => router.push('/channels' as never)}
-          style={({ pressed }) => [{
-            flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, paddingHorizontal: 10,
-            borderRadius: 999, borderWidth: 1, borderColor: ctx.emerald.border, backgroundColor: ctx.emerald.soft,
-            opacity: pressed ? 0.8 : 1,
-          }]}
-        >
-          <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: ctx.emerald.base }} />
-          <Text numberOfLines={1} style={{ fontSize: 11.5, lineHeight: 15, fontFamily: fonts.bold, color: dark ? ctx.emerald.hi : '#047857' }}>
-            {bn ? 'WhatsApp যুক্ত' : 'WhatsApp'}
-          </Text>
-          <AppIcon name="chevron-right" size={15} color={dark ? ctx.emerald.hi : '#047857'} />
-        </Pressable>
-      </View>
-
-      {/* কম্প্যাক্ট হরাইজন্টাল কুইক অ্যাকশন টুলবার (সব ৪টি কাজ অক্ষত, স্ক্রিনে চ্যাট তালিকাকে অগ্রাধিকার) */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 2 }}>
-        {([
-          {
-            key: 'org', icon: 'auto-fix' as const, label: bn ? 'সাজিয়ে দিন' : 'Organize',
-            a11y: bn ? 'সহকারী সব বার্তা সাজাবে ও উত্তর লিখে রাখবে' : 'Organize all messages',
-            disabled: bulkBusy, active: false,
-            onPress: () => { if (!bulkBusy) void runBulk('auto_organize'); },
-          },
-          {
-            key: 'send', icon: 'send-check-outline' as const, label: bn ? 'সব উত্তর পাঠান' : 'Send all',
-            a11y: bn ? 'তৈরি থাকা সব উত্তর একসঙ্গে পাঠান' : 'Send all ready replies',
-            disabled: bulkBusy, active: false,
-            onPress: () => { if (!bulkBusy) void runBulk('approve_all_drafts'); },
-          },
-          {
-            key: 'sel', icon: selectMode ? ('close' as const) : ('checkbox-multiple-marked-outline' as const),
-            label: selectMode ? (bn ? 'বাছাই বন্ধ' : 'Stop') : (bn ? 'বেছে নিন' : 'Select'),
-            a11y: selectMode ? (bn ? 'বাছাই শেষ করুন' : 'Stop selecting') : (bn ? 'কয়েকজনকে বেছে একসঙ্গে কাজ করুন' : 'Select several'),
-            disabled: false, active: selectMode,
-            onPress: () => { setSelectMode((v) => !v); setSelectedIds([]); },
-          },
-          {
-            key: 'all', icon: 'forum-outline' as const, label: bn ? 'সব কথোপকথন' : 'All chats',
-            a11y: bn ? 'সব কথোপকথন ও কল দেখুন' : 'See all conversations and calls',
-            disabled: false, active: false,
-            onPress: () => router.push('/communication' as never),
-          },
-        ]).map((act) => (
+        <Text numberOfLines={1} style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 19, fontFamily: fonts.bold, color: pal.textPrimary }}>
+          {bn ? `${viewMeta.bn} · ${num(total, true)} জন` : `${viewMeta.en} · ${total}`}
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
           <Pressable
-            key={act.key}
             accessibilityRole="button"
-            accessibilityLabel={act.a11y}
-            accessibilityState={{ selected: act.active, disabled: act.disabled }}
-            disabled={act.disabled}
-            onPress={act.onPress}
+            accessibilityLabel={bn ? 'WhatsApp Business যুক্ত আছে — সংযোগ দেখুন' : 'WhatsApp Business connected — see connection'}
+            hitSlop={6}
+            onPress={() => router.push('/channels' as never)}
             style={({ pressed }) => [{
-              flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingHorizontal: 12,
-              borderRadius: 12, borderWidth: 1,
-              borderColor: act.active ? ctx.emerald.border : pal.glassBorder,
-              backgroundColor: act.active ? ctx.emerald.soft : pal.glass,
-              opacity: act.disabled ? 0.45 : pressed ? 0.78 : 1,
+              flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, paddingHorizontal: 10,
+              borderRadius: 999, borderWidth: 1, borderColor: ctx.emerald.border, backgroundColor: ctx.emerald.soft,
+              opacity: pressed ? 0.8 : 1,
             }]}
           >
-            <AppIcon name={act.icon} size={17} color={act.active ? (dark ? ctx.emerald.hi : '#047857') : (dark ? ctx.emerald.hi : '#059669')} />
-            <Text numberOfLines={1} style={{ fontSize: 12.5, lineHeight: 17, fontFamily: fonts.bold, color: act.active ? (dark ? ctx.emerald.hi : '#047857') : pal.textPrimary }}>
-              {act.label}
+            <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: ctx.emerald.base }} />
+            <Text numberOfLines={1} style={{ fontSize: 11.5, lineHeight: 15, fontFamily: fonts.bold, color: dark ? ctx.emerald.hi : '#047857' }}>
+              {bn ? 'WhatsApp' : 'WhatsApp'}
             </Text>
           </Pressable>
-        ))}
-      </ScrollView>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={bn ? 'ইনবক্স অ্যাকশন মেনু খুলুন' : 'Open inbox actions menu'}
+            hitSlop={6}
+            onPress={() => setToolsOpen(true)}
+            style={({ pressed }) => [{
+              flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 34, paddingHorizontal: 11,
+              borderRadius: 999, borderWidth: 1,
+              borderColor: selectMode ? ctx.emerald.border : pal.glassBorder,
+              backgroundColor: selectMode ? ctx.emerald.soft : pal.glass,
+              opacity: pressed ? 0.8 : 1,
+            }]}
+          >
+            <AppIcon name="tune-variant" size={15} color={selectMode ? (dark ? ctx.emerald.hi : '#047857') : pal.textPrimary} />
+            <Text numberOfLines={1} style={{ fontSize: 11.5, lineHeight: 15, fontFamily: fonts.bold, color: selectMode ? (dark ? ctx.emerald.hi : '#047857') : pal.textPrimary }}>
+              {bn ? 'কাজ ▾' : 'Actions ▾'}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
       {selectMode ? (
         <Section style={{ gap: 8, paddingVertical: 10 }}>
           <Text style={{ fontSize: 12.5, lineHeight: 18, fontFamily: fonts.semibold, color: pal.textSecondary }}>
@@ -263,8 +232,8 @@ export default function InboxScreen() {
   );
 
   const stickyBar = (
-    <View style={{ gap: 6, paddingTop: 6, paddingBottom: 6, backgroundColor: pal.bgCanvas1 }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glassDeep }}>
+    <View style={{ gap: 7, paddingTop: 4, paddingBottom: 8, backgroundColor: pal.bgCanvas1 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 13, minHeight: 44, borderRadius: 14, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glassDeep }}>
         <NocturneIcon name="search" size={17} color={pal.textMuted} />
         <TextInput
           value={q}
@@ -279,12 +248,48 @@ export default function InboxScreen() {
           </Pressable>
         ) : null}
       </View>
-      {/* HTML .chip-scroll: every list one tap away */}
-      <ChipScroll
-        items={VIEWS.map((v) => ({ key: v.key, label: bn ? v.bn : v.en }))}
-        value={view}
-        onChange={(k) => pickView(k)}
-      />
+      {/* ডান-বাম স্ক্রল ছাড়াই ৪টি ফিট ট্যাব: ৩টি মূল তালিকা + "সব ফিল্টার ▾" ক্লিক মেনু */}
+      <View style={{ flexDirection: 'row', gap: 6 }}>
+        {primaryViews.map((k) => {
+          const v = VIEWS.find((x) => x.key === k)!;
+          const active = view === k;
+          return (
+            <Pressable
+              key={k}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
+              onPress={() => pickView(k)}
+              style={({ pressed }) => [{
+                flex: 1, minHeight: 36, paddingHorizontal: 6, borderRadius: 11, borderWidth: 1,
+                alignItems: 'center', justifyContent: 'center',
+                borderColor: active ? ctx.emerald.border : pal.glassBorder,
+                backgroundColor: active ? ctx.emerald.base : pal.glass,
+                opacity: pressed ? 0.8 : 1,
+              }]}
+            >
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={{ fontSize: 12, lineHeight: 16, fontFamily: fonts.bold, color: active ? '#FFFFFF' : pal.textSecondary }}>
+                {bn ? v.bn : v.en}
+              </Text>
+            </Pressable>
+          );
+        })}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={bn ? 'সব ফিল্টার তালিকা খুলুন' : 'Open all inbox filters'}
+          onPress={() => setFilterOpen(true)}
+          style={({ pressed }) => [{
+            flex: 1, minHeight: 36, paddingHorizontal: 6, borderRadius: 11, borderWidth: 1,
+            flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 3,
+            borderColor: isSecondaryView ? ctx.emerald.border : pal.glassBorder,
+            backgroundColor: isSecondaryView ? ctx.emerald.base : pal.glass,
+            opacity: pressed ? 0.8 : 1,
+          }]}
+        >
+          <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontSize: 12, lineHeight: 16, fontFamily: fonts.bold, color: isSecondaryView ? '#FFFFFF' : pal.textPrimary }}>
+            {isSecondaryView ? (bn ? viewMeta.bn : viewMeta.en) : (bn ? 'আরও ▾' : 'More ▾')}
+          </Text>
+        </Pressable>
+      </View>
     </View>
   );
 
@@ -365,6 +370,102 @@ export default function InboxScreen() {
           </View>
         ) : null}
       />
+
+      {/* সব ১৩টি ফিল্টার — ক্লিক করলেই সুন্দর গ্রিডে আসবে (কোনো ডান-বাম স্ক্রল নেই) */}
+      <NocturneSheet
+        visible={filterOpen}
+        onClose={() => setFilterOpen(false)}
+        title={bn ? 'ইনবক্স ফিল্টার বাছুন' : 'Choose inbox filter'}
+        subtitle={bn ? 'এক ট্যাপে যেকোনো তালিকা খুলুন' : 'Tap any list to open'}
+      >
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingBottom: 18 }}>
+          {VIEWS.map((v) => {
+            const active = view === v.key;
+            return (
+              <Pressable
+                key={v.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                onPress={() => { pickView(v.key); setFilterOpen(false); }}
+                style={({ pressed }) => [{
+                  flexBasis: '48%', flexGrow: 1, minHeight: 44, paddingHorizontal: 12, paddingVertical: 10,
+                  borderRadius: 13, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+                  borderColor: active ? ctx.emerald.border : pal.glassBorder,
+                  backgroundColor: active ? ctx.emerald.soft : pal.glass,
+                  opacity: pressed ? 0.78 : 1,
+                }]}
+              >
+                <Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, fontFamily: fonts.bold, color: active ? (dark ? ctx.emerald.hi : '#047857') : pal.textPrimary, flex: 1 }}>
+                  {bn ? v.bn : v.en}
+                </Text>
+                {active ? <AppIcon name="check" size={16} color={dark ? ctx.emerald.hi : '#047857'} /> : null}
+              </Pressable>
+            );
+          })}
+        </View>
+      </NocturneSheet>
+
+      {/* সব ৪টি ইনবক্স অ্যাকশন — ক্লিক করলেই পরিষ্কার তালিকা আসবে */}
+      <NocturneSheet
+        visible={toolsOpen}
+        onClose={() => setToolsOpen(false)}
+        title={bn ? 'ইনবক্সের দ্রুত কাজ' : 'Quick inbox actions'}
+        subtitle={bn ? 'যেকোনো কাজে চাপ দিন' : 'Tap an action'}
+      >
+        <View style={{ gap: 8, paddingBottom: 18 }}>
+          {([
+            {
+              key: 'org', icon: 'auto-fix' as const,
+              title: bn ? 'সাজিয়ে দিন' : 'Organize inbox',
+              sub: bn ? 'সব বার্তা সাজিয়ে খসড়া উত্তর তৈরি করবে ও স্প্যাম আলাদা করবে' : 'Organize messages, prepare drafts and clear spam',
+              disabled: bulkBusy,
+              onPress: () => { setToolsOpen(false); if (!bulkBusy) void runBulk('auto_organize'); },
+            },
+            {
+              key: 'send', icon: 'send-check-outline' as const,
+              title: bn ? 'সব উত্তর পাঠান' : 'Send all ready replies',
+              sub: bn ? 'তৈরি থাকা সব খসড়া উত্তর একসঙ্গে পাঠিয়ে দেবে' : 'Approve and send all ready drafts',
+              disabled: bulkBusy,
+              onPress: () => { setToolsOpen(false); if (!bulkBusy) void runBulk('approve_all_drafts'); },
+            },
+            {
+              key: 'sel', icon: selectMode ? ('close' as const) : ('checkbox-multiple-marked-outline' as const),
+              title: selectMode ? (bn ? 'বাছাই বন্ধ করুন' : 'Stop selecting') : (bn ? 'বেছে নিন' : 'Select multiple'),
+              sub: bn ? 'কয়েকজনকে একসাথে বেছে কাজ শেষ বা মুছুন' : 'Select multiple chats to mark done or delete',
+              disabled: false,
+              onPress: () => { setToolsOpen(false); setSelectMode((v) => !v); setSelectedIds([]); },
+            },
+            {
+              key: 'all', icon: 'forum-outline' as const,
+              title: bn ? 'সব কথোপকথন ও কল' : 'All conversations & calls',
+              sub: bn ? 'হোয়াটসঅ্যাপ ও কল লগ একসাথে দেখুন' : 'View all messages and call logs',
+              disabled: false,
+              onPress: () => { setToolsOpen(false); router.push('/communication' as never); },
+            },
+          ]).map((item) => (
+            <Pressable
+              key={item.key}
+              accessibilityRole="button"
+              disabled={item.disabled}
+              onPress={item.onPress}
+              style={({ pressed }) => [{
+                flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 54, paddingHorizontal: 13, paddingVertical: 10,
+                borderRadius: 14, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glass,
+                opacity: item.disabled ? 0.45 : pressed ? 0.78 : 1,
+              }]}
+            >
+              <View style={{ width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: ctx.emerald.soft, borderWidth: 1, borderColor: ctx.emerald.border }}>
+                <AppIcon name={item.icon} size={18} color={dark ? ctx.emerald.hi : '#047857'} />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ fontSize: 13.5, lineHeight: 19, fontFamily: fonts.bold, color: pal.textPrimary }}>{item.title}</Text>
+                <Text numberOfLines={2} style={{ fontSize: 11.5, lineHeight: 16, fontFamily: fonts.medium, color: pal.textSecondary }}>{item.sub}</Text>
+              </View>
+              <AppIcon name="chevron-right" size={18} color={pal.textMuted} />
+            </Pressable>
+          ))}
+        </View>
+      </NocturneSheet>
     </Page>
   );
 }

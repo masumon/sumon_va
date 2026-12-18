@@ -80,10 +80,12 @@ export default function AlertsScreen() {
   const waitingN = items.filter(isWaiting).length;
   const unread = items.filter((a) => a.at > readUntil).length;
   const count = (val: number, label: string, tone: NocturneContext | 'default', go?: () => void) => (
-    <GlassCard tone={tone} onPress={go} style={{ flex: 1, alignItems: 'center', paddingVertical: 10 }}>
-      <Text style={[s.stat, { color: tone === 'danger' && val ? ctx.danger.hi : pal.textPrimary }]}>{bn ? num(val, true) : val}</Text>
-      <Text style={[s.meta, { color: pal.textSecondary }]}>{label}</Text>
-    </GlassCard>
+    <View style={{ flex: 1 }}>
+      <GlassCard tone={tone} onPress={go} style={{ alignItems: 'center', paddingVertical: 10 }}>
+        <Text style={[s.stat, { color: tone === 'danger' && val ? ctx.danger.hi : pal.textPrimary }]}>{bn ? num(val, true) : val}</Text>
+        <Text style={[s.meta, { color: pal.textSecondary }]}>{label}</Text>
+      </GlassCard>
+    </View>
   );
 
   return (
