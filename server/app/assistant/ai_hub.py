@@ -22,6 +22,7 @@ and left in place, so nothing that used it stops working.
 """
 from __future__ import annotations
 
+from app.core import bg as _bg
 import asyncio
 import hashlib
 import hmac
@@ -523,7 +524,7 @@ async def _flush_stats(force: bool = False) -> None:
     if force:
         await _persist()
     else:
-        asyncio.create_task(_persist())
+        _bg.spawn(_persist(), name="ai-hub-stats")
 
 
 def _stats() -> dict[str, Any]:

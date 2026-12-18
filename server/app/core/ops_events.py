@@ -7,6 +7,7 @@ in-memory buffers the only source of operational history.
 """
 from __future__ import annotations
 
+from app.core import bg as _bg
 import asyncio
 import logging
 import time
@@ -80,7 +81,8 @@ def _persist_system_event(event_type: str, severity: str, message: str, metadata
         loop = asyncio.get_running_loop()
     except RuntimeError:
         return
-    loop.create_task(_write_system_event(event_type, severity, message, metadata))
+    _ = loop  # a running loop is required; spawn() uses it
+    _bg.spawn(_write_system_event(event_type, severity, message, metadata), name="ops-event")
 
 
 def record_failed_email(to: str, subject: str, error: str) -> None:

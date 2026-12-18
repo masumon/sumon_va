@@ -6,6 +6,7 @@ the loop continues; nothing here can stop the API from starting.
 """
 from __future__ import annotations
 
+from app.core import bg as _bg
 import asyncio
 import logging
 import time
@@ -65,7 +66,7 @@ async def tick() -> None:
 
                     _wake.notify()
                     for mid in res.get("ids") or []:  # same as /email/cron: each new mail goes through the brain
-                        asyncio.create_task(flow.process_inbound(mid))
+                        _bg.spawn(flow.process_inbound(mid), name="mail-inbound")
         except Exception:  # noqa: BLE001 — mail must never break the tick
             logger.exception("imap check failed")
             await db.rollback()
@@ -164,7 +165,7 @@ async def _ai_daily() -> None:
         finally:
             _ai_running["on"] = False
 
-    asyncio.create_task(run(), name="ai-daily-check")
+    _bg.spawn(run(), name="ai-daily-check")
 
 
 async def _loop(interval: float) -> None:

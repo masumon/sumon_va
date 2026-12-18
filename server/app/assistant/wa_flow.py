@@ -4,6 +4,7 @@ The HTTP layer (routes/wa_assistant.py) stays thin; the pure decisions live in w
 """
 from __future__ import annotations
 
+from app.core import bg as _bg
 import asyncio
 import json
 import logging
@@ -1910,7 +1911,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                                            "note": "আসল উত্তর আপনার অনুমোদনের অপেক্ষায় — মানুষটিকে শুধু 'বার্তা পেয়েছি' জানানো হলো"})
                     db.add(ack_row)
                     await db.commit()
-                    asyncio.create_task(_later(ack_row.id, 5))
+                    _bg.spawn(_later(ack_row.id, 5), name="wa-ack-send")
             except Exception:  # noqa: BLE001 — the acknowledgement must never stop the draft for the owner
                 logger.exception("minimal ack failed")
         if mode == "auto" and (contact.channel or "whatsapp") == "whatsapp" and not (contact.phone or "").isdigit():
@@ -1973,7 +1974,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         db.add(out)
         await db.commit()
         if mode == "auto":
-            asyncio.create_task(_later(out.id, delay + 1))
+            _bg.spawn(_later(out.id, delay + 1), name="wa-auto-send")
         elif via_tg:
             await _telegram_card(db, contact, msg, plain, out)
 
