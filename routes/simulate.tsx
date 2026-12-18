@@ -163,7 +163,7 @@ function Acceptance({ acc, done, onToggle }: { acc: boolean[]; done: number; onT
           <Text style={[s.title, { color: pal.textPrimary }]}>{bn ? 'অ্যাপ ঠিক আছে কি না — চূড়ান্ত তালিকা' : 'Final app checklist'}</Text>
           <Text style={[s.meta, { color: pal.textSecondary }]}>{bn ? 'সেকশন ৩৭ — ২৪টি চূড়ান্ত যাচাইকরণ শর্ত' : '24 final acceptance conditions — tick after you check'}</Text>
         </View>
-        <SvgCircleRing pct={pct} color="#FBBF24" size={56} label={bn ? `${num(pct, true)}%` : `${pct}%`} />
+        <SvgCircleRing pct={pct} color={ctx.gold.hi} size={56} label={bn ? `${num(pct, true)}%` : `${pct}%`} />
       </GlassCard>
       {ACCEPTANCE_ITEMS.map((item, i) => (
         <Pressable key={item} accessibilityRole="checkbox" accessibilityState={{ checked: acc[i] }} onPress={() => onToggle(i)}>

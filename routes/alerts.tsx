@@ -105,7 +105,7 @@ export default function AlertsScreen() {
       ) : null}
 
       <GlassCard tone="gold" style={{ gap: 7 }}>
-        <Text style={[s.goldHead, { color: '#FBBF24' }]}>{bn ? 'অ্যালার্ম ঠিক বাজে কিনা দেখুন' : 'Check that the alarm rings'}</Text>
+        <Text style={[s.goldHead, { color: ctx.gold.hi }]}>{bn ? 'অ্যালার্ম ঠিক বাজে কিনা দেখুন' : 'Check that the alarm rings'}</Text>
         <NocturneButton variant="secondary" size="sm" icon="bell" label={bn ? 'ফোনে আসল জরুরি অ্যালার্ম বাজিয়ে দেখুন' : 'Ring the real urgent alarm on the phone'}
           onPress={() => { testAlert(); showSnackbar(bn ? 'অ্যালার্ম বাজানো হয়েছে' : 'Alarm sent', 'info'); setTimeout(load, 800); }} />
       </GlassCard>

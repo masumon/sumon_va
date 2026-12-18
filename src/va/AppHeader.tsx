@@ -4,7 +4,7 @@ import { router, usePathname } from 'expo-router';
 import { AppText as Text } from '../ui/AppText';
 import { useAppPreferences } from '../app/AppPreferences';
 import { fonts } from '../theme';
-import { CONTEXT_TOKENS, NOCTURNE_DARK, NOCTURNE_LIGHT, pageSpecForPathname, type NocturneContext } from '../theme/nocturne';
+import { CONTEXT_TOKENS, CONTEXT_TOKENS_LIGHT, NOCTURNE_DARK, NOCTURNE_LIGHT, pageSpecForPathname, type NocturneContext } from '../theme/nocturne';
 import { NocturneIconButton } from '../ui/nocturne/NocturnePrimitives';
 import { useAppFeedback } from '../ui/AppFeedback';
 import { tapSelect } from '../ui/haptics';
@@ -50,6 +50,7 @@ export function AppHeader() {
   const bn = language === 'bn';
   const dark = themeMode !== 'light';
   const pal = dark ? NOCTURNE_DARK : NOCTURNE_LIGHT;
+  const tok = dark ? CONTEXT_TOKENS : CONTEXT_TOKENS_LIGHT;
   const pathname = usePathname();
 
   const openDrawer = useShell((s) => s.open);
@@ -73,7 +74,7 @@ export function AppHeader() {
     ? (ownSpec ? (bn ? spec.subBn : spec.subEn) : (bn ? spec.bn : spec.en))
     : (bn ? 'আপনার ব্যক্তিগত সহকারী' : 'Your personal assistant'));
   const ws: NocturneContext = spec?.ws ?? 'emerald';
-  const dotTok = CONTEXT_TOKENS[ws];
+  const dotTok = tok[ws];
 
   const toggleLang = () => {
     tapSelect();
@@ -128,18 +129,18 @@ export function AppHeader() {
           onPress={toggleLang}
           style={[
             styles.langPill,
-            { backgroundColor: CONTEXT_TOKENS.emerald.soft, borderColor: CONTEXT_TOKENS.emerald.border },
+            { backgroundColor: tok.emerald.soft, borderColor: tok.emerald.border },
           ]}
         >
-          <Text style={[styles.langText, { color: dark ? '#34D399' : '#059669' }]} maxFontSizeMultiplier={1.1}>
+          <Text style={[styles.langText, { color: tok.emerald.hi }]} maxFontSizeMultiplier={1.1}>
             {bn ? 'EN' : 'বাংলা'}
           </Text>
         </Pressable>
         <NocturneIconButton
           icon="ai"
           accessibilityLabel={bn ? 'সেলফ-গাইডেন্স খুলুন' : 'Open Self Guidance'}
-          color="#34D399"
-          borderColor="rgba(52, 211, 153, 0.36)"
+          color={tok.emerald.hi}
+          borderColor={tok.emerald.border}
           onPress={openGuide}
         />
         <NocturneIconButton

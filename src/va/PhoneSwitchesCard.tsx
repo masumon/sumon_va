@@ -6,6 +6,7 @@ import { AppBadge, AppButton } from '../ui/AppSurface';
 import { Card, useKit } from '../ui/AppKit';
 import { useAppFeedback } from '../ui/AppFeedback';
 import { getStatus, isAccessibilityEnabled, openAccessibilitySettings, openAppSettings, openBatterySettings, openVivoBackgroundPowerSettings } from '../../modules/va-bridge';
+import { fonts } from '../theme';
 import { useAppActive } from './hooks';
 import { phoneSwitchState } from './phoneSwitches';
 
@@ -17,7 +18,7 @@ import { phoneSwitchState } from './phoneSwitches';
  * এলেই (focus / app active / ২ সেকেন্ডের টিক) আবার পড়া হয়।
  */
 export function PhoneSwitchesCard({ onChanged }: { onChanged?: () => void }) {
-  const { bn, colors, pal } = useKit();
+  const { bn, pal } = useKit();
   const { showSnackbar } = useAppFeedback();
   const appActive = useAppActive();
   const [, setTick] = useState(0);
@@ -38,19 +39,19 @@ export function PhoneSwitchesCard({ onChanged }: { onChanged?: () => void }) {
   }, [signature, onChanged]);
 
   const row = (title: string, on: boolean, why: string, how: string) => (
-    <View style={{ marginTop: 14, padding: 12, borderRadius: 18, backgroundColor: pal.glass }}>
+    <View style={{ marginTop: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glass }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-        <Text style={{ flex: 1, fontWeight: '800', fontSize: 15.5, lineHeight: 22, color: colors.textPrimary }}>{title}</Text>
+        <Text style={{ flex: 1, fontFamily: fonts.displayBold, fontSize: 14.5, lineHeight: 20, color: pal.textPrimary }}>{title}</Text>
         <AppBadge tone={on ? 'success' : 'danger'} label={on ? (bn ? 'চালু' : 'On') : (bn ? 'বন্ধ' : 'Off')} />
       </View>
-      <Text style={{ marginTop: 6, opacity: 0.85, fontSize: 13.5, lineHeight: 20 }}>{why}</Text>
-      <Text style={{ marginTop: 4, opacity: 0.7, fontSize: 13, lineHeight: 19 }}>{how}</Text>
+      <Text style={{ marginTop: 6, color: pal.textSecondary, fontFamily: fonts.medium, fontSize: 13, lineHeight: 19 }}>{why}</Text>
+      <Text style={{ marginTop: 4, color: pal.textMuted, fontFamily: fonts.regular, fontSize: 12.5, lineHeight: 18 }}>{how}</Text>
     </View>
   );
 
   return (
     <Card icon="cellphone-cog" title={bn ? 'ফোনের দুটি জরুরি সুইচ — এক জায়গায়' : 'Two important phone switches — in one place'}>
-      <Text style={{ opacity: 0.85, lineHeight: 21 }}>
+      <Text style={{ color: pal.textSecondary, fontFamily: fonts.medium, fontSize: 13, lineHeight: 20 }}>
         {sw.bothOn
           ? (bn ? 'দুটোই চালু আছে। সহকারী নিজে উত্তর পাঠাতে পারবে, আর ফোন অ্যাপটাকে পেছনে বন্ধ করবে না।' : 'Both are on. The assistant can send replies itself, and the phone will not kill it in the background.')
           : (bn ? 'নিচের দুটি সুইচ চালু করে নিন। বোতাম দুটো পাশাপাশি আছে — চাপলেই সরাসরি ফোনের ঠিক জায়গায় নিয়ে যাবে, খুঁজতে হবে না।' : 'Turn on the two switches below. The two buttons sit side by side and go straight to the right place on the phone.')}
@@ -59,7 +60,7 @@ export function PhoneSwitchesCard({ onChanged }: { onChanged?: () => void }) {
       {row(
         bn ? '১. নিজে উত্তর পাঠানোর সুইচ' : '1. Auto-send replies (Accessibility)',
         sw.accessibilityOn,
-        bn ? 'চালু থাকলে সহকারী WhatsApp Business-এ নিজে উত্তর পাঠাতে পারে।' : 'Lets the assistant send replies itself in WhatsApp/Messenger.',
+        bn ? 'চালু থাকলে সহকারী WhatsApp Business-এ নিজে উত্তর পাঠাতে পারে।' : 'Lets the assistant send replies itself in WhatsApp Business.',
         bn ? 'বাঁয়ের বোতাম চাপলে সরাসরি এই অ্যাপের সুইচের পাতা খুলবে, সেখানে চালু করুন। তালিকা এলে “SUMONIX AI (অটো-পাঠানো)” চেপে চালু করুন।' : 'The left button opens this app’s own switch page — turn it on there. If a list opens, tap “SUMONIX AI (অটো-পাঠানো)” first.',
       )}
 

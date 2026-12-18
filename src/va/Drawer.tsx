@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppText as Text } from '../ui/AppText';
 import { useAppPreferences } from '../app/AppPreferences';
 import { fonts } from '../theme';
-import { CONTEXT_TOKENS, NOCTURNE_DARK, NOCTURNE_LIGHT, NOCTURNE_PAGES, type NocturnePageId } from '../theme/nocturne';
+import { CONTEXT_TOKENS, CONTEXT_TOKENS_LIGHT, NOCTURNE_DARK, NOCTURNE_LIGHT, NOCTURNE_PAGES, type NocturnePageId } from '../theme/nocturne';
 import { NocturneIcon, type NocturneIconName } from '../ui/nocturne/NocturneIcons';
 import { NocturneButton, NocturneIconButton } from '../ui/nocturne/NocturnePrimitives';
 import { useLoad } from './hooks';
@@ -38,6 +38,7 @@ export function Drawer() {
   const bn = language === 'bn';
   const dark = themeMode !== 'light';
   const pal = dark ? NOCTURNE_DARK : NOCTURNE_LIGHT;
+  const tok = dark ? CONTEXT_TOKENS : CONTEXT_TOKENS_LIGHT;
 
   const drawer = useShell((st) => st.drawer);
   const open = useShell((st) => st.open);
@@ -51,6 +52,10 @@ export function Drawer() {
   const unreadWa = ov.data?.waiting ?? 0;
   const pendingAppr = (ov.data?.drafts ?? 0) + (ov.data?.urgent ?? 0);
   const pendingTasks = ov.data?.tasks_open ?? 0;
+  const aiOn = ov.data ? (ov.data.active ?? ov.data.enabled) && !ov.data.emergency_stop : null;
+  // Only a real Bangla label is shown ("অবস্থা: মিটিংয়ে"); an unknown status falls back to its code, which is never shown.
+  const rawStatus = ov.data?.status_now?.label ?? '';
+  const statusLine = bn && /[\u0980-\u09FF]/.test(rawStatus) ? `অবস্থা: ${rawStatus}` : '';
   const unreadAlerts = ov.data ? (ov.data.urgent_total ?? ov.data.urgent + (ov.data.alerts_held?.count ?? 0)) : 0;
 
   const panel = Math.min(308, Math.round(width * 0.84));
@@ -183,7 +188,7 @@ export function Drawer() {
             {
               width: panel,
               backgroundColor: pal.glassDeep,
-              borderRightColor: CONTEXT_TOKENS.emerald.border,
+              borderRightColor: tok.emerald.border,
               paddingTop: Math.max(12, insets.top + 8),
               paddingBottom: Math.max(14, insets.bottom + 10),
             },
@@ -192,12 +197,12 @@ export function Drawer() {
         >
           <View style={[styles.topRow, { borderBottomColor: pal.glassBorder }]}>
             <View style={styles.brandRow}>
-              <View style={styles.logoTile}>
+              <View style={[styles.logoTile, { backgroundColor: tok.emerald.soft, borderColor: tok.emerald.border }]}>
                 <Image source={LOGO} resizeMode="contain" fadeDuration={0} style={{ width: 26, height: 26, borderRadius: 7 }} />
               </View>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text style={[styles.brandName, { color: pal.textPrimary }]} numberOfLines={1}>SUMONIX AI</Text>
-                <Text style={styles.brandSub} numberOfLines={1}>
+                <Text style={[styles.brandSub, { color: tok.emerald.hi }]} numberOfLines={1}>
                   {bn ? 'মালিক: সুমন • সিলেটি প্রাইমারি' : 'Owner: Sumon • Sylheti Core'}
                 </Text>
               </View>
@@ -205,19 +210,32 @@ export function Drawer() {
             <NocturneIconButton icon="close" accessibilityLabel={bn ? 'বন্ধ করুন' : 'Close'} onPress={close} />
           </View>
 
+          <View style={[styles.profile, { backgroundColor: tok.emerald.soft, borderColor: tok.emerald.border }]}>
+            <View style={[styles.avatar, { backgroundColor: tok.emerald.base }]}>
+              <Text style={styles.avatarTxt}>{bn ? 'সু' : 'S'}</Text>
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.profileName, { color: pal.textPrimary }]} numberOfLines={1}>{bn ? 'সুমন' : 'Sumon'}</Text>
+              <Text style={[styles.profileSub, { color: pal.textSecondary }]} numberOfLines={1}>
+                {aiOn === null ? (bn ? 'অবস্থা দেখা হচ্ছে…' : 'Checking…') : aiOn ? (statusLine || (bn ? 'সহকারী চালু আছে' : 'Assistant is on')) : (bn ? 'সহকারী বন্ধ আছে' : 'Assistant is off')}
+              </Text>
+            </View>
+            <View style={[styles.dot, { backgroundColor: aiOn === null ? pal.textMuted : aiOn ? tok.emerald.base : tok.danger.base }]} />
+          </View>
+
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.navScroll}>
             {groups.map((g) => (
-              <View key={g.lbl} style={{ marginBottom: 4 }}>
+              <View key={g.lbl} style={{ marginBottom: 6 }}>
                 <Text style={[styles.secLbl, { color: pal.textMuted }]}>{g.lbl}</Text>
                 {g.rows.map((r) => {
                   const active = r.href === '/' ? pathname === '/' : pathname === r.href || pathname.startsWith(`${r.href}/`);
-                  const activeFg = r.biz ? '#FBBF24' : '#34D399';
-                  const activeBorder = r.biz ? CONTEXT_TOKENS.gold.border : CONTEXT_TOKENS.emerald.border;
-                  const badgeTok = CONTEXT_TOKENS[r.badgeTone ?? 'emerald'];
+                  const activeFg = r.biz ? tok.gold.hi : tok.emerald.hi;
+                  const activeBorder = r.biz ? tok.gold.border : tok.emerald.border;
+                  const badgeTok = tok[r.badgeTone ?? 'emerald'];
 
                   const content = (
                     <>
-                      <NocturneIcon name={r.icon} size={17} color={active ? activeFg : pal.textSecondary} />
+                      <NocturneIcon name={r.icon} size={20} color={active ? activeFg : pal.textSecondary} />
                       <Text
                         numberOfLines={1}
                         style={[
@@ -244,7 +262,9 @@ export function Drawer() {
                     <Pressable key={r.href} accessibilityRole="button" onPress={() => go(r.href)} style={{ marginBottom: 2 }}>
                       {active ? (
                         <LinearGradient
-                          colors={r.biz ? ['rgba(245, 158, 11, 0.18)', 'rgba(17, 27, 41, 0.48)'] : ['rgba(16, 185, 129, 0.18)', 'rgba(14, 58, 77, 0.26)']}
+                          colors={dark
+                            ? (r.biz ? ['rgba(245, 158, 11, 0.18)', 'rgba(17, 27, 41, 0.48)'] : ['rgba(16, 185, 129, 0.18)', 'rgba(14, 58, 77, 0.26)'])
+                            : (r.biz ? [tok.gold.cardStart, '#FFFFFF'] : [tok.emerald.cardStart, '#FFFFFF'])}
                           start={{ x: 0, y: 0 }}
                           end={{ x: 1, y: 1 }}
                           style={[styles.navItem, { borderColor: activeBorder }]}
@@ -312,31 +332,35 @@ const styles = StyleSheet.create({
   },
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 9, flex: 1, minWidth: 0 },
   logoTile: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    backgroundColor: 'rgba(16, 185, 129, 0.18)',
+    width: 40,
+    height: 40,
+    borderRadius: 13,
     borderWidth: 1,
-    borderColor: 'rgba(52, 211, 153, 0.38)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  brandName: { fontSize: 14.5, lineHeight: 19, fontFamily: fonts.displayExtraBold },
-  brandSub: { fontSize: 10.5, lineHeight: 14, fontFamily: fonts.bold, color: '#34D399' },
-  navScroll: { paddingHorizontal: 10, paddingTop: 6, paddingBottom: 18 },
-  secLbl: { fontSize: 10, lineHeight: 14, letterSpacing: 0.9, textTransform: 'uppercase', fontFamily: fonts.bold, paddingHorizontal: 10, paddingTop: 10, paddingBottom: 4 },
+  brandName: { fontSize: 15.5, lineHeight: 21, fontFamily: fonts.displayExtraBold },
+  brandSub: { fontSize: 11.5, lineHeight: 16, fontFamily: fonts.bold },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 12, marginTop: 12, marginBottom: 2, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 16, borderWidth: 1 },
+  avatar: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
+  avatarTxt: { color: '#FFFFFF', fontSize: 16, lineHeight: 22, fontFamily: fonts.displayBold },
+  profileName: { fontSize: 14.5, lineHeight: 20, fontFamily: fonts.bold },
+  profileSub: { fontSize: 12, lineHeight: 17, fontFamily: fonts.medium },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+  navScroll: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 18 },
+  secLbl: { fontSize: 11, lineHeight: 16, letterSpacing: 0.8, textTransform: 'uppercase', fontFamily: fonts.bold, paddingHorizontal: 10, paddingTop: 14, paddingBottom: 6 },
   navItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 9,
+    gap: 12,
+    paddingVertical: 10,
     paddingHorizontal: 11,
-    minHeight: 39,
+    minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
   },
-  itemText: { fontSize: 13, lineHeight: 18, flex: 1 },
+  itemText: { fontSize: 13.5, lineHeight: 20, flex: 1 },
   navBadge: { paddingVertical: 1.5, paddingHorizontal: 7, borderRadius: 999 },
-  navBadgeTxt: { fontSize: 10, lineHeight: 13, fontFamily: fonts.bold },
+  navBadgeTxt: { fontSize: 11, lineHeight: 15, fontFamily: fonts.bold },
   footerRow: { flexDirection: 'row', gap: 8, paddingTop: 12, marginTop: 10, borderTopWidth: 1, paddingHorizontal: 4 },
 });

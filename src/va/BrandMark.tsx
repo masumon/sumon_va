@@ -16,9 +16,10 @@ export const BrandMark = memo(function BrandMark({
   showName?: boolean;
   light?: boolean;
 }) {
-  const { colors, language } = useAppPreferences();
+  const { colors, language, themeMode } = useAppPreferences();
   const bn = language === 'bn';
   const ink = light ? '#F8FAFC' : colors.textPrimary;
+  const tagInk = light || themeMode !== 'light' ? '#34D399' : '#047857';
   return (
     <View style={styles.wrap}>
       <View
@@ -42,7 +43,7 @@ export const BrandMark = memo(function BrandMark({
       {showName ? (
         <>
           <Text style={[styles.name, { color: ink }]}>SUMONIX AI</Text>
-          <Text style={[styles.tag, { color: '#34D399' }]}>
+          <Text style={[styles.tag, { color: tagInk }]}>
             {bn ? 'পার্সোনাল মোবাইল ও ABO ENTERPRISE' : 'SYLHETI AUTONOMOUS PERSONAL & ABO AGENT'}
           </Text>
         </>
@@ -52,11 +53,12 @@ export const BrandMark = memo(function BrandMark({
 });
 
 export const PoweredBy = memo(function PoweredBy({ light = false }: { light?: boolean }) {
-  const { colors } = useAppPreferences();
+  const { colors, themeMode } = useAppPreferences();
   const ink = light ? 'rgba(248,250,252,0.72)' : colors.textMuted;
+  const goldInk = light || themeMode !== 'light' ? '#FBBF24' : '#B45309';
   return (
     <Text style={[styles.powered, { color: ink }]}>
-      Powered by <Text style={{ fontFamily: fonts.bold, color: '#FBBF24' }}>ABO ENTERPRISE</Text>
+      Powered by <Text style={{ fontFamily: fonts.bold, color: goldInk }}>ABO ENTERPRISE</Text>
     </Text>
   );
 });

@@ -22,7 +22,7 @@ import { fillOwner } from './bd';
  */
 export const DecisionCard = memo(function DecisionCard({ contact, onOpen, onChanged }: { contact: Contact; onOpen: (c: Contact) => void; onChanged?: () => void }) {
   const { language } = useAppPreferences();
-  const { pal } = useNocturnePalette();
+  const { pal, ctx } = useNocturnePalette();
   const bn = language === 'bn';
   const { showSnackbar } = useAppFeedback();
   const refreshAll = useShell((st) => st.refresh);
@@ -68,9 +68,9 @@ export const DecisionCard = memo(function DecisionCard({ contact, onOpen, onChan
         </View>
       </View>
       {draft ? (
-        <View style={[s.draft, { borderLeftColor: '#34D399' }]}>
+        <View style={[s.draft, { borderLeftColor: ctx.emerald.base }]}>
           <View style={s.metaRow}>
-            <Text style={s.draftLabel}>{bn ? 'সহকারী লিখে রেখেছে' : 'Ready reply'}</Text>
+            <Text style={[s.draftLabel, { color: ctx.emerald.hi }]}>{bn ? 'সহকারী লিখে রেখেছে' : 'Ready reply'}</Text>
             {draftLong ? (
               <Pressable
                 accessibilityRole="button"

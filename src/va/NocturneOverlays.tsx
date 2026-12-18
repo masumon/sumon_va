@@ -10,6 +10,7 @@ import { useAppPreferences } from '../app/AppPreferences';
 import { fonts } from '../theme';
 import {
   CONTEXT_TOKENS,
+  CONTEXT_TOKENS_LIGHT,
   NOCTURNE_DARK,
   NOCTURNE_LIGHT,
   NOCTURNE_PAGES,
@@ -50,6 +51,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
   const bn = language === 'bn';
   const dark = themeMode !== 'light';
   const pal = dark ? NOCTURNE_DARK : NOCTURNE_LIGHT;
+  const tok = dark ? CONTEXT_TOKENS : CONTEXT_TOKENS_LIGHT;
 
   const searchOpen = useShell((s) => s.searchOpen);
   const guideOpen = useShell((s) => s.guideOpen);
@@ -182,7 +184,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
                 }}
                 style={styles.ctrlCard}
               >
-                <NocturneIcon name={it.icon} size={18} color={CONTEXT_TOKENS[it.tone].hi} />
+                <NocturneIcon name={it.icon} size={18} color={tok[it.tone].hi} />
                 <Text style={[styles.ctrlLabel, { color: pal.textPrimary }]} numberOfLines={2}>{it.label}</Text>
               </GlassCard>
             </View>
@@ -302,7 +304,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
       >
         <GlassCard tone="emerald" style={{ marginBottom: 10 }}>
           <Text style={{ fontSize: 12.6, lineHeight: 19, color: pal.textPrimary, fontFamily: fonts.medium }}>
-            <Text style={{ color: '#34D399', fontFamily: fonts.bold }}>সিলেটি গাইড: </Text>
+            <Text style={{ color: tok.emerald.hi, fontFamily: fonts.bold }}>সিলেটি গাইড: </Text>
             তুমি এখন <Text style={{ fontFamily: fonts.bold }}>{bn ? currentSpec.bn : currentSpec.en}</Text> স্ক্রিনে আছো। কোনো অপশন বা ABO ওয়েবসাইটের নিয়ম না বুঝলে নিচের যেকোনো প্রশ্নে চাপ দাও, আমি সিলেটিতে ধাপে ধাপে বুঝাই দিমু।
           </Text>
         </GlassCard>
@@ -318,7 +320,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
               }}
               style={[styles.guideBtn, { backgroundColor: pal.glass, borderColor: pal.glassBorder }]}
             >
-              <Text style={{ color: '#34D399', fontFamily: fonts.bold, fontSize: 13 }}>✦</Text>
+              <Text style={{ color: tok.emerald.hi, fontFamily: fonts.bold, fontSize: 13 }}>✦</Text>
               <Text style={{ color: pal.textPrimary, fontFamily: fonts.semibold, fontSize: 12.8, flex: 1 }}>{q}</Text>
             </Pressable>
           ))}
@@ -351,7 +353,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
             locations={[0, 0.52, 1]}
             style={[styles.obWrap, { paddingTop: Math.max(16, insets.top + 12), paddingBottom: Math.max(24, insets.bottom + 16) }]}
           >
-            <View style={[styles.obCard, { backgroundColor: pal.glassDeep, borderColor: CONTEXT_TOKENS.emerald.border }]}>
+            <View style={[styles.obCard, { backgroundColor: pal.glassDeep, borderColor: tok.emerald.border }]}>
               <NocturneStrip label="SUMONIX Setup" dotTone="gold" progressPct={setupStep * 25} />
 
               <View style={styles.obBody}>
@@ -374,11 +376,11 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
                           styles.obChoice,
                           {
                             backgroundColor: bn ? 'rgba(16, 185, 129, 0.16)' : pal.glass,
-                            borderColor: bn ? '#34D399' : pal.glassBorder,
+                            borderColor: bn ? tok.emerald.base : pal.glassBorder,
                           },
                         ]}
                       >
-                        <Text style={{ color: '#34D399', fontFamily: fonts.bold, fontSize: 13 }}>
+                        <Text style={{ color: tok.emerald.hi, fontFamily: fonts.bold, fontSize: 13 }}>
                           সম্পূর্ণ বাংলা অ্যাপ + সিলেটি AI (প্রস্তাবিত)
                         </Text>
                         <Text style={{ color: pal.textSecondary, fontFamily: fonts.medium, fontSize: 11.8, marginTop: 2 }}>
@@ -392,11 +394,11 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
                           styles.obChoice,
                           {
                             backgroundColor: !bn ? 'rgba(16, 185, 129, 0.16)' : pal.glass,
-                            borderColor: !bn ? '#34D399' : pal.glassBorder,
+                            borderColor: !bn ? tok.emerald.base : pal.glassBorder,
                           },
                         ]}
                       >
-                        <Text style={{ color: '#FBBF24', fontFamily: fonts.bold, fontSize: 13 }}>
+                        <Text style={{ color: tok.gold.hi, fontFamily: fonts.bold, fontSize: 13 }}>
                           English App UI + Sylheti Owner Core
                         </Text>
                         <Text style={{ color: pal.textSecondary, fontFamily: fonts.medium, fontSize: 11.8, marginTop: 2 }}>
@@ -415,7 +417,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
                     </Text>
                     <View style={{ gap: 10, marginTop: 6 }}>
                       <GlassCard tone="emerald">
-                        <Text style={{ color: '#34D399', fontFamily: fonts.bold, fontSize: 13 }}>✓ WhatsApp Business অ্যাপ আগের মতোই চলবে</Text>
+                        <Text style={{ color: tok.emerald.hi, fontFamily: fonts.bold, fontSize: 13 }}>✓ WhatsApp Business অ্যাপ আগের মতোই চলবে</Text>
                         <Text style={{ color: pal.textSecondary, fontSize: 12, marginTop: 3 }}>
                           একই নম্বরে App ও AI একসাথে চলবে; সরাসরি Meta Graph/Cloud API মাইগ্রেশন হবে না।
                         </Text>
@@ -439,7 +441,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
                     <View style={{ gap: 10, marginTop: 6 }}>
                       <GlassCard tone="emerald">
                         <Text style={{ color: pal.textPrimary, fontSize: 12.4, lineHeight: 18 }}>
-                          <Text style={{ color: '#34D399', fontFamily: fonts.bold }}>নিজে করবে: </Text>
+                          <Text style={{ color: tok.emerald.hi, fontFamily: fonts.bold }}>নিজে করবে: </Text>
                           সাধারণ প্রশ্ন, যাচাইকৃত দাম/স্টক, অর্ডার Draft, Follow-up, Emoji Reaction ও দৈনিক সারাংশ।
                         </Text>
                       </GlassCard>

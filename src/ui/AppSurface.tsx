@@ -14,9 +14,10 @@ type AppCardProps={children:ReactNode;style?:StyleProp<ViewStyle>;elevated?:bool
 export function AppCard({children,style,elevated=false}:AppCardProps){const{pal}=useNocturnePalette();void elevated;return <View style={[styles.card,{backgroundColor:pal.glass,borderColor:pal.glassBorder,borderRadius:NOCTURNE_RADII.card},style]}>{children}</View>}
 
 type AppButtonProps={label:string;icon?:ComponentProps<typeof AppIcon>['name'];onPress:()=>void;variant?:'primary'|'secondary'|'danger'|'ghost';loading?:boolean;disabled?:boolean;accessibilityLabel?:string;style?:StyleProp<ViewStyle>};
-export function AppButton({label,icon,onPress,variant='primary',loading=false,disabled=false,accessibilityLabel,style}:AppButtonProps){const{pal,ctx}=useNocturnePalette();const disabledState=disabled||loading;const off=disabled&&!loading;
-  // SUMONIX Nocturne buttons (.btn-primary / .btn-secondary / .btn-danger / ghost)
-  const v=variant==='primary'?{grad:['rgba(16, 185, 129, 0.34)','rgba(5, 150, 105, 0.56)'] as [string,string],fg:'#ECFDF5',bd:'rgba(52, 211, 153, 0.54)'}:variant==='danger'?{grad:[ctx.danger.cardStart,ctx.danger.soft] as [string,string],fg:ctx.danger.hi,bd:ctx.danger.border}:variant==='secondary'?{grad:[pal.glass,pal.glass] as [string,string],fg:pal.textPrimary,bd:pal.glassBorder}:{grad:null,fg:ctx.emerald.hi,bd:'transparent'};
+export function AppButton({label,icon,onPress,variant='primary',loading=false,disabled=false,accessibilityLabel,style}:AppButtonProps){const{dark,pal,ctx}=useNocturnePalette();const disabledState=disabled||loading;const off=disabled&&!loading;
+  // SUMONIX Nocturne buttons (.btn-primary / .btn-secondary / .btn-danger / ghost) — solid crisp emerald in light mode, rich translucent emerald in dark mode
+  const primarySpec=dark?{grad:['rgba(16, 185, 129, 0.34)','rgba(5, 150, 105, 0.56)'] as [string,string],fg:'#ECFDF5',bd:'rgba(52, 211, 153, 0.54)'}:{grad:['#10B981','#059669'] as [string,string],fg:'#FFFFFF',bd:'#059669'};
+  const v=variant==='primary'?primarySpec:variant==='danger'?{grad:[ctx.danger.cardStart,ctx.danger.soft] as [string,string],fg:ctx.danger.hi,bd:ctx.danger.border}:variant==='secondary'?{grad:[pal.glass,pal.glass] as [string,string],fg:pal.textPrimary,bd:pal.glassBorder}:{grad:null,fg:ctx.emerald.hi,bd:'transparent'};
   const foreground=off?pal.textMuted:v.fg;
   return <Pressable hitSlop={6} android_ripple={disabledState?undefined:{color:'rgba(128,128,128,0.16)'}} accessibilityRole="button" accessibilityLabel={accessibilityLabel??label} accessibilityState={{disabled:disabledState,busy:loading}} disabled={disabledState} onPress={onPress} style={({pressed})=>StyleSheet.flatten([styles.button,{backgroundColor:off?pal.glass:'transparent',borderColor:off?pal.glassBorder:v.bd,opacity:off?1:disabledState?.7:pressed?.82:1,borderRadius:NOCTURNE_RADII.btn,overflow:'hidden'},style])}>{v.grad&&!off?<LinearGradient pointerEvents="none" colors={v.grad} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/>:null}{loading?<ActivityIndicator color={foreground}/>:icon?<AppIcon name={icon} size={18} color={foreground}/>:null}{!loading?<Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} maxFontSizeMultiplier={1.5} style={[styles.buttonText,{color:foreground}]}>{label}</Text>:null}</Pressable>}
 
@@ -36,7 +37,8 @@ export function AppState({title,description,icon='information-outline',loading=f
 // Reads as "content is coming" far better than a lone centre spinner. Honours reduce-motion
 // (then the bars just sit still at a low opacity).
 export function AppSkeletonList({rows=4}:{rows?:number}){
-  const{colors,reduceMotion,language}=useAppPreferences();
+  const{reduceMotion,language}=useAppPreferences();
+  const{pal}=useNocturnePalette();
   const pulse=useSharedValue(0.5);
   useEffect(()=>{
     if(reduceMotion){pulse.value=0.45;return;}
@@ -48,11 +50,11 @@ export function AppSkeletonList({rows=4}:{rows?:number}){
   const shimmer=useAnimatedStyle(()=>({opacity:pulse.value}));
   return <View style={styles.skeletonWrap} accessibilityRole="progressbar" accessibilityLabel={language==='bn'?'আসছে':'Loading'}>
     {Array.from({length:rows}).map((_,i)=>(
-      <Animated.View key={i} style={[styles.skeletonRow,{backgroundColor:colors.surfaceMuted,borderColor:colors.border},shimmer]}>
-        <View style={[styles.skeletonDot,{backgroundColor:colors.border}]}/>
+      <Animated.View key={i} style={[styles.skeletonRow,{backgroundColor:pal.glass,borderColor:pal.glassBorder,borderRadius:NOCTURNE_RADII.card},shimmer]}>
+        <View style={[styles.skeletonDot,{backgroundColor:pal.glassBorder}]}/>
         <View style={styles.skeletonLines}>
-          <View style={[styles.skeletonLine,{backgroundColor:colors.border,width:'70%'}]}/>
-          <View style={[styles.skeletonLine,{backgroundColor:colors.border,width:'40%'}]}/>
+          <View style={[styles.skeletonLine,{backgroundColor:pal.glassBorder,width:'70%'}]}/>
+          <View style={[styles.skeletonLine,{backgroundColor:pal.glassBorder,width:'40%'}]}/>
         </View>
       </Animated.View>
     ))}
@@ -64,4 +66,4 @@ const styles=StyleSheet.create({card:{borderWidth:1,borderRadius:radius.card,pad
   skeletonRow:{minHeight:control.rowMinHeight,borderWidth:1,borderRadius:radius.card,padding:spacing.md,flexDirection:'row',alignItems:'center',gap:spacing.sm},
   skeletonDot:{width:46,height:46,borderRadius:16},
   skeletonLines:{flex:1,gap:spacing.sm},
-  skeletonLine:{height:10,borderRadius:radius.pill},button:{minHeight:control.buttonHeight,minWidth:layout.minTouchTarget,maxWidth:'100%',borderWidth:1,borderRadius:radius.button,paddingHorizontal:spacing.mdPlus,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:spacing.sm},buttonText:{fontSize:13,lineHeight:18,fontFamily:fonts.bold,flexShrink:1,textAlign:'center'},iconButton:{width:layout.iconButtonSize,height:layout.iconButtonSize,borderWidth:1,borderRadius:16,alignItems:'center',justifyContent:'center'},badge:{alignSelf:'flex-start',minHeight:22,paddingHorizontal:8,borderRadius:radius.pill,borderWidth:1,alignItems:'center',justifyContent:'center'},badgeText:{fontSize:10.5,lineHeight:14,fontFamily:fonts.bold},sectionHeader:{minHeight:layout.minTouchTarget,flexDirection:'row',alignItems:'center',gap:spacing.sm},sectionCopy:{flex:1,minWidth:0},sectionTitle:{fontSize:15,lineHeight:22,fontFamily:fonts.displayBold},sectionDescription:{fontSize:13.5,lineHeight:20,marginTop:2},sectionAction:{minHeight:layout.minTouchTarget,paddingHorizontal:spacing.xs,flexDirection:'row',alignItems:'center',gap:2},sectionActionText:{fontSize:13.5,fontWeight: '800'},state:{alignItems:'center',justifyContent:'center',paddingHorizontal:spacing.lg,paddingVertical:spacing.xl,gap:spacing.sm},stateIcon:{width:64,height:64,borderRadius:22,alignItems:'center',justifyContent:'center'},stateTitle:{fontSize:15,lineHeight:22,fontFamily:fonts.displayBold,textAlign:'center'},stateDescription:{...typography.bodySmall,maxWidth:420,textAlign:'center'},pressed:{opacity:.78}});
+  skeletonLine:{height:10,borderRadius:radius.pill},button:{minHeight:control.buttonHeight,minWidth:layout.minTouchTarget,maxWidth:'100%',borderWidth:1,borderRadius:radius.button,paddingHorizontal:spacing.mdPlus,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:spacing.sm},buttonText:{fontSize:13,lineHeight:18,fontFamily:fonts.bold,flexShrink:1,textAlign:'center'},iconButton:{width:layout.iconButtonSize,height:layout.iconButtonSize,borderWidth:1,borderRadius:16,alignItems:'center',justifyContent:'center'},badge:{alignSelf:'flex-start',minHeight:22,paddingHorizontal:8,borderRadius:radius.pill,borderWidth:1,alignItems:'center',justifyContent:'center'},badgeText:{fontSize:10.5,lineHeight:14,fontFamily:fonts.bold},sectionHeader:{minHeight:layout.minTouchTarget,flexDirection:'row',alignItems:'center',gap:spacing.sm},sectionCopy:{flex:1,minWidth:0},sectionTitle:{fontSize:15,lineHeight:22,fontFamily:fonts.displayBold},sectionDescription:{fontSize:13.5,lineHeight:20,marginTop:2},sectionAction:{minHeight:layout.minTouchTarget,paddingHorizontal:spacing.xs,flexDirection:'row',alignItems:'center',gap:2},sectionActionText:{fontSize:13,fontFamily:fonts.bold},state:{alignItems:'center',justifyContent:'center',paddingHorizontal:spacing.lg,paddingVertical:spacing.xl,gap:spacing.sm},stateIcon:{width:64,height:64,borderRadius:22,alignItems:'center',justifyContent:'center'},stateTitle:{fontSize:15,lineHeight:22,fontFamily:fonts.displayBold,textAlign:'center'},stateDescription:{...typography.bodySmall,maxWidth:420,textAlign:'center'},pressed:{opacity:.78}});

@@ -332,14 +332,14 @@ export default function HomeScreen() {
   };
 
   const rail: PulseRailNode[] = [
-    { id: 'voice', label: bn ? 'কথা বলুন' : 'Talk', icon: 'mic', grad: ['#10B981', '#F59E0B'], fg: '#34D399', onPress: () => setVoiceOpen(true) },
-    { id: 'inbox', label: bn ? 'ইনবক্স' : 'Inbox', icon: 'whatsapp', grad: ['#10B981', '#34D399'], fg: '#34D399', pip: o?.waiting, onPress: () => go('/inbox') },
-    { id: 'abo', label: bn ? 'দোকান' : 'Shop', icon: 'store', grad: ['#F59E0B', '#D97706'], fg: '#FBBF24', onPress: () => go('/shop') },
-    { id: 'alerts', label: bn ? 'জরুরি' : 'Urgent', icon: 'bell', grad: ['#F87171', '#F59E0B'], fg: '#F87171', pip: urgentTotal, onPress: () => go('/alerts') },
-    { id: 'contacts', label: bn ? 'সম্পর্ক' : 'Relations', icon: 'users', grad: ['#0E7490', '#38BDF8'], fg: '#7DD3FC', onPress: () => go('/profile') },
-    { id: 'tasks', label: bn ? 'কাজ' : 'Tasks', icon: 'shield', grad: ['#0E7490', '#10B981'], fg: '#34D399', pip: o?.tasks_late, onPress: () => go('/tasks') },
-    { id: 'brain', label: bn ? 'বুদ্ধি' : 'Brain', icon: 'cpu', grad: ['#10B981', '#0E7490'], fg: '#34D399', onPress: () => go('/ai-audit') },
-    { id: 'settings', label: bn ? 'সেটিংস' : 'Settings', icon: 'settings', grad: ['#38BDF8', '#10B981'], fg: '#7DD3FC', onPress: () => go('/settings') },
+    { id: 'voice', label: bn ? 'কথা বলুন' : 'Talk', icon: 'mic', grad: ['#10B981', '#F59E0B'], fg: ctx.emerald.hi, onPress: () => setVoiceOpen(true) },
+    { id: 'inbox', label: bn ? 'ইনবক্স' : 'Inbox', icon: 'whatsapp', grad: ['#10B981', '#34D399'], fg: ctx.emerald.hi, pip: o?.waiting, onPress: () => go('/inbox') },
+    { id: 'abo', label: bn ? 'দোকান' : 'Shop', icon: 'store', grad: ['#F59E0B', '#D97706'], fg: ctx.gold.hi, onPress: () => go('/shop') },
+    { id: 'alerts', label: bn ? 'জরুরি' : 'Urgent', icon: 'bell', grad: ['#F87171', '#F59E0B'], fg: ctx.danger.hi, pip: urgentTotal, onPress: () => go('/alerts') },
+    { id: 'contacts', label: bn ? 'সম্পর্ক' : 'Relations', icon: 'users', grad: ['#0E7490', '#38BDF8'], fg: ctx.ocean.hi, onPress: () => go('/profile') },
+    { id: 'tasks', label: bn ? 'কাজ' : 'Tasks', icon: 'shield', grad: ['#0E7490', '#10B981'], fg: ctx.emerald.hi, pip: o?.tasks_late, onPress: () => go('/tasks') },
+    { id: 'brain', label: bn ? 'বুদ্ধি' : 'Brain', icon: 'cpu', grad: ['#10B981', '#0E7490'], fg: ctx.emerald.hi, onPress: () => go('/ai-audit') },
+    { id: 'settings', label: bn ? 'সেটিংস' : 'Settings', icon: 'settings', grad: ['#38BDF8', '#10B981'], fg: ctx.ocean.hi, onPress: () => go('/settings') },
   ];
 
   const p1First = o?.alerts_held?.items?.[0] ?? null;
@@ -395,7 +395,7 @@ export default function HomeScreen() {
               <FreshnessNote updatedAt={overview.updatedAt} fails={overview.fails} bn={bn} n={n} />
             ) : null}
           </View>
-          <SvgCircleRing pct={handledPct} color="#34D399" size={68} />
+          <SvgCircleRing pct={handledPct} color={ctx.emerald.hi} size={68} />
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <NocturneButton size="sm" variant="primary" icon="mic" style={{ flex: 1 }} label={bn ? 'কথা বলুন' : 'Talk to assistant'} onPress={() => setVoiceOpen(true)} />

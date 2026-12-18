@@ -578,7 +578,7 @@ export function SwipeTaskRow({
   return (
     <View style={[styles.swipeWrap, { borderColor: ctx.emerald.border }]}>
       <Animated.View style={[styles.swipeBg, bgStyle]} pointerEvents="none">
-        <Text style={styles.swipeBgText}>{revealLabel}</Text>
+        <Text style={[styles.swipeBgText, { color: ctx.emerald.hi }]}>{revealLabel}</Text>
       </Animated.View>
       <GestureDetector gesture={gesture}>
         <Animated.View style={cardStyle}>{children}</Animated.View>

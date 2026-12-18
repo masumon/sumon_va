@@ -25,7 +25,7 @@ import { useAppPreferences } from '../app/AppPreferences';
 import { common } from '../i18n/common';
 import { border, fonts, icon, layout, radius, spacing, type AccentRole, type ThemeAccents, type ThemeColors } from '../theme';
 import type { DesignTokens } from '../theme/designs';
-import { GlassCard, useNocturnePalette } from './nocturne/NocturnePrimitives';
+import { GlassCard, NocturneSwitch, useNocturnePalette } from './nocturne/NocturnePrimitives';
 import { NOCTURNE_RADII } from '../theme/nocturne';
 
 /**
@@ -37,10 +37,10 @@ import { NOCTURNE_RADII } from '../theme/nocturne';
 export function useKit() {
   const { colors, accents, language, timeFormat, design } = useAppPreferences();
   const bn = language === 'bn';
-  const { pal } = useNocturnePalette();
-  const s = useMemo(() => makeKitStyles(colors, design, pal), [colors, design, pal]);
+  const { pal, ctx } = useNocturnePalette();
+  const s = useMemo(() => makeKitStyles(colors, design, pal, ctx), [colors, design, pal, ctx]);
   const t = useMemo(() => common(language), [language]);
-  return { colors, accents, language, bn, s, t, timeFormat, design, pal };
+  return { colors, accents, language, bn, s, t, timeFormat, design, pal, ctx };
 }
 
 export type KitStyles = ReturnType<typeof makeKitStyles>;
@@ -153,9 +153,10 @@ export function IconAction({
   /** Called on long press with `hint` — usually a snackbar. */
   onHint?: (hint: string) => void;
 }) {
-  const { colors } = useKit();
-  const fg = active ? colors.onPrimary : tone === 'primary' ? colors.primary : tone === 'success' ? colors.success : colors.textPrimary;
-  const bg = active ? colors.primary : tone === 'primary' ? colors.primaryTint : colors.surface;
+  const { pal, ctx } = useNocturnePalette();
+  const fg = active ? '#FFFFFF' : tone === 'primary' || tone === 'success' ? ctx.emerald.hi : pal.textPrimary;
+  const bg = active ? ctx.emerald.base : tone === 'primary' || tone === 'success' ? ctx.emerald.soft : pal.glass;
+  const bd = active ? ctx.emerald.base : tone === 'primary' || tone === 'success' ? ctx.emerald.border : pal.glassBorder;
   return (
     <Pressable
       accessibilityRole="button"
@@ -165,12 +166,12 @@ export function IconAction({
       onPress={() => { tapLight(); onPress(); }}
       onLongPress={onHint ? () => onHint(hint) : undefined}
       hitSlop={4}
-      style={({ pressed }) => ({ alignItems: 'center', gap: 3, minWidth: 56, opacity: disabled ? 0.5 : pressed ? 0.7 : 1 })}
+      style={({ pressed }) => ({ alignItems: 'center', gap: 4, minWidth: 56, opacity: disabled ? 0.5 : pressed ? 0.78 : 1 })}
     >
-      <View style={{ width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: bg, borderWidth: 1, borderColor: active || tone === 'primary' ? colors.primary : colors.border }}>
-        <AppIcon name={ic} size={22} color={fg} />
+      <View style={{ width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: bg, borderWidth: 1, borderColor: bd }}>
+        <AppIcon name={ic} size={21} color={fg} />
       </View>
-      <Text numberOfLines={1} style={{ fontSize: 11.5, fontWeight: '700', color: active ? colors.primary : colors.textSecondary }}>{label}</Text>
+      <Text numberOfLines={1} style={{ fontSize: 11.5, fontFamily: fonts.bold, color: active ? ctx.emerald.hi : pal.textSecondary }}>{label}</Text>
     </Pressable>
   );
 }
@@ -579,7 +580,7 @@ export function ToggleRow({
   onChange: (next: boolean) => void;
   icon?: IconName;
 }) {
-  const { s, colors } = useKit();
+  const { s, pal, ctx } = useKit();
   return (
     <Pressable
       accessibilityRole="switch"
@@ -589,17 +590,15 @@ export function ToggleRow({
       style={({ pressed }) => StyleSheet.flatten([s.toggleRow, pressed && s.pressed])}
     >
       {ic ? (
-        <View style={[s.avatar, { backgroundColor: value ? 'rgba(16, 185, 129, 0.14)' : 'rgba(148, 163, 184, 0.10)', borderWidth: 1, borderColor: value ? 'rgba(16, 185, 129, 0.38)' : 'rgba(148, 163, 184, 0.20)' }]}>
-          <AppIcon name={ic} size={20} color={value ? '#34D399' : colors.textMuted} />
+        <View style={[s.avatar, { backgroundColor: value ? ctx.emerald.soft : pal.glass, borderWidth: 1, borderColor: value ? ctx.emerald.border : pal.glassBorder }]}>
+          <AppIcon name={ic} size={20} color={value ? ctx.emerald.hi : pal.textMuted} />
         </View>
       ) : null}
       <View style={s.grow}>
         <Text numberOfLines={3} style={s.listTitle}>{label}</Text>
         {hint ? <Text style={s.listMeta}>{hint}</Text> : null}
       </View>
-      <View style={[s.track, { backgroundColor: value ? '#10B981' : 'rgba(148, 163, 184, 0.32)' }]}>
-        <View style={[s.knob, { backgroundColor: '#FFFFFF' }, value && s.knobOn]} />
-      </View>
+      <NocturneSwitch value={value} onChange={(next) => { tapSelect(); onChange(next); }} accessibilityLabel={label} />
     </Pressable>
   );
 }
@@ -655,9 +654,14 @@ export function MoreBox({
   );
 }
 
-function makeKitStyles(colors: ThemeColors, design: DesignTokens, pal: ReturnType<typeof useNocturnePalette>['pal']) {
-  // SUMONIX Nocturne: glass surfaces, emerald accent, display fonts — the older screens share this kit.
-  const em = '#10B981';
+function makeKitStyles(
+  colors: ThemeColors,
+  _design: DesignTokens,
+  pal: ReturnType<typeof useNocturnePalette>['pal'],
+  ctx: ReturnType<typeof useNocturnePalette>['ctx'],
+) {
+  // SUMONIX Nocturne: glass surfaces, context-aware emerald/danger accents (sharp in both Dark & Light mode), display fonts.
+  const em = ctx.emerald.base;
   return StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
     content: { width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center', paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xxl + spacing.xl },
@@ -693,7 +697,7 @@ function makeKitStyles(colors: ThemeColors, design: DesignTokens, pal: ReturnTyp
     chipTextOn: { color: '#FFFFFF' },
 
     addRow: { minHeight: layout.minTouchTarget, flexDirection: 'row', alignItems: 'center', gap: spacing.xs, marginTop: spacing.xs },
-    addRowText: { flexShrink: 1, color: '#34D399', fontSize: 12, fontFamily: fonts.bold },
+    addRowText: { flexShrink: 1, color: ctx.emerald.hi, fontSize: 12, fontFamily: fonts.bold },
     iconBtn: { width: 46, height: 46, borderRadius: NOCTURNE_RADII.btn, alignItems: 'center', justifyContent: 'center' },
 
     fieldHint: { color: pal.textMuted, fontSize: 11.5, lineHeight: 16, marginTop: spacing.xs },
@@ -701,17 +705,17 @@ function makeKitStyles(colors: ThemeColors, design: DesignTokens, pal: ReturnTyp
     formBar: { flexDirection: 'row', gap: spacing.sm, paddingHorizontal: spacing.md, paddingVertical: spacing.smd, borderTopWidth: border.thin, borderTopColor: pal.glassBorder, backgroundColor: pal.glassDeep },
     secondary: { minHeight: 44, paddingHorizontal: spacing.lg, borderRadius: NOCTURNE_RADII.btn, borderWidth: border.thin, borderColor: pal.glassBorder, backgroundColor: pal.glass, alignItems: 'center', justifyContent: 'center' },
     secondaryText: { flexShrink: 1, color: pal.textSecondary, fontSize: 13, fontFamily: fonts.bold },
-    dangerBtn: { minHeight: 44, borderRadius: NOCTURNE_RADII.btn, borderWidth: border.thin, borderColor: 'rgba(248, 113, 113, 0.38)', backgroundColor: 'rgba(220, 83, 83, 0.15)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
-    dangerText: { flexShrink: 1, color: '#FCA5A5', fontSize: 13, fontFamily: fonts.bold },
+    dangerBtn: { minHeight: 44, borderRadius: NOCTURNE_RADII.btn, borderWidth: border.thin, borderColor: ctx.danger.border, backgroundColor: ctx.danger.soft, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
+    dangerText: { flexShrink: 1, color: ctx.danger.hi, fontSize: 13, fontFamily: fonts.bold },
 
     input: { minHeight: 48, borderWidth: 1, borderColor: pal.glassBorder, borderRadius: NOCTURNE_RADII.btn, backgroundColor: pal.glassDeep, color: pal.textPrimary, paddingHorizontal: 12, fontSize: 14, fontFamily: fonts.regular },
     label: { color: pal.textSecondary, fontSize: 12, lineHeight: 17, fontFamily: fonts.bold, marginBottom: spacing.xs, marginTop: spacing.smd },
     row: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
 
-    primary: { minHeight: 44, borderRadius: NOCTURNE_RADII.btn, backgroundColor: em, borderWidth: 1, borderColor: 'rgba(52, 211, 153, 0.54)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
+    primary: { minHeight: 44, borderRadius: NOCTURNE_RADII.btn, backgroundColor: em, borderWidth: 1, borderColor: ctx.emerald.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
     primaryText: { flexShrink: 1, color: '#FFFFFF', fontSize: 13, fontFamily: fonts.bold },
     ghost: { minHeight: 44, borderRadius: NOCTURNE_RADII.btn, borderWidth: border.thin, borderColor: pal.glassBorder, backgroundColor: pal.glass, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.xs, paddingHorizontal: spacing.md },
-    ghostText: { flexShrink: 1, color: '#34D399', fontSize: 13, fontFamily: fonts.bold },
+    ghostText: { flexShrink: 1, color: ctx.emerald.hi, fontSize: 13, fontFamily: fonts.bold },
 
     listRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.smd, borderWidth: border.thin, borderColor: pal.glassBorder, borderRadius: NOCTURNE_RADII.act, backgroundColor: pal.glass, padding: 12, minHeight: 64, marginBottom: spacing.sm },
     listTitle: { flexShrink: 1, color: pal.textPrimary, fontSize: 13.5, lineHeight: 19, fontFamily: fonts.bold },
@@ -728,8 +732,8 @@ function makeKitStyles(colors: ThemeColors, design: DesignTokens, pal: ReturnTyp
     knobOn: { alignSelf: 'flex-end' },
 
     emptyBox: { alignItems: 'center', gap: spacing.sm, paddingVertical: spacing.lg, paddingHorizontal: spacing.md, borderWidth: border.thin, borderColor: pal.glassBorder, borderRadius: NOCTURNE_RADII.card, backgroundColor: pal.glass },
-    emptyAction: { minHeight: 40, marginTop: spacing.sm, paddingHorizontal: spacing.lg, borderRadius: NOCTURNE_RADII.btn, borderWidth: border.thin, borderColor: 'rgba(52, 211, 153, 0.54)', alignItems: 'center', justifyContent: 'center' },
-    emptyActionText: { color: '#34D399', fontSize: 12.5, fontFamily: fonts.bold, flexShrink: 1 },
+    emptyAction: { minHeight: 40, marginTop: spacing.sm, paddingHorizontal: spacing.lg, borderRadius: NOCTURNE_RADII.btn, borderWidth: border.thin, borderColor: ctx.emerald.border, backgroundColor: ctx.emerald.soft, alignItems: 'center', justifyContent: 'center' },
+    emptyActionText: { color: ctx.emerald.hi, fontSize: 12.5, fontFamily: fonts.bold, flexShrink: 1 },
     emptyHint: { color: pal.textMuted, fontSize: 12.5, lineHeight: 19, fontFamily: fonts.regular, textAlign: 'center', paddingHorizontal: spacing.md },
 
     disabled: { opacity: 0.5 },

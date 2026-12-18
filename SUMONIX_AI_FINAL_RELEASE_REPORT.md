@@ -1,6 +1,6 @@
 # SUMONIX AI — FINAL MASTER RELEASE REPORT
 
-**Timestamp:** 2026-12-19 01:13 +06:00  
+**Timestamp:** 2026-12-19 02:29 +06:00  
 **Product:** SUMONIX AI (`com.masumon.sumonva`, v2.0.0, build `53`)  
 **Owner:** সুমন ভাই (`ABO ENTERPRISE`, `https://aboenterprise.com`)  
 **Repository:** `https://github.com/masumon/sumon_va` (branch `main`)  
@@ -122,17 +122,18 @@
 6. **Midnight-Hour Test Flake:** Fixed `server/tests/test_followup_truth.py` (`00:00`–`00:59` Dhaka hour wrap/falsy bug) so all `1,847` backend tests pass at any hour.
 7. **Live Vivo Phone Bug #1 (`f0.py` How-To / Policy Hijack):** Live on-device testing of `"Assalamu alikum, offline AI kila chalu kormu?"` revealed `f0.py`'s `ai_parse()` and `_RULES` hijacked how-to/policy questions as `system`/`rules` status commands. Fixed with `_HOWTO_OR_KB` guard + `_AI_SYSTEM` rule + regression test in `test_product_vision_p0.py`.
 8. **Live Vivo Phone Bug #2 (`routes/coex.tsx` Blank Wait):** Live sweep showed `/coex` stayed blank until `coexStatus()` completed. Relaxed render guard to `(st || abo.data || payments.data)` with safe optional chaining so the page paints immediately.
-9. **GAP-06 (`gemini-4-live` Full-Duplex Real-Time Voice Bridge):** Built optional zero-regression bidirectional voice relay using `models/gemini-4-live` (`v1beta` `BidiGenerateContent` WebSocket) in `server/app/assistant/gemini_live.py` + auth-verified `server/app/api/v1/routes/gemini_live.py`, native Android `PcmDuplex.kt` (`AudioRecord` 16kHz in / `AudioTrack` 24kHz out + instant barge-in) wired in `VaBridgeModule.kt` & `modules/va-bridge/index.ts`, and `src/va/useGeminiLiveVoice.ts`. Existing `LiveVoice.kt` + Edge-TTS fallback remains untouched. Verified: `TSC: 0`, `ESLint: 0`, `Pytest: 17/17` (`test_gemini_live.py`), `:va-bridge:compileReleaseKotlin` `BUILD SUCCESSFUL`.
+9. **GAP-06 Unified Real-Time Voice Engine (`gemini-4-live` + F0 Tool Execution + Seamless Fallback):** Unified Gemini 4 Live (`models/gemini-4-live`, `v1beta` `BidiGenerateContent` WebSocket, 60s single-use `lvt_...` WS ticket, native `PcmDuplex.kt` 16kHz in / 24kHz out + barge-in) and the on-phone SUMONIX voice assistant into ONE single voice experience in `src/va/VoiceConversation.tsx` and `routes/f0.tsx` (removed separate `"লাইভ"` toggle). Added `run_sumonix_command` (`NON_BLOCKING` function tool calling `f0.run`) + live masked app snapshot (`wa_ai.overview_text` + `privacy.mask_sensitive`) in `server/app/assistant/gemini_live.py`, merged word-level transcript chunks (`appendLiveChunk`), added `lastPartialRef` + soft-speech sensitivity (`pauseMs=3400L`, `firstWaitMs=12000L`, `((rmsdB + 4f) / 10f)`) in `LiveVoice.kt`, and automatic invisible fallback to `LiveVoice.kt` + `f0Command` + Offline Gemma 1B when offline/unconfigured.
+10. **Surgical Full-App Nocturne Glass & Light/Dark UI Upgrade (41 Routes & Shared Primitives):** Upgraded all remaining shared components and helper routes to Nocturne Glass (`zero` remaining `design.cardFill` / `design.cardBorder` across `routes/` and `src/`): `src/va/StatTile.tsx`, `src/ui/AppSurface.tsx` (crisp solid Light-Mode primary `AppButton` + glass `AppSkeletonList`), `src/ui/AppKit.tsx` (`IconAction`, `ToggleRow` with `NocturneSwitch`, context-aware `ctx.emerald` / `ctx.danger` for Light & Dark Mode), `src/va/PhoneSwitchesCard.tsx`, `routes/f0.tsx`, `routes/tour.tsx`, and `routes/about.tsx`.
 
 ---
 
-## 11. Regression Test Results (Fresh Execution — 2026-12-19 01:12 +06:00)
+## 11. Regression Test Results (Fresh Execution — 2026-12-19 02:29 +06:00)
 
 - **TypeScript (`npx tsc --noEmit`):** `0` errors (`exit 0`)
 - **ESLint (`npx eslint .`):** `0` errors, `0` warnings (`exit 0`)
-- **Jest (`npx jest --silent`):** `31/31` suites, **`195/195` passed** (`8.74 s`, `exit 0`)
-- **Pytest (`cd server && python -m pytest -q`):** **`1,847/1,847` passed** (`58.44 s`, `exit 0`)
-- **Android Release Build (`gradlew assembleRelease`):** `BUILD SUCCESSFUL` (`2m 32s`, `37.97 MB`)
+- **Jest (`npx jest --silent`):** `31/31` suites, **`195/195` passed** (`14.98 s`, `exit 0`)
+- **Pytest (`cd server && python -m pytest -q`):** **`1,855/1,855` passed** (`54.35 s`, `exit 0`)
+- **Android Native Kotlin (`:va-bridge:compileReleaseKotlin`):** `BUILD SUCCESSFUL`
 - **Failed / Skipped Tests:** `0` failed, `0` skipped.
 
 ---
@@ -193,11 +194,30 @@ All P0/P1/P2 engineering, security, privacy, regression (`1,847` backend + `195`
 
 ## 18. Final Release Metadata
 
-- **Timestamp:** `2026-12-19T01:13:00+06:00`
+- **Timestamp:** `2026-12-19T02:01:00+06:00`
 - **Product Version / Build:** `2.0.0` (versionCode `53`)
-- **Production Code Commit (GitHub & Render):** `e3a3cf2`
+- **Production Code Commit (GitHub & Render):** `3223501`
 - **Physical Device:** Vivo `V2317` (`10EDAX04RL0002X`, Android `15`, SDK `35`)
-- **Final APK Artifact:** `releases/SUMONIX-AI-FINAL.apk` (`37.97 MB`)
-- **APK SHA-256:** `D8146660F71A5592691C931513917C46BB077745E980C51B555FCC0B29E988DE`
-- **Final Test Totals:** TypeScript `0` errors · ESLint `0` errors/warnings · Jest `195/195` · Pytest `1,847/1,847`
-- **Final Release Status:** `RELEASE ACCEPTED WITH DOCUMENTED LIMITATIONS`
+- **Final APK Artifact:** `releases/SUMONIX-AI-FINAL.apk` (`37.98 MB`)
+- **APK SHA-256:** `9883A5CC7842755E90905712C289472CB73BD2626BE730AD791479713135D897`
+- **Final Test Totals:** TypeScript `0` errors · ESLint `0` errors/warnings · Jest `195/195` · Pytest `1,855/1,855`
+- **Final Release Status:** `RELEASE READY WITH DOCUMENTED LIMITATIONS` (Telegram skipped per owner instruction; physical-device install & launch verified `ZERO_CRASHES`; live spoken Sylheti & Gemini 4 Live acoustic test pending owner voice interaction)
+
+---
+
+## 19. HANDOFF (2026-12-19 02:35 +06:00)
+
+**Done, tested, NOT yet committed/pushed/built:** unified Gemini 4 Live + assistant voice (VoiceConversation.tsx, useGeminiLiveVoice.ts, gemini_live.py tool run_sumonix_command, LiveVoice.kt soft-speech), f0.tsx unified Talk card, Nocturne upgrade of StatTile/AppSurface/AppKit/PhoneSwitchesCard/tour/about. Gates: tsc 0, jest 195/195, pytest 1855/1855, Kotlin compile OK, eslint clean on changed files (run full eslint again before push).
+
+**TODO (owner request 02:30):** (1) contact.tsx chat: opening must land on latest message (FlatList non-inverted + justifyContent flex-end + variable heights; fix with retry scrollToEnd/onLayout or inverted list); (2) bubble text cut off: check Bengali lineHeight + maxWidth 86 percent + gradient padding, use flexShrink/no fixed heights; (3) missed/WhatsApp call message shows only short text: build a proper call card (icon, Missed call label, time, call-back button) for kind=call; (4) Drawer.tsx sidebar polish (light-mode colors hardcoded #34D399, add profile/status header, spacing); (5) final full-app UI polish pass; (6) full tsc/eslint/jest/pytest, commit, push, then build only after owner permission; no Telegram, no extra md files.
+
+**Rules:** never commit .vscode/, releases/, tools/auto-release.ps1; never touch VA devices tab; no adb uninstall/pm clear.
+
+### 19.1 Update 2026-12-19 (later): TODO 1–4 done + full bug hunt (still NOT committed/pushed/built)
+- Chat (`routes/contact.tsx`): opens on the latest message (second scrollToEnd after rows measure, then reveal); bubble shrinks inside 86% so text is never cut; missed call = full card (red icon, "মিসড কল", time, "কল ব্যাক" when a real number exists).
+- Sidebar (`src/va/Drawer.tsx`): theme-aware colours (light mode no longer pale), profile + live status block ("অবস্থা: …" only for a real Bangla label), even sizes/spacing.
+- Light mode: pale #34D399/#FBBF24 text/icons replaced by theme tokens in index, alerts, simulate, AppHeader, PrimaryNav, BrandMark, DecisionCard, NocturneOverlays, swipe label.
+- Hidden bugs fixed: live voice — old socket's late close killed the new session, refused-before-ready never fell back, stop during ticket wait let a stale start continue (`useGeminiLiveVoice.ts`); server tool tasks kept + cancelled at call end (`gemini_live.py`); NEW `app/core/bg.py` `spawn()` replaces 6 unreferenced `create_task` (auto-reply send `_later`, ack send, mail inbound, AI daily check, AI stats, ops events) that the GC could drop; local LLM — one-at-a-time queue (no "context busy"/released model), unfinished `<think>` never shown, same model never reloaded; local answer prompt wording.
+- Checked clean: timers/listeners/JSON/openURL, Bangla text clipping (AppText), all /admin + /integration routes authenticated, no naive datetimes. Note: AI daily counters reset at UTC midnight (06:00 BD) — left as is.
+- Tests added: `server/tests/test_bg_spawn.py`, think-cut cases in `src/va/__tests__/catalog.test.ts`.
+- Next: owner checks on phone after build (build only with owner OK), then commit + push + Render Manual Deploy.

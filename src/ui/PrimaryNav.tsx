@@ -10,7 +10,7 @@ import { useLoad } from '../va/hooks';
 import { useShell } from '../va/shell';
 import { tapSelect } from './haptics';
 import { fonts, getWindowSizeClass, layout, type AccentName } from '../theme';
-import { CONTEXT_TOKENS, NOCTURNE_DARK, NOCTURNE_LIGHT } from '../theme/nocturne';
+import { CONTEXT_TOKENS, CONTEXT_TOKENS_LIGHT, NOCTURNE_DARK, NOCTURNE_LIGHT } from '../theme/nocturne';
 import { NocturneIcon, type NocturneIconName } from './nocturne/NocturneIcons';
 
 /** All 10 core Nocturne pages where the Floating Orbital Bottom Dock stays visible (matching HTML 1:1). */
@@ -132,7 +132,8 @@ export function PrimaryNav() {
           const label = bn ? item.bn : item.en;
           const badgeCount = item.href === '/' ? pendingAppr : item.href === '/inbox' ? unreadWa : 0;
           const isGoldPip = item.href === '/';
-          const activeBg = item.biz ? CONTEXT_TOKENS.gold.soft : CONTEXT_TOKENS.emerald.soft;
+          const tok = dark ? CONTEXT_TOKENS : CONTEXT_TOKENS_LIGHT;
+          const activeBg = item.biz ? tok.gold.soft : tok.emerald.soft;
           const activeFg = item.biz
             ? (dark ? CONTEXT_TOKENS.gold.hi : '#B45309')
             : (dark ? CONTEXT_TOKENS.emerald.hi : '#047857');

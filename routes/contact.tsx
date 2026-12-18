@@ -228,6 +228,7 @@ function Bubble({
   onRetryApp,
   onRetrySms,
   onRetryAuto,
+  onCallBack,
 }: {
   m: Message;
   isWhatsApp: boolean;
@@ -248,6 +249,8 @@ function Bubble({
   onRetryApp?: (msgText: string) => void;
   onRetrySms?: (msgText: string) => void;
   onRetryAuto?: (msgText: string) => void;
+  /** Missed-call card: ring the person back (only passed when a real number is known). */
+  onCallBack?: () => void;
 }) {
   const { bn, language } = useKit();
   const k = useChatColors();
@@ -265,6 +268,7 @@ function Bubble({
   const [openingDoc, setOpeningDoc] = useState(false);
 
   const mine = m.direction === 'out';
+  const isMissedCall = m.direction === 'in' && (m.kind === 'call' || /মিসড\s*কল|missed\s+(voice\s+|video\s+)?call/i.test(m.body ?? '')) && /মিসড|missed/i.test(`${m.body ?? ''} ${m.transcript ?? ''} ${m.gist ?? ''}`);
   const isDraft = mine && m.status === 'draft';
   const st = MESSAGE_STATUS[m.status] ?? { bn: String(m.status ?? ''), en: String(m.status ?? '') };
   // P0-7: a sealed body/transcript the server could not open is an explanation chip, never the raw placeholder.
@@ -419,6 +423,8 @@ function Bubble({
           borderWidth: 1,
           borderColor: bubbleBorder,
           gap: 7,
+          flexShrink: 1,
+          maxWidth: '100%',
         }}
       >
         {/* ছবি চ্যাটেই: নিজে আসে, চাপ দিলে বড় করে দেখা যায়। */}
@@ -588,7 +594,24 @@ function Bubble({
           )
         ) : null}
 
-        {isUnreadable ? (
+        {isMissedCall ? (
+          <View style={{ gap: 10, minWidth: 210 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 11 }}>
+              <View style={{ width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(220,38,38,0.14)', borderWidth: 1, borderColor: 'rgba(220,38,38,0.4)' }}>
+                <AppIcon name="phone-missed" size={22} color="#DC2626" />
+              </View>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={{ fontSize: 15.5, lineHeight: 24, fontFamily: fonts.bold, color: k.pal.textPrimary }}>{bn ? 'মিসড কল' : 'Missed call'}</Text>
+                {shortTime ? <Text style={{ fontSize: 12.5, lineHeight: 19, fontFamily: fonts.medium, color: k.pal.textMuted }}>{shortTime}</Text> : null}
+              </View>
+            </View>
+            {onCallBack ? (
+              <View style={{ alignSelf: 'flex-start' }}>
+                <Pill tone="soft" icon="phone-outline" label={bn ? 'কল ব্যাক' : 'Call back'} onPress={onCallBack} />
+              </View>
+            ) : null}
+          </View>
+        ) : isUnreadable ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: k.pal.glassBorder, backgroundColor: k.soft }}>
             <AppIcon name="lock-outline" size={15} color={k.pal.textMuted} />
             <Text style={[muted, { flex: 1 }]}>{bn ? 'এই পুরোনো লেখাটি আর খোলা যাচ্ছে না' : 'This old message can no longer be opened'}</Text>
@@ -597,7 +620,7 @@ function Bubble({
           // ছবি/ভিডিও/নথির সঙ্গে লেখা থাকলে সেটাই; শুধু "ছবি পাঠানো হয়েছে" জাতীয়
           // সাধারণ কথা হলে নয় — মিডিয়াটা নিজেই উপরে দেখা যাচ্ছে।
           isMediaMsg && isGenericMediaText(mainBody) ? null : (
-            <Text selectable style={{ color: k.pal.textPrimary, fontSize: 15.5, lineHeight: 24, fontFamily: fonts.regular }}>{mainBody}</Text>
+            <Text selectable style={{ flexShrink: 1, color: k.pal.textPrimary, fontSize: 15.5, lineHeight: 25, fontFamily: fonts.regular, paddingBottom: 1 }}>{mainBody}</Text>
           )
         )}
 
@@ -950,6 +973,14 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
     () => (cPhone ? (phoneNumberFor(chatName) || phoneNumberFor(cPhone.split(':').slice(-1)[0] ?? '')) : ''),
     [cPhone, chatName],
   );
+
+  const callBackNumber = smsNumber || cPhone.split(':').slice(-1)[0] || '';
+  const canCallBack = /\d{6,}/.test(callBackNumber.replace(/[\s-]/g, ''));
+  const callBackNow = () => {
+    const r = callDirect(callBackNumber);
+    if (!r.ok) showSnackbar(bn ? 'কল করা যায়নি। নম্বরটি ঠিক আছে কি না দেখুন।' : 'Could not place the call. Please check the number.', 'danger');
+    else showSnackbar(bn ? 'কল হচ্ছে…' : 'Calling…', 'success');
+  };
 
   const filteredMessages = useMemo(() => {
     const list = detail.data?.messages ?? [];
@@ -1630,7 +1661,16 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 // still settling: jump straight to the end (never animated), reveal once the size stops changing
                 listRef.current?.scrollToEnd({ animated: false });
                 if (settleTimerRef.current) clearTimeout(settleTimerRef.current);
-                settleTimerRef.current = setTimeout(() => { firstScrollRef.current = false; setReadyCid(cid); }, 160);
+                // rows have uneven heights, so the first jump can stop short: jump again after they have measured, then reveal
+                settleTimerRef.current = setTimeout(() => {
+                  listRef.current?.scrollToEnd({ animated: false });
+                  settleTimerRef.current = setTimeout(() => {
+                    listRef.current?.scrollToEnd({ animated: false });
+                    nearBottomRef.current = true;
+                    firstScrollRef.current = false;
+                    setReadyCid(cid);
+                  }, 90);
+                }, 160);
                 return;
               }
               // a picture loaded / a card grew: keep the bottom in place quietly, no animated jump
@@ -1673,6 +1713,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                     onRetryApp={fallbacks.includes('app') && chatPkg ? (t) => sendViaOpenApp(t) : undefined}
                     onRetrySms={fallbacks.includes('sms') && smsNumber ? (t) => sendViaSms(t) : undefined}
                     onRetryAuto={fallbacks.includes('auto') && chatPkg ? (t) => sendViaAutoClick(t) : undefined}
+                    onCallBack={canCallBack ? callBackNow : undefined}
                   />
                 </View>
               );
