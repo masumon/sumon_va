@@ -1,9 +1,9 @@
 # SUMONIX AI (Sumon VA) — প্রজেক্ট মেমরি ও হ্যান্ডওভার নোট
 
-**সর্বশেষ হালনাগাদ:** ১৮ ডিসেম্বর ২০২৬ · **সংস্করণ:** `2.0.0` (Android `versionCode 53`) · **ব্রাঞ্চ:** `main`
+**সর্বশেষ হালনাগাদ:** ১৮ ডিসেম্বর ২০২৬ (সন্ধ্যা) · **সংস্করণ:** `2.0.0` (Android `versionCode 53`) · **ব্রাঞ্চ:** `main` (`274dad5`)
 **মালিক:** সুমন ভাই (ABO Enterprise) · **প্যাকেজ আইডি:** `com.masumon.sumonva`
-**লাইভ সার্ভার:** `https://va-api.aboenterprise.com` (Render, `/health` সচল ও শিডিউলার রানিং)
-**Firebase প্রজেক্ট (Push Wake):** `sumonix-ai` (লোকাল `android/app/google-services.json`, gitignored)
+**লাইভ সার্ভার:** `https://va-api.aboenterprise.com` (Render, `/health` সচল ও শিডিউলার রানিং; WhatsApp Business Coexistence-ভিত্তিক)
+**Firebase প্রজেক্ট (Push Wake):** `sumonix-ai` (লোকাল `android/app/google-services.json` + Render Secret File `/etc/secrets/sumonix-ai-firebase-adminsdk-fbsvc-72c9a1fd9f.json` সেট করা আছে)
 
 ---
 
@@ -38,24 +38,32 @@
 - **সব কার্ড ও পারমিশন ক্লিকেবল ও ১০০% Nocturne Kit UX (`setup.tsx`, `vivo-setup.tsx`, `digest.tsx`, `permissions.ts`, `alerts.tsx`, `profile.tsx`)**: সব পারমিশন কার্ড ট্যাপে সঠিক Android সেটিংসে যায় (`voicefiles` ওয়াকথ্রুতে যুক্ত), মানুষের পাতায় ফোল্ড, ব্যাকআপ ও পুরোনো SMS নতুন Kit লুক, `setup`/`vivo-setup`/`digest` পুরোপুরি Nocturne Kit (`HeroBento`, `Section`, `Pill`, `ContextBadge`), হোম/ড্রয়ার/কন্ট্রোল শিট থেকে `৫০০ পরীক্ষা` সরিয়ে ক্লিন করা হয়েছে।
 - **স্লো ও প্রফেশনাল স্প্ল্যাশ স্ক্রিন (`Splash.tsx`, `_layout.tsx`)**: দ্বিগুণ ধীর রিং অ্যানিমেশন, স্মুথ প্রোগ্রেস বার, ৩.৭ সেকেন্ড স্থায়িত্ব ও মসৃণ ফেড-আউট।
 - **সেটিংসে সকালের সারাংশের সময় (`settings.tsx`)**: ০৭:০০ / ০৮:০০ / ০৯:০০ / ১০:০০ বেছে নেওয়ার পিকার (`notify.digest_time`)।
-- **কোড কোয়ালিটি**: TypeScript ০ এরর, ESLint ০ এরর (`NocturneOverlays.tsx` ক্যাসকেডিং রেন্ডার ফিক্সড), ১৯৫/১৯৫ Jest, ১,৮২৯/১,৮২৯ Pytest।
-- **Firebase Push Wake (`VaFirebaseMessagingService.kt`, `POST /api/v1/device/fcm-token`, `alerts.py`)**: Android ও সার্ভার দুই দিকেই সম্পূর্ণ কোড ও `google-services.json` বসানো হয়েছে।
+- **সিলেটি ভয়েস STT, F0 কমান্ড ও গুছানো উত্তর (`stt.py`, `wa_flow.py`, `f0.py`, `wa_ai.py`, `sms_gist.py`)**: Groq ও Cloudflare Whisper-এ সিলেটি ভোকাবুলারি + মালিকের শেখানো `sylheti_glossary` `prompt` হিসেবে যায়; `wa_flow.py` কনটেক্সট ফ্ল্যাগ ফিক্সড; `f0.py` সিলেটি ক্রিয়াপদ/অবস্থা (`রহিমরে কও`, `খাইল কে খল দিছে`, `কিতা খাজ বাকি`, `নামাজো যাইরাম`) বোঝে; `wa_ai.py` ১ লাইন মূল উত্তর + পয়েন্ট আকারে গুছিয়ে দেয়।
+- **৪-স্তরের ক্লাউড + ব্রেইন + লোকাল AI ফলব্যাক (`ai_hub.py`, `wa_ai.py`, `f0.py`, `routes/f0.tsx`, `VoiceConversation.tsx`)**: ক্লাউড চ্যাট বাজেট `28s`, বিশ্রামে থাকা প্রোভাইডার বাদ দিয়ে `12`টি সচল ক্যান্ডিডেট চেষ্টা করে; `wa_ai.ask()` কনটেক্সট `privacy.mask_sensitive` করে পাঠানোয় মালিকের সাধারণ প্রশ্ন অকারণে ব্লক হয় না; ক্লাউড ব্যর্থ হলে সার্ভারের ব্রেইন আসল ডাটাবেজ থেকে `brain_fallback` উত্তর দেয়; `ai_busy`/`unknown`/অফলাইনে ফোনের Gemma 1B ধরে এবং উত্তরের উৎস ব্যাজ দেখায়।
+- **কোড কোয়ালিটি ও রিগ্রেশন টেস্ট**: TypeScript ০ এরর, ESLint **০ এরর / ০ ওয়ার্নিং**, ১৯৫/১৯৫ Jest, **১,৮৩৩/১,৮৩৩ Pytest** (নতুন `server/tests/test_sylheti_voice_sms.py` সহ)।
+- **Firebase Push Wake (`VaFirebaseMessagingService.kt`, `POST /api/v1/device/fcm-token`, `alerts.py`)**: Android ও Render সার্ভার (Secret File + `FCM_PROJECT_ID=sumonix-ai`) দুই দিকেই সম্পূর্ণ সেটআপ করা হয়েছে।
+
+### খ-২. সর্বশেষ ফরেনসিক UI/UX ও ChatGPT-স্টাইল ভয়েস আপগ্রেড (`3c6a086` + `274dad5`)
+- **কম্প্যাক্ট AI ও ড্যাশবোর্ড UX (`DecisionCard.tsx`, `index.tsx`, `NocturnePrimitives.tsx`, `TileGrid.tsx`)**: `DecisionCard`-এ ইনলাইন Expand/Collapse ও `P1` সরিয়ে `"জরুরি"`, হোম ফিড ও `HeadsUpCard`-এ স্পষ্ট টাইপোগ্রাফি + Expand/Collapse + `"গোপন (তালা-পর্দায় লুকানো)"`, `TileGrid` কন্টেন্ট-নির্ভর `minHeight: 96`, ৩০ সেকেন্ডের টাইমার আইসোলেট করে হোম রি-রেন্ডার কমানো।
+- **WhatsApp ইনবক্স কম্প্যাক্ট টুলবার (`inbox.tsx`)**: বড় ৪টি কার্ডের বদলে ১ লাইনের হরাইজন্টাল আইকন টুলবার (`সাজিয়ে দিন`, `সব উত্তর পাঠান`, `বেছে নিন`, `সব কথোপকথন`) + কম্প্যাক্ট `"WhatsApp যুক্ত"` পিল।
+- **দোকান ও পেমেন্ট (`coex.tsx`, `InfoHint.tsx`)**: `"নতুন পেমেন্ট যাচাই"` শিরোনামের পাশে ইনলাইন `ⓘ বিস্তারিত` Expand/Collapse ও কম্প্যাক্ট Nocturne Kit (বিকাশ/নগদ/রকেট/ব্যাংক অক্ষত)।
+- **ChatGPT-স্টাইল ইন-অ্যাপ ভয়েস ও লাইভ অটো-টাইপিং (`useLiveDictation.ts`, `VoiceDictateBar.tsx`, `VoiceConversation.tsx`, `f0.tsx`, `contact.tsx`)**: কোনো বাইরের Google Speech পপ-আপ নেই; চ্যাটে মাইক চাপলেই লাইভ ওয়েভফর্ম বার + কথা বলার সাথে সাথে অটো লেখা ওঠে; আবার ক্লিক করে বন্ধ করলে মাইক পুরোপুরি মিউট/বন্ধ থাকে; বড় ৭৪px মাইক বাটন সরিয়ে সমান **৫২×৫২px** মিনিমাল কন্ট্রোল ডক।
+- **অ্যাপ পারফরম্যান্স ও সাইজ**: `en`/`bn` রিসোর্স ফিল্টার + রিলিজ নেটওয়ার্ক ইন্সপেক্টর বন্ধ + `router.replace` নেভিগেশন (Graphics RAM ১২.৭ MB, APK ~৩৮ MB)।
 
 ### গ. টেস্ট ও রিয়েল-ফোন যাচাই প্রমাণ
 - **TypeScript (`tsc --noEmit`)**: ০ এরর।
+- **ESLint (`npx eslint .`)**: ০ এরর, **০ ওয়ার্নিং**।
 - **ফ্রন্টএন্ড Jest**: ৩১/৩১ স্যুট, **১৯৫/১৯৫ পাস**।
-- **ব্যাকএন্ড Pytest**: **১,৮২৯/১,৮২৯ পাস**।
-- **রিয়েল ফোন (`10EDAX04RL0002X`, Vivo Android 15)**: ১৭টির মধ্যে **১৬টি পারমিশন চালু** (`VaNotificationListener`, `VaAutoSendService`, `GuardAdmin`, Battery whitelist, All Files Access, Full Screen Intent, SMS, Calls, Location, Activity, Audio, Bluetooth, Contacts) এবং ৩টি ব্যাকগ্রাউন্ড সার্ভিসই সচল।
+- **ব্যাকএন্ড Pytest**: **১,৮৩৩/১,৮৩৩ পাস**।
+- **রিয়েল ফোন (`10EDAX04RL0002X`, Vivo Android 15)**: **১৭/১৭টি পারমিশন কার্যকর** (`SCHEDULE_EXACT_ALARM` ব্যাটারি হোয়াইটলিস্ট থাকায় Android 15-এ অটোমেটিক সক্রিয়) এবং সব ব্যাকগ্রাউন্ড সার্ভিস সচল।
 - **অফলাইন অন-ফোন AI**: Gemma 1B ৬ সেকেন্ডে অফলাইনে উত্তর দিয়েছে।
 
 ---
 
-## ৩. শুধুমাত্র যা বাকি আছে (মালিকের ২টি ছোট কাজ)
+## ৩. পরবর্তী করণীয়
 
-1. **ফোনে ১টি পারমিশন অন করা**: অ্যাপের `অনুমতি (Permissions)` পাতায় গিয়ে **`সঠিক সময়ে অ্যালার্ম` (`SCHEDULE_EXACT_ALARM`)** কার্ডে ট্যাপ করে সুইচটি চালু করা।
-2. **Render-এ Firebase সার্ভার চাবি বসানো**: Render ড্যাশবোর্ডে (`sumon-va-api` → Environment):
-   - `FCM_PROJECT_ID` = `sumonix-ai`
-   - `FCM_SERVICE_ACCOUNT_JSON` = পিসির `E:\download\sumonix-ai-firebase-adminsdk-*.json` ফাইলের কনটেন্ট (কখনো গিটে কমিট করবেন না)।
+- Render ড্যাশবোর্ডে `274dad5` কমিট ডিপ্লয় হলেই লাইভ সার্ভারে সিলেটি ভয়েস STT প্রম্পট ও ৪-স্তরের ক্লাউড+ব্রেইন ফলব্যাক সক্রিয় হবে।
+- ফোনে নতুন রিলিজ APK ইনস্টলের পর ChatGPT-স্টাইল ইনলাইন অটো-টাইপিং ও সিলেটি ভয়েস কমান্ড বাস্তবে যাচাই করা।
 
 ---
 
