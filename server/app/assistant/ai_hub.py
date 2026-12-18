@@ -802,16 +802,19 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
                            "No connected AI can read images — add Gemini or another image-reading AI.", 400)
         raise HubError("এই মুহূর্তে কোনো AI সংযোগ পাওয়া যাচ্ছে না — Admin → AI সংযোগ দেখুন।",
                        "No AI connection is available right now — see Admin → AI connections.", 503)
-    budget = budget or (14.0 if task == "chat" else 150.0)
-    per_call = 9.0 if task == "chat" else 90.0
+    budget = budget or (28.0 if task == "chat" else 150.0)
+    per_call = 11.0 if task == "chat" else 90.0
     started = time.monotonic()
     last = ""
     has_audio = bool(images and any((m or "").lower().startswith("audio/") for m, _ in images))
-    for conn, model in pairs[:6]:
-        if has_audio and conn.get("provider") != "gemini":
-            continue
-        if _rest.get(conn["id"], 0) > time.time() or _rest.get(f"{conn['id']}|{model['id']}", 0) > time.time():
-            continue
+    now_ts = time.time()
+    active_pairs = [
+        (c, m) for c, m in pairs
+        if not (has_audio and c.get("provider") != "gemini")
+        and _rest.get(c["id"], 0) <= now_ts
+        and _rest.get(f"{c['id']}|{m['id']}", 0) <= now_ts
+    ]
+    for conn, model in active_pairs[:12]:
         left = budget - (time.monotonic() - started)
         if left < 3:
             break

@@ -328,7 +328,7 @@ export type HistoryReport = {
 };
 export type F0Draft = { id: string; to: string; channel: string; body: string; warnings: string[] };
 export type F0Result = {
-  intent: 'reply' | 'remember' | 'add_task' | 'set_owner_wa' | 'ai_answer' | 'ai_busy' | 'task_status' | 'missed_calls' | 'pending' | 'tasks' | 'person' | 'memory' | 'search' | 'alerts' | 'drafts' | 'history' | 'system' | 'rules' | 'help' | 'bulk_clean_spam' | 'bulk_organize' | 'bulk_approve_drafts' | 'smart_tasks' | 'send_report_wa' | 'switch_role' | 'toggle_auto' | 'sync_catalog' | 'schedule_outbound' | 'scheduled_list' | 'unknown';
+  intent: 'reply' | 'remember' | 'add_task' | 'set_owner_wa' | 'ai_answer' | 'brain_fallback' | 'ai_busy' | 'task_status' | 'missed_calls' | 'pending' | 'tasks' | 'person' | 'memory' | 'search' | 'alerts' | 'drafts' | 'history' | 'system' | 'rules' | 'help' | 'bulk_clean_spam' | 'bulk_organize' | 'bulk_approve_drafts' | 'smart_tasks' | 'send_report_wa' | 'switch_role' | 'toggle_auto' | 'sync_catalog' | 'schedule_outbound' | 'scheduled_list' | 'unknown';
   answer: string; items: { title: string; subtitle?: string; contact_id?: string }[];
   choices: { contact_id: string; label: string }[]; draft: F0Draft | null;
   /** Present when auto mode sent it at once: the message's own stored status. */

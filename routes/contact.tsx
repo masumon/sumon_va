@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { FlatList, Image, KeyboardAvoidingView, Linking, Modal, PermissionsAndroid, Platform, Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
+import { FlatList, Image, KeyboardAvoidingView, Linking, Modal, Pressable, RefreshControl, ScrollView, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
@@ -42,10 +42,10 @@ import {
   playAudioBase64,
   speakBriefing,
   sendDirectSms,
-  startLiveListen,
   stopAudio,
-  stopLiveListen,
 } from '../modules/va-bridge';
+import { useLiveDictation } from '../src/va/useLiveDictation';
+import { VoiceDictateBar } from '../src/va/VoiceDictateBar';
 import { mediaRoute } from '../src/va/onDevice';
 import { localDraft } from '../src/va/localLlm/draft';
 import { editedDraftTeachingNote, teachPayload } from '../src/va/profileCard';
@@ -827,7 +827,13 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   const [playingMsgId, setPlayingMsgId] = useState<string | null>(null);
   const [audioElapsedMs, setAudioElapsedMs] = useState(0);
   const [audioDurationMs, setAudioDurationMs] = useState<number | null>(null);
-  const [listening, setListening] = useState(false);
+  const dictation = useLiveDictation({
+    bn,
+    text,
+    setText,
+    onNotice: (msg) => showSnackbar(msg, 'info'),
+  });
+  const listening = dictation.listening;
   // চ্যাটের নিচে যাওয়ার তীর + নতুন বার্তায় নিজে নিচে যাওয়া (শুধু আগে থেকেই নিচে থাকলে)।
   const listRef = useRef<FlatList<Message> | null>(null);
   const [showScrollDown, setShowScrollDown] = useState(false);
@@ -1085,44 +1091,9 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
     setPlayingMsgId(msgId);
   };
 
-  const handleVoiceDictate = async () => {
-    if (listening) {
-      stopLiveListen();
-      return;
-    }
-    if (Platform.OS === 'android') {
-      try {
-        const has = await PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO);
-        const ok = has || (await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO, {
-          title: bn ? 'মাইক্রোফোন' : 'Microphone',
-          message: bn ? 'অ্যাপের ভেতরেই কথা বলে লেখা টাইপ করার জন্য মাইক্রোফোন অনুমতি দিন।' : 'Allow microphone access to dictate directly inside the app.',
-          buttonPositive: bn ? 'ঠিক আছে' : 'OK',
-        })) === PermissionsAndroid.RESULTS.GRANTED;
-        if (!ok) {
-          showSnackbar(bn ? 'মাইক্রোফোন অনুমতি না থাকায় শোনা যায়নি।' : 'Microphone permission is required.', 'info');
-          return;
-        }
-      } catch {
-        showSnackbar(bn ? 'মাইক্রোফোন চালু করা যায়নি।' : 'Could not open microphone.', 'info');
-        return;
-      }
-    }
-    setListening(true);
-    try {
-      const r = await startLiveListen(bn ? 'bn-BD' : 'en-US', 2400);
-      if (r.ok && r.text) {
-        setText((prev) => (prev.trim() ? `${prev.trim()} ${r.text}` : r.text!));
-      } else if (r.error && r.error !== 'cancelled') {
-        showSnackbar(
-          r.error === 'network'
-            ? (bn ? 'ইন্টারনেট দুর্বল, কথা লেখা যায়নি।' : 'Weak internet, could not transcribe.')
-            : (bn ? 'কথা শোনা যায়নি — আবার মাইকে চাপুন।' : 'Could not hear clearly — tap mic again.'),
-          'info',
-        );
-      }
-    } finally {
-      setListening(false);
-    }
+  const handleVoiceDictate = () => {
+    if (dictation.listening) dictation.stop();
+    else void dictation.start();
   };
 
   const sendVoiceNote = () => {
@@ -1479,29 +1450,39 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
         </View>
       ) : null}
 
+      {dictation.listening ? (
+        <VoiceDictateBar
+          bn={bn}
+          level={dictation.level}
+          elapsedSec={dictation.elapsedSec}
+          onStop={dictation.stop}
+          onCancel={dictation.cancel}
+        />
+      ) : null}
+
       {/* এক সারিতে: ✨ সাহায্য · লেখার ঘর + মাইক · পাঠান */}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 7 }}>
         <RoundIcon icon={helpOpen ? 'close' : 'auto-fix'} tone={helpOpen ? 'primary' : 'soft'} size={48} accessibilityLabel={bn ? 'সহকারীর সাহায্য' : 'Assistant help'} onPress={() => setHelpOpen((v) => !v)} />
-        <LinearGradient colors={k.inGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 24, borderWidth: 1, borderColor: text.trim() ? k.ctx.emerald.border : k.pal.glassBorder, paddingLeft: 15, paddingRight: 2 }}>
+        <LinearGradient colors={k.inGrad} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', borderRadius: 24, borderWidth: 1, borderColor: listening || text.trim() ? k.ctx.emerald.border : k.pal.glassBorder, paddingLeft: 15, paddingRight: 2 }}>
           <TextInput
             value={text}
             onChangeText={(v) => { setText(v); if (!v.trim()) { setDraftMeta(null); setDraftAvoid([]); setDraftVariant(0); } }}
             multiline
-            placeholder={bn ? 'বার্তা লিখুন…' : 'Write a message…'}
+            placeholder={listening ? (bn ? 'বলুন, লেখা অটো উঠছে…' : 'Speak, words appear live…') : (bn ? 'বার্তা লিখুন…' : 'Write a message…')}
             placeholderTextColor={k.pal.textMuted}
             accessibilityLabel={bn ? 'বার্তা লিখুন' : 'Write a message'}
             scrollEnabled
             style={{ flex: 1, minWidth: 0, minHeight: 46, maxHeight: 138, paddingVertical: 11, color: k.pal.textPrimary, fontSize: 15.5, lineHeight: 22, fontFamily: fonts.regular, textAlignVertical: 'center' }}
           />
           <RoundIcon
-            icon={listening ? 'microphone-off' : 'microphone-outline'}
+            icon={listening ? 'stop' : 'microphone-outline'}
             tone={listening ? 'danger' : 'plain'}
             size={44}
-            accessibilityLabel={bn ? 'মুখে বলে লিখুন' : 'Voice typing'}
-            onPress={() => void handleVoiceDictate()}
+            accessibilityLabel={listening ? (bn ? 'শোনা বন্ধ করুন' : 'Stop listening') : (bn ? 'মুখে বলে লিখুন' : 'Voice typing')}
+            onPress={handleVoiceDictate}
           />
         </LinearGradient>
-        <RoundIcon icon="send" tone="primary" size={48} accessibilityLabel={bn ? 'পাঠান' : 'Send'} disabled={!text.trim() || busy} onPress={sendSmart} />
+        <RoundIcon icon="send" tone="primary" size={48} accessibilityLabel={bn ? 'পাঠান' : 'Send'} disabled={!text.trim() || busy} onPress={() => { if (dictation.listening) dictation.stop(); sendSmart(); }} />
       </View>
 
       {text.trim() && fallbacks.length > 0 && ((fallbacks.includes('app') && chatPkg) || (fallbacks.includes('sms') && smsNumber) || (fallbacks.includes('auto') && chatPkg)) ? (

@@ -67,7 +67,7 @@ async def _remember_turn(db: AsyncSession, q: str, a: str) -> None:
 
 UTC = timezone.utc
 _ID = re.compile(r"\s#([0-9a-f]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*$", re.I)
-_BN_REPLY = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*-?কে\s+(?:বলো|বল|বলুন|জানাও|জানিয়ে\s*দাও|লিখো|লিখে\s*দাও|পাঠাও)\s+(?P<msg>.+)$", re.S)
+_BN_REPLY = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*-?(?:কে|রে)\s+(?:বলো|বল|বলুন|খও|কও|কইও|খইও|জানাও|জানাইও|জানাইবা|জানিয়ে\s*দাও|লিখো|লিখে\s*দাও|পাঠাও|পাঠাইও)\s+(?P<msg>.+)$", re.S)
 _EN_REPLY = re.compile(r"^\s*(?:tell|message|text|send)\s+(?P<name>\w+)\s+(?:that\s+)?(?P<msg>.+)$", re.I | re.S)
 _BANGLISH_REPLY = re.compile(
     r"^\s*(?P<name>[a-zA-Z][a-zA-Z0-9._-]*(?:\s+[a-zA-Z][a-zA-Z0-9._-]*)?)\s*-?ke\s+(?:bolo|bol|bolun|janao|janiye\s*dao|likho|likhe\s*dao|pathao)\s+(?P<msg>.+)$",
@@ -83,16 +83,16 @@ _SETTING_BN = {  # the owner reads Bangla names, never setting codes
     "owner_whatsapp": "আপনার দ্বিতীয় WhatsApp", "master_plan": "বিশেষ সুইচগুলো", "abo": "দোকানের তথ্য", "clone_dna": "আপনার লেখার ধরন",
     "places": "সংরক্ষিত জায়গা", "schedule": "সাপ্তাহিক রুটিন", "hold_hours": "আপনি ধরলে কতক্ষণ সহকারী চুপ",
 }
-_ME = r"^\s*(?:আমি\s*)?(?:এখন\s*)?(?:একটু\s*|খুব\s*)?"
-_END = r"\s*(?:আছি|যাচ্ছি)?\s*[।.!]*\s*$"
+_ME = r"^\s*(?:আমি\s*)?(?:এখন\s*|অখন\s*|ওখন\s*)?(?:একটু\s*|এখটু\s*|খুব\s*|বাক্কা\s*)?"
+_END = r"\s*(?:আছি|যাচ্ছি|যাইরাম|রইছি)?\s*[।.!]*\s*$"
 _OWNER_STATES = (  # (status key, the WHOLE short sentence the owner says about himself) — first match wins
-    ("free", _ME + r"(?:ফ্রি|ফাঁকা)\s*(?:আছি|হলাম|হয়েছি)?\s*[।.!]*\s*$|^\s*(?:মিটিং|নামাজ|কাজ)\s*শেষ(?:\s*হয়েছে)?\s*[।.!]*\s*$|^\s*i'?m\s+free\s*[.!]*$"),
-    ("meeting", _ME + r"মিটিং(?:য়ে|এ|ে)?(?:\s*ঢুকছি)?" + _END + r"|^\s*(?:i'?m\s+)?in\s+a\s+meeting\s*[.!]*$"),
-    ("prayer", _ME + r"(?:নামাজে|মসজিদে|নামাজ\s*পড়তে)" + _END),
-    ("sleeping", _ME + r"(?:ঘুমাতে\s*যাচ্ছি|ঘুমাচ্ছি|ঘুমাবো|ঘুমাব|শুয়ে\s*পড়ছি|বিশ্রামে)" + _END + r"|^\s*going\s+to\s+sleep\s*[.!]*$"),
-    ("driving", _ME + r"(?:গাড়ি\s*চালাচ্ছি|গাড়িতে|পথে|রাস্তায়)" + _END + r"|^\s*(?:i'?m\s+)?driving\s*[.!]*$"),
+    ("free", _ME + r"(?:ফ্রি|ফাঁকা)\s*(?:আছি|হলাম|হয়েছি|অইছি)?\s*[।.!]*\s*$|^\s*(?:মিটিং|নামাজ|কাজ|খাজ)\s*শেষ(?:\s*(?:হয়েছে|অইছে))?\s*[।.!]*\s*$|^\s*i'?m\s+free\s*[.!]*$"),
+    ("meeting", _ME + r"মিটিং(?:য়ে|এ|ে|ও)?(?:\s*(?:ঢুকছি|আছি))?" + _END + r"|^\s*(?:i'?m\s+)?in\s+a\s+meeting\s*[.!]*$"),
+    ("prayer", _ME + r"(?:নামাজে|নামাজো|মসজিদে|মসজিদো|নামাজ\s*পড়তে|নামাজ\s*ফড়তে)" + _END),
+    ("sleeping", _ME + r"(?:ঘুমাতে\s*যাচ্ছি|ঘুমাচ্ছি|ঘুমাইরাম|ঘুমাবো|ঘুমাব|ঘুমাইমু|শুয়ে\s*পড়ছি|বিশ্রামে)" + _END + r"|^\s*going\s+to\s+sleep\s*[.!]*$"),
+    ("driving", _ME + r"(?:গাড়ি\s*চালাচ্ছি|গাড়িতে|গাড়িত|পথে|রাস্তায়|রাস্তাত)" + _END + r"|^\s*(?:i'?m\s+)?driving\s*[.!]*$"),
     ("busy", _ME + r"ব্যস্ত" + _END + r"|^\s*i'?m\s+busy\s*[.!]*$"),
-    ("holiday", _ME + r"ছুটিতে" + _END + r"|^\s*on\s+holiday\s*[.!]*$"),
+    ("holiday", _ME + r"(?:ছুটিতে|ছুটিত)" + _END + r"|^\s*on\s+holiday\s*[.!]*$"),
 )
 
 
@@ -134,19 +134,19 @@ _BN_STATUS = re.compile(r"^\s*(?P<name>\S+?(?:\s\S+?)??)(?:ে?র|\s+এর)\s+
 _EN_STATUS = re.compile(r"(?:status|update)\s+(?:of|on|for)\s+(?P<name>\w+)(?:'s)?\s*(?:work|task)?|what\s+happened\s+to\s+(?P<name2>\w+)(?:'s)?\s+work", re.I)
 _CALLS = re.compile(r"মিসড\s*কল|missed\s+calls?", re.I)
 # Owner 2026-12-17 (voice): "কালকে কে কল করেছে?" — any call, by day, not only "missed call"
-_WHO_CALLED = re.compile(r"(?:^|\s)(?:কে|কারা|কেডা|কেউ|কার|কাদের)\s+(?:\S+\s+){0,3}?(?:কল|ফোন)\s*(?:করেছ|করছ|করেছিল|করছিল|দিছ|দিয়েছ|দিছিল|দিয়েছিল|আসছ|এসেছ|এসেছিল)|"
+_WHO_CALLED = re.compile(r"(?:^|\s)(?:কে|খে|কারা|কেডা|কেউ|খেউ|কার|কাদের)\s+(?:\S+\s+){0,3}?(?:কল|খল|ফোন)\s*(?:করেছ|করছ|করছইন|খরছইন|করেছিল|করছিল|দিছ|দিছইন|দিয়েছ|দিছিল|দিয়েছিল|আসছ|এসেছ|এসেছিল)|"
                          r"who\s+(?:called|phoned|rang)|calls?\s+(?:today|yesterday)|ke\s+call\s+(?:dise|korse|korechilo)", re.I)
-_YESTERDAY = re.compile(r"গতকাল|গত\s*কাল|কালকে?|কাইল|yesterday|gotokal|kalke", re.I)
-_TODAY = re.compile(r"আজ|আইজ|today|aj\b", re.I)
-_PENDING = re.compile(r"উত্তর\s*বাকি|কার\s*উত্তর|কাদের\s*উত্তর|অপেক্ষা\s*করছ|কে\s*অপেক্ষা|কেডা\s*অপেক্ষা|unanswered|pending\s+repl|waiting|kar\s+uttor|uttor\s+baki|reply\s+baki", re.I)
-_TASKS = re.compile(r"আমার\s*(?:কাজ|টাস্ক|কাম)|কামগুলো|(?:কী|কি|কোন|কোনো)\s*(?:কী\s*|কি\s*)?(?:কাজ|কাম)\s*বাকি|বাকি\s*(?:কাজ|কাম)|(?:কাজ|কাম)\s*(?:কী|কি)\s*বাকি|কাজের\s*তালিকা|টাস্ক\s*(?:দেখাও|তালিকা)|my\s+tasks|open\s+tasks|amar\s+kaj|kajer\s+talika", re.I)
-_MEMORY = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*(?:সম্পর্কে|বিষয়ে)\s*(?:কী|কি)\s*(?:জানো|মনে\s*আছে)|what\s+do\s+you\s+know\s+about\s+(?P<name2>\w+)", re.I)
+_YESTERDAY = re.compile(r"গতকাল|গত\s*কাল|কালকে?|কাইল|খাইল|yesterday|gotokal|kalke|kail", re.I)
+_TODAY = re.compile(r"আজ|আইজ|today|aj\b|aij\b", re.I)
+_PENDING = re.compile(r"উত্তর\s*বাকি|কার\s*উত্তর|কাদের\s*উত্তর|খিতার\s*উত্তর|অপেক্ষা\s*(?:করছ|খরছ|খরের)|কে\s*অপেক্ষা|খেউ\s*অপেক্ষা|কেডা\s*অপেক্ষা|unanswered|pending\s+repl|waiting|kar\s+uttor|uttor\s+baki|reply\s+baki", re.I)
+_TASKS = re.compile(r"আমার\s*(?:কাজ|খাজ|টাস্ক|কাম|খাম)|কামগুলো|(?:কী|কি|কিতা|কোন|কোনো)\s*(?:কী\s*|কি\s*|কিতা\s*)?(?:কাজ|খাজ|কাম|খাম)\s*বাকি|বাকি\s*(?:কাজ|খাজ|কাম|খাম)|(?:কাজ|খাজ|কাম|খাম)\s*(?:কী|কি|কিতা)\s*বাকি|কাজের\s*তালিকা|টাস্ক\s*(?:দেখাও|তালিকা)|my\s+tasks|open\s+tasks|amar\s+kaj|kajer\s+talika|kita\s+kaj", re.I)
+_MEMORY = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*(?:সম্পর্কে|বিষয়ে)\s*(?:কী|কি|কিতা)\s*(?:জানো|জান|মনে\s*আছে)|what\s+do\s+you\s+know\s+about\s+(?P<name2>\w+)", re.I)
 _PERSON = re.compile(r"^\s*(?P<name>\S+(?:\s\S+)?)\s*কে\s*\??\s*$|who\s+is\s+(?P<name2>\w+)", re.I)
-_DAY_WORDS = r"আজকে|আজ|গতকাল|গত\s*কাল|কালকে|কাল|পরশু|yesterday|today"
-# Restoration phase 5 (task 27, owner wish চ-৯): "ছোট ভাই গতকাল কী বলেছে?" — a day word between the name and the question.
+_DAY_WORDS = r"আজকে|আজ|আইজ|গতকাল|গত\s*কাল|কালকে|কাল|কাইল|খাইল|পরশু|yesterday|today"
+# Restoration phase 5 (task 27, owner wish চ-৯): "ছোট ভাই গতকাল কী বলেছে?" / Sylheti "রহিম কাইল কিতা কইছে?"
 _SEARCH_NAME = re.compile(
-    rf"^\s*(?P<name>\S+(?:\s(?!(?:{_DAY_WORDS})\b)\S+)?)\s*(?P<day>{_DAY_WORDS})?\s*(?:কী|কি)\s*"
-    r"(?:বলেছে|বলেছিল|বলছে|বলছিল|বলেছেন|চেয়েছে|চেয়েছিল|চাইছে|লিখেছে|লিখেছিল|লিখছে|পাঠিয়েছে)"
+    rf"^\s*(?P<name>\S+(?:\s(?!(?:{_DAY_WORDS})\b)\S+)?)\s*(?P<day>{_DAY_WORDS})?\s*(?:কী|কি|কিতা)\s*"
+    r"(?:বলেছে|বলেছিল|বলছে|বলছিল|বলেছেন|কইছে|খইছে|কইছইন|খইছইন|কইছিল|খইছিল|চেয়েছে|চেয়েছিল|চাইছে|লিখেছে|লিখেছিল|লিখছে|পাঠিয়েছে|পাঠাইছে|পাঠাইছইন)"
     r"|what\s+did\s+(?P<name2>\w+)\s+(?:say|ask|want)", re.I)
 _SEARCH_Q = re.compile(r"(?:খুঁজো|খুঁজুন|খোঁজো|খুঁজে\s*(?:দাও|দিন|দেখো|বের\s*করো)|সার্চ)\s+(?P<q>.+)|^\s*(?:search|find|khujo|khojo|khuje\s+dao)\s+(?P<q2>.+)", re.I | re.S)
 _ALERTS = re.compile(r"অ্যালার্ট|জরুর[িী]|urgent|alerts?|joruri", re.I)
@@ -172,7 +172,7 @@ _PARTIAL_REPLY = re.compile(
     r"^\s*(?P<name>\S+(?:\s\S+)?)\s*-?(?:কে|রে|ke)\s+(?:বলো|বল|বলুন|জানাও|জানিয়ে\s*দাও|জানাইবা|লিখো|লিখে\s*দাও|পাঠাও|bolo|bol|bolun|janao|pathao)\s*[!?.।]*\s*$",
     re.I,
 )
-_HELP = re.compile(r"^\s*(?:হ্যালো|হাই|সালাম|আসসালামু\s*আলাইকুম|কেমন\s*আছো?|সাহায্য|কী\s*কী?\s*করতে\s*পারো?|hello|hi|hey|help)\s*[!?.।]*\s*$|একটা\s*(?:বার্তা|মেসেজ)\s*পাঠাতে\s*সাহায্য", re.I)
+_HELP = re.compile(r"^\s*(?:হ্যালো|হাই|সালাম|আসসালামু\s*আলাইকুম|কেমন\s*আছো?|কিতা\s*খবর|কিলা\s*আছো?|কিলা\s*আছইন|ভালা\s*আছো\s*নি|সাহায্য|কী\s*কী?\s*করতে\s*পারো?|hello|hi|hey|help|kita\s+khobor)\s*[!?.।]*\s*$|একটা\s*(?:বার্তা|মেসেজ)\s*পাঠাতে\s*সাহায্য", re.I)
 _CONF_BN = {"high": "নিশ্চিত", "medium": "মাঝারি", "low": "কম"}
 AI_BUSY_BN = ("এই মুহূর্তে উত্তরটা গুছিয়ে দিতে পারছি না, একটু পরে আবার জিজ্ঞেস করুন। "
               "বার্তা, কাজ, মিসড কল বা কারও কাছে কিছু পাঠানোর কথা বললে সেটা এখনই করে দিতে পারব।")
@@ -551,13 +551,35 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
         clean_q = _ID.sub("", text or "").strip()
         if len(clean_q) >= 2:
             try:
-                from app.assistant import ai_hub, wa_ai
+                from app.assistant import wa_ai
 
                 ans = (await wa_ai.ask(db, clean_q, history=await _history(db))).strip()
                 if ans:
                     await _remember_turn(db, clean_q, ans)
                     return _reply("ai_answer", ans)
-            except Exception:  # noqa: BLE001 — every online brain failed: the phone's own brain answers instead (app side)
+            except Exception:  # noqa: BLE001 — cloud AI unavailable/blocked: try real-DB brain fallback first
+                try:
+                    # If the question is about WhatsApp messages/tasks/status, answer directly from real DB data
+                    # instead of giving up with "উত্তর দিতে পারছি না".
+                    if re.search(r"বার্তা|মেসেজ|হোয়াটসঅ্যাপ|whatsapp|অপেক্ষা|জরুরি|কাজ|খাজ|কল|খল|অবস্থা|কে|কারা|আজ|কাইল|হিসাব", clean_q, re.I):
+                        cfg_fb = await wcfg.load_config(db, scope="app")
+                        waiting_rows = (await db.execute(
+                            select(WaContact).where(WaContact.unread > 0, WaContact.state != "done")
+                            .order_by(WaContact.priority, WaContact.last_message_at.desc()).limit(5)
+                        )).scalars().all()
+                        open_tasks = (await db.execute(
+                            select(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned")  # noqa: E712
+                            .order_by(WaTask.due_at.asc().nullslast()).limit(5)
+                        )).scalars().all()
+                        st_now = brain.current_status(cfg_fb)
+                        st_lbl = (st_now.get("label") or st_now.get("key") or "") if isinstance(st_now, dict) else str(st_now)
+                        lines = [f"ব্রেইন সারাংশ (এখনকার অবস্থা: {st_lbl}):"]
+                        lines.append(f"• উত্তর বাকি: {len(waiting_rows)} জন" + (f" ({', '.join(_label(c) for c in waiting_rows[:3])})" if waiting_rows else ""))
+                        lines.append(f"• বাকি কাজ: {len(open_tasks)}টি" + (f" ({open_tasks[0].title[:50]})" if open_tasks else ""))
+                        items_fb = [{"title": _label(c), "subtitle": _clip(c.need or c.summary or "নতুন বার্তা", 70), "contact_id": str(c.id)} for c in waiting_rows]
+                        return _reply("brain_fallback", "\n".join(lines), items_fb)
+                except Exception:  # noqa: BLE001
+                    pass
                 return _reply("ai_busy", AI_BUSY_BN)
         return _reply("unknown", UNKNOWN_HELP)
     if intent == "help":

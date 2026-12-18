@@ -61,6 +61,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   const db = useSQLiteContext();
   const insets = useSafeAreaInsets();
   const [state, setState] = useState<VoiceState>('idle');
+  const [micMuted, setMicMuted] = useState(false);
   const [speaker, setSpeaker] = useState(true);
   const [typing, setTyping] = useState(false);
   const [draftText, setDraftText] = useState('');
@@ -193,11 +194,11 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     try {
       let r = await va.f0Command(text);
       if (!alive.current) return;
-      if (r.intent === 'ai_busy') {
-        // Online brains all busy: the phone's own brain answers if it is on the phone.
+      if (r.intent === 'ai_busy' || r.intent === 'unknown') {
+        // Online brains all busy/unsure: the phone's own brain (Gemma 1B) catches it automatically.
         const local = await localAnswer(db, text).catch(() => null);
         if (!alive.current) return;
-        if (local) r = { ...r, answer: local };
+        if (local) r = { ...r, intent: 'ai_answer', answer: local };
       }
       const lines = [r.answer, ...r.items.map((it) => (it.subtitle ? `${it.title} — ${it.subtitle}` : it.title))].filter(Boolean);
       if (r.sent && (r.sent.status === 'failed' || r.sent.status === 'skipped')) {
@@ -272,13 +273,23 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   const listen = useCallback(async () => {
     const st = stateRef.current;
     if (st === 'thinking') return;
-    if (st === 'listening') { stopLiveListen(); return; } // "বলা শেষ": use what was heard so far
+    if (st === 'listening') {
+      // Strict ChatGPT-style stop: clicking mic OFF cancels listening completely and never auto-restarts.
+      talkOn.current = false;
+      setMicMuted(true);
+      setLiveText('');
+      setState('idle');
+      setStep('');
+      cancelLiveListen();
+      return;
+    }
     if (st === 'speaking') {
       // Interrupt: stop the voice and listen to him at once — like talking over someone politely.
       playingServerVoice.current = false;
       stopAudio();
       if (speakTimer.current) clearTimeout(speakTimer.current);
     }
+    setMicMuted(false);
     setNote('');
     setLiveText('');
     setState('listening');
@@ -388,15 +399,18 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   }, [db, voice]);
 
   const basePanel = voicePanelState(state, bn);
-  const panel = state === 'listening' && quiet && !liveText
-    ? { ...basePanel, hint: bn ? 'আওয়াজ খুব আস্তে আসছে — ফোনটা একটু কাছে এনে বলুন' : 'Your voice is very soft — bring the phone a little closer' }
-    : step && state !== 'listening' ? { ...basePanel, hint: step } : basePanel;
+  const panel = micMuted && state === 'idle'
+    ? { title: bn ? 'মাইক বন্ধ' : 'Mic muted', hint: bn ? 'আবার কথা বলতে মাইকে চাপুন' : 'Tap mic to resume listening' }
+    : state === 'listening' && quiet && !liveText
+      ? { ...basePanel, hint: bn ? 'আওয়াজ খুব আস্তে আসছে — ফোনটা একটু কাছে এনে বলুন' : 'Your voice is very soft — bring the phone a little closer' }
+      : step && state !== 'listening' ? { ...basePanel, hint: step } : basePanel;
   const tone = state === 'speaking' ? N.gold : state === 'thinking' ? N.ocean : N.emerald;
   const chipsDisabled = state === 'thinking' || state === 'listening' || state === 'speaking';
   const sendTyped = () => { const t = draftText.trim(); if (t) { talkOn.current = false; setDraftText(''); setTyping(false); void ask(t); } };
-  const micLabel = state === 'speaking' ? (bn ? 'থামান, আমি বলি' : 'Stop, let me talk')
-    : state === 'listening' ? (bn ? 'বলা শেষ' : 'Done')
-      : state === 'thinking' ? (bn ? 'কাজ করছি…' : 'Working…') : (bn ? 'কথা বলুন' : 'Talk');
+  const micLabel = state === 'speaking' ? (bn ? 'থামান' : 'Interrupt')
+    : state === 'listening' ? (bn ? 'বন্ধ করুন' : 'Mute')
+      : state === 'thinking' ? (bn ? 'ভাবছি…' : 'Thinking…')
+        : micMuted ? (bn ? 'মাইক বন্ধ' : 'Muted') : (bn ? 'মাইক' : 'Mic');
 
   return (
     <Modal visible={visible} animationType={reduceMotion ? 'none' : 'slide'} statusBarTranslucent onRequestClose={end}>
@@ -458,10 +472,21 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
             ))}
 
             {state === 'listening' && liveText ? (
-              // his words while he is still speaking
+              // his words while he is still speaking + compact 1-tap send now
               <View style={[styles.bubble, styles.bubbleMe, styles.bubbleLive]} accessibilityLiveRegion="polite">
                 <Text style={styles.bubbleText}>{liveText}</Text>
-                <Text style={styles.liveTag}>{bn ? 'বলছেন…' : 'speaking…'}</Text>
+                <View style={styles.liveRow}>
+                  <Text style={styles.liveTag}>{bn ? 'অটো লেখা উঠছে…' : 'live typing…'}</Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={bn ? 'এখনই পাঠান' : 'Send now'}
+                    hitSlop={8}
+                    onPress={() => stopLiveListen()}
+                    style={({ pressed }) => [styles.sendNowBtn, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.sendNowText}>{bn ? 'পাঠান ✓' : 'Send ✓'}</Text>
+                  </Pressable>
+                </View>
               </View>
             ) : null}
 
@@ -547,13 +572,13 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
             </ScrollView>
           )}
 
-          {/* controls: type · TALK · sound · end — one row, the mic is the one main action */}
+          {/* Uniform ChatGPT-style compact control bar: Type · Sound · Mic On/Off · End */}
           <View style={styles.controls}>
             <RoundButton
               icon="keyboard-outline"
               label={bn ? 'লিখুন' : 'Type'}
               on={typing}
-              onPress={() => { if (stateRef.current === 'listening') { talkOn.current = false; cancelLiveListen(); } setTyping((v) => !v); }}
+              onPress={() => { if (stateRef.current === 'listening') { talkOn.current = false; setMicMuted(true); setState('idle'); cancelLiveListen(); } setTyping((v) => !v); }}
             />
             <RoundButton
               icon={speaker ? 'volume-high' : 'volume-off'}
@@ -564,19 +589,24 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={micLabel}
-              accessibilityState={{ disabled: state === 'thinking' }}
+              accessibilityState={{ disabled: state === 'thinking', selected: state === 'listening' }}
               disabled={state === 'thinking'}
               onPress={() => void listen()}
-              style={({ pressed }) => [styles.micWrap, state === 'thinking' && { opacity: 0.6 }, pressed && styles.pressed]}
+              style={({ pressed }) => [styles.roundWrap, state === 'thinking' && { opacity: 0.55 }, pressed && styles.pressed]}
             >
-              <LinearGradient
-                colors={state === 'speaking' ? [N.gold, '#D97706'] : state === 'listening' ? ['#34D399', '#0E7490'] : [N.emerald, '#0E7490']}
-                start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-                style={styles.mic}
-              >
-                <AppIcon name={state === 'speaking' ? 'stop' : state === 'listening' ? 'check' : 'microphone'} size={34} color="#FFFFFF" />
-              </LinearGradient>
-              <Text style={styles.micLabel} numberOfLines={1}>{micLabel}</Text>
+              <View style={[
+                styles.round,
+                state === 'listening' && styles.roundLive,
+                state === 'speaking' && styles.roundSpeak,
+                micMuted && state === 'idle' && styles.roundMuted,
+              ]}>
+                <AppIcon
+                  name={state === 'speaking' ? 'stop' : state === 'listening' ? 'microphone' : micMuted ? 'microphone-off' : 'microphone-outline'}
+                  size={23}
+                  color={state === 'listening' || state === 'speaking' ? '#FFFFFF' : micMuted ? N.danger : N.emeraldHi}
+                />
+              </View>
+              <Text style={styles.roundLabel} numberOfLines={1}>{micLabel}</Text>
             </Pressable>
             <RoundButton icon="phone-hangup" label={bn ? 'শেষ' : 'End'} danger onPress={end} />
           </View>
@@ -682,26 +712,29 @@ const styles = StyleSheet.create({
   },
   glassPillText: { color: N.text, fontSize: 12.5, fontFamily: fonts.semibold },
   iconBtn: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center', backgroundColor: N.glass, borderWidth: 1, borderColor: N.border },
-  stage: { alignItems: 'center', paddingTop: 18, paddingBottom: 8 },
-  orbWrap: { width: 168, height: 168, alignItems: 'center', justifyContent: 'center', marginBottom: 12 },
-  orbRing: { position: 'absolute', width: 150, height: 150, borderRadius: 75, borderWidth: 2, borderColor: N.emeraldHi, backgroundColor: 'rgba(16, 185, 129, 0.10)' },
+  stage: { alignItems: 'center', paddingTop: 10, paddingBottom: 6 },
+  orbWrap: { width: 126, height: 126, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  orbRing: { position: 'absolute', width: 112, height: 112, borderRadius: 56, borderWidth: 1.5, borderColor: N.emeraldHi, backgroundColor: 'rgba(16, 185, 129, 0.10)' },
   orb: {
-    width: 118, height: 118, borderRadius: 59, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
-    shadowColor: N.emerald, shadowOpacity: 0.6, shadowRadius: 26, shadowOffset: { width: 0, height: 0 }, elevation: 14,
+    width: 92, height: 92, borderRadius: 46, alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
+    shadowColor: N.emerald, shadowOpacity: 0.48, shadowRadius: 20, shadowOffset: { width: 0, height: 0 }, elevation: 10,
   },
-  orbShine: { position: 'absolute', top: 10, left: 18, width: 52, height: 30, borderRadius: 26, backgroundColor: 'rgba(255,255,255,0.22)' },
-  bars: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 40 },
-  bar: { width: 5, height: 36, borderRadius: 3, backgroundColor: '#FFFFFF' },
-  stateTitle: { color: N.text, fontSize: 21, lineHeight: 30, fontFamily: fonts.displayBold, textAlign: 'center' },
-  stateHint: { color: N.soft, fontSize: 13.5, lineHeight: 20, fontFamily: fonts.medium, textAlign: 'center', marginTop: 2, maxWidth: 320 },
+  orbShine: { position: 'absolute', top: 8, left: 14, width: 42, height: 24, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.22)' },
+  bars: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 32 },
+  bar: { width: 4, height: 28, borderRadius: 2.5, backgroundColor: '#FFFFFF' },
+  stateTitle: { color: N.text, fontSize: 19, lineHeight: 26, fontFamily: fonts.displayBold, textAlign: 'center' },
+  stateHint: { color: N.soft, fontSize: 12.5, lineHeight: 18, fontFamily: fonts.medium, textAlign: 'center', marginTop: 2, maxWidth: 320 },
   transcript: { flex: 1, minHeight: 80 },
   transcriptInner: { paddingVertical: 10, gap: 9 },
   bubble: { maxWidth: '88%', paddingVertical: 10, paddingHorizontal: 13, borderRadius: 18 },
   bubbleAi: { alignSelf: 'flex-start', backgroundColor: N.glass, borderWidth: 1, borderColor: N.border, borderTopLeftRadius: 5 },
   bubbleMe: { alignSelf: 'flex-end', borderBottomRightRadius: 5, borderWidth: 1, borderColor: 'rgba(56, 189, 248, 0.34)', overflow: 'hidden' },
   bubbleLive: { backgroundColor: 'rgba(14, 58, 77, 0.55)', borderStyle: 'dashed' },
-  bubbleText: { color: N.text, fontSize: 15, lineHeight: 23, fontFamily: fonts.regular },
-  liveTag: { color: N.emeraldHi, fontSize: 11, fontFamily: fonts.bold, marginTop: 3, textAlign: 'right' },
+  bubbleText: { color: N.text, fontSize: 14.5, lineHeight: 22, fontFamily: fonts.regular },
+  liveRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 6 },
+  liveTag: { color: N.emeraldHi, fontSize: 11, fontFamily: fonts.bold },
+  sendNowBtn: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(16, 185, 129, 0.22)', borderWidth: 1, borderColor: 'rgba(52, 211, 153, 0.45)' },
+  sendNowText: { color: N.emeraldHi, fontSize: 11.5, fontFamily: fonts.bold },
   choice: {
     alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 46, paddingHorizontal: 14, borderRadius: 14,
     backgroundColor: 'rgba(16, 185, 129, 0.12)', borderWidth: 1, borderColor: 'rgba(16, 185, 129, 0.38)',
@@ -729,19 +762,16 @@ const styles = StyleSheet.create({
   composerInput: { flex: 1, minWidth: 0, minHeight: 44, color: N.text, fontSize: 15.5, fontFamily: fonts.regular },
   composerSend: { width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: N.emeraldHi },
   controls: {
-    flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', paddingVertical: 10, paddingHorizontal: 12,
-    borderRadius: 26, backgroundColor: N.glassDeep, borderWidth: 1, borderColor: N.border,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-around', paddingVertical: 10, paddingHorizontal: 12,
+    borderRadius: 24, backgroundColor: N.glassDeep, borderWidth: 1, borderColor: N.border,
   },
-  roundWrap: { alignItems: 'center', gap: 5, width: 64 },
-  round: { width: 50, height: 50, borderRadius: 25, alignItems: 'center', justifyContent: 'center', backgroundColor: N.glass, borderWidth: 1, borderColor: N.border },
+  roundWrap: { alignItems: 'center', gap: 5, minWidth: 64 },
+  round: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: N.glass, borderWidth: 1, borderColor: N.border },
   roundOn: { backgroundColor: 'rgba(16, 185, 129, 0.16)', borderColor: 'rgba(16, 185, 129, 0.45)' },
+  roundLive: { backgroundColor: '#10B981', borderColor: '#34D399' },
+  roundSpeak: { backgroundColor: '#D97706', borderColor: '#FBBF24' },
+  roundMuted: { backgroundColor: 'rgba(248, 113, 113, 0.14)', borderColor: 'rgba(248, 113, 113, 0.42)' },
   roundDanger: { backgroundColor: '#DC2626', borderColor: '#DC2626' },
   roundLabel: { color: N.soft, fontSize: 11.5, fontFamily: fonts.semibold },
-  micWrap: { alignItems: 'center', gap: 5, minWidth: 92 },
-  mic: {
-    width: 74, height: 74, borderRadius: 37, alignItems: 'center', justifyContent: 'center',
-    shadowColor: N.emerald, shadowOpacity: 0.55, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 10,
-  },
-  micLabel: { color: N.text, fontSize: 13, fontFamily: fonts.bold },
   footNote: { color: N.muted, textAlign: 'center', fontSize: 11.5, lineHeight: 17, marginTop: 8, fontFamily: fonts.regular },
 });

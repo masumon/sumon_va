@@ -14,6 +14,8 @@ import { useAppActive, useLoad } from '../src/va/hooks';
 import { CHANNEL, MESSAGE_STATUS } from '../src/va/labels';
 import { readMediaUri, readSharedMedia, type SharedMediaResult } from '../modules/va-bridge';
 import { VoiceConversationModal } from '../src/va/VoiceConversation';
+import { useLiveDictation } from '../src/va/useLiveDictation';
+import { VoiceDictateBar } from '../src/va/VoiceDictateBar';
 import { useSQLiteContext } from 'expo-sqlite';
 import { isReachError, localAnswer } from '../src/va/localLlm/draft';
 
@@ -92,6 +94,12 @@ export default function F0Screen() {
   };
   const [past, setPast] = useState<{ q: string; a: string }[]>([]);
   const [voiceOpen, setVoiceOpen] = useState(false);
+  const dictation = useLiveDictation({
+    bn,
+    text,
+    setText,
+    onNotice: (msg) => showSnackbar(msg, 'info'),
+  });
   // Centre bottom-nav button arrives as /f0?voice=1 — open the voice conversation at once.
   const voiceSeenRef = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -151,10 +159,10 @@ export default function F0Screen() {
     setBusy(true); setResult(null);
     try {
       let r = await va.f0Command(cmd);
-      if (r.intent === 'ai_busy') {
-        // Online brains all busy: the phone's own brain answers if it is on the phone.
+      if (r.intent === 'ai_busy' || r.intent === 'unknown') {
+        // Online brains all busy/unsure: the phone's own brain (Gemma 1B) catches it automatically.
         const local = await localAnswer(db, cmd).catch(() => null);
-        if (local) r = { ...r, answer: local };
+        if (local) r = { ...r, intent: 'ai_answer', answer: (bn ? 'ফোনের লোকাল AI: ' : 'On-phone AI: ') + local };
       }
       if (res?.answer && asked) setPast((p) => [...p.slice(-5), { q: asked, a: res.answer }]);
       setRes(r); setBody(r.draft?.body ?? ''); setText('');
@@ -272,7 +280,13 @@ export default function F0Screen() {
                 ))}
               </View>
             ) : null}
-            <Text style={metaText}>{bn ? 'সহকারী • যাচাই করা তথ্য' : 'Assistant • Checked facts'}</Text>
+            <Text style={metaText}>
+              {res.intent === 'ai_answer'
+                ? (bn ? 'সহকারী • ক্লাউড AI / ফোনের AI' : 'Assistant • AI')
+                : res.intent === 'brain_fallback'
+                  ? (bn ? 'সহকারী • ব্রেইন ও ডাটাবেজ' : 'Assistant • Brain & DB')
+                  : (bn ? 'সহকারী • যাচাই করা তথ্য' : 'Assistant • Checked facts')}
+            </Text>
           </View>
         ) : null}
       </View>
@@ -324,25 +338,37 @@ export default function F0Screen() {
             <NocturneButton key={m.k} size="sm" variant="ghost" style={{ flex: 1 }} disabled={busy} label={bn ? m.bn : m.en} onPress={() => void pickMedia(m.k)} />
           ))}
         </View>
-        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 5, borderRadius: 18, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glassDeep }}>
+        {dictation.listening ? (
+          <VoiceDictateBar
+            bn={bn}
+            level={dictation.level}
+            elapsedSec={dictation.elapsedSec}
+            onStop={dictation.stop}
+            onCancel={dictation.cancel}
+          />
+        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 5, borderRadius: 18, borderWidth: 1, borderColor: dictation.listening ? ctx.emerald.border : pal.glassBorder, backgroundColor: pal.glassDeep }}>
           <TextInput
             value={text}
             onChangeText={setText}
             multiline
-            placeholder={bn ? 'সিলেটি, বাংলা বা English-এ কও…' : 'Ask in Sylheti, Bangla or English…'}
+            placeholder={dictation.listening ? (bn ? 'বলুন, লেখা অটো উঠছে…' : 'Speak, words appear live…') : (bn ? 'সিলেটি, বাংলা বা English-এ কও…' : 'Ask in Sylheti, Bangla or English…')}
             placeholderTextColor={pal.textMuted}
             style={{ flex: 1, minHeight: 42, maxHeight: 120, paddingHorizontal: 10, paddingVertical: 9, color: pal.textPrimary, fontSize: 13, fontFamily: fonts.medium }}
           />
           <NocturneIconButton
-            icon="mic"
-            accessibilityLabel={bn ? 'অ্যাপের ভেতরে কথা বলুন' : 'Talk inside the app'}
+            icon={dictation.listening ? 'close' : 'mic'}
+            color={dictation.listening ? '#EF4444' : undefined}
+            borderColor={dictation.listening ? 'rgba(239, 68, 68, 0.45)' : undefined}
+            accessibilityLabel={dictation.listening ? (bn ? 'শোনা বন্ধ করুন' : 'Stop listening') : (bn ? 'মুখে বলে লিখুন' : 'Dictate live')}
             onPress={() => {
               if (busy) return;
-              setVoiceOpen(true);
+              if (dictation.listening) dictation.stop();
+              else void dictation.start();
             }}
           />
           <NocturneIconButton icon="plus" accessibilityLabel={bn ? 'ভয়েস, ছবি বা ভিডিও বাছুন' : 'Pick voice, photo or video'} onPress={() => { if (!busy) void pickMedia(); }} />
-          <NocturneButton size="sm" variant="primary" icon="send" label="" disabled={!text.trim() || busy} onPress={() => { const t = text.trim(); setAsked(t); void send(t); }} />
+          <NocturneButton size="sm" variant="primary" icon="send" label="" disabled={!text.trim() || busy} onPress={() => { if (dictation.listening) dictation.stop(); const t = text.trim(); setAsked(t); void send(t); }} />
         </View>
       </GlassCard>
       <VoiceConversationModal visible={voiceOpen} onClose={() => setVoiceOpen(false)} />

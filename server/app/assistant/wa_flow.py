@@ -881,7 +881,8 @@ async def _whisper_first(db: AsyncSession, cfg: dict[str, Any], data: bytes, mim
         from app.assistant.master_plan import stt
 
         # N8 measured 2026-12-17 on real Sylheti speech: left to guess, Whisper writes it as an English
-        # translation or in Hindi letters (which then cost a Gemini pass). Told "bn", it writes Bangla script.
+        # translation or in Hindi letters (which then cost a Gemini pass). Told "bn", stt.transcribe()
+        # also attaches the Sylheti + owner glossary prompt automatically.
         text, _engine = await stt.transcribe(db, data, mime, cfg, language=STT_LANGUAGE)
         return (text or "").strip() or None
     except Exception as exc:  # noqa: BLE001 — Whisper must never block the flow
@@ -916,7 +917,10 @@ async def _transcribe(db: AsyncSession, cfg: dict[str, Any], media_id: str,
         except Exception:  # noqa: BLE001 — old/expired media: say so, never the raw error
             logger.info("wa transcribe: media fetch failed for %s", (media_id or "")[:12])
             return None, "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি"
-        text, why = await _transcribe_bytes(db, cfg, data, mime)
+        text, why = await _transcribe_bytes(
+            db, cfg, data, mime,
+            is_family=is_family, category=category, message_id=message_id,
+        )
         if text and not flags["sensitive"]:
             ai_hub.media_cache_put(ai_hub._media_cache, media_id, text)
         return text, why
@@ -944,11 +948,19 @@ async def _transcribe_bytes(db: AsyncSession, cfg: dict[str, Any], data: bytes, 
             return clean_heard, ""
         # Second pass (restored ABO two-pass Sylheti engine, commit a951cfa8): Whisper gave nothing, a silence loop or
         # the wrong script (Hindi/Arabic letters for Sylheti speech) — Gemini listens again, told it may be Sylheti.
-        out = await ai_hub.run(db, "vision", "Transcribe this voice message exactly as spoken. The speaker is from Sylhet, Bangladesh "
-                               "and often speaks Sylheti or Bangla (sometimes English). Write Bangla/Sylheti speech in Bangla script "
-                               "(never Hindi/Devanagari or Arabic letters), English in Latin letters. Output only the text. "
-                               "If it is silence or unintelligible output nothing.", "Transcribe.", images=[(mime, data)], max_tokens=500,
-                               **flags)
+        out = await ai_hub.run(
+            db,
+            "vision",
+            "Transcribe this voice message accurately in Bangla script. The speaker is from Sylhet, Bangladesh "
+            "and frequently speaks Sylheti (e.g. কিতা, কিলা, অইছে, খইছইন, যাইমু, আইমু, টেখা, বাক্কা, ভালা), "
+            "standard Bangla, or mixed Bangla-English. Write Bangla/Sylheti speech in clean Bangla script "
+            "(never Hindi/Devanagari or Arabic letters), and keep English terms/numbers accurate. "
+            "Output only the spoken text. If it is silence or unintelligible output nothing.",
+            "Transcribe.",
+            images=[(mime, data)],
+            max_tokens=500,
+            **flags,
+        )
         if out.strip() and not transcript_suspect(out):
             clean_out = out.strip()[:1500]
             return (privacy.mask_sensitive(clean_out) if flags["sensitive"] else clean_out), ""

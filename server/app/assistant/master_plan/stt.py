@@ -32,14 +32,33 @@ _SARVAM_URL = "https://api.sarvam.ai/speech-to-text"
 _CF_WHISPER_URL = "https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/@cf/openai/whisper-large-v3-turbo"
 _ACCT_IN_URL = re.compile(r"accounts/([0-9a-f]{32})")
 
+# Sylheti + Bangladeshi Bangla vocabulary hint for Whisper (keeps spelling in Bangla script and prevents
+# Whisper from mangling Sylheti words like কিতা/কিলা/খইছোইন/টেখা/অইছে into broken Bangla or Hindi).
+_SYLHETI_WHISPER_PROMPT = (
+    "বাংলাদেশ, সিলেট, সিলেটি ও বাংলা কথোপকথন: আসসালামু আলাইকুম সুমন ভাই, কিতা খবর, কিলা আছো, "
+    "কিলা আছইন, ভালা আছি, অইছে, অইবো, খইছইন, কইছে, যাইমু, আইমু, দিমু, নিমু, খরমু, ফারমু, "
+    "টেখা, টাকা, বিকাশ, নগদ, রকেট, অর্ডার, ডেলিভারি, কাইল, আইজ, অখন, বাক্কা, ইতা, হকল, "
+    "আম্মা, আব্বা, ভাবি, ফুয়া, ফুড়ি, বুচ্ছোনি, ABO Enterprise।"
+)
 
-async def _groq_whisper(key: str, raw: bytes, mime: str, language: str = "") -> str:
+
+def build_whisper_prompt(extra_terms: str = "") -> str:
+    extra = (extra_terms or "").strip()
+    if not extra:
+        return _SYLHETI_WHISPER_PROMPT
+    return f"{_SYLHETI_WHISPER_PROMPT} {extra}"[:700]
+
+
+async def _groq_whisper(key: str, raw: bytes, mime: str, language: str = "", prompt: str = "") -> str:
     ext = {"audio/ogg": "ogg", "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/wav": "wav",
            "audio/webm": "webm", "audio/x-m4a": "m4a"}.get(mime, "ogg")
     files = {"file": (f"voice.{ext}", raw, mime or "audio/ogg")}
     data = {"model": "whisper-large-v3-turbo", "response_format": "json"}
     if language:
         data["language"] = language  # "bn" for Bangla AND Sylheti: unforced, Whisper translates Sylheti to English (N8)
+    hint = build_whisper_prompt(prompt) if (language == "bn" or prompt) else ""
+    if hint:
+        data["prompt"] = hint
     async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=8.0)) as client:
         r = await client.post(_GROQ_STT_URL, headers={"Authorization": f"Bearer {key}"}, files=files, data=data)
     if r.status_code != 200:
@@ -58,7 +77,7 @@ async def _soniox(key: str, raw: bytes, mime: str) -> str:
     return str(data.get("text") or data.get("transcript") or "").strip()
 
 
-async def _cloudflare_whisper(key: str, base_url: str, raw: bytes, language: str = "") -> str:
+async def _cloudflare_whisper(key: str, base_url: str, raw: bytes, language: str = "", prompt: str = "") -> str:
     """Workers AI Whisper over the owner's existing Cloudflare hub connection.
 
     The account id is read back out of the connection's base URL (the hub
@@ -69,10 +88,16 @@ async def _cloudflare_whisper(key: str, base_url: str, raw: bytes, language: str
     m = _ACCT_IN_URL.search(base_url or "")
     if not m:
         return ""
+    payload: dict[str, Any] = {"audio": base64.b64encode(raw).decode("ascii")}
+    if language:
+        payload["language"] = language
+    hint = build_whisper_prompt(prompt) if (language == "bn" or prompt) else ""
+    if hint:
+        payload["initial_prompt"] = hint
     async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=8.0)) as client:
         r = await client.post(_CF_WHISPER_URL.format(acct=m.group(1)),
                               headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-                              json={"audio": base64.b64encode(raw).decode("ascii"), **({"language": language} if language else {})})
+                              json=payload)
     if r.status_code != 200:
         raise httpx.HTTPStatusError("cf-whisper", request=r.request, response=r)
     data = r.json()
@@ -91,13 +116,16 @@ async def _sarvam(key: str, raw: bytes, mime: str) -> str:
 
 
 async def transcribe(db: Any, raw: bytes, mime: str, cfg: dict[str, Any] | None = None,
-                     language: str = "") -> tuple[str | None, str]:
+                     language: str = "", prompt: str = "") -> tuple[str | None, str]:
     """Best transcript by the plan's STT order, or (None, "") to fall back."""
-    from . import switches
     from .ai_routing import stt_order
 
     if not raw:
         return None, ""
+    if not prompt and isinstance(cfg, dict):
+        syl_dict = cfg.get("sylheti_glossary")
+        if isinstance(syl_dict, dict) and syl_dict:
+            prompt = ", ".join(str(k) for k in list(syl_dict.keys())[:25])
     for engine in stt_order(cfg):
         try:
             if engine == "soniox":
@@ -117,7 +145,7 @@ async def transcribe(db: Any, raw: bytes, mime: str, cfg: dict[str, Any] | None 
 
                 conn = await ai_hub.connection_for(db, "groq")
                 if conn and conn.get("key"):
-                    text = await _groq_whisper(conn["key"], raw, mime, language)
+                    text = await _groq_whisper(conn["key"], raw, mime, language, prompt)
                     if text:
                         return text, "groq_whisper"
             elif engine == "cloudflare_whisper":
@@ -125,7 +153,7 @@ async def transcribe(db: Any, raw: bytes, mime: str, cfg: dict[str, Any] | None 
 
                 conn = await ai_hub.connection_for(db, "cloudflare")
                 if conn and conn.get("key"):
-                    text = await _cloudflare_whisper(conn["key"], conn.get("base_url", ""), raw, language)
+                    text = await _cloudflare_whisper(conn["key"], conn.get("base_url", ""), raw, language, prompt)
                     if text:
                         return text, "cloudflare_whisper"
             # gemini_audio = the caller's own hub path; nothing to do here
