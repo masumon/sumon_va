@@ -31,8 +31,8 @@ class LiveVoice(
   private val said = StringBuilder()
   private var partial = ""
   private var lang = "bn-BD"
-  private var pauseMs = 2600L
-  private var firstWaitMs = 9000L
+  private var pauseMs = 3400L
+  private var firstWaitMs = 12000L
   private var startedAt = 0L
   private var heardInPiece = false
   private var lastLevelAt = 0L
@@ -102,7 +102,8 @@ class LiveVoice(
       val now = System.currentTimeMillis()
       if (now - lastLevelAt < 60) return
       lastLevelAt = now
-      emit(mapOf("type" to "level", "level" to ((rmsdB + 2f) / 12f).coerceIn(0f, 1f).toDouble()))
+      // Higher sensitivity for soft/gentle Sylheti speech so quiet words visibly move the mic orb
+      emit(mapOf("type" to "level", "level" to ((rmsdB + 4f) / 10f).coerceIn(0f, 1f).toDouble()))
     }
 
     override fun onBufferReceived(buffer: ByteArray?) {}

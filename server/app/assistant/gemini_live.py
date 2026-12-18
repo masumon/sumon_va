@@ -1,16 +1,16 @@
-"""GAP-06: Gemini 4 Live Full-Duplex Real-Time Voice Relay (optional, zero-regression).
+"""Unified SUMONIX AI Real-Time Voice Engine (Gemini 4 Live + F0 Tool Execution).
 
-Uses the official Gemini Live API (`v1beta` `BidiGenerateContent` WebSocket) directly via
-`websockets` — no heavy SDK upgrade or Pydantic conflict.
+Unifies real-time bidirectional speech (`models/gemini-4-live` over `v1beta` `BidiGenerateContent`
+WebSocket) with SUMONIX AI's full `f0` action & data engine (`run_sumonix_command` tool).
+
 Audio contract:
 - Input  (phone mic → Gemini): raw PCM 16-bit LE mono, 16 kHz (`audio/pcm;rate=16000`)
 - Output (Gemini → phone spk): raw PCM 16-bit LE mono, 24 kHz
 
 Security & privacy:
-- Owner's Gemini API key is read strictly on the server (env or encrypted `ai_hub` store)
-  and is NEVER returned to clients or logged.
-- Only authenticated owner/device requests can inspect status or open a live session.
-- Existing `LiveVoice.kt` + Edge-TTS path remains 100% untouched as the safe fallback.
+- Owner's Gemini API key stays strictly on the server (never sent to client or logged).
+- Tool calls execute through `f0.run(db, command)` — outgoing WhatsApp messages ALWAYS create
+  a draft requiring the owner's explicit 1-tap confirmation (`পাঠান`) on the phone screen.
 """
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ LIVE_WS_URL = (
 )
 INPUT_SAMPLE_RATE = 16000
 OUTPUT_SAMPLE_RATE = 24000
+TOOL_NAME = "run_sumonix_command"
 
 
 async def get_gemini_key(db: AsyncSession) -> str:
@@ -80,12 +81,15 @@ async def build_owner_system_prompt(db: AsyncSession) -> str:
     kb_text = "\n".join(f"- {e.topic}: {e.content_bn}" for e in kb_bits)
 
     return (
-        f"তুমি {owner}-এর ব্যক্তিগত রিয়েল-টাইম ভয়েস সহকারী ({my_name})। "
+        f"তুমি {owner}-এর একক ব্যক্তিগত ভয়েস সহকারী ({my_name} · SUMONIX AI)। "
         f"{lang_line}"
         "তিনি সালাম দিলে 'ওয়া আলাইকুমুস সালাম ভাই' দিয়ে শুরু করবে; 'আদাব' বলবে না। "
         "উত্তর সবসময় ১–২টি সংক্ষিপ্ত ও স্বাভাবিক বাক্যে দেবে যাতে কথোপকথন মানুষের মতো দ্রুত ও প্রাণবন্ত হয়। "
-        "মানুষজন, বার্তা, কাজ, কল, অবস্থা বা ABO ব্যবসার প্রশ্নে নিচের লাইভ অ্যাপের তথ্য থেকে সরাসরি বলবে; "
-        "সেখানে না থাকলে সোজা বলবে 'ই তথ্য আমার কাছে নাই — আন্দাজে বানাইতাম না'। "
+        f"খুব গুরুত্বপূর্ণ নিয়ম: মালিক যদি কাউকে বার্তা পাঠাতে বলেন ('রহিমকে বলো...'), নতুন কাজ/টাস্ক যোগ করতে বলেন, "
+        f"কোনো তথ্য মনে রাখতে বলেন, নিজের অবস্থা বদলাতে বলেন ('আমি এখন ফ্রি/মিটিংয়ে'), অথবা মিসড কল, কার উত্তর বাকি, "
+        f"বাকি কাজ বা নির্দিষ্ট কারো বার্তার খোঁজ চান — তবে অবশ্যই `{TOOL_NAME}` টুল কল করে আসল ফলাফল জেনে বলবে; "
+        "টুল না চালিয়ে কখনোই কাজ হয়ে গেছে বা খসড়া তৈরি হয়েছে বলবে না। "
+        "সাধারণ প্রশ্নে নিচের লাইভ অ্যাপের তথ্য ও যাচাইকৃত জ্ঞান থেকে বলবে; জানা না থাকলে সোজা বলবে 'ই তথ্য আমার কাছে নাই — আন্দাজে বানাইতাম না'। "
         "কখনো দাম, স্টক, পেমেন্ট নিশ্চিতকরণ বা নীতি আন্দাজে বানাবে না।\n"
         + (f"\nঅ্যাপের লাইভ অবস্থা (এখনকার বাস্তব তথ্য):\n{live_ctx}\n" if live_ctx else "")
         + (f"\nযাচাইকৃত জ্ঞান:\n{kb_text}" if kb_text else "")
@@ -93,7 +97,7 @@ async def build_owner_system_prompt(db: AsyncSession) -> str:
 
 
 def build_setup_payload(system_prompt: str, voice_name: str = "Aoede") -> dict[str, Any]:
-    """Build the initial Gemini 4 Live BidiGenerateContent setup frame."""
+    """Build the initial Gemini 4 Live BidiGenerateContent setup frame with unified SUMONIX F0 tool."""
     return {
         "setup": {
             "model": LIVE_MODEL,
@@ -110,10 +114,54 @@ def build_setup_payload(system_prompt: str, voice_name: str = "Aoede") -> dict[s
             "systemInstruction": {
                 "parts": [{"text": system_prompt}],
             },
+            "tools": [
+                {
+                    "functionDeclarations": [
+                        {
+                            "name": TOOL_NAME,
+                            "description": (
+                                "Execute a real SUMONIX AI assistant action or live database lookup for the owner: "
+                                "prepare a WhatsApp reply draft ('রহিমকে বলো কাল আসব'), add a task ('কাজ যোগ করো...'), "
+                                "save a memory ('মনে রাখো...'), update owner status ('আমি এখন মিটিংয়ে/ফ্রি'), "
+                                "or check missed calls, who is waiting for a reply, open tasks, alerts, or message search."
+                            ),
+                            "behavior": "NON_BLOCKING",
+                            "parameters": {
+                                "type": "OBJECT",
+                                "properties": {
+                                    "command": {
+                                        "type": "STRING",
+                                        "description": "The owner's exact command or lookup phrase in Bangla, Sylheti, Banglish, or English.",
+                                    }
+                                },
+                                "required": ["command"],
+                            },
+                        }
+                    ]
+                }
+            ],
             "inputAudioTranscription": {},
             "outputAudioTranscription": {},
         }
     }
+
+
+async def execute_sumonix_tool(command: str) -> dict[str, Any]:
+    """Execute an F0 assistant command in an isolated DB session and return its structured result."""
+    cmd = (command or "").strip()[:400]
+    if not cmd:
+        return {"intent": "unknown", "answer": "নির্দেশটি খালি ছিল।", "items": [], "choices": [], "draft": None}
+    from app.assistant import f0
+    from app.core.database import AsyncSessionLocal
+
+    try:
+        async with AsyncSessionLocal() as db:
+            res = await f0.run(db, cmd)
+            await db.commit()
+            return res if isinstance(res, dict) else {"intent": "ai_answer", "answer": str(res), "items": [], "choices": [], "draft": None}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("gemini_live tool execution failed: %s", type(exc).__name__)
+        return {"intent": "error", "answer": "এই মুহূর্তে অ্যাপের কাজটা সম্পন্ন করা যায়নি।", "items": [], "choices": [], "draft": None}
 
 
 async def status_info(db: AsyncSession) -> dict[str, Any]:
@@ -128,7 +176,7 @@ async def status_info(db: AsyncSession) -> dict[str, Any]:
 
 
 async def relay_session(ws: WebSocket, *, api_key: str, system_prompt: str, voice_name: str = "Aoede") -> None:
-    """Bidirectional WebSocket relay between the Android app and Gemini 4 Live."""
+    """Bidirectional WebSocket relay between the Android app and Gemini 4 Live with live F0 tool execution."""
     try:
         import websockets  # bundled with uvicorn[standard]
     except ImportError:
@@ -140,6 +188,53 @@ async def relay_session(ws: WebSocket, *, api_key: str, system_prompt: str, voic
         async with websockets.connect(upstream_url, max_size=4 * 1024 * 1024, ping_interval=20) as upstream:
             await upstream.send(json.dumps(build_setup_payload(system_prompt, voice_name=voice_name)))
             await ws.send_json({"type": "ready", "model": LIVE_MODEL, "output_sample_rate": OUTPUT_SAMPLE_RATE})
+
+            # Keep a strong reference to every tool task (a bare create_task can be garbage-collected mid-run)
+            # and cancel any still running when the call ends, so none writes to a closed socket.
+            tool_tasks: set[asyncio.Task[None]] = set()
+
+            def _tool_done(task: asyncio.Task[None]) -> None:
+                tool_tasks.discard(task)
+                if not task.cancelled() and task.exception() is not None:
+                    logger.warning("gemini_live tool task failed: %s", type(task.exception()).__name__)
+
+            async def handle_tool_calls(calls: list[dict[str, Any]]) -> None:
+                responses: list[dict[str, Any]] = []
+                for fc in calls:
+                    call_id = fc.get("id")
+                    name = str(fc.get("name") or "")
+                    args = fc.get("args") if isinstance(fc.get("args"), dict) else {}
+                    if name == TOOL_NAME:
+                        cmd = str(args.get("command") or "").strip()
+                        res = await execute_sumonix_tool(cmd)
+                        if res.get("draft") or res.get("choices") or res.get("items"):
+                            await ws.send_json({"type": "f0_result", "asked": cmd, "result": res})
+                        summary_items = [
+                            f"{it.get('title', '')} ({it.get('subtitle', '')})".strip(" ()")
+                            for it in (res.get("items") or [])[:5]
+                            if isinstance(it, dict)
+                        ]
+                        responses.append({
+                            "id": call_id,
+                            "name": name,
+                            "response": {
+                                "result": {
+                                    "intent": res.get("intent", ""),
+                                    "answer": res.get("answer", ""),
+                                    "items": summary_items,
+                                    "draft_created_awaiting_owner_tap": bool(res.get("draft")),
+                                    "choices": [c.get("label", "") for c in (res.get("choices") or [])[:5] if isinstance(c, dict)],
+                                }
+                            },
+                        })
+                    else:
+                        responses.append({
+                            "id": call_id,
+                            "name": name,
+                            "response": {"error": "unknown_tool"},
+                        })
+                if responses:
+                    await upstream.send(json.dumps({"toolResponse": {"functionResponses": responses}}))
 
             async def client_to_gemini() -> None:
                 while True:
@@ -165,6 +260,12 @@ async def relay_session(ws: WebSocket, *, api_key: str, system_prompt: str, voic
             async def gemini_to_client() -> None:
                 async for raw in upstream:
                     data = json.loads(raw)
+                    tool_call = data.get("toolCall") or {}
+                    fn_calls = tool_call.get("functionCalls") or []
+                    if fn_calls:
+                        task = asyncio.create_task(handle_tool_calls(fn_calls))
+                        tool_tasks.add(task)
+                        task.add_done_callback(_tool_done)
                     sc = data.get("serverContent") or {}
                     if sc.get("interrupted"):
                         await ws.send_json({"type": "interrupted"})
@@ -188,6 +289,8 @@ async def relay_session(ws: WebSocket, *, api_key: str, system_prompt: str, voic
             done, pending = await asyncio.wait({t1, t2}, return_when=asyncio.FIRST_COMPLETED)
             for p in pending:
                 p.cancel()
+            for tt in list(tool_tasks):
+                tt.cancel()
             for d in done:
                 exc = d.exception()
                 if exc and not isinstance(exc, (WebSocketDisconnect, asyncio.CancelledError)):

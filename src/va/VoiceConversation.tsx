@@ -12,7 +12,7 @@ import { isReachError, localAnswer } from './localLlm/draft';
 import { useGeminiLiveVoice } from './useGeminiLiveVoice';
 import { readPref, writePref } from './localPrefs';
 import {
-  cleanSpokenText, compactSpokenLead, consumeVoiceAutoListen, createVoiceAutoListenGuard, onlyFiller, PREF_TALK_VOICE, voiceLabel, voiceListenHint,
+  cleanSpokenText, compactSpokenLead, consumeVoiceAutoListen, createVoiceAutoListenGuard, onlyFiller, PREF_TALK_VOICE, voiceLabel,
   voicePanelState, type AssistantVoice,
 } from './voiceSession';
 import {
@@ -94,7 +94,9 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   const liveMode = useRef<boolean | null>(null); // null = not asked yet; false = no mic permission → pop-up fallback
   const playingServerVoice = useRef(false);
   const listenRef = useRef<() => Promise<void>>(async () => {});
-  const [liveAvailable, setLiveAvailable] = useState(false);
+  const fallbackListenRef = useRef<() => Promise<void>>(async () => {});
+  // True until proven offline/unavailable in this open session — unifies Gemini Live + local/F0 voice into ONE button.
+  const liveAvailableRef = useRef<boolean>(true);
   const liveTurnOpenRef = useRef<'me' | 'ai' | null>(null);
   const appendLiveChunk = useCallback((who: 'me' | 'ai', chunk: string) => {
     const piece = String(chunk || '');
@@ -120,28 +122,37 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     onUserText: (txt) => appendLiveChunk('me', txt),
     onAiText: (txt) => appendLiveChunk('ai', txt),
     onTurnComplete: () => { liveTurnOpenRef.current = null; },
+    onF0Result: (askedCmd, res) => {
+      if (askedCmd) setAsked(askedCmd);
+      if (res.items?.length) {
+        const listLines = res.items.map((it) => (it.subtitle ? `• ${it.title} — ${it.subtitle}` : `• ${it.title}`)).join('\n');
+        setTurns((prev) => [...prev, { who: 'ai', text: listLines }]);
+      }
+      if (res.draft || (res.choices && res.choices.length > 0)) {
+        setPending(res);
+        setMicMuted(true);
+        geminiLive.stop();
+      }
+    },
+    onFallback: () => {
+      liveAvailableRef.current = false;
+      if (alive.current) void fallbackListenRef.current();
+    },
   });
   const stopGeminiLive = geminiLive.stop;
 
   useEffect(() => {
-    if (!visible) { stopGeminiLive(); return; }
-    let active = true;
-    va.liveVoiceStatus()
-      .then((res) => { if (active) setLiveAvailable(Boolean(res?.available)); })
-      .catch(() => { if (active) setLiveAvailable(false); });
-    return () => { active = false; };
-  }, [visible, stopGeminiLive]);
-
-  const toggleGeminiLive = useCallback(() => {
-    if (geminiLive.state === 'live' || geminiLive.state === 'connecting') {
-      geminiLive.stop();
+    if (!visible) {
+      stopGeminiLive();
+      liveAvailableRef.current = true;
       return;
     }
-    talkOn.current = false;
-    cancelLiveListen();
-    stopAudio();
-    void geminiLive.start();
-  }, [geminiLive]);
+    let active = true;
+    va.liveVoiceStatus()
+      .then((res) => { if (active) liveAvailableRef.current = Boolean(res?.available); })
+      .catch(() => { if (active) liveAvailableRef.current = false; });
+    return () => { active = false; };
+  }, [visible, stopGeminiLive]);
 
   useEffect(() => {
     alive.current = visible;
@@ -168,7 +179,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     if (ev.type === 'level' && typeof ev.level === 'number') {
       Animated.timing(level, { toValue: ev.level, duration: 90, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
       const now = Date.now();
-      if (ev.level > 0.34) { loudAt.current = now; setQuiet(false); }
+      if (ev.level > 0.22) { loudAt.current = now; setQuiet(false); }
       else if (now - loudAt.current > 3500) setQuiet(true);
     } else if (ev.type === 'partial' && typeof ev.text === 'string') {
       if (ev.text.trim()) lastPartialRef.current = ev.text.trim();
@@ -321,26 +332,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     }
   }, [bn]);
 
-  const listen = useCallback(async () => {
-    const st = stateRef.current;
-    if (st === 'thinking') return;
-    if (st === 'listening') {
-      // Strict ChatGPT-style stop: clicking mic OFF cancels listening completely and never auto-restarts.
-      talkOn.current = false;
-      setMicMuted(true);
-      lastPartialRef.current = '';
-      setLiveText('');
-      setState('idle');
-      setStep('');
-      cancelLiveListen();
-      return;
-    }
-    if (st === 'speaking') {
-      // Interrupt: stop the voice and listen to him at once — like talking over someone politely.
-      playingServerVoice.current = false;
-      stopAudio();
-      if (speakTimer.current) clearTimeout(speakTimer.current);
-    }
+  const startFallbackListen = useCallback(async () => {
     setMicMuted(false);
     setNote('');
     lastPartialRef.current = '';
@@ -350,7 +342,6 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     const live = await canListenLive();
     if (!alive.current) return;
     if (!live) {
-      // Never launch the external Google Speech pop-up — stay inside SUMONIX AI and guide the owner cleanly.
       liveMode.current = null;
       talkOn.current = false;
       setState('idle');
@@ -360,13 +351,13 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
       return;
     }
     const began = Date.now();
-    let v = await startLiveListen(bn ? 'bn-BD' : 'en-US', 2600);
+    // Generous 3.4s pause window so slow or soft Sylheti speech is never cut off mid-thought
+    let v = await startLiveListen(bn ? 'bn-BD' : 'en-US', 3400);
     if (!alive.current) return;
-    // Right after the permission pop-up (or a busy speech service) the first start can fail at once: try once more.
     if (!v.ok && !v.text && Date.now() - began < 1500 && v.error !== 'cancelled' && v.error !== 'no_permission' && v.error !== 'no_service') {
       await new Promise((r) => setTimeout(r, 500));
       if (!alive.current) return;
-      v = await startLiveListen(bn ? 'bn-BD' : 'en-US', 2600);
+      v = await startLiveListen(bn ? 'bn-BD' : 'en-US', 3400);
       if (!alive.current) return;
     }
     if (!v.ok && (v.error === 'no_service' || v.error === 'no_permission')) {
@@ -391,11 +382,61 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     setState('idle');
     if (v.error === 'cancelled') return;
     setNote(wasTalking
-      ? (bn ? 'কিছু না বলায় শোনা থামালাম। আবার বলতে মাইকে চাপ দিন।' : 'You went quiet, so I stopped listening. Tap the mic to talk again.')
+      ? (bn ? 'কিছু না বলায় শোনা থামালাম। আবার বলতে অর্ব বা মাইকে চাপ দিন।' : 'You went quiet, so I stopped listening. Tap the orb or mic to talk again.')
       : v.error === 'network'
         ? (bn ? 'ইন্টারনেট দুর্বল, কথা লেখা গেল না। আবার বলুন, অথবা লিখে বলুন।' : 'Weak internet, could not catch that. Try again or type.')
-        : (bn ? 'কথা শোনা যায়নি। আবার মাইকে চাপ দিয়ে বলুন, অথবা লিখে বলুন।' : 'I could not hear that. Tap the mic and speak again, or type instead.'));
+        : (bn ? 'কথা পরিষ্কার ধরা যায়নি। আস্তে বা স্পষ্ট করে আবার বলুন, অথবা লিখে বলুন।' : 'Could not catch that clearly. Speak again or type instead.'));
   }, [ask, bn, canListenLive]);
+
+  useEffect(() => { fallbackListenRef.current = startFallbackListen; }, [startFallbackListen]);
+
+  const listen = useCallback(async () => {
+    if (geminiLive.state === 'live' || geminiLive.state === 'connecting') {
+      geminiLive.stop();
+      setMicMuted(true);
+      return;
+    }
+    const st = stateRef.current;
+    if (st === 'thinking') return;
+    if (st === 'listening') {
+      talkOn.current = false;
+      setMicMuted(true);
+      lastPartialRef.current = '';
+      setLiveText('');
+      setState('idle');
+      setStep('');
+      cancelLiveListen();
+      return;
+    }
+    if (st === 'speaking') {
+      playingServerVoice.current = false;
+      stopAudio();
+      if (speakTimer.current) clearTimeout(speakTimer.current);
+    }
+    setMicMuted(false);
+    setNote('');
+    const hasMic = await canListenLive();
+    if (!alive.current) return;
+    if (!hasMic) {
+      liveMode.current = null;
+      talkOn.current = false;
+      setState('idle');
+      setNote(bn
+        ? 'অ্যাপের ভেতরে কথা বলার জন্য মাইক্রোফোন অনুমতি দিন, তারপর আবার চাপুন — অথবা নিচে “লিখুন” চাপুন।'
+        : 'Allow microphone permission to talk inside SUMONIX AI, then tap again — or tap Type below.');
+      return;
+    }
+    // Unified engine: seamlessly connect real-time duplex voice when available; auto-falls back to on-phone STT + F0 + Offline Gemma 1B if offline/unavailable.
+    if (liveAvailableRef.current) {
+      talkOn.current = false;
+      cancelLiveListen();
+      stopAudio();
+      setState('idle');
+      void geminiLive.start();
+      return;
+    }
+    await startFallbackListen();
+  }, [bn, canListenLive, geminiLive, startFallbackListen]);
 
   // The opening tap already said "talk": start listening once, immediately.
   // consumeVoiceAutoListen returns true only on a hidden → visible transition
@@ -435,6 +476,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
 
   const end = useCallback(() => {
     talkOn.current = false;
+    stopGeminiLive();
     cancelLiveListen();
     playingServerVoice.current = false;
     stopAudio();
@@ -445,31 +487,55 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     setTyping(false);
     setNote('');
     onClose();
-  }, [onClose]);
+  }, [onClose, stopGeminiLive]);
 
   const switchVoice = useCallback(() => {
     const next: AssistantVoice = voice === 'female' ? 'male' : 'female';
     setVoice(next);
     void writePref(db, PREF_TALK_VOICE, next).catch(() => {});
-  }, [db, voice]);
+    if (geminiLive.state === 'live' || geminiLive.state === 'connecting') {
+      stopGeminiLive();
+      setTimeout(() => { if (alive.current) void geminiLive.start(); }, 120);
+    }
+  }, [db, geminiLive, stopGeminiLive, voice]);
 
   const basePanel = voicePanelState(state, bn);
   const panel = geminiLive.state === 'live'
-    ? { title: bn ? 'লাইভ কথা চলছে…' : 'Live conversation…', hint: bn ? 'বলুন — আমি সরাসরি সিলেটি/বাংলায় শুনছি' : 'Speak naturally — listening live' }
+    ? { title: bn ? 'শুনছি · বলুন…' : 'Listening live…', hint: bn ? 'স্বাভাবিকভাবে সিলেটি বা বাংলায় কথা বলুন — থামাতে অর্ব বা মাইকে চাপুন' : 'Speak naturally — tap orb or mic to pause' }
     : geminiLive.state === 'connecting'
-      ? { title: bn ? 'লাইভ জুড়ছি…' : 'Connecting live…', hint: bn ? 'একটু অপেক্ষা করুন' : 'Just a moment' }
+      ? { title: bn ? 'সহকারী জুড়ছে…' : 'Connecting…', hint: bn ? 'এক মুহূর্ত অপেক্ষা করুন' : 'Just a moment' }
       : micMuted && state === 'idle'
-    ? { title: bn ? 'মাইক বন্ধ' : 'Mic muted', hint: bn ? 'আবার কথা বলতে মাইকে চাপুন' : 'Tap mic to resume listening' }
+    ? { title: bn ? 'মাইক বন্ধ' : 'Mic paused', hint: bn ? 'আবার কথা বলতে গোল অর্ব বা মাইকে চাপুন' : 'Tap the orb or mic to talk again' }
     : state === 'listening' && quiet && !liveText
-      ? { ...basePanel, hint: bn ? 'আওয়াজ খুব আস্তে আসছে — ফোনটা একটু কাছে এনে বলুন' : 'Your voice is very soft — bring the phone a little closer' }
+      ? { ...basePanel, hint: bn ? 'আওয়াজ আস্তে আসছে — একটু কাছে এনে বলুন' : 'Voice is soft — bring the phone a little closer' }
       : step && state !== 'listening' ? { ...basePanel, hint: step } : basePanel;
-  const tone = state === 'speaking' ? N.gold : state === 'thinking' ? N.ocean : N.emerald;
-  const chipsDisabled = state === 'thinking' || state === 'listening' || state === 'speaking';
-  const sendTyped = () => { const t = draftText.trim(); if (t) { talkOn.current = false; setDraftText(''); setTyping(false); void ask(t); } };
-  const micLabel = state === 'speaking' ? (bn ? 'থামান' : 'Interrupt')
-    : state === 'listening' ? (bn ? 'বন্ধ করুন' : 'Mute')
-      : state === 'thinking' ? (bn ? 'ভাবছি…' : 'Thinking…')
-        : micMuted ? (bn ? 'মাইক বন্ধ' : 'Muted') : (bn ? 'মাইক' : 'Mic');
+  const activeState = geminiLive.state === 'live' ? 'listening' : geminiLive.state === 'connecting' ? 'thinking' : state;
+  const tone = activeState === 'speaking' ? N.gold : activeState === 'thinking' ? N.ocean : N.emerald;
+  const chipsDisabled = state === 'thinking' || state === 'speaking' || geminiLive.state === 'connecting';
+  const runPromptOrText = (raw: string) => {
+    const t = raw.trim();
+    if (!t) return;
+    if (geminiLive.state === 'live' && geminiLive.sendText(t)) {
+      setTurns((prev) => [...prev, { who: 'me', text: t }]);
+      return;
+    }
+    talkOn.current = false;
+    stopGeminiLive();
+    void ask(t);
+  };
+  const sendTyped = () => {
+    const t = draftText.trim();
+    if (!t) return;
+    setDraftText('');
+    setTyping(false);
+    runPromptOrText(t);
+  };
+  const micLabel = geminiLive.state === 'live' ? (bn ? 'বন্ধ করুন' : 'Mute')
+    : geminiLive.state === 'connecting' ? (bn ? 'জুড়ছে…' : 'Connecting…')
+      : state === 'speaking' ? (bn ? 'থামান' : 'Interrupt')
+        : state === 'listening' ? (bn ? 'বন্ধ করুন' : 'Mute')
+          : state === 'thinking' ? (bn ? 'ভাবছি…' : 'Thinking…')
+            : micMuted ? (bn ? 'কথা বলুন' : 'Unmute') : (bn ? 'মাইক' : 'Mic');
 
   return (
     <Modal visible={visible} animationType={reduceMotion ? 'none' : 'slide'} statusBarTranslucent onRequestClose={end}>
@@ -478,29 +544,12 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
           style={[styles.fill, { paddingTop: insets.top + 10, paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 16, paddingRight: insets.right + 16 }]}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          {/* top bar: what this is · the voice · close */}
+          {/* Unified single-assistant top bar: status badge · voice choice · close */}
           <View style={styles.topBar}>
             <View style={styles.liveBadge}>
-              <View style={[styles.liveDot, { backgroundColor: state === 'idle' ? N.muted : tone }]} />
+              <View style={[styles.liveDot, { backgroundColor: activeState === 'idle' ? N.muted : tone }]} />
               <Text style={styles.liveBadgeText} numberOfLines={1}>{bn ? 'কথা চলছে · SUMONIX AI' : 'Talking · SUMONIX AI'}</Text>
             </View>
-            {liveAvailable ? (
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={bn ? 'Gemini লাইভ ভয়েস চালু বা বন্ধ' : 'Toggle Gemini Live voice'}
-                onPress={toggleGeminiLive}
-                style={({ pressed }) => [
-                  styles.glassPill,
-                  (geminiLive.state === 'live' || geminiLive.state === 'connecting') && { borderColor: N.emeraldHi, backgroundColor: 'rgba(16,185,129,0.22)' },
-                  pressed && styles.pressed,
-                ]}
-              >
-                <AppIcon name="waveform" size={16} color={geminiLive.state === 'live' ? N.emeraldHi : N.text} />
-                <Text style={styles.glassPillText}>
-                  {geminiLive.state === 'live' ? (bn ? 'লাইভ চালু' : 'Live On') : geminiLive.state === 'connecting' ? (bn ? 'জুড়ছি…' : 'Connecting…') : (bn ? 'লাইভ' : 'Live')}
-                </Text>
-              </Pressable>
-            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={bn ? `কণ্ঠ বদলান — এখন ${voiceLabel(voice, true)}` : `Change voice — now ${voiceLabel(voice, false)}`}
@@ -515,12 +564,21 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
             </Pressable>
           </View>
 
-          {/* the orb: follows his voice while listening, breathes while speaking */}
-          <View style={styles.stage}>
-            <Orb state={state} level={level} reduceMotion={reduceMotion} />
+          {/* the orb: tap anywhere on it to talk, pause, or interrupt */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={micLabel}
+            onPress={() => void listen()}
+            style={({ pressed }) => [styles.stage, pressed && { opacity: 0.9 }]}
+          >
+            <Orb
+              state={geminiLive.state === 'live' ? 'listening' : geminiLive.state === 'connecting' ? 'thinking' : state}
+              level={level}
+              reduceMotion={reduceMotion}
+            />
             <Text style={styles.stateTitle} accessibilityLiveRegion="polite">{panel.title}</Text>
             <Text style={[styles.stateHint, state === 'listening' && quiet && !liveText && { color: N.gold }]} numberOfLines={2}>{panel.hint}</Text>
-          </View>
+          </Pressable>
 
           <ScrollView
             ref={scrollRef}
@@ -571,7 +629,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
                 key={c.contact_id}
                 accessibilityRole="button"
                 accessibilityLabel={c.label}
-                onPress={() => void ask(`${asked} #${c.contact_id}`)}
+                onPress={() => runPromptOrText(`${asked} #${c.contact_id}`)}
                 style={({ pressed }) => [styles.choice, pressed && styles.pressed]}
               >
                 <AppIcon name="account-outline" size={18} color={N.emerald} />
@@ -598,10 +656,10 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
                 </View>
               </View>
             ) : null}
-            {note ? (
+            {(note || geminiLive.error) ? (
               <View style={styles.noteBox} accessibilityLiveRegion="polite">
                 <AppIcon name="information-outline" size={18} color={N.gold} />
-                <Text style={styles.noteText}>{note}</Text>
+                <Text style={styles.noteText}>{note || geminiLive.error}</Text>
               </View>
             ) : null}
           </ScrollView>
@@ -639,7 +697,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
                   accessibilityLabel={c}
                   accessibilityState={{ disabled: chipsDisabled }}
                   disabled={chipsDisabled}
-                  onPress={() => void ask(c)}
+                  onPress={() => runPromptOrText(c)}
                   style={({ pressed }) => [styles.chip, chipsDisabled && { opacity: 0.45 }, pressed && styles.pressed]}
                 >
                   <Text style={styles.chipText}>{c}</Text>
@@ -672,21 +730,23 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
             >
               <View style={[
                 styles.round,
-                state === 'listening' && styles.roundLive,
+                (state === 'listening' || geminiLive.state === 'live') && styles.roundLive,
                 state === 'speaking' && styles.roundSpeak,
-                micMuted && state === 'idle' && styles.roundMuted,
+                micMuted && state === 'idle' && geminiLive.state === 'idle' && styles.roundMuted,
               ]}>
                 <AppIcon
-                  name={state === 'speaking' ? 'stop' : state === 'listening' ? 'microphone' : micMuted ? 'microphone-off' : 'microphone-outline'}
+                  name={state === 'speaking' ? 'stop' : (state === 'listening' || geminiLive.state === 'live') ? 'microphone' : micMuted ? 'microphone-off' : 'microphone-outline'}
                   size={23}
-                  color={state === 'listening' || state === 'speaking' ? '#FFFFFF' : micMuted ? N.danger : N.emeraldHi}
+                  color={(state === 'listening' || state === 'speaking' || geminiLive.state === 'live') ? '#FFFFFF' : micMuted ? N.danger : N.emeraldHi}
                 />
               </View>
               <Text style={styles.roundLabel} numberOfLines={1}>{micLabel}</Text>
             </Pressable>
             <RoundButton icon="phone-hangup" label={bn ? 'শেষ' : 'End'} danger onPress={end} />
           </View>
-          <Text style={styles.footNote}>{voiceListenHint(bn)}</Text>
+          <Text style={styles.footNote}>
+            {bn ? 'গোল অর্ব বা মাইকে চাপ দিন · বার্তা পাঠানোর আগে সবসময় দেখাবে' : 'Tap the orb or mic · Always confirms before sending'}
+          </Text>
         </KeyboardAvoidingView>
       </LinearGradient>
     </Modal>

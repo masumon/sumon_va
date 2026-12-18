@@ -55,6 +55,52 @@ def test_live_voice_setup_payload_contract():
     assert payload["setup"]["model"] == "models/gemini-4-live"
     assert payload["setup"]["generationConfig"]["responseModalities"] == ["AUDIO"]
     assert payload["setup"]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Aoede"
+    fn_decls = payload["setup"]["tools"][0]["functionDeclarations"]
+    assert len(fn_decls) == 1
+    assert fn_decls[0]["name"] == gl.TOOL_NAME
+    assert fn_decls[0]["behavior"] == "NON_BLOCKING"
+    assert "command" in fn_decls[0]["parameters"]["properties"]
+
+
+@pytest.mark.asyncio
+async def test_execute_sumonix_tool_handles_empty_and_f0_delegation(monkeypatch):
+    from contextlib import asynccontextmanager
+    from app.assistant import f0
+    from app.core import database
+
+    empty = await gl.execute_sumonix_tool("   ")
+    assert empty["intent"] == "unknown"
+
+    class DummyDB:
+        committed = False
+
+        async def commit(self):
+            self.committed = True
+
+    dummy_db = DummyDB()
+
+    @asynccontextmanager
+    async def fake_session():
+        yield dummy_db
+
+    async def fake_f0_run(db, cmd):
+        assert db is dummy_db
+        assert cmd == "মিসড কল দেখো"
+        return {
+            "intent": "missed_calls",
+            "answer": "আজ কোনো মিসড কল নাই ভাই।",
+            "items": [],
+            "choices": [],
+            "draft": None,
+        }
+
+    monkeypatch.setattr(database, "AsyncSessionLocal", fake_session)
+    monkeypatch.setattr(f0, "run", fake_f0_run)
+
+    res = await gl.execute_sumonix_tool("মিসড কল দেখো")
+    assert res["intent"] == "missed_calls"
+    assert "মিসড কল নাই" in res["answer"]
+    assert dummy_db.committed is True
 
 
 @pytest.mark.asyncio

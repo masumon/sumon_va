@@ -4,7 +4,8 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import type { IconName } from '../src/ui/AppIcon';
-import { useKit } from '../src/ui/AppKit';
+import { AppIcon } from '../src/ui/AppIcon';
+import { useAppPreferences } from '../src/app/AppPreferences';
 import { ContextBadge, GlassCard, HonestStatusBadge, NocturneButton, NocturneIconButton, NocturneSheet, NocturneSwitch, useNocturnePalette } from '../src/ui/nocturne/NocturnePrimitives';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { fonts } from '../src/theme';
@@ -61,7 +62,8 @@ function ExpandableAnswer({ text, bn, bodyStyle, linkColor }: { text: string; bn
 }
 
 export default function F0Screen() {
-  const { bn } = useKit();
+  const { language } = useAppPreferences();
+  const bn = language === 'bn';
   const { pal, ctx } = useNocturnePalette();
   const router = useRouter();
   const db = useSQLiteContext();
@@ -221,11 +223,26 @@ export default function F0Screen() {
 
   return (
     <Page title={bn ? 'সহকারীকে বলুন' : 'Tell the assistant'} hideHeader>
-      {/* HTML .chat-subbar */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-        <ContextBadge tone="emerald" label={bn ? 'সিলেটি, বাংলা বা English' : 'Sylheti, Bangla or English'} />
-        <NocturneButton size="sm" variant="primary" icon="mic" label={bn ? 'কথা বলুন' : 'Talk'} onPress={() => setVoiceOpen(true)} />
-      </View>
+      {/* Unified 1-tap Voice Assistant Card: opens the single seamless live voice experience */}
+      <GlassCard
+        tone="emerald"
+        onPress={() => setVoiceOpen(true)}
+        accessibilityLabel={bn ? 'সরাসরি কথা বলুন — এক ট্যাপে ভয়েস সহকারী খুলুন' : 'Talk live — open voice assistant'}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 11, paddingHorizontal: 13 }}
+      >
+        <View style={{ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center', backgroundColor: ctx.emerald.base }}>
+          <AppIcon name="microphone" size={22} color="#FFFFFF" />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          <Text style={{ fontSize: 14, fontFamily: fonts.displayBold, color: pal.textPrimary }}>
+            {bn ? 'সরাসরি কথা বলুন · একক ভয়েস সহকারী' : 'Talk Live · Unified Voice Assistant'}
+          </Text>
+          <Text numberOfLines={1} style={{ fontSize: 11.5, fontFamily: fonts.medium, color: pal.textSecondary }}>
+            {bn ? 'সিলেটি, বাংলা বা English — ট্যাপ করলেই শুনবে ও উত্তর বলবে' : 'Sylheti, Bangla or English — tap once to talk naturally'}
+          </Text>
+        </View>
+        <ContextBadge tone="emerald" label={bn ? 'কথা বলুন ›' : 'Talk ›'} />
+      </GlassCard>
 
       {/* Settings row: Telegram bot + send-by-itself switch */}
       <GlassCard style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9 }}>
