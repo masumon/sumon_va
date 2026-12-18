@@ -17,11 +17,13 @@ export function useGeminiLiveVoice({
   voice = 'Aoede',
   onUserText,
   onAiText,
+  onTurnComplete,
 }: {
   getTicket: () => Promise<string | null>;
   voice?: string;
   onUserText?: (text: string) => void;
   onAiText?: (text: string) => void;
+  onTurnComplete?: () => void;
 }) {
   const [state, setState] = useState<GeminiLiveState>('idle');
   const [error, setError] = useState('');
@@ -76,10 +78,13 @@ export function useGeminiLiveVoice({
             playPcmChunk(msg.data);
           } else if (msg.type === 'interrupted') {
             stopPcmPlayback();
+            onTurnComplete?.();
           } else if (msg.type === 'user_text' && msg.text) {
             onUserText?.(msg.text);
           } else if (msg.type === 'ai_text' && msg.text) {
             onAiText?.(msg.text);
+          } else if (msg.type === 'turn_complete') {
+            onTurnComplete?.();
           } else if (msg.type === 'error') {
             setError(msg.message || 'লাইভ ভয়েস এখন পাওয়া যাচ্ছে না।');
             setState('error');
@@ -108,7 +113,7 @@ export function useGeminiLiveVoice({
       stop();
       return false;
     }
-  }, [getTicket, onAiText, onUserText, stop, voice]);
+  }, [getTicket, onAiText, onTurnComplete, onUserText, stop, voice]);
 
   const interrupt = useCallback(() => {
     stopPcmPlayback();

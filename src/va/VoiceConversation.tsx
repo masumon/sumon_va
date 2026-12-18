@@ -94,6 +94,21 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   const playingServerVoice = useRef(false);
   const listenRef = useRef<() => Promise<void>>(async () => {});
   const [liveAvailable, setLiveAvailable] = useState(false);
+  const liveTurnOpenRef = useRef<'me' | 'ai' | null>(null);
+  const appendLiveChunk = useCallback((who: 'me' | 'ai', chunk: string) => {
+    const piece = String(chunk || '');
+    if (!piece) return;
+    setTurns((prev) => {
+      const last = prev[prev.length - 1];
+      if (last && last.who === who && liveTurnOpenRef.current === who) {
+        const next = prev.slice(0, -1);
+        next.push({ who, text: last.text + piece });
+        return next;
+      }
+      liveTurnOpenRef.current = who;
+      return [...prev, { who, text: piece.trimStart() }];
+    });
+  }, []);
   const getLiveTicket = useCallback(async () => {
     const r = await va.liveVoiceTicket();
     return r?.ticket || null;
@@ -101,8 +116,9 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   const geminiLive = useGeminiLiveVoice({
     getTicket: getLiveTicket,
     voice: voice === 'male' ? 'Charon' : 'Aoede',
-    onUserText: (txt) => setTurns((t) => [...t, { who: 'me', text: txt }]),
-    onAiText: (txt) => setTurns((t) => [...t, { who: 'ai', text: txt }]),
+    onUserText: (txt) => appendLiveChunk('me', txt),
+    onAiText: (txt) => appendLiveChunk('ai', txt),
+    onTurnComplete: () => { liveTurnOpenRef.current = null; },
   });
   const stopGeminiLive = geminiLive.stop;
 
@@ -432,7 +448,11 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   }, [db, voice]);
 
   const basePanel = voicePanelState(state, bn);
-  const panel = micMuted && state === 'idle'
+  const panel = geminiLive.state === 'live'
+    ? { title: bn ? 'লাইভ কথা চলছে…' : 'Live conversation…', hint: bn ? 'বলুন — আমি সরাসরি সিলেটি/বাংলায় শুনছি' : 'Speak naturally — listening live' }
+    : geminiLive.state === 'connecting'
+      ? { title: bn ? 'লাইভ জুড়ছি…' : 'Connecting live…', hint: bn ? 'একটু অপেক্ষা করুন' : 'Just a moment' }
+      : micMuted && state === 'idle'
     ? { title: bn ? 'মাইক বন্ধ' : 'Mic muted', hint: bn ? 'আবার কথা বলতে মাইকে চাপুন' : 'Tap mic to resume listening' }
     : state === 'listening' && quiet && !liveText
       ? { ...basePanel, hint: bn ? 'আওয়াজ খুব আস্তে আসছে — ফোনটা একটু কাছে এনে বলুন' : 'Your voice is very soft — bring the phone a little closer' }
