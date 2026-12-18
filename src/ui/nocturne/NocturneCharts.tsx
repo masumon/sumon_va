@@ -161,5 +161,5 @@ const styles = StyleSheet.create({
   ringVal: { position: 'absolute', fontSize: 13, fontFamily: fonts.bold },
   donutCenter: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   donutTop: { fontSize: 13.5, lineHeight: 16, fontFamily: fonts.bold },
-  donutSub: { fontSize: 8.8, lineHeight: 11, fontFamily: fonts.semibold },
+  donutSub: { fontSize: 10.5, lineHeight: 13, fontFamily: fonts.semibold },
 });

@@ -108,8 +108,7 @@ export function PrimaryNav() {
                 hitSlop={8}
                 onPress={() => {
                   tapSelect();
-                  if (pathname === '/f0') router.replace('/f0' as never);
-                  else router.push('/f0' as never);
+                  if (pathname !== '/f0') router.replace('/f0' as never);
                 }}
                 style={({ pressed }) => [
                   styles.orbOuter,
@@ -135,8 +134,8 @@ export function PrimaryNav() {
           const isGoldPip = item.href === '/';
           const activeBg = item.biz ? CONTEXT_TOKENS.gold.soft : CONTEXT_TOKENS.emerald.soft;
           const activeFg = item.biz
-            ? (dark ? CONTEXT_TOKENS.gold.hi : CONTEXT_TOKENS.gold.base)
-            : (dark ? CONTEXT_TOKENS.emerald.hi : CONTEXT_TOKENS.emerald.base);
+            ? (dark ? CONTEXT_TOKENS.gold.hi : '#B45309')
+            : (dark ? CONTEXT_TOKENS.emerald.hi : '#047857');
 
           return (
             <Pressable

@@ -759,7 +759,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  notifPipText: { color: '#FFFFFF', fontSize: 9.5, lineHeight: 12, fontFamily: fonts.bold },
+  notifPipText: { color: '#FFFFFF', fontSize: 10.5, lineHeight: 13, fontFamily: fonts.bold },
   badge: {
     alignSelf: 'flex-start',
     flexDirection: 'row',

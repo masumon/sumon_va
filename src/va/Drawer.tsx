@@ -129,7 +129,7 @@ export function Drawer() {
       tapSelect();
       close();
       if (href === pathname) return;
-      router.push(href as never);
+      router.replace(href as never);
     },
     [close, pathname],
   );

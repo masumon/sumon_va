@@ -47,7 +47,7 @@ export function TileGrid({ tiles, columns = 4 }: { tiles: Tile[]; columns?: 3 | 
             onPress={() => { tapLight(); if (t.onPress) t.onPress(); else if (t.href) router.push(t.href as never); }}
             style={({ pressed }) => [{ width }, pressed && { transform: [{ scale: 0.95 }], opacity: 0.9 }]}
           >
-            <LinearGradient colors={[pal.glassCardStart, pal.glassCardEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.tile, { borderColor: pal.glassBorder }]}>
+            <LinearGradient colors={[pal.glassCardStart, pal.glassCardEnd]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[s.tile, { borderColor: pal.glassBorder }, !dark && s.tileLight]}>
               <View style={[s.icon, { backgroundColor: tok.soft, borderColor: tok.border }]}>
                 <AppIcon name={t.icon} size={22} color={fg} />
                 {t.count && t.count > 0 ? (
@@ -65,9 +65,10 @@ export function TileGrid({ tiles, columns = 4 }: { tiles: Tile[]; columns?: 3 | 
 
 const s = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  tile: { alignItems: 'center', gap: 6, paddingVertical: 11, paddingHorizontal: 4, borderRadius: 16, borderWidth: 1, minHeight: 92 },
+  tile: { alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 5, borderRadius: 16, borderWidth: 1, height: 100 },
+  tileLight: { shadowColor: '#0F172A', shadowOpacity: 0.05, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
   icon: { width: 44, height: 44, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   label: { fontSize: 11.5, lineHeight: 16, fontFamily: fonts.semibold, textAlign: 'center' },
-  pip: { position: 'absolute', top: -5, right: -7, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: '#EF4444', borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  pipText: { color: '#FFFFFF', fontSize: 9.5, lineHeight: 12, fontFamily: fonts.bold },
+  pip: { position: 'absolute', top: -5, right: -7, minWidth: 19, height: 19, paddingHorizontal: 4, borderRadius: 10, backgroundColor: '#EF4444', borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  pipText: { color: '#FFFFFF', fontSize: 10.5, lineHeight: 13, fontFamily: fonts.bold },
 });
