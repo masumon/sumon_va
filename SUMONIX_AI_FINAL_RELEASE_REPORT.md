@@ -221,3 +221,5 @@ All P0/P1/P2 engineering, security, privacy, regression (`1,847` backend + `195`
 - Checked clean: timers/listeners/JSON/openURL, Bangla text clipping (AppText), all /admin + /integration routes authenticated, no naive datetimes. Note: AI daily counters reset at UTC midnight (06:00 BD) — left as is.
 - Tests added: `server/tests/test_bg_spawn.py`, think-cut cases in `src/va/__tests__/catalog.test.ts`.
 - Next: owner checks on phone after build (build only with owner OK), then commit + push + Render Manual Deploy.
+- 2026-12-19 PUSHED main = 6921ac0 (e111877 voice, 4ef721c server bg.spawn, 25ebf1c local AI, 6921ac0 UI). Gates: tsc 0, eslint 0, jest 195/195, pytest 1857/1857. No SQL. Owner: Render Manual Deploy, then phone build only with owner OK.
+- 2026-12-19: owner deployed 6921ac0 (/health ok, scheduler running); phone build installed on 10EDAX04RL0002X (BUILD SUCCESSFUL, app launched, 0 crashes). Owner to check on phone: chat opens at latest, no cut text, missed-call card, sidebar, light mode, voice.
