@@ -46,6 +46,9 @@ describe('ফোনের ছোট AI — মডেলের তালিকা
   test('মডেলের "ভাবনা" ও শেষ-চিহ্ন বাদ, পথ থেকে file:// বাদ', () => {
     expect(cleanLocalOutput('<think>হিসাব</think>\nজি ভাই, কাল আসবে।<|im_end|>')).toBe('জি ভাই, কাল আসবে।');
     expect(cleanLocalOutput('ঠিক আছে<end_of_turn>')).toBe('ঠিক আছে');
+    // cut off mid-thought: the half thinking is never shown as the answer
+    expect(cleanLocalOutput('<think>মালিক জানতে চায় কাল')).toBe('');
+    expect(cleanLocalOutput('ঠিক আছে ভাই <think>আরো ভাবি')).toBe('ঠিক আছে ভাই');
     expect(plainPath('file:///data/user/0/x/files/models/a.gguf')).toBe('/data/user/0/x/files/models/a.gguf');
   });
 });

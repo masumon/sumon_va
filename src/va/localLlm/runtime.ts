@@ -34,7 +34,11 @@ export function loadedModelId(): string | null {
 export async function openModel(model: CatalogModel, fileUri: string, threads: number): Promise<LlamaContextLike> {
   const path = plainPath(fileUri);
   if (loaded && loaded.id === model.id && loaded.path === path) return loaded.ctx;
-  if (loading) await loading.catch(() => undefined);
+  if (loading) {
+    await loading.catch(() => undefined);
+    // the load we waited for may be this very model: use it, never release and reload it
+    if (loaded && loaded.id === model.id && loaded.path === path) return loaded.ctx;
+  }
   await closeModel();
   loading = llama().initLlama({
     model: path,
@@ -64,7 +68,18 @@ export type LocalAsk = { system: string; user: string; maxTokens?: number; timeo
  * একটা ছোট প্রশ্ন চালায়। সময় পেরোলে লেখা থামিয়ে দেয় — যতটুকু লেখা হয়েছে সেটাই ফেরত দেয়
  * (একেবারে কিছু না হলে 'local-timeout' ত্রুটি)।
  */
-export async function askLocal(model: CatalogModel, fileUri: string, threads: number, q: LocalAsk): Promise<string> {
+// llama.rn runs ONE completion at a time per context, and opening another model releases the
+// current one. So every question waits its turn here — a chat draft and an offline voice answer
+// arriving together no longer crash with "context busy" or lose the model mid-answer.
+let queue: Promise<unknown> = Promise.resolve();
+
+export function askLocal(model: CatalogModel, fileUri: string, threads: number, q: LocalAsk): Promise<string> {
+  const run = queue.then(() => askLocalNow(model, fileUri, threads, q));
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+async function askLocalNow(model: CatalogModel, fileUri: string, threads: number, q: LocalAsk): Promise<string> {
   const ctx = await openModel(model, fileUri, threads);
   const timeoutMs = q.timeoutMs ?? 60_000;
   let partial = '';
@@ -105,6 +120,8 @@ export async function askLocal(model: CatalogModel, fileUri: string, threads: nu
 export function cleanLocalOutput(text: string): string {
   return text
     .replace(/<think>[\s\S]*?<\/think>/g, '')
+    // stopped mid-thought (time ran out): the unfinished thinking is never shown as the answer
+    .replace(/<think>[\s\S]*$/, '')
     .replace(/<\/?think>/g, '')
     .replace(/<end_of_turn>|<\|im_end\|>|<eos>/g, '')
     .trim();
