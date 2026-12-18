@@ -71,6 +71,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
   const [asked, setAsked] = useState('');
   const [note, setNote] = useState('');
   const [liveText, setLiveText] = useState('');
+  const lastPartialRef = useRef('');
   const [step, setStep] = useState('');
   const [voice, setVoice] = useState<AssistantVoice>('female');
   const [level] = useState(() => new Animated.Value(0));
@@ -170,6 +171,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
       if (ev.level > 0.34) { loudAt.current = now; setQuiet(false); }
       else if (now - loudAt.current > 3500) setQuiet(true);
     } else if (ev.type === 'partial' && typeof ev.text === 'string') {
+      if (ev.text.trim()) lastPartialRef.current = ev.text.trim();
       setLiveText(ev.text);
       loudAt.current = Date.now();
       setQuiet(false);
@@ -326,6 +328,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
       // Strict ChatGPT-style stop: clicking mic OFF cancels listening completely and never auto-restarts.
       talkOn.current = false;
       setMicMuted(true);
+      lastPartialRef.current = '';
       setLiveText('');
       setState('idle');
       setStep('');
@@ -340,6 +343,7 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
     }
     setMicMuted(false);
     setNote('');
+    lastPartialRef.current = '';
     setLiveText('');
     setState('listening');
     setStep('');
@@ -373,8 +377,10 @@ export function VoiceConversationModal({ visible, onClose }: { visible: boolean;
         : (bn ? 'ফোনের ইন-অ্যাপ স্পিচ সার্ভিস এখন সাড়া দিচ্ছে না। একটু পরে আবার চেষ্টা করুন বা “লিখুন” ব্যবহার করুন।' : 'In-app speech service is unavailable right now. Please retry or use Type.'));
       return;
     }
+    const rawHeard = (v.text || lastPartialRef.current || '').trim();
+    lastPartialRef.current = '';
     setLiveText('');
-    const heard = cleanSpokenText(v.text || '');
+    const heard = cleanSpokenText(rawHeard);
     if (heard && !onlyFiller(heard)) {
       talkOn.current = true;
       void ask(heard);
