@@ -55,7 +55,7 @@ async def get_gemini_key(db: AsyncSession) -> str:
 
 
 async def build_owner_system_prompt(db: AsyncSession) -> str:
-    """Build a crisp, Sylheti-first voice system instruction grounded in verified knowledge."""
+    """Build a crisp, Sylheti-first voice system instruction grounded in LIVE app data & verified knowledge."""
     cfg = await wcfg.load_config(db, force=False)
     owner = str(cfg.get("owner_name") or "সুমন ভাই").strip()
     my_name = str(cfg.get("secretary_name") or cfg.get("assistant_name") or "সহকারী").strip()
@@ -68,6 +68,14 @@ async def build_owner_system_prompt(db: AsyncSession) -> str:
         else "তুমি মালিকের সাথে স্বাভাবিক, আন্তরিক ও স্পষ্ট প্রমিত বাংলায় ছোট বাক্যে কথা বলবে। "
     )
 
+    live_ctx = ""
+    try:
+        from app.assistant import privacy, wa_ai
+        raw_ctx = await wa_ai.overview_text(db, cfg)
+        live_ctx = privacy.mask_sensitive((raw_ctx or "").strip()[:1800])
+    except Exception:  # noqa: BLE001 — live snapshot is best-effort
+        live_ctx = ""
+
     kb_bits = kb.retrieve("ABO অর্ডার রিটার্ন ডেলিভারি SUMONIX অফলাইন ভয়েস", cfg=cfg, audience="owner", limit=3)
     kb_text = "\n".join(f"- {e.topic}: {e.content_bn}" for e in kb_bits)
 
@@ -76,8 +84,11 @@ async def build_owner_system_prompt(db: AsyncSession) -> str:
         f"{lang_line}"
         "তিনি সালাম দিলে 'ওয়া আলাইকুমুস সালাম ভাই' দিয়ে শুরু করবে; 'আদাব' বলবে না। "
         "উত্তর সবসময় ১–২টি সংক্ষিপ্ত ও স্বাভাবিক বাক্যে দেবে যাতে কথোপকথন মানুষের মতো দ্রুত ও প্রাণবন্ত হয়। "
+        "মানুষজন, বার্তা, কাজ, কল, অবস্থা বা ABO ব্যবসার প্রশ্নে নিচের লাইভ অ্যাপের তথ্য থেকে সরাসরি বলবে; "
+        "সেখানে না থাকলে সোজা বলবে 'ই তথ্য আমার কাছে নাই — আন্দাজে বানাইতাম না'। "
         "কখনো দাম, স্টক, পেমেন্ট নিশ্চিতকরণ বা নীতি আন্দাজে বানাবে না।\n"
-        + (f"\nযাচাইকৃত তথ্য:\n{kb_text}" if kb_text else "")
+        + (f"\nঅ্যাপের লাইভ অবস্থা (এখনকার বাস্তব তথ্য):\n{live_ctx}\n" if live_ctx else "")
+        + (f"\nযাচাইকৃত জ্ঞান:\n{kb_text}" if kb_text else "")
     )
 
 

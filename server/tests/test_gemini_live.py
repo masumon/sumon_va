@@ -33,13 +33,21 @@ async def test_live_voice_status_unavailable_without_key(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_live_voice_system_prompt_is_sylheti_first(monkeypatch):
+    from app.assistant import wa_ai
+
     async def fake_cfg(db, force=False, scope=None):
         return {**wcfg.DEFAULT_CONFIG, "owner_language_mode": "sylheti"}
 
+    async def fake_overview(db, cfg):
+        return "অপেক্ষমাণ বার্তা: ৫ জন। বাকি কাজ: ৩টি।"
+
     monkeypatch.setattr(wcfg, "load_config", fake_cfg)
+    monkeypatch.setattr(wa_ai, "overview_text", fake_overview)
     prompt = await gl.build_owner_system_prompt(None)
     assert "সিলেটি" in prompt
-    assert "যাচাইকৃত তথ্য" in prompt
+    assert "যাচাইকৃত জ্ঞান" in prompt
+    assert "অ্যাপের লাইভ অবস্থা" in prompt
+    assert "৫ জন" in prompt
 
 
 def test_live_voice_setup_payload_contract():
