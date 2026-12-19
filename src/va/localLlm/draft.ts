@@ -8,21 +8,17 @@ import { PREF_ONDEVICE_ENABLED, readBoolPref, type PrefDb } from '../localPrefs'
 import { HEAT_THERMAL_STOP } from '../onDevice';
 import { verifiedModel } from './installer';
 import { askLocal } from './runtime';
+import { OWNER_EXAMPLES, OWNER_SYSTEM } from './prompts';
 import { localBrainProven } from './selfTest';
 
 export type LocalDraftInput = { name: string; lastMessage: string; instruction: string };
 
-export function localDraftPrompt(i: LocalDraftInput): { system: string; user: string } {
-  return {
-    system:
-      'তুমি সুমন ভাইয়ের ভার্চুয়াল সহকারী। ছোট (১–২ বাক্য), ভদ্র ও প্রফেশনালভাবে উত্তর লেখো। ' +
-      'সিলেটি, সিলেটি বাংলিশ, বাংলাদেশি বাংলিশ, বাংলা ও ইংরেজি বুঝে প্রাপকের ভাষা ও টোনে উত্তর দাও। ' +
-      'কোনো দাম, তারিখ বা কথা দেওয়া বানিয়ে লিখবে না; জানা না থাকলে বলো "সুমন ভাইকে জানিয়েছি, তিনি একটু পরেই জানাবেন"। শুধু উত্তরটা লেখো।',
-    user:
-      `${i.name ? `${i.name} লিখেছেন` : 'তিনি লিখেছেন'}: "${i.lastMessage.slice(0, 600)}"\n` +
-      (i.instruction ? `সুমন ভাই চান: ${i.instruction.slice(0, 300)}\n` : '') +
-      'উত্তর:',
-  };
+export function localDraftPrompt(i: LocalDraftInput): { system: string; user: string; examples: typeof OWNER_EXAMPLES; temperature: number } {
+  const lines = [
+    i.lastMessage ? `${i.name || 'একজন'} লিখেছেন: "${i.lastMessage.slice(0, 600)}"` : '',
+    i.instruction ? `সুমন ভাই চান: ${i.instruction.slice(0, 300)}` : '',
+  ].filter(Boolean);
+  return { system: OWNER_SYSTEM, user: lines.join('\n'), examples: OWNER_EXAMPLES, temperature: 0.3 };
 }
 
 export async function localDraft(db: PrefDb, input: LocalDraftInput): Promise<string | null> {
@@ -60,7 +56,7 @@ export function localAnswerPrompt(question: string, ctx?: LocalAppContext): { sy
   return {
     system:
       'তুমি সুমন ভাইয়ের ব্যক্তিগত ভার্চুয়াল সহকারী (SUMONIX AI), এখন ফোনের ভেতরের লোকাল AI হিসেবে চলছ। ' +
-      'ছোট (১–৩ বাক্য), গুছানো, প্রফেশনাল ও সহজ বাংলা/সিলেটিতে উত্তর দাও। ' +
+      'সুমন ভাই বাংলা, বাংলিশ বা সিলেটিতে বলতে পারেন — আগে মানে বোঝো। সবসময় ছোট (১–৩ বাক্য), গুছানো, সহজ প্রমিত বাংলায় উত্তর দাও; ইংরেজিতে নয়। ' +
       'প্রশ্নের সঙ্গে "অ্যাপের সর্বশেষ সংরক্ষিত তথ্য" দেওয়া থাকলে সেটাই ব্যবহার করে উত্তর দাও; নির্দিষ্ট চ্যাটের ভেতরের লেখা বা দাম জানা না থাকলে বলো "অনলাইন সংযোগ ফিরলে দেখে জানাচ্ছি"। কিছু বানিয়ে বলবে না।',
     user: `${snap ? `${snap}\n` : ''}সুমন ভাই বললেন: "${question.slice(0, 600)}"\nউত্তর:`,
   };

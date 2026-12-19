@@ -13,7 +13,7 @@ import type { PinnedModelManifest } from './manifest';
 
 export type CatalogModel = PinnedModelManifest & {
   /** কোন পরিবারের মডেল — চলার নিয়ম (যেমন Qwen3-এর "ভাবনা" বন্ধ) এতে বোঝা যায়। */
-  family: 'qwen3' | 'gemma3';
+  family: 'qwen3' | 'qwen2' | 'gemma3';
   /** এই মডেল ঠিকঠাক চালাতে ফোনের মোট RAM অন্তত কত GB হতে হবে (Android যা দেখায়)। */
   minTotalRamGb: number;
   /** দ্রুত গতিতে চলতে কয়টা "দ্রুত কোর" (≥ ২.০ GHz) লাগে — কম হলে নিজে থেকে বাছা হয় না (হাতে বাছা যায়, সতর্কতাসহ)। */
@@ -103,6 +103,32 @@ export const MODEL_CATALOG: CatalogModel[] = [
     goodForEn: 'Fast; good for English/mixed text, sorting topics and short summaries. 6 GB RAM phones.',
     license: 'apache-2.0',
     disableThinking: true,
+  },
+  {
+    // Owner 2026-12-20: the same model the owner's Apon app already runs well on this phone. SUMONIX keeps
+    // its OWN copy (Android never lets one app open another app's files, which also keeps Apon safe).
+    // Revision, exact bytes and SHA-256 from the Hugging Face API; GGUF head checked: qwen2, file_type 15.
+    id: 'qwen2.5-1.5b-instruct-q4_k_m',
+    labelBn: 'মাঝারি — Qwen2.5 (1.5B)',
+    labelEn: 'Medium — Qwen2.5 (1.5B)',
+    fileName: 'Qwen2.5-1.5B-Instruct-Q4_K_M.gguf',
+    status: 'pinned',
+    url: pin('bartowski/Qwen2.5-1.5B-Instruct-GGUF', '9eadc66189c7641e1ddd226b8267a9119b2ce2d4', 'Qwen2.5-1.5B-Instruct-Q4_K_M.gguf'),
+    revision: '9eadc66189c7641e1ddd226b8267a9119b2ce2d4',
+    exactBytes: 986048768,
+    sha256: '1adf0b11065d8ad2e8123ea110d1ec956dab4ab038eab665614adba04b6c3370',
+    expectedArchitecture: 'qwen2',
+    expectedFileType: 15,
+    blockedReason: null,
+    family: 'qwen2',
+    minTotalRamGb: 4,
+    minFastCores: 2,
+    bnScore: 2, // not yet proven on Bangla here: never auto-picked over Gemma; chosen by hand
+    smartScore: 3,
+    goodForBn: 'দ্রুত ও নির্ভরযোগ্য — আপন অ্যাপে এই ফোনেই ভালো চলছে; ছোট খসড়া উত্তর ও নির্দেশ বোঝায় ভালো। ৪ GB RAM-এর ফোনে।',
+    goodForEn: 'Fast and dependable — already runs well in the Apon app on this phone; good for short reply drafts and following instructions. 4 GB RAM phones.',
+    license: 'apache-2.0',
+    disableThinking: false,
   },
   {
     id: 'gemma-3-1b-it-q4_k_m',

@@ -62,7 +62,9 @@ export async function closeModel(): Promise<void> {
   if (cur) await cur.ctx.release().catch(() => undefined);
 }
 
-export type LocalAsk = { system: string; user: string; maxTokens?: number; timeoutMs?: number };
+export type LocalTurn = { user: string; assistant: string };
+/** `examples` are worked example turns sent before the question (small models copy them well). */
+export type LocalAsk = { system: string; user: string; maxTokens?: number; timeoutMs?: number; examples?: LocalTurn[]; temperature?: number };
 
 /**
  * একটা ছোট প্রশ্ন চালায়। সময় পেরোলে লেখা থামিয়ে দেয় — যতটুকু লেখা হয়েছে সেটাই ফেরত দেয়
@@ -93,10 +95,14 @@ async function askLocalNow(model: CatalogModel, fileUri: string, threads: number
       {
         messages: [
           { role: 'system', content: q.system },
+          ...(q.examples ?? []).flatMap((t) => [
+            { role: 'user', content: t.user },
+            { role: 'assistant', content: t.assistant },
+          ]),
           { role: 'user', content: q.user },
         ],
         n_predict: q.maxTokens ?? 220,
-        temperature: 0.4,
+        temperature: q.temperature ?? 0.4,
         top_p: 0.9,
         ...(model.disableThinking ? { enable_thinking: false } : {}),
       },

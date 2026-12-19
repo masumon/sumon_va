@@ -8,6 +8,7 @@ import { deviceMemory, thermalStatus } from '../../../modules/va-bridge';
 import { PREF_ONDEVICE_ENABLED, readJsonPref, writeBoolPref, writeJsonPref, type PrefDb } from '../localPrefs';
 import { HEAT_THERMAL_STOP } from '../onDevice';
 import { verifiedModel } from './installer';
+import { OWNER_EXAMPLES, OWNER_SYSTEM } from './prompts';
 import { askLocal } from './runtime';
 
 export const PREF_LOCAL_SELFTEST = 'pref:ondevice_selftest';
@@ -19,9 +20,21 @@ const PROBES: { q: string; ok: (a: string) => boolean }[] = [
   { q: 'বাংলাদেশের রাজধানীর নাম কী? এক শব্দে লিখো।', ok: (a) => /ঢাকা|dhaka/i.test(a) },
 ];
 
+/**
+ * Owner 2026-12-20: "লোকাল মডেল সুন্দর ও বাস্তব উত্তর" — a model that turns
+ * "Monir bhai ke bolo kal dupur 2 tay dekha hobe" into something else is NOT connected.
+ * Asked exactly the way the chat draft asks (same instructions + examples).
+ */
+const MEANING_PROBE = {
+  user: 'সুমন ভাই চান: Monir bhai ke bolo kal dupur 2 tay dekha hobe',
+  ok: (a: string) => /(^|\D)(2|২)(\D|$)|দুই/.test(a) && /দুপুর/.test(a) && /[\u0980-\u09FF]/.test(a) && !/[A-Za-z]{4,}/.test(a.replace(/Monir/gi, '')),
+};
+
 /** Pure check used by tests: every probe answered and right. */
 export function judgeAnswers(answers: string[]): boolean {
-  return answers.length === PROBES.length && answers.every((a, i) => !!a && PROBES[i]!.ok(a));
+  return answers.length === PROBES.length + 1
+    && answers.slice(0, PROBES.length).every((a, i) => !!a && PROBES[i]!.ok(a))
+    && MEANING_PROBE.ok(answers[PROBES.length] ?? '');
 }
 
 export async function lastSelfTest(db: PrefDb): Promise<SelfTestResult | null> {
@@ -52,6 +65,9 @@ export async function runSelfTest(db: PrefDb): Promise<SelfTestResult> {
         system: 'তুমি একজন সহকারী। খুব ছোট করে, শুধু উত্তরটা লেখো।', user: p.q, maxTokens: 24, timeoutMs: 60_000,
       }));
     }
+    answers.push(await askLocal(v.model, v.uri, deviceMemory()?.cores ?? 4, {
+      system: OWNER_SYSTEM, examples: OWNER_EXAMPLES, temperature: 0.3, user: MEANING_PROBE.user, maxTokens: 80, timeoutMs: 90_000,
+    }));
   } catch {
     return done(false, v.model.id, 'ফোনের বুদ্ধি চালু হলো না বা সময়মতো উত্তর দিল না');
   }

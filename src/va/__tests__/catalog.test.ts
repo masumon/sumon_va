@@ -15,7 +15,7 @@ describe('ফোনের ছোট AI — মডেলের তালিকা
       expect(m.revision).toMatch(/^[0-9a-f]{40}$/);
       expect(m.url).toBe(`https://huggingface.co/${m.url!.split('/').slice(3, 5).join('/')}/resolve/${m.revision}/${m.fileName}`);
       expect(m.expectedFileType).toBe(15);
-      expect(['qwen3', 'gemma3']).toContain(m.expectedArchitecture);
+      expect(['qwen3', 'qwen2', 'gemma3']).toContain(m.expectedArchitecture);
       expect(m.goodForBn.length).toBeGreaterThan(10);
     }
     expect(new Set(MODEL_CATALOG.map((m) => m.id)).size).toBe(MODEL_CATALOG.length);
