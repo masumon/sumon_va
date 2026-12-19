@@ -1,0 +1,129 @@
+import { useCallback, useRef, useState } from 'react';
+import { ActivityIndicator, FlatList, View } from 'react-native';
+import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
+import { useAppFeedback } from '../src/ui/AppFeedback';
+import { fonts } from '../src/theme';
+import { Page } from '../src/va/Page';
+import { Pill, useKitColors } from '../src/va/ui/Kit';
+import { useLiveDictation } from '../src/va/useLiveDictation';
+import { VoiceDictateBar } from '../src/va/VoiceDictateBar';
+import { speakBriefing } from '../modules/va-bridge';
+import { errorText, pcPanel } from '../src/va/pc';
+import { ApprovalCard, OfflineBanner, useApprovals, useBn, usePcStatus } from '../src/va/pcKit';
+
+type Msg = { id: string; who: 'me' | 'pc' | 'err'; text: string };
+
+const EXAMPLES = ['ডেস্কটপে কী কী ফাইল আছে?', 'Chrome খুলে আজকের খবর দেখাও', 'পিসির মেমরি কত ব্যবহার হচ্ছে?', 'Downloads ফোল্ডারের পুরোনো zip গুলো দেখাও'];
+
+/**
+ * "🎤 সহকারীকে বলুন": write or speak an instruction; the assistant on the PC (which sees the PC screen) answers.
+ * All thinking happens on the PC. Work that changes something comes back as an approval card right here.
+ */
+export default function PcAssistantScreen() {
+  const { bn, t } = useBn();
+  const { pal, ctx } = useKitColors();
+  const { showSnackbar } = useAppFeedback();
+  const { pc, online } = usePcStatus();
+  const [text, setText] = useState('');
+  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [busy, setBusy] = useState(false);
+  const list = useRef<FlatList<Msg>>(null);
+  const approvals = useApprovals('pending', online);
+  const dictation = useLiveDictation({ bn, text, setText, onNotice: (m) => showSnackbar(m, 'info') });
+
+  const send = useCallback(async (raw?: string) => {
+    const q = (raw ?? text).trim();
+    if (!q || busy) return;
+    if (dictation.listening) dictation.stop();
+    setText('');
+    setBusy(true);
+    setMsgs((m) => [...m, { id: `${Date.now()}q`, who: 'me', text: q }]);
+    try {
+      const r = await pcPanel.ask(q);
+      setMsgs((m) => [...m, { id: `${Date.now()}a`, who: 'pc', text: r.reply || t('(কোনো উত্তর আসেনি)', '(no answer)') }]);
+      approvals.reload();  // a change the assistant asked for shows up below as a card
+    } catch (e) {
+      setMsgs((m) => [...m, { id: `${Date.now()}e`, who: 'err', text: errorText(e) }]);
+    } finally {
+      setBusy(false);
+      setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50);
+    }
+  }, [text, busy, dictation, approvals, t]);
+
+  const listen = (s: string) => { void speakBriefing(s).then((ok) => { if (!ok) showSnackbar(t('ফোনে পড়ে শোনানো গেল না', 'Could not read it aloud'), 'warning'); }); };
+
+  const pending = approvals.items ?? [];
+
+  return (
+    <Page title={t('সহকারীকে বলুন', 'Tell the assistant')} subtitle={t('পিসির সহকারী পর্দা দেখে কাজ করে', 'The PC assistant sees the screen and acts')} scroll={false}>
+      <View style={{ flex: 1, gap: 10 }}>
+        <OfflineBanner pc={pc} />
+        <FlatList
+          ref={list}
+          style={{ flex: 1 }}
+          data={msgs}
+          keyExtractor={(m) => m.id}
+          contentContainerStyle={{ gap: 8, paddingBottom: 8 }}
+          onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })}
+          ListEmptyComponent={
+            <View style={{ gap: 8, paddingVertical: 12 }}>
+              <Text style={{ color: pal.textSecondary, lineHeight: 21 }}>
+                {t('পিসিকে যা করতে চান লিখুন বা মাইক চেপে বলুন। যেমন:', 'Write or say what the PC should do. For example:')}
+              </Text>
+              {EXAMPLES.map((e) => (
+                <Pill key={e} tone="soft" icon="lightbulb-outline" label={e} disabled={!online || busy} onPress={() => void send(e)} />
+              ))}
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View style={{ alignSelf: item.who === 'me' ? 'flex-end' : 'flex-start', maxWidth: '88%', gap: 6 }}>
+              <View style={{
+                padding: 12, borderRadius: 16, borderWidth: 1,
+                borderColor: item.who === 'err' ? 'rgba(248,113,113,0.45)' : item.who === 'me' ? ctx.emerald.border : pal.glassBorder,
+                backgroundColor: item.who === 'me' ? ctx.emerald.soft : pal.glassDeep,
+              }}>
+                <Text style={{ color: pal.textPrimary, lineHeight: 22 }} selectable>{item.who === 'err' ? `⚠️ ${item.text}` : item.text}</Text>
+              </View>
+              {item.who === 'pc' ? <Pill tone="soft" icon="volume-high" label={t('শুনুন', 'Listen')} onPress={() => listen(item.text)} /> : null}
+            </View>
+          )}
+          ListFooterComponent={
+            <View style={{ gap: 8 }}>
+              {busy ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }} accessibilityLiveRegion="polite">
+                  <ActivityIndicator color={pal.textSecondary} />
+                  <Text style={{ color: pal.textSecondary }}>{t('সহকারী পিসিতে কাজ করছে… (এক মিনিট পর্যন্ত লাগতে পারে)', 'Working on the PC… (up to a minute)')}</Text>
+                </View>
+              ) : null}
+              {pending.length ? (
+                <Text style={{ color: pal.textSecondary, marginTop: 4 }}>{t('আপনার অনুমতির অপেক্ষায়:', 'Waiting for your permission:')}</Text>
+              ) : null}
+              {pending.map((a) => (
+                <ApprovalCard key={a.id} item={a} disabled={!online} onChanged={(m, ok) => { showSnackbar(m, ok ? 'success' : 'danger'); approvals.reload(); }} />
+              ))}
+            </View>
+          }
+        />
+        {dictation.listening ? (
+          <VoiceDictateBar bn={bn} level={dictation.level} elapsedSec={dictation.elapsedSec} onStop={dictation.stop} onCancel={dictation.cancel} />
+        ) : null}
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 5, borderRadius: 18, borderWidth: 1, borderColor: dictation.listening ? ctx.emerald.border : pal.glassBorder, backgroundColor: pal.glassDeep }}>
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            multiline
+            editable={!busy}
+            placeholder={dictation.listening ? t('বলুন, লেখা নিজে উঠছে…', 'Speak, words appear…') : t('পিসিকে কী করতে বলবেন?', 'What should the PC do?')}
+            placeholderTextColor={pal.textMuted}
+            accessibilityLabel={t('সহকারীর জন্য নির্দেশ', 'Instruction for the assistant')}
+            style={{ flex: 1, minHeight: 44, maxHeight: 120, paddingHorizontal: 10, paddingVertical: 10, color: pal.textPrimary, fontSize: 14, fontFamily: fonts.medium }}
+          />
+          <Pill tone="neutral" icon={dictation.listening ? 'close' : 'microphone'} label=""
+            accessibilityLabel={dictation.listening ? t('শোনা বন্ধ করুন', 'Stop listening') : t('মুখে বলুন', 'Speak')}
+            disabled={busy} onPress={() => (dictation.listening ? dictation.stop() : dictation.start())} />
+          <Pill tone="primary" icon="send" label="" accessibilityLabel={t('পাঠান', 'Send')} loading={busy} disabled={!online || !text.trim() || busy} onPress={() => void send()} />
+        </View>
+      </View>
+    </Page>
+  );
+}
