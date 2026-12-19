@@ -259,3 +259,23 @@ All P0/P1/P2 engineering, security, privacy, regression (`1,847` backend + `195`
 14. OTA updates (expo-updates) — owner-approved future task (docs/REMAINING_WORK.md), would make P1/P2 app fixes reach the phone without 5–25 min builds.
 
 **Rules reminder:** every APK build and every version bump needs a fresh owner yes; build with `tools/build-apk.ps1` (it now goes lean under 8 GB free commit and writes dist/logs/).
+
+### 19.4 2026-12-19 20:30 — Phase 3a "pro" batch (owner: "সব করুন, কিছু বাদ দেবেন না, ঘোরানো যাবে") — code done, NOT yet built
+Owner saw the live screen blinking. Verified over USB: 3 of 6 quick screenshots were black (each new frame replaced the Image → blank gap).
+**App (uncommitted until the build is OK'd; files: routes/pc-screen.tsx, routes/pc.tsx, src/va/pc.ts, src/ui/nocturne/NocturneIcons.tsx, src/va/Drawer.tsx, src/va/__tests__/pc.test.ts):**
+- Anti-blink: two stacked `<Image>` layers; a new frame decodes in the hidden one and is swapped in on `onLoad`; while one decodes only the NEWEST waiting frame is kept (old frames dropped → no lag build-up).
+- Full screen + rotation: "পুরো পর্দা" switches the route to landscape via `<Stack.Screen options={{ orientation }}>` (react-native-screens; no new native module), hides the status bar, picture as big as fits, floating round buttons (exit, keyboard, drag, Esc, reset zoom).
+- Touch: `Page scroll={false}`, `onPanResponderTerminationRequest: () => false`, box re-measured on every touch → drag/scroll no longer stolen, taps land right.
+- Auto-reconnect: up to 6 tries with a fresh ticket (backoff 1.5→6 s), "সংযোগ কেটেছে — আবার যুক্ত হচ্ছি…" over the picture; biometric only once per opening.
+- Double tap = exactly one double click (single click waits 250 ms).
+- Visible typing box (Bangla OK; secure at the login screen) + Enter/Close; keys Enter, Back, Esc, Tab, Win, Ctrl+C/V/Z/A, Alt+Tab, arrows.
+- Monitor switch (1→2→3; if the PC answers "locked" within 5 s the monitor does not exist → back to 1).
+- Clipboard both ways (panel `/api/clipboard`, expo-clipboard).
+- Files download inside the app (expo-file-system legacy `downloadAsync` with the session in a HEADER, then share sheet) — no browser, no token in a URL.
+- `routes/pc.tsx` polls only while focused (`useFocusEffect`).
+- Drawer: own 'monitor' icon (NocturneIcons). Jest `src/va/__tests__/pc.test.ts` (toBase64 exact, 200 kB frame).
+**PC (C:\SumonAssistant, committed locally b8f8e6b, assistant restarted 20:24, link reconnected):**
+- `pc_link.notify()` — plain alerts go through the ONE SUMONIX bot over the link (`pro_features.send_telegram_alert` tries it first; old PC bot only as fallback, and for photos/files). Server limits 30 notify/hour/connection.
+- First CPU reading primed (no more 0 %). `/health` GET every 10 min while linked (keeps free Render awake while the PC is on; when the PC is off the cron-job.org pinger in docs/KEEP_ALIVE_BN.md is still the way).
+- PC tests 20/20.
+**Still open:** (1) ONE APK build (same 2.0.1 vc54, no version bump) — needs the owner's yes; (2) phone test one by one; (3) owner's LAST list: cold-boot PIN unlock test (also confirm exactly one server.py after SumonGuard→watchdog HANDOFF), then remove Chrome Remote Desktop; (4) OTA updates later (separate, approved idea). Server code unchanged since 04efe4f → no Render deploy needed for this batch.

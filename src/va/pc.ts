@@ -3,6 +3,8 @@
  * SUMONIX (our server) knows whether the PC is online and hands out a 60-second ticket.
  * Heavy things (live screen, files, work log) then go straight to the PC's own panel with a short panel session.
  */
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import { vaCall } from './api';
 
 export type PcStatus = {
@@ -66,13 +68,20 @@ export const pcPanel = {
   worklog: (q = '') => panel<{ tasks?: PcTask[]; actions?: { tool: string; at?: string; ts?: string; args?: string }[]; matches?: unknown[] }>('GET', `/api/worklog${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   addTask: (title: string, detail = '') => panel<{ ok: boolean }>('POST', '/api/worklog', { add: { title, detail } }),
   updateTask: (id: number, status: string, note?: string) => panel<{ ok: boolean }>('POST', '/api/worklog', { update: { id, status, note } }),
+  clipboardGet: () => panel<{ text: string }>('GET', '/api/clipboard'),
+  clipboardSet: (text: string, paste = false) => panel<{ ok: boolean }>('POST', '/api/clipboard', { text, paste }),
   files: (path = '') => panel<{ path: string; parent: string; items: PcFile[] }>('GET', `/api/files?path=${encodeURIComponent(path)}`),
 };
 
-/** Direct links that carry the session (download in the browser/downloader, upload with multipart). */
-export async function downloadUrl(path: string): Promise<string> {
+/** Download a PC file into the app (session in a header, never in a URL), then offer "save / open / share". */
+export async function downloadToPhone(path: string, name: string): Promise<boolean> {
   const s = await panelSession();
-  return `${s.url}/api/download?path=${encodeURIComponent(path)}&token=${encodeURIComponent(s.token)}`;
+  const safe = name.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 120) || 'file';
+  const dest = `${FileSystem.cacheDirectory}${safe}`;
+  const r = await FileSystem.downloadAsync(`${s.url}/api/download?path=${encodeURIComponent(path)}`, dest, { headers: { 'X-Sumon-Session': s.token } });
+  if (r.status !== 200) return false;
+  if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(r.uri, { dialogTitle: name });
+  return true;
 }
 
 export async function uploadToPc(dir: string, file: { uri: string; name: string; mimeType?: string }): Promise<boolean> {

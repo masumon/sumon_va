@@ -1,14 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, PanResponder, TextInput, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
-import { router } from 'expo-router';
+import { Image, PanResponder, Pressable, StatusBar, TextInput, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { Stack, router } from 'expo-router';
+import * as Clipboard from 'expo-clipboard';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { AppText as Text } from '../src/ui/AppText';
+import { AppIcon } from '../src/ui/AppIcon';
 import { useAppPreferences } from '../src/app/AppPreferences';
 import { Page } from '../src/va/Page';
 import { Pill, useKitColors } from '../src/va/ui/Kit';
-import { desktopSocketUrl, forgetPanelSession, pcApi, toBase64 } from '../src/va/pc';
+import { desktopSocketUrl, forgetPanelSession, pcApi, pcPanel, toBase64 } from '../src/va/pc';
 
 type Quality = 'low' | 'medium' | 'high';
+
+/** Round button floating over the full-screen picture. */
+function Btn({ icon, label, onPress, on }: { icon: string; label: string; onPress: () => void; on?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
+      style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+        backgroundColor: on ? '#10b981' : 'rgba(15,23,42,0.78)', opacity: pressed ? 0.7 : 1 })}>
+      <AppIcon name={icon as never} size={22} color="#f8fafc" />
+    </Pressable>
+  );
+}
 type Ev = Record<string, unknown> & { type: string };
 
 const LONG_MS = 550;
@@ -26,14 +39,21 @@ export default function PcLiveScreen() {
   const t = (b: string, e: string) => (bn ? b : e);
   const { pal } = useKitColors();
 
-  const [frame, setFrame] = useState('');
-  const [state, setState] = useState<'auth' | 'connecting' | 'live' | 'closed' | 'denied'>('auth');
+  // Two picture layers: the new frame decodes in the hidden one and is shown only when ready → no black blink.
+  const [layers, setLayers] = useState<[string, string]>(['', '']);
+  const [front, setFront] = useState<0 | 1>(0);
+  const [state, setState] = useState<'auth' | 'connecting' | 'live' | 'retry' | 'closed' | 'denied'>('auth');
   const [mode, setMode] = useState<'desktop' | 'login'>('desktop');
   const [quality, setQuality] = useState<Quality>('medium');
   const [drag, setDrag] = useState(false);
   const [kbd, setKbd] = useState(false);
   const [ratio, setRatio] = useState(16 / 9);
   const [view, setView] = useState({ s: 1, tx: 0, ty: 0 });
+  const [full, setFull] = useState(false);  // landscape full screen
+  const [monitor, setMonitor] = useState(1);
+  const [note, setNote] = useState('');
+  const { width: W, height: H } = useWindowDimensions();
+  const monitorRef = useRef({ asked: 0, at: 0 });
 
   const ws = useRef<WebSocket | null>(null);
   const box = useRef({ x: 0, y: 0, w: 1, h: 1 });
@@ -41,14 +61,81 @@ export default function PcLiveScreen() {
   const viewRef = useRef(view);
   const dragRef = useRef(drag);
   const input = useRef<TextInput>(null);
+  const buf = useRef({ front: 0 as 0 | 1, loading: false, next: '' });
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  /** Show a frame: if one is still decoding, keep only the newest waiting (old frames are dropped, never queued). */
+  const pushFrame = (uri: string) => {
+    const b = buf.current;
+    if (b.loading) { b.next = uri; return; }
+    b.loading = true;
+    const back = (b.front ^ 1) as 0 | 1;
+    setLayers((l) => (back === 0 ? [uri, l[1]] : [l[0], uri]));
+  };
+  const onLayerLoad = (i: 0 | 1) => {
+    const b = buf.current;
+    if (i === b.front) return;
+    b.front = i;
+    setFront(i);
+    b.loading = false;
+    if (b.next) { const n = b.next; b.next = ''; pushFrame(n); }
+  };
   useEffect(() => { viewRef.current = view; }, [view]);
   useEffect(() => { dragRef.current = drag; }, [drag]);
 
   const send = (ev: Ev) => { if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(ev)); };
 
-  // ── open: biometric → ticket → socket ──
+  // ── open: biometric once → ticket → socket; reconnects by itself (up to 6 tries) when the line drops ──
+  const qualityRef = useRef(quality);
+  useEffect(() => { qualityRef.current = quality; }, [quality]);
   useEffect(() => {
     let alive = true;
+    let tries = 0;
+    let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    const connect = async () => {
+      try {
+        const st = (await pcApi.status())[0];
+        if (!st?.online) throw new Error('offline');
+        const url = await desktopSocketUrl(st.locked ? 'unlock' : 'panel');
+        if (!alive) return;
+        const sock = new WebSocket(url);
+        sock.binaryType = 'arraybuffer';
+        sock.onopen = () => { tries = 0; setState('live'); sock.send(JSON.stringify({ type: 'quality', quality: qualityRef.current })); };
+        sock.onmessage = (m) => {
+          if (typeof m.data === 'string') {
+            try {
+              const j = JSON.parse(m.data) as { type?: string };
+              if (j.type === 'login_screen') setMode('login');
+              else if (j.type === 'unlocked') setMode('desktop');
+              else if (j.type === 'locked' && monitorRef.current.asked > 1 && Date.now() - monitorRef.current.at < 5000) {
+                monitorRef.current.asked = 1;
+                setMonitor(1);
+                sock.send(JSON.stringify({ type: 'monitor', monitor: 1 }));
+              }
+            } catch { /* ignore */ }
+          } else if (m.data instanceof ArrayBuffer) {
+            pushFrame(`data:image/jpeg;base64,${toBase64(m.data)}`);
+          }
+        };
+        sock.onclose = (e) => {
+          if (ws.current === sock) ws.current = null;
+          if (e.code === 1008 || e.code === 4401 || e.code === 1006) forgetPanelSession();
+          retry();
+        };
+        ws.current = sock;
+      } catch {
+        forgetPanelSession();
+        retry();
+      }
+    };
+    const retry = () => {
+      if (!alive) return;
+      tries += 1;
+      if (tries > 6) { setState('closed'); return; }
+      setState('retry');
+      buf.current.loading = false;
+      retryTimer = setTimeout(connect, Math.min(1500 * tries, 6000));
+    };
     (async () => {
       const has = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
       if (has) {
@@ -57,32 +144,9 @@ export default function PcLiveScreen() {
       }
       if (!alive) return;
       setState('connecting');
-      try {
-        const st = (await pcApi.status())[0];
-        const url = await desktopSocketUrl(st?.locked ? 'unlock' : 'panel');
-        if (!alive) return;
-        const sock = new WebSocket(url);
-        sock.binaryType = 'arraybuffer';
-        sock.onopen = () => { setState('live'); sock.send(JSON.stringify({ type: 'quality', quality })); };
-        sock.onmessage = (m) => {
-          if (typeof m.data === 'string') {
-            try {
-              const j = JSON.parse(m.data) as { type?: string };
-              if (j.type === 'login_screen') setMode('login');
-              else if (j.type === 'unlocked') setMode('desktop');
-            } catch { /* ignore */ }
-          } else if (m.data instanceof ArrayBuffer) {
-            setFrame(`data:image/jpeg;base64,${toBase64(m.data)}`);
-          }
-        };
-        sock.onclose = (e) => { if (e.code === 1008 || e.code === 4401) forgetPanelSession(); if (alive) setState('closed'); };
-        sock.onerror = () => { forgetPanelSession(); };
-        ws.current = sock;
-      } catch {
-        if (alive) setState('closed');
-      }
+      connect();
     })();
-    return () => { alive = false; ws.current?.close(); ws.current = null; };
+    return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); if (tapTimer.current) clearTimeout(tapTimer.current); ws.current?.close(); ws.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -119,7 +183,9 @@ export default function PcLiveScreen() {
   const [responder] = useState(() => PanResponder.create({
     onStartShouldSetPanResponder: () => true,
     onMoveShouldSetPanResponder: () => true,
+    onPanResponderTerminationRequest: () => false,  // the page must not steal a drag from the PC screen
     onPanResponderGrant: (e) => {
+      boxRef.current?.measureInWindow((x, y, w, h) => { box.current = { x, y, w: Math.max(1, w), h: Math.max(1, h) }; });
       const { pageX, pageY } = e.nativeEvent;
       Object.assign(gRef.current, { startX: pageX, startY: pageY, moved: false, long: false, pinchDist: 0, down: false,
         panTx: viewRef.current.tx, panTy: viewRef.current.ty });
@@ -165,7 +231,13 @@ export default function PcLiveScreen() {
       if (gRef.current.moved || gRef.current.long) return;
       const now = Date.now();
       const p = toPc(gRef.current.startX, gRef.current.startY);
-      if (now - gRef.current.lastTap < 300) { send({ type: 'click', ...p, clicks: 2 }); gRef.current.lastTap = 0; } else { send({ type: 'click', ...p }); gRef.current.lastTap = now; }
+      if (now - gRef.current.lastTap < 300 && tapTimer.current) {
+        clearTimeout(tapTimer.current); tapTimer.current = null;
+        send({ type: 'click', ...p, clicks: 2 }); gRef.current.lastTap = 0;
+      } else {
+        gRef.current.lastTap = now;
+        tapTimer.current = setTimeout(() => { tapTimer.current = null; send({ type: 'click', ...p }); }, 250);
+      }
     },
     onPanResponderTerminate: () => { clearTimer(); if (gRef.current.down) { send({ type: 'mouseup', ...toPc(gRef.current.startX, gRef.current.startY) }); gRef.current.down = false; } },
   }));
@@ -185,32 +257,116 @@ export default function PcLiveScreen() {
   const title = mode === 'login' ? t('পিসির তালা খোলার পর্দা', 'PC sign-in screen') : t('পিসির লাইভ পর্দা', 'PC live screen');
   const msg = state === 'auth' ? t('আঙুলের ছাপ দিন…', 'Confirm on your phone…')
     : state === 'connecting' ? t('পিসির সাথে যুক্ত হচ্ছি…', 'Connecting to the PC…')
+      : state === 'retry' ? t('সংযোগ কেটেছে — আবার যুক্ত হচ্ছি…', 'Connection dropped — reconnecting…')
       : state === 'denied' ? t('যাচাই হয়নি — পিসি খোলা হয়নি', 'Not confirmed — PC not opened')
         : state === 'closed' ? t('সংযোগ বন্ধ হয়েছে। পিসি অফলাইন হতে পারে।', 'Connection closed. The PC may be offline.') : '';
 
-  return (
-    <Page title={title} subtitle={mode === 'login' ? t('কীবোর্ড চেপে পিসির পিন লিখুন, তারপর Enter', 'Open the keyboard, type the PC PIN, then Enter') : t('ছুঁয়ে ক্লিক, চেপে ধরে ডান-ক্লিক, দুই আঙুলে স্ক্রল/জুম', 'Tap to click, hold for right click, two fingers to scroll/zoom')}>
-      <View style={{ gap: 10 }}>
-        {msg ? <Text style={{ color: pal.textSecondary }}>{msg}</Text> : null}
-        <View ref={boxRef} onLayout={onLayout} {...responder.panHandlers}
-          style={{ width: '100%', aspectRatio: ratio, overflow: 'hidden', backgroundColor: '#000', borderRadius: 10 }}>
-          {frame ? (
-            <Image source={{ uri: frame }} fadeDuration={0} resizeMode="stretch"
-              onLoad={(e) => { const s = e.nativeEvent.source; if (s?.width && s?.height) { const r = s.width / s.height; if (Math.abs(r - ratio) > 0.01) setRatio(r); } }}
-              style={{ width: '100%', height: '100%', transform: [{ translateX: view.tx }, { translateY: view.ty }, { scale: view.s }] }} />
-          ) : null}
-        </View>
+  const hot = (keys: string[]) => send({ type: 'hotkey', keys });
+  const nextMonitor = () => {
+    const m = monitor >= 3 ? 1 : monitor + 1;
+    monitorRef.current = { asked: m, at: Date.now() };
+    setMonitor(m);
+    send({ type: 'monitor', monitor: m });
+  };
+  const flash = (text: string) => { setNote(text); setTimeout(() => setNote(''), 2500); };
+  const pullClip = async () => {
+    try { const r = await pcPanel.clipboardGet(); await Clipboard.setStringAsync(r.text || ''); flash(t('পিসির কপি ফোনে এসেছে', 'PC clipboard copied to phone')); } catch { flash(t('আনা গেল না', 'Could not get it')); }
+  };
+  const pushClip = async () => {
+    try { const text = await Clipboard.getStringAsync(); if (!text) { flash(t('ফোনে কিছু কপি করা নেই', 'Phone clipboard is empty')); return; } await pcPanel.clipboardSet(text, true); flash(t('ফোনের কপি পিসিতে বসানো হয়েছে', 'Pasted on the PC')); } catch { flash(t('পাঠানো গেল না', 'Could not send it')); }
+  };
+  const openKbd = () => { setKbd(true); setTimeout(() => input.current?.focus(), 80); };
 
+  // The picture box: full width in portrait; in landscape full screen it is as big as fits, centred.
+  const boxW = full ? Math.min(W, H * ratio) : undefined;
+  const boxH = full && boxW ? boxW / ratio : undefined;
+  const screen = (
+    <View ref={boxRef} onLayout={onLayout} {...responder.panHandlers}
+      style={full ? { width: boxW, height: boxH, overflow: 'hidden', backgroundColor: '#000' }
+        : { width: '100%', aspectRatio: ratio, overflow: 'hidden', backgroundColor: '#000', borderRadius: 10 }}>
+      {([0, 1] as const).map((i) => (layers[i] ? (
+        <Image key={i} source={{ uri: layers[i] }} fadeDuration={0} resizeMode="stretch" onLoad={(e) => {
+          onLayerLoad(i);
+          const src = e.nativeEvent.source;
+          if (src?.width && src?.height) { const r = src.width / src.height; if (Math.abs(r - ratio) > 0.01) setRatio(r); }
+        }}
+          style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', opacity: i === front ? 1 : 0,
+            transform: [{ translateX: view.tx }, { translateY: view.ty }, { scale: view.s }] }} />
+      ) : null))}
+      {state !== 'live' && msg ? (
+        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 8, backgroundColor: 'rgba(0,0,0,0.6)' }}>
+          <Text style={{ color: '#fff', textAlign: 'center' }}>{msg}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+
+  const typeBox = kbd ? (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: full ? 'rgba(0,0,0,0.75)' : 'transparent', padding: full ? 6 : 0, borderRadius: 10 }}>
+      <TextInput ref={input} defaultValue=" " onChangeText={onType} onSubmitEditing={() => key('enter')} blurOnSubmit={false}
+        autoCorrect={false} autoCapitalize="none" secureTextEntry={mode === 'login'}
+        placeholder={t('এখানে লিখুন — পিসিতে যাবে', 'Type here — it goes to the PC')} placeholderTextColor="#94a3b8"
+        style={{ flex: 1, minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: '#334155', color: '#f8fafc', paddingHorizontal: 12 }}
+        accessibilityLabel={t('পিসিতে লেখা', 'Type on the PC')} />
+      <Pill tone="neutral" icon="keyboard-return" label="Enter" onPress={() => key('enter')} />
+      <Pill tone="neutral" icon="close" label={t('বন্ধ', 'Close')} onPress={() => { input.current?.blur(); setKbd(false); }} />
+    </View>
+  ) : null;
+
+  const orientation = <Stack.Screen options={{ orientation: full ? 'landscape' : 'portrait' }} />;
+
+  if (full) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}>
+        {orientation}
+        <StatusBar hidden />
+        {screen}
+        <View style={{ position: 'absolute', right: 8, top: 8, bottom: 8, justifyContent: 'center', gap: 8 }}>
+          <Btn icon="fullscreen-exit" label={t('পুরো পর্দা বন্ধ', 'Exit full screen')} onPress={() => { setFull(false); setKbd(false); }} />
+          <Btn icon="keyboard-outline" label={t('কীবোর্ড', 'Keyboard')} on={kbd} onPress={openKbd} />
+          <Btn icon="gesture-swipe" label={t('টানুন', 'Drag')} on={drag} onPress={() => setDrag((d) => !d)} />
+          <Btn icon="keyboard-esc" label="Esc" onPress={() => key('esc')} />
+          <Btn icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} onPress={() => setView({ s: 1, tx: 0, ty: 0 })} />
+        </View>
+        {kbd ? <View style={{ position: 'absolute', left: 8, right: 64, top: 8 }}>{typeBox}</View> : null}
+        {note ? <Text style={{ position: 'absolute', bottom: 10, color: '#fff' }}>{note}</Text> : null}
+      </View>
+    );
+  }
+
+  return (
+    <Page scroll={false} title={title} subtitle={mode === 'login' ? t('কীবোর্ড চেপে পিসির পিন লিখুন, তারপর Enter', 'Open the keyboard, type the PC PIN, then Enter') : t('ছুঁয়ে ক্লিক, চেপে ধরে ডান-ক্লিক, দুই আঙুলে স্ক্রল/জুম', 'Tap to click, hold for right click, two fingers to scroll/zoom')}>
+      {orientation}
+      <View style={{ gap: 10 }}>
+        {screen}
+        {typeBox}
+        {note ? <Text style={{ color: pal.textSecondary }}>{note}</Text> : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Pill tone="primary" icon="keyboard-outline" label={t('কীবোর্ড', 'Keyboard')} selected={kbd}
-            onPress={() => { setKbd(true); setTimeout(() => input.current?.focus(), 50); }} />
+          <Pill tone="primary" icon="fullscreen" label={t('পুরো পর্দা', 'Full screen')} onPress={() => setFull(true)} />
+          <Pill tone="neutral" icon="keyboard-outline" label={t('কীবোর্ড', 'Keyboard')} selected={kbd} onPress={openKbd} />
           <Pill tone="neutral" icon="gesture-swipe" label={t('টানুন', 'Drag')} selected={drag} onPress={() => setDrag((d) => !d)} />
+          <Pill tone="neutral" icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} disabled={view.s === 1} onPress={() => setView({ s: 1, tx: 0, ty: 0 })} />
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Pill tone="neutral" icon="keyboard-return" label="Enter" onPress={() => key('enter')} />
-          <Pill tone="neutral" icon="backspace-outline" label={t('মুছুন', 'Delete')} onPress={() => key('backspace')} />
+          <Pill tone="neutral" icon="backspace-outline" label={t('মুছুন', 'Back')} onPress={() => key('backspace')} />
           <Pill tone="neutral" icon="keyboard-esc" label="Esc" onPress={() => key('esc')} />
           <Pill tone="neutral" icon="keyboard-tab" label="Tab" onPress={() => key('tab')} />
           <Pill tone="neutral" icon="microsoft-windows" label="Win" onPress={() => key('win')} />
-          <Pill tone="neutral" icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} disabled={view.s === 1} onPress={() => setView({ s: 1, tx: 0, ty: 0 })} />
+          <Pill tone="neutral" label="Ctrl+C" onPress={() => hot(['ctrl', 'c'])} />
+          <Pill tone="neutral" label="Ctrl+V" onPress={() => hot(['ctrl', 'v'])} />
+          <Pill tone="neutral" label="Ctrl+Z" onPress={() => hot(['ctrl', 'z'])} />
+          <Pill tone="neutral" label="Ctrl+A" onPress={() => hot(['ctrl', 'a'])} />
+          <Pill tone="neutral" label="Alt+Tab" onPress={() => hot(['alt', 'tab'])} />
+          <Pill tone="neutral" icon="arrow-left" label="" accessibilityLabel="Left" onPress={() => key('left')} />
+          <Pill tone="neutral" icon="arrow-up" label="" accessibilityLabel="Up" onPress={() => key('up')} />
+          <Pill tone="neutral" icon="arrow-down" label="" accessibilityLabel="Down" onPress={() => key('down')} />
+          <Pill tone="neutral" icon="arrow-right" label="" accessibilityLabel="Right" onPress={() => key('right')} />
+        </View>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <Pill tone="neutral" icon="monitor-multiple" label={t(`মনিটর ${monitor}`, `Monitor ${monitor}`)} onPress={nextMonitor} />
+          <Pill tone="neutral" icon="content-paste" label={t('পিসির কপি আনুন', 'PC copy → phone')} onPress={pullClip} />
+          <Pill tone="neutral" icon="content-copy" label={t('ফোনের কপি পাঠান', 'Phone copy → PC')} onPress={pushClip} />
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {(['low', 'medium', 'high'] as Quality[]).map((q) => (
@@ -219,12 +375,6 @@ export default function PcLiveScreen() {
           ))}
         </View>
         {state === 'closed' || state === 'denied' ? <Pill tone="primary" icon="arrow-left" label={t('ফিরে যান', 'Go back')} onPress={() => router.back()} /> : null}
-
-        {kbd ? (
-          <TextInput ref={input} defaultValue=" " onChangeText={onType} onSubmitEditing={() => key('enter')} blurOnSubmit={false}
-            autoCorrect={false} autoCapitalize="none" secureTextEntry={mode === 'login'} onBlur={() => setKbd(false)}
-            style={{ height: 1, opacity: 0 }} accessibilityLabel={t('পিসিতে লেখা', 'Type on the PC')} />
-        ) : null}
       </View>
     </Page>
   );

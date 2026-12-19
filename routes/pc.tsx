@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
-import { router } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import * as DocumentPicker from 'expo-document-picker';
 import { AppText as Text } from '../src/ui/AppText';
 import { useAppPreferences } from '../src/app/AppPreferences';
 import { formatBangladeshDateTime, formatBangladeshNumber } from '../src/i18n/date-time';
 import { Page } from '../src/va/Page';
 import { GlassInput, Pill, Section, Tag, useKitColors } from '../src/va/ui/Kit';
-import { downloadUrl, pcApi, pcPanel, uploadToPc, type PcCommand, type PcFile, type PcStatus, type PcTask } from '../src/va/pc';
+import { downloadToPhone, pcApi, pcPanel, uploadToPc, type PcCommand, type PcFile, type PcStatus, type PcTask } from '../src/va/pc';
 
 const ACTION_BN: Record<string, string> = { lock: 'পিসি লক', worklog_add: 'কাজ যোগ', worklog_update: 'কাজ বদল', notify: 'পিসিতে বার্তা' };
 const STATUS_BN: Record<string, string> = { pending: 'অপেক্ষায়', done: 'হয়েছে', failed: 'হয়নি' };
@@ -46,11 +46,12 @@ export default function PcScreen() {
     }
   }, []);
 
-  useEffect(() => {
+  // Ask only while this screen is open (no battery/data use in the background).
+  useFocusEffect(useCallback(() => {
     const first = setTimeout(load, 0);
     const id = setInterval(load, 15000);
     return () => { clearTimeout(first); clearInterval(id); };
-  }, [load]);
+  }, [load]));
 
   const run = async (key: string, fn: () => Promise<unknown>, ok?: string) => {
     setBusy(key); setNote('');
@@ -75,7 +76,9 @@ export default function PcScreen() {
 
   const openDir = (path = '') => run('dir', async () => setDir(await pcPanel.files(path)));
 
-  const download = (f: PcFile) => run(`f${f.path}`, async () => { await Linking.openURL(await downloadUrl(f.path)); });
+  const download = (f: PcFile) => run(`f${f.path}`, async () => {
+    if (!(await downloadToPhone(f.path, f.name))) setNote(t('ফাইল আনা যায়নি', 'Could not download the file'));
+  });
 
   const upload = () => run('up', async () => {
     const pick = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });

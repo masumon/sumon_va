@@ -12,6 +12,7 @@ export type NocturneIconName =
   | 'check'
   | 'shield'
   | 'cpu'
+  | 'monitor'
   | 'bell'
   | 'settings'
   | 'menu'
@@ -107,6 +108,14 @@ export const NocturneIcon = memo(function NocturneIcon({
       return (
         <Svg width={size} height={size} viewBox="0 0 24 24">
           <Path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" {...common} />
+        </Svg>
+      );
+    case 'monitor':
+      return (
+        <Svg width={size} height={size} viewBox="0 0 24 24">
+          <Rect x="2" y="3" width="20" height="14" rx="2" {...common} />
+          <Line x1="8" y1="21" x2="16" y2="21" {...common} />
+          <Line x1="12" y1="17" x2="12" y2="21" {...common} />
         </Svg>
       );
     case 'cpu':
