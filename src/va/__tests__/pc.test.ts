@@ -5,7 +5,7 @@ jest.mock('expo-file-system/legacy', () => ({ cacheDirectory: 'file:///cache/', 
 jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(), shareAsync: jest.fn() }));
 
 // eslint-disable-next-line import/first
-import { friendlyError, pickSession, retryDelay, toBase64, type PanelSession } from '../pc';
+import { friendlyError, keyEvent, padMove, pickSession, retryDelay, toBase64, type PanelSession } from '../pc';
 
 describe('আমার পিসি — live screen helpers', () => {
   test('JPEG bytes become the same base64 the browser would make', () => {
@@ -47,5 +47,23 @@ describe('আমার পিসি — sessions, errors, reconnect', () => {
 
   test('reconnect waits 1, 2, 4, 8 s and never more than 15 s', () => {
     expect([1, 2, 3, 4, 5, 9].map(retryDelay)).toEqual([1000, 2000, 4000, 8000, 15000, 15000]);
+  });
+});
+
+describe('আমার পিসি — touchpad and keyboard', () => {
+  test('a slow finger moves the PC mouse a little more than the finger, keeping direction', () => {
+    const m = padMove(10, -4, 100);
+    expect(m.dx).toBeGreaterThan(10);
+    expect(m.dy).toBeLessThan(-4);
+    expect(m.dx).toBeLessThan(25);
+  });
+
+  test('a quick flick jumps much further than a slow move of the same length', () => {
+    expect(padMove(40, 0, 10).dx).toBeGreaterThan(padMove(40, 0, 200).dx * 2);
+  });
+
+  test('held Ctrl/Shift go with the next key; no mods means a plain key', () => {
+    expect(keyEvent('s', ['ctrl'])).toEqual({ type: 'key', key: 's', mods: ['ctrl'] });
+    expect(keyEvent('f5', [])).toEqual({ type: 'key', key: 'f5' });
   });
 });

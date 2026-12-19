@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Image, PanResponder, Pressable, StatusBar, TextInput, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { AppState, Image, PanResponder, ScrollView, Pressable, StatusBar, TextInput, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { Stack, router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -9,7 +9,8 @@ import { useAppPreferences } from '../src/app/AppPreferences';
 import { Page } from '../src/va/Page';
 import { Pill, useKitColors } from '../src/va/ui/Kit';
 import { setImmersive } from '../src/va/immersive';
-import { desktopSocketUrl, forgetPanelSession, pcApi, pcPanel, retryDelay, toBase64, type Scope } from '../src/va/pc';
+import { desktopSocketUrl, forgetPanelSession, keyEvent, padMove, pcApi, pcPanel, retryDelay, toBase64, type Mod, type Scope } from '../src/va/pc';
+import { PcKeyboard } from '../src/va/PcKeyboard';
 
 type Quality = 'low' | 'medium' | 'high';
 
@@ -26,6 +27,8 @@ function Btn({ icon, label, onPress, on }: { icon: string; label: string; onPres
 type Ev = Record<string, unknown> & { type: string };
 
 const LONG_MS = 550;
+/** Touch callbacks read the time through this (they run on touch, never during render). */
+const clock = () => Date.now();
 const TAP_SLOP = 10;
 
 /**
@@ -53,6 +56,14 @@ export default function PcLiveScreen() {
   const [full, setFull] = useState(false);  // landscape full screen
   const [monitor, setMonitor] = useState(1);
   const [note, setNote] = useState('');
+  const [pad, setPad] = useState(false);          // touchpad mode: the finger moves the PC mouse like a laptop pad
+  const [fullKbd, setFullKbd] = useState(false);  // F-keys, Del/Home/End, arrows, shortcuts
+  const [mods, setMods] = useState<Mod[]>([]);    // sticky Shift/Ctrl/Alt/Win
+  const [privacy, setPrivacy] = useState(false);  // PC's own screen dark while we work
+  const padRef = useRef(pad);
+  const modsRef = useRef(mods);
+  useEffect(() => { padRef.current = pad; }, [pad]);
+  useEffect(() => { modsRef.current = mods; }, [mods]);
   const { width: W, height: H } = useWindowDimensions();
   const monitorRef = useRef({ asked: 0, at: 0 });
   useEffect(() => { setImmersive(full); return () => setImmersive(false); }, [full]);
@@ -123,7 +134,8 @@ export default function PcLiveScreen() {
           if (typeof m.data === 'string') {
             try {
               const j = JSON.parse(m.data) as { type?: string; need_panel?: boolean };
-              if (j.type === 'login_screen') setMode('login');
+              if (j.type === 'privacy') setPrivacy(!!(j as { enabled?: boolean }).enabled);
+              else if (j.type === 'login_screen') setMode('login');
               else if (j.type === 'unlocked') {
                 setMode('desktop');
                 if (j.need_panel) { forcePanel = true; setNote(t('পিসি খুলেছে, পর্দা আবার আনা হচ্ছে…', 'PC unlocked, reconnecting…')); }
@@ -194,7 +206,42 @@ export default function PcLiveScreen() {
   const gRef = useRef({
     startX: 0, startY: 0, moved: false, long: false, timer: null as ReturnType<typeof setTimeout> | null,
     lastTap: 0, pinchDist: 0, pinchS: 1, twoY: 0, panTx: 0, panTy: 0, down: false,
+    // touchpad
+    lastX: 0, lastY: 0, lastT: 0, maxTouches: 1, lastPadTap: 0,
   });
+
+  // ── touchpad mode: relative mouse moves at the PC cursor (no screen coordinates) ──
+  const padGrant = (pageX: number, pageY: number) => {
+    const g = gRef.current;
+    const now = clock();
+    Object.assign(g, { startX: pageX, startY: pageY, lastX: pageX, lastY: pageY, lastT: now, moved: false, maxTouches: 1, twoY: 0, down: false });
+    if (now - g.lastPadTap < 300) { g.down = true; send({ type: 'mousedown' }); }  // tap, then touch again and slide = drag
+  };
+  const padMoveEv = (e: GestureResponderEvent) => {
+    const g = gRef.current;
+    const touches = e.nativeEvent.touches.length;
+    if (touches >= 2) {
+      g.maxTouches = 2; g.moved = true;
+      const my = midY(e);
+      if (!g.twoY) { g.twoY = my; return; }
+      if (Math.abs(my - g.twoY) > 18) { send({ type: 'scroll', dy: my > g.twoY ? 3 : -3 }); g.twoY = my; }
+      return;
+    }
+    const { pageX, pageY } = e.nativeEvent;
+    if (!g.moved && Math.hypot(pageX - g.startX, pageY - g.startY) > TAP_SLOP) g.moved = true;
+    if (!g.moved) return;
+    const now = clock();
+    const m = padMove(pageX - g.lastX, pageY - g.lastY, now - g.lastT);
+    if (m.dx || m.dy) { send({ type: 'move_rel', ...m }); g.lastX = pageX; g.lastY = pageY; g.lastT = now; }
+  };
+  const padRelease = () => {
+    const g = gRef.current;
+    if (g.down) { send({ type: 'mouseup' }); g.down = false; g.lastPadTap = 0; return; }
+    if (g.moved && g.maxTouches < 2) return;
+    if (g.maxTouches >= 2) { if (!g.moved || !g.twoY) send({ type: 'click_current', button: 'right' }); return; }
+    send({ type: 'click_current' });
+    g.lastPadTap = clock();
+  };
 
   const dist = (e: GestureResponderEvent) => {
     const [a, b] = e.nativeEvent.touches;
@@ -213,6 +260,7 @@ export default function PcLiveScreen() {
     onMoveShouldSetPanResponder: () => true,
     onPanResponderTerminationRequest: () => false,  // the page must not steal a drag from the PC screen
     onPanResponderGrant: (e) => {
+      if (padRef.current) { padGrant(e.nativeEvent.pageX, e.nativeEvent.pageY); return; }
       boxRef.current?.measureInWindow((x, y, w, h) => { box.current = { x, y, w: Math.max(1, w), h: Math.max(1, h) }; });
       const { pageX, pageY } = e.nativeEvent;
       Object.assign(gRef.current, { startX: pageX, startY: pageY, moved: false, long: false, pinchDist: 0, down: false,
@@ -226,6 +274,7 @@ export default function PcLiveScreen() {
       }, LONG_MS);
     },
     onPanResponderMove: (e, gs) => {
+      if (padRef.current) { padMoveEv(e); return; }
       const touches = e.nativeEvent.touches.length;
       if (touches >= 2) {
         clearTimer();
@@ -253,6 +302,7 @@ export default function PcLiveScreen() {
       else if (viewRef.current.s > 1) setView((v) => ({ ...v, tx: gRef.current.panTx + gs.dx, ty: gRef.current.panTy + gs.dy }));  // one finger pans the zoomed picture
     },
     onPanResponderRelease: (e) => {
+      if (padRef.current) { padRelease(); return; }
       clearTimer();
       const { pageX, pageY } = e.nativeEvent;
       if (gRef.current.down) { send({ type: 'mouseup', ...toPc(pageX, pageY) }); gRef.current.down = false; return; }
@@ -267,7 +317,7 @@ export default function PcLiveScreen() {
         tapTimer.current = setTimeout(() => { tapTimer.current = null; send({ type: 'click', ...p }); }, 250);
       }
     },
-    onPanResponderTerminate: () => { clearTimer(); if (gRef.current.down) { send({ type: 'mouseup', ...toPc(gRef.current.startX, gRef.current.startY) }); gRef.current.down = false; } },
+    onPanResponderTerminate: () => { if (padRef.current) { if (gRef.current.down) { send({ type: 'mouseup' }); gRef.current.down = false; } return; } clearTimer(); if (gRef.current.down) { send({ type: 'mouseup', ...toPc(gRef.current.startX, gRef.current.startY) }); gRef.current.down = false; } },
   }));
 
   const onLayout = (_e: LayoutChangeEvent) => {
@@ -276,11 +326,16 @@ export default function PcLiveScreen() {
 
   // ── keyboard: the hidden box always holds one space, so any change is a typed text or a backspace ──
   const onType = (v: string) => {
+    if (v.length === 2 && modsRef.current.length) { pressKey(v.charAt(1).toLowerCase()); input.current?.setNativeProps({ text: ' ' }); return; }  // Ctrl + letter etc.
     if (v.length === 0) send({ type: 'key', key: 'backspace' });
     else if (v.length > 1) send({ type: 'type', text: v.slice(1) });
     input.current?.setNativeProps({ text: ' ' });
   };
-  const key = (k: string, mods?: string[]) => send({ type: 'key', key: k, ...(mods ? { mods } : {}) });
+  /** A key, together with any held Shift/Ctrl/Alt/Win (which then let go). */
+  const pressKey = (k: string) => { send(keyEvent(k, modsRef.current)); if (modsRef.current.length) setMods([]); };
+  const key = pressKey;
+  const toggleMod = (m: Mod) => setMods((cur) => (cur.includes(m) ? cur.filter((x) => x !== m) : [...cur, m]));
+  const togglePrivacy = () => send({ type: 'privacy', enabled: !privacy });
 
   const title = mode === 'login' ? t('পিসির তালা খোলার পর্দা', 'PC sign-in screen') : t('পিসির লাইভ পর্দা', 'PC live screen');
   const msg = state === 'auth' ? t('আঙুলের ছাপ দিন…', 'Confirm on your phone…')
@@ -353,10 +408,18 @@ export default function PcLiveScreen() {
           <Btn icon="fullscreen-exit" label={t('পুরো পর্দা বন্ধ', 'Exit full screen')} onPress={() => { setFull(false); setKbd(false); }} />
           <Btn icon="keyboard-outline" label={t('কীবোর্ড', 'Keyboard')} on={kbd} onPress={openKbd} />
           <Btn icon="gesture-swipe" label={t('টানুন', 'Drag')} on={drag} onPress={() => setDrag((d) => !d)} />
+          <Btn icon="laptop" label={t('Touchpad', 'Touchpad')} on={pad} onPress={() => setPad((v) => !v)} />
+          <Btn icon="dots-grid" label={t('পূর্ণ কীবোর্ড', 'Full keyboard')} on={fullKbd} onPress={() => setFullKbd((v) => !v)} />
+          {mode === 'desktop' ? <Btn icon="incognito" label={t('Privacy', 'Privacy')} on={privacy} onPress={togglePrivacy} /> : null}
           <Btn icon="keyboard-esc" label="Esc" onPress={() => key('esc')} />
           <Btn icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} onPress={() => setView({ s: 1, tx: 0, ty: 0 })} />
         </View>
         {kbd ? <View style={{ position: 'absolute', left: 8, right: 64, top: 8 }}>{typeBox}</View> : null}
+        {fullKbd ? (
+          <ScrollView style={{ position: 'absolute', left: 8, right: 64, bottom: 8, maxHeight: H * 0.55 }}>
+            <PcKeyboard bn={bn} dark mods={mods} onToggleMod={toggleMod} onKey={pressKey} onHotkey={hot} />
+          </ScrollView>
+        ) : null}
         {note ? <Text style={{ position: 'absolute', bottom: 10, color: '#fff' }}>{note}</Text> : null}
       </View>
     );
@@ -372,10 +435,16 @@ export default function PcLiveScreen() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Pill tone="primary" icon="fullscreen" label={t('পুরো পর্দা', 'Full screen')} onPress={() => setFull(true)} />
           <Pill tone="neutral" icon="keyboard-outline" label={t('কীবোর্ড', 'Keyboard')} selected={kbd} onPress={openKbd} />
-          <Pill tone="neutral" icon="gesture-swipe" label={t('টানুন', 'Drag')} selected={drag} onPress={() => setDrag((d) => !d)} />
+          <Pill tone="neutral" icon="gesture-swipe" label={t('টানুন', 'Drag')} selected={drag} disabled={pad} onPress={() => setDrag((d) => !d)} />
+          <Pill tone="neutral" icon={pad ? 'laptop' : 'gesture-tap'} label={pad ? t('Touchpad', 'Touchpad') : t('সরাসরি ছোঁয়া', 'Direct touch')} selected={pad}
+            accessibilityLabel={t('ছোঁয়ার ধরন বদলান', 'Switch touch mode')} onPress={() => setPad((v) => !v)} />
+          {mode === 'desktop' ? (
+            <Pill tone="neutral" icon="incognito" label={privacy ? t('Privacy চালু', 'Privacy on') : t('Privacy', 'Privacy')} selected={privacy} onPress={togglePrivacy} />
+          ) : null}
           <Pill tone="neutral" icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} disabled={view.s === 1} onPress={() => setView({ s: 1, tx: 0, ty: 0 })} />
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          <Pill tone="neutral" icon="dots-grid" label={t('পূর্ণ কীবোর্ড', 'Full keyboard')} selected={fullKbd} onPress={() => setFullKbd((v) => !v)} />
           <Pill tone="neutral" icon="keyboard-return" label="Enter" onPress={() => key('enter')} />
           <Pill tone="neutral" icon="backspace-outline" label={t('মুছুন', 'Back')} onPress={() => key('backspace')} />
           <Pill tone="neutral" icon="keyboard-esc" label="Esc" onPress={() => key('esc')} />
@@ -391,6 +460,13 @@ export default function PcLiveScreen() {
           <Pill tone="neutral" icon="arrow-down" label="" accessibilityLabel="Down" onPress={() => key('down')} />
           <Pill tone="neutral" icon="arrow-right" label="" accessibilityLabel="Right" onPress={() => key('right')} />
         </View>
+        {fullKbd ? <PcKeyboard bn={bn} mods={mods} onToggleMod={toggleMod} onKey={pressKey} onHotkey={hot} /> : null}
+        {pad ? (
+          <Text style={{ color: pal.textSecondary, lineHeight: 20 }}>
+            {t('Touchpad: আঙুল সরালে মাউস সরে, এক ছোঁয়া = ক্লিক, দুই আঙুলে ছোঁয়া = ডান ক্লিক, দুই আঙুলে টানলে স্ক্রল, দুবার ছুঁয়ে টানলে ধরে টানা।',
+              'Touchpad: slide to move, tap = click, two-finger tap = right click, two-finger slide = scroll, tap then slide = drag.')}
+          </Text>
+        ) : null}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Pill tone="neutral" icon="monitor-multiple" label={t(`মনিটর ${monitor}`, `Monitor ${monitor}`)} onPress={nextMonitor} />
           <Pill tone="neutral" icon="content-paste" label={t('পিসির কপি আনুন', 'PC copy → phone')} onPress={pullClip} />

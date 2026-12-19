@@ -220,6 +220,22 @@ export function retryDelay(tries: number): number {
   return Math.min(1000 * 2 ** Math.max(0, tries - 1), 15_000);
 }
 
+/**
+ * Touchpad: finger movement (phone points) → PC mouse movement (pixels), faster finger = bigger jump,
+ * like a laptop touchpad. Slow moves stay precise (gain ≈ 1.5), quick flicks cross the screen (gain up to ≈ 5).
+ */
+export function padMove(dx: number, dy: number, dtMs: number): { dx: number; dy: number } {
+  const speed = Math.hypot(dx, dy) / Math.max(8, dtMs);  // points per millisecond
+  const gain = 1.5 + Math.min(3.5, speed * 3);
+  return { dx: Math.round(dx * gain), dy: Math.round(dy * gain) };
+}
+
+/** Sticky modifier keys (Shift/Ctrl/Alt/Win) are pressed together with the next key, then let go. */
+export type Mod = 'shift' | 'ctrl' | 'alt' | 'win';
+export function keyEvent(key: string, mods: readonly Mod[]): { type: 'key'; key: string; mods?: Mod[] } {
+  return mods.length ? { type: 'key', key, mods: [...mods] } : { type: 'key', key };
+}
+
 /** ArrayBuffer → base64 (Hermes has btoa), in chunks so big frames do not blow the stack. */
 export function toBase64(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf);
