@@ -47,6 +47,11 @@ function cachedGet<T>(path: string, ttlMs: number): Promise<T> {
   return p;
 }
 
+/** For feature modules that keep their own endpoint list (e.g. src/va/pc.ts). */
+export async function vaCall<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
+  return call<T>(method, path, body);
+}
+
 async function call<T>(method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
   if (method === 'GET') return rawCall<T>(method, path, body);
   clearApiCache();

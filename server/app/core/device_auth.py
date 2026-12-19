@@ -33,6 +33,11 @@ def new_token() -> str:
     return DEVICE_PREFIX + secrets.token_urlsafe(32)
 
 
+def is_pc(dev) -> bool:
+    """The owner's computer (pc_link), not a phone: phone-only code (SMS sending, offline alerts) must skip it."""
+    return bool(dev is not None and isinstance(getattr(dev, "meta", None), dict) and dev.meta.get("kind") == "pc")
+
+
 def is_device_token(token: str) -> bool:
     return token.startswith(DEVICE_PREFIX)
 

@@ -65,6 +65,8 @@ MENU_BUTTONS: list[list[tuple[str, str]]] = [
     [("⏸ সহকারী থামাও", "/stop"), ("▶️ সহকারী চালু করো", "/resume")],
     [("🛒 দোকানের খবর", "/abo"), ("💾 এখনই কপি রাখো", "/backup")],
     [("📶 আমার অবস্থা", "/status"), ("📱 যুক্ত ফোন", "/phones")],
+    [("💻 আমার পিসি", "/pc"), ("🖼 পিসির পর্দা", "/pc_screen")],
+    [("🔒 পিসি লক", "/pc_lock"), ("🗂 পিসির কাজ", "/pc_tasks")],
 ]
 MENU_TEXT: dict[str, str] = {label: cmd for row in MENU_BUTTONS for label, cmd in row}
 MENU_TEXT.update({"❓ সাহায্য": "/help", "সাহায্য": "/help", "মেনু": "/help"})
@@ -299,7 +301,8 @@ BOT_COMMANDS = [
     ("help", "বোতামের মেনু দেখান"), ("baki", "কার উত্তর বাকি"), ("today", "আজকের হিসাব"), ("urgent", "জরুরি"),
     ("drafts", "খসড়াগুলো"), ("stop", "সহকারী থামাও (শুধু খসড়া)"), ("resume", "সহকারী চালু করো"),
     ("abo", "দোকানের খবর"), ("backup", "এখনই কপি রাখো"), ("status", "আমার অবস্থা"), ("phones", "যুক্ত ফোন"),
-    ("places", "সংরক্ষিত জায়গা"),
+    ("places", "সংরক্ষিত জায়গা"), ("pc", "আমার পিসি"), ("pc_screen", "পিসির পর্দার ছবি"), ("pc_lock", "পিসি লক"),
+    ("pc_tasks", "পিসির কাজের খাতা"),
 ]
 _HEAL_STATE: dict[str, Any] = {"commands_set": False}
 
@@ -495,6 +498,9 @@ async def _owner_command(db: AsyncSession, text: str) -> tuple[str, dict[str, An
             lines.append(f"• {c.name or c.phone}: {body}")
         lines.append("\nসব একসাথে পাঠাতে লিখুন “সব খসড়া পাঠাও”, অথবা অ্যাপে একটা একটা দেখে পাঠান।")
         return "\n".join(lines), None
+    if cmd in ("/pc", "/pc_screen", "/pc_lock", "/pc_tasks"):  # Phase 3a: the owner's computer
+        from app.api.v1.routes import pc_link
+        return await pc_link.telegram_command(db, cmd), None
     if cmd == "/abo":
         return await _abo_text(db), None
     if cmd == "/backup":
@@ -793,6 +799,9 @@ async def phones_text(db: AsyncSession) -> tuple[str, dict[str, Any] | None]:
 
     rows = (await db.execute(select(InboxDevice).where(InboxDevice.revoked_at.is_(None))
                              .order_by(InboxDevice.last_seen_at.desc().nullslast()))).scalars().all()
+    from app.core.device_auth import is_pc
+
+    rows = [d for d in rows if not is_pc(d)]  # computers are listed under /pc
     if not rows:
         return "কোনো ফোন যুক্ত নেই।", None
     lines, buttons = ["📱 যুক্ত ফোন (বাতিল করলে সেই ফোন আর কিছু দেখতে বা পাঠাতে পারবে না):"], []

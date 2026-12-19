@@ -33,6 +33,7 @@ export const MENU: MenuSection[] = [
     key: 'talk', bn: 'সহকারী', en: 'Assistant',
     items: [
       { href: '/f0', icon: 'microphone-message', bn: 'কথা বলুন', en: 'Talk', hintBn: 'মুখে বলুন বা লিখুন', hintEn: 'Speak or type' },
+      { href: '/pc', icon: 'monitor', bn: 'আমার পিসি', en: 'My PC', hintBn: 'পিসির পর্দা, ফাইল ও কাজের খাতা', hintEn: 'PC screen, files and work log' },
       { href: '/scripts', icon: 'text-box-edit-outline', bn: 'তৈরি উত্তর', en: 'Ready answers', hintBn: 'বারবার লাগে এমন উত্তর', hintEn: 'Answers used again and again' },
     ],
   },

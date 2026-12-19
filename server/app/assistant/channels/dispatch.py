@@ -85,6 +85,9 @@ async def check_phone_offline_alert(db: AsyncSession, cfg: dict | None = None) -
 async def _active_device(db: AsyncSession) -> InboxDevice | None:
     rows = (await db.execute(select(InboxDevice).where(InboxDevice.revoked_at.is_(None))
                              .order_by(InboxDevice.last_seen_at.desc().nullslast()))).scalars().all()
+    from app.core.device_auth import is_pc
+
+    rows = [d for d in rows if not is_pc(d)]  # the owner's PC is never "the phone"
     return rows[0] if rows else None
 
 
