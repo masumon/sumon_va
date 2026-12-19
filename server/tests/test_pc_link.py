@@ -160,3 +160,28 @@ async def test_pc_approval_notice_reaches_the_phone_and_opens_approvals(Session,
     async with Session() as s:
         rows = (await s.execute(__import__("sqlalchemy").select(InboxCommand))).scalars().all()
     assert len(rows) == 1 and rows[0].kind == "alert" and "pc-approvals" in rows[0].body and "অনুমতি" in rows[0].body
+
+
+def test_pc_backup_brain_answers_only_with_real_text():
+    import asyncio as _a
+    from app.api.v1.routes import pc_link as pl
+
+    class _Fake:
+        def __init__(self, r):
+            self.r, self.sent = r, []
+
+        async def ask(self, msg, timeout=6.0):
+            self.sent.append(msg)
+            return self.r
+
+    saved = dict(pl.LINKS)
+    try:
+        pl.LINKS.clear()
+        assert _a.run(pl.ask_pc_ai("s", "u")) == ""          # no PC online: nothing
+        bad, good = _Fake({"ok": False}), _Fake({"ok": True, "text": " উত্তর "})
+        pl.LINKS.update({1: bad, 2: good})
+        assert _a.run(pl.ask_pc_ai("s", "u")) == "উত্তর"     # first PC failed, next one answered
+        assert good.sent[0]["type"] == "ai"
+    finally:
+        pl.LINKS.clear()
+        pl.LINKS.update(saved)

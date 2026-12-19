@@ -96,6 +96,33 @@ class _Link:
 LINKS: dict[uuid.UUID, _Link] = {}
 
 
+async def ask_pc_ai(system: str, user: str, timeout: float = 40.0) -> str:
+    """Backup brain: when every SUMONIX AI fails, an online PC answers with its own AI keys.
+    Words only (the PC runs no tool for it); '' when no PC is online or it cannot answer."""
+    for link in list(LINKS.values()):
+        r = await link.ask({"type": "ai", "system": system[:6000], "user": user[:8000]}, timeout=timeout)
+        if r and r.get("ok") and isinstance(r.get("text"), str) and r["text"].strip():
+            return r["text"].strip()
+    return ""
+
+
+async def _answer_pc_ai(link: _Link, msg: dict[str, Any]) -> None:
+    """The PC's own AIs are all resting: SUMONIX answers (never sent back to the PC: allow_pc=False)."""
+    from app.assistant import ai_hub
+    text, ok = "", False
+    try:
+        async with AsyncSessionLocal() as db:
+            text = await ai_hub.run(db, "chat", str(msg.get("system") or "")[:6000], str(msg.get("user") or "")[:8000],
+                                    max_tokens=1024, allow_pc=False, allow_cache=False)
+            ok = bool(text)
+    except Exception as exc:  # noqa: BLE001 — a failed backup only means the PC tells the owner plainly
+        log.info("pc ai backup failed: %s", exc)
+    try:
+        await link.send({"type": "reply", "id": msg.get("id"), "ok": ok, "text": text})
+    except Exception:  # noqa: BLE001
+        pass
+
+
 async def _pc_from_token(db: AsyncSession, token: str) -> InboxDevice | None:
     if not token.startswith(PC_PREFIX):
         return None
@@ -367,6 +394,7 @@ async def pc_link_ws(ws: WebSocket):
         async with AsyncSessionLocal() as db:
             await _flush_pending(db, link)
         notes, window = 0, time.time()
+        asks, ask_window = 0, time.time()
         while True:
             msg = await ws.receive_json()
             if not isinstance(msg, dict):
@@ -382,6 +410,14 @@ async def pc_link_ws(ws: WebSocket):
                 fut = link.waiters.get(str(msg.get("id")))
                 if fut and not fut.done():
                     fut.set_result(msg)
+            elif kind == "ai_ask" and msg.get("id"):
+                if time.time() - ask_window > 3600:
+                    asks, ask_window = 0, time.time()
+                asks += 1
+                if asks <= 60:  # backup only: a runaway PC cannot use up SUMONIX's AI
+                    asyncio.create_task(_answer_pc_ai(link, msg))
+                else:
+                    await link.send({"type": "reply", "id": msg.get("id"), "ok": False, "text": ""})
             elif kind == "ack":
                 async with AsyncSessionLocal() as db:
                     await _ack(db, link, msg)

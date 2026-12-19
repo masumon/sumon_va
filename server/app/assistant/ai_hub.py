@@ -738,8 +738,11 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
               is_family: bool = False, family_ai: bool = False, private_media: bool = False,
               category: str | None = None,
               message_id: str | None = None, allow_cache: bool = True, sensitive: bool = False,
-              cache_person: str | None = None, cache_topic: str | None = None) -> str:
+              cache_person: str | None = None, cache_topic: str | None = None, allow_pc: bool = True) -> str:
     """Best available answer for `task`, trying connections in order. Raises HubError.
+
+    Last resort (allow_pc): when no SUMONIX AI can answer a text task, an online PC answers
+    with its own AI keys (privacy gate already applied; words only, no PC action).
 
     Phase 0 + N9: the privacy gate runs FIRST — Tier 0 content never reaches any
     provider (HubError, local brain only), Tier 1 only pseudonymized, and
@@ -796,8 +799,26 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
             if meta is not None:
                 meta.update(cache_hit="semantic", model="cache")
             return privacy.restore(sem, _mapping)
+    async def _pc_backup() -> str | None:
+        if not allow_pc or images:
+            return None
+        try:
+            from app.api.v1.routes import pc_link
+            txt = await pc_link.ask_pc_ai(system, user)
+        except Exception:  # noqa: BLE001
+            txt = ""
+        if not txt:
+            return None
+        _audit("pc", gate["tier"], bool(_mapping), message_id, kind=task, chars=len(user))
+        if meta is not None:
+            meta.update(label="আমার পিসির AI", model="pc")
+        return privacy.restore(txt, _mapping)
+
     pairs = _candidates(task, need_vision)
     if not pairs:
+        backup = await _pc_backup()
+        if backup:
+            return backup
         if need_vision and any(c.get("enabled") for c in _state["conns"] or []):
             raise HubError("ছবি বুঝতে পারে এমন কোনো AI চালু নেই — Gemini বা অন্য ছবি-বোঝা AI যোগ করুন।",
                            "No connected AI can read images — add Gemini or another image-reading AI.", 400)
@@ -942,6 +963,9 @@ async def run(db: AsyncSession, task: str, system: str, user: str, *, images=Non
     ag._note_error(last or "সব AI সংযোগ ব্যর্থ")
     if pairs and not has_audio:  # a voice-only miss (Gemini alone hears audio) is not a whole-cloud outage
         _outage_event("down")
+    backup = await _pc_backup()
+    if backup:
+        return backup
     raise HubError("এই মুহূর্তে কোনো AI উত্তর দিতে পারেনি — একটু পরে আবার চেষ্টা করুন।",
                    "No AI could answer right now — please try again shortly.", 503)
 
