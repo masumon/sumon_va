@@ -179,12 +179,9 @@ export const pcPanel = {
   makeFolder: (path: string) => panel<{ ok: boolean; created?: string }>('POST', '/api/files/mkdir', { path }),
   // the assistant (AI on the PC)
   ask: (text: string) => panel<AssistantReply>('POST', '/api/command', { text, speak_on_pc: false }, { timeoutMs: 90_000 }),
-  askVoice: (audio: { uri: string; mime: string }) => {
-    const form = new FormData();
-    form.append('audio', { uri: audio.uri, name: `voice.${audio.mime.split('/')[1] || 'm4a'}`, type: audio.mime } as unknown as Blob);
-    form.append('mime', audio.mime);
-    form.append('speak_on_pc', 'false');
-    return panel<AssistantReply>('POST', '/api/voice_command', undefined, { timeoutMs: 90_000, form });
+  askVoice: async (audio: { uri: string; mime: string }) => {
+    const audio_b64 = await FileSystem.readAsStringAsync(audio.uri, { encoding: FileSystem.EncodingType.Base64 });
+    return panel<AssistantReply>('POST', '/api/voice_command', { audio_b64, mime: audio.mime, speak_on_pc: false }, { timeoutMs: 90_000 });
   },
   // approval cards
   approvals: (status: 'pending' | 'all' = 'pending') => panel<{ items: Approval[] }>('GET', `/api/approvals?status=${status}`),
