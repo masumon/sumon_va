@@ -7,6 +7,7 @@ import { useAppPreferences } from '../src/app/AppPreferences';
 import { formatBangladeshDateTime, formatBangladeshNumber } from '../src/i18n/date-time';
 import { Page } from '../src/va/Page';
 import { GlassInput, Pill, Section, Tag, useKitColors } from '../src/va/ui/Kit';
+import { useApprovals } from '../src/va/pcKit';
 import { downloadToPhone, pcApi, pcPanel, uploadToPc, type PcCommand, type PcFile, type PcStatus, type PcTask } from '../src/va/pc';
 
 const ACTION_BN: Record<string, string> = { lock: 'পিসি লক', worklog_add: 'কাজ যোগ', worklog_update: 'কাজ বদল', notify: 'পিসিতে বার্তা' };
@@ -32,6 +33,8 @@ export default function PcScreen() {
 
   const pc = pcs?.[0];
   const online = !!pc?.online;
+  const approvals = useApprovals('pending', online);
+  const waiting = approvals.items?.length ?? 0;
 
   const load = useCallback(async () => {
     try {
@@ -124,6 +127,16 @@ export default function PcScreen() {
               <Pill flex tone="neutral" icon="lock-outline" label={t('লক করুন', 'Lock')} loading={busy === 'lock'} onPress={lock} />
             </View>
           </Section>
+        ) : null}
+
+        {pc ? (
+          <View style={{ gap: 8 }}>
+            <Pill tone="primary" icon="microphone-message" label={t('🎤 সহকারীকে বলুন', '🎤 Tell the assistant')}
+              disabled={!online} onPress={() => router.push('/pc-assistant' as never)} />
+            <Pill tone={waiting ? 'danger' : 'neutral'} icon="shield-check-outline"
+              label={waiting ? t(`অনুমতি (${n(waiting)})`, `Approvals (${waiting})`) : t('অনুমতি', 'Approvals')}
+              onPress={() => router.push('/pc-approvals' as never)} />
+          </View>
         ) : null}
 
         {pc ? (
