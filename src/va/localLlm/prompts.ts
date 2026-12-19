@@ -15,6 +15,17 @@ export const OWNER_SYSTEM =
   'কেউ কিছু জানতে চাইলে আর উত্তর জানা না থাকলে বানিয়ে বলবে না; লেখো "সুমন ভাইকে জানিয়েছি, তিনি একটু পরেই জানাবেন।" ' +
   'দাম, টাকা, কথা দেওয়া কখনো নিজে থেকে লিখবে না। শুধু উত্তরটা লেখো, ব্যাখ্যা নয়।';
 
+const BN_DAYS = ['রবিবার', 'সোমবার', 'মঙ্গলবার', 'বুধবার', 'বৃহস্পতিবার', 'শুক্রবার', 'শনিবার'];
+const BN_MONTHS = ['জানুয়ারি', 'ফেব্রুয়ারি', 'মার্চ', 'এপ্রিল', 'মে', 'জুন', 'জুলাই', 'আগস্ট', 'সেপ্টেম্বর', 'অক্টোবর', 'নভেম্বর', 'ডিসেম্বর'];
+const bnDigits = (n: number) => String(n).replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]!);
+
+/** Appends a compact 1-line Bangladesh date anchor (today & tomorrow) so offline models know calendar dates too. */
+export function ownerSystemWithDate(now: Date = new Date()): string {
+  const fmt = (d: Date) => `${bnDigits(d.getDate())} ${BN_MONTHS[d.getMonth()]} ${bnDigits(d.getFullYear())} (${BN_DAYS[d.getDay()]})`;
+  const tom = new Date(now.getTime() + 86_400_000);
+  return `${OWNER_SYSTEM} আজ ${fmt(now)}, আগামীকাল ${fmt(tom)}।`;
+}
+
 /** The "try it" box: an instruction ("bolo", "জানাও" …) is framed as the owner's, anything else as an incoming message. */
 export function frameTryText(text: string): string {
   const t = text.trim();

@@ -15,7 +15,7 @@ import { MODEL_CATALOG, findModel, modelFits, pickBestModel, sizeLabel, slowNote
 import { downloadAndInstall, removeModel, selectedModelId, setSelectedModelId, verifiedModel } from '../src/va/localLlm/installer';
 import { runSelfTest } from '../src/va/localLlm/selfTest';
 import { askLocal, closeModel } from '../src/va/localLlm/runtime';
-import { OWNER_EXAMPLES, OWNER_SYSTEM, frameTryText } from '../src/va/localLlm/prompts';
+import { OWNER_EXAMPLES, frameTryText, ownerSystemWithDate } from '../src/va/localLlm/prompts';
 
 const GB = 1024 * 1024 * 1024;
 const bnNum = (s: string) => s.replace(/[0-9]/g, (c) => '০১২৩৪৫৬৭৮৯'[Number(c)] ?? c);
@@ -106,8 +106,8 @@ export default function OnDeviceScreen() {
     const started = Date.now();
     try {
       const text = await askLocal(installed.model, installed.uri, device?.cores ?? 4, {
-        // the same instructions + examples the real chat draft uses, so this box shows true quality
-        system: OWNER_SYSTEM, examples: OWNER_EXAMPLES, temperature: 0.3, user: frameTryText(askText),
+        // the same instructions + examples the real chat draft uses, plus today's date so date questions work offline too
+        system: ownerSystemWithDate(), examples: OWNER_EXAMPLES, temperature: 0.3, user: frameTryText(askText),
       });
       const secs = Math.max(1, Math.round((Date.now() - started) / 1000));
       const took = bn ? `\n\n(সময় লেগেছে ${bnNum(String(secs))} সেকেন্ড)` : `\n\n(took ${secs} s)`;

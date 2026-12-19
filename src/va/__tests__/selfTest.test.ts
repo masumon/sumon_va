@@ -1,6 +1,6 @@
 import { describe, expect, it, jest } from '@jest/globals';
 import { judgeAnswers } from '../localLlm/selfTest';
-import { frameTryText } from '../localLlm/prompts';
+import { frameTryText, ownerSystemWithDate } from '../localLlm/prompts';
 
 jest.mock('../../../modules/va-bridge', () => ({ deviceMemory: () => null, thermalStatus: () => 0 }));
 
@@ -22,5 +22,10 @@ describe('local brain self-test', () => {
   it('frames the try box like the real draft', () => {
     expect(frameTryText('Karim bhai ke bolo kal mal ashbe')).toMatch(/^সুমন ভাই চান:/);
     expect(frameTryText('kal dokan khola thakbe?')).toMatch(/^একজন লিখেছেন:/);
+  });
+  it('injects today and tomorrow Bangla date anchors for offline date questions', () => {
+    const sys = ownerSystemWithDate(new Date(2026, 11, 20, 10, 0, 0));
+    expect(sys).toContain('২০ ডিসেম্বর ২০২৬');
+    expect(sys).toContain('২১ ডিসেম্বর ২০২৬');
   });
 });

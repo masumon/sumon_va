@@ -24,7 +24,7 @@ PROVIDERS: dict[str, dict[str, Any]] = {
     "openrouter": {"label": "OpenRouter", "kind": "openai", "base": "https://openrouter.ai/api/v1",
                    "models": ("openrouter/auto", "google/gemini-2.5-flash", "openai/gpt-4o-mini")},
     "groq": {"label": "Groq", "kind": "openai", "base": "https://api.groq.com/openai/v1",
-             "models": ("openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b", "llama-3.3-70b-versatile")},
+             "models": ("openai/gpt-oss-20b", "openai/gpt-oss-120b", "qwen/qwen3.8-27b")},
     "cerebras": {"label": "Cerebras", "kind": "openai", "base": "https://api.cerebras.ai/v1",
                  "models": ("gpt-oss-120b", "qwen-3.8-27b", "inkling-2-small", "qwen-3-32b")},
     "sambanova": {"label": "SambaNova", "kind": "openai", "base": "https://api.sambanova.ai/v1",

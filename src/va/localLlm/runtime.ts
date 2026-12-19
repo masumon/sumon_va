@@ -10,8 +10,8 @@ import type { CatalogModel } from './catalog';
 
 type LlamaContextLike = {
   completion: (params: Record<string, unknown>, onToken?: (data: { token?: string }) => void) => Promise<{ text?: string; content?: string }>;
-  stopCompletion: () => Promise<void>;
-  release: () => Promise<void>;
+  stopCompletion?: () => Promise<void> | void;
+  release?: () => Promise<void> | void;
 };
 
 let loaded: { id: string; path: string; ctx: LlamaContextLike } | null = null;
@@ -43,10 +43,7 @@ export async function openModel(model: CatalogModel, fileUri: string, threads: n
   loading = llama().initLlama({
     model: path,
     n_ctx: 2048,
-    n_batch: 256,
-    // Cap at 4 threads so 8-core phones with 2 fast cores avoid slow-core contention and thermal throttling.
-    n_threads: Math.max(2, Math.min(4, threads - 2)),
-    use_mmap: true,
+    n_threads: Math.max(2, Math.min(6, threads - 2)),
     use_mlock: false,
     n_gpu_layers: 0,
   });
@@ -62,7 +59,10 @@ export async function openModel(model: CatalogModel, fileUri: string, threads: n
 export async function closeModel(): Promise<void> {
   const cur = loaded;
   loaded = null;
-  if (cur) await cur.ctx.release().catch(() => undefined);
+  if (cur) {
+    try { await Promise.resolve(cur.ctx.release?.()).catch(() => undefined); }
+    catch { /* ignore */ }
+  }
 }
 
 export type LocalTurn = { user: string; assistant: string };
@@ -91,7 +91,9 @@ async function askLocalNow(model: CatalogModel, fileUri: string, threads: number
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
-    void ctx.stopCompletion().catch(() => undefined);
+    // llama.rn's stopCompletion() may return void (undefined), not a Promise — never call .catch() directly on it.
+    try { void Promise.resolve(ctx.stopCompletion?.()).catch(() => undefined); }
+    catch { /* ignore */ }
   }, timeoutMs);
   try {
     const r = await ctx.completion(

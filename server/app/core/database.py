@@ -18,8 +18,8 @@ engine = create_async_engine(
     # Supabase free's session pooler allows 15 clients in total; 3+3 = 6 per process
     # gives 50% more ready connections for parallel home requests while keeping two
     # overlapping Render deploy instances (12) safely under the 15-client cap.
-    pool_size=3,
-    max_overflow=3,
+    pool_size=5,
+    max_overflow=5,
     pool_timeout=30,
     pool_pre_ping=True,
     pool_recycle=300,  # recycle connections every 5 min (avoids stale-conn errors)
