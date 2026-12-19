@@ -134,7 +134,8 @@ export function Drawer() {
       tapSelect();
       close();
       if (href === pathname) return;
-      router.replace(href as never);
+      // Let the close animation start first so the tap feels instant, then switch the page.
+      requestAnimationFrame(() => router.replace(href as never));
     },
     [close, pathname],
   );
@@ -224,7 +225,7 @@ export function Drawer() {
             <View style={[styles.dot, { backgroundColor: aiOn === null ? pal.textMuted : aiOn ? tok.emerald.base : tok.danger.base }]} />
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.navScroll}>
+          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="always" contentContainerStyle={styles.navScroll}>
             {groups.map((g) => (
               <View key={g.lbl} style={{ marginBottom: 6 }}>
                 <Text style={[styles.secLbl, { color: pal.textMuted }]}>{g.lbl}</Text>
@@ -317,10 +318,10 @@ const styles = StyleSheet.create({
     bottom: 0,
     borderRightWidth: 1,
     shadowColor: '#000000',
-    shadowOpacity: 0.65,
-    shadowRadius: 28,
-    shadowOffset: { width: 10, height: 0 },
-    elevation: 20,
+    shadowOpacity: 0.5,
+    shadowRadius: 14,
+    shadowOffset: { width: 6, height: 0 },
+    elevation: 8,
   },
   topRow: {
     flexDirection: 'row',
