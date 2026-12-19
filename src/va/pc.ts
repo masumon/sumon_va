@@ -15,7 +15,8 @@ export type PcStatus = {
 export type PcCommand = { id: string; action: string; status: string; error: string | null; created_at: string | null; done_at: string | null };
 export type PcTask = { id: number; title: string; detail?: string; status: string; due?: string; note?: string; created?: string };
 export type PcFile = { name: string; path: string; is_dir: boolean; size: number };
-export type PcAction = { tool: string; at?: string; ts?: string; args?: string };
+export type PcAction = { id: number; time: string; source?: string; tool: string; args?: string; ok?: boolean; result?: string };
+export type WorklogMatch = ({ kind: 'task' } & PcTask) | ({ kind: 'action' } & PcAction);
 export type AssistantReply = { reply: string; voice_url?: string; has_screenshot?: boolean };
 export type Approval = {
   id: number; time: string; tool: string; args: Record<string, unknown>; summary: string;
@@ -148,7 +149,7 @@ export async function panel<T>(method: 'GET' | 'POST', path: string, body?: unkn
 
 export const pcPanel = {
   // work log
-  worklog: (q = '') => panel<{ tasks?: PcTask[]; actions?: PcAction[]; matches?: unknown[] }>('GET', `/api/worklog${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  worklog: (q = '') => panel<{ tasks?: PcTask[]; actions?: PcAction[]; matches?: WorklogMatch[] }>('GET', `/api/worklog${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   addTask: (title: string, detail = '') => panel<{ ok: boolean }>('POST', '/api/worklog', { add: { title, detail } }),
   updateTask: (id: number, status: string, note?: string) => panel<{ ok: boolean }>('POST', '/api/worklog', { update: { id, status, note } }),
   // clipboard

@@ -1,0 +1,115 @@
+import { useCallback, useState } from 'react';
+import { FlatList, View } from 'react-native';
+import { AppText as Text } from '../src/ui/AppText';
+import { useAppFeedback } from '../src/ui/AppFeedback';
+import { Page } from '../src/va/Page';
+import { Choices, GlassInput, Pill, Section, useKitColors } from '../src/va/ui/Kit';
+import { errorText, pcApi, pcPanel, type PcAction, type PcTask, type WorklogMatch } from '../src/va/pc';
+import { OfflineBanner, StateBox, useBn, useFocusPoll, usePcStatus } from '../src/va/pcKit';
+
+const TOOL_BN: Record<string, string> = {
+  open_app: 'প্রোগ্রাম খোলা', open_url: 'ওয়েবসাইট খোলা', search_files: 'ফাইল খোঁজা', list_dir: 'ফোল্ডার দেখা', read_file: 'ফাইল পড়া',
+  screenshot: 'পর্দার ছবি', type_text: 'লেখা', press_key: 'কী চাপা', click: 'ক্লিক', manage_process: 'প্রোগ্রাম', delete_to_recycle: 'রিসাইকেল বিনে পাঠানো',
+  move_or_rename: 'সরানো / নাম বদল', run_command: 'কমান্ড', power_action: 'পাওয়ার', worklog: 'কাজের খাতা',
+};
+
+type Row = { kind: 'task'; task: PcTask } | { kind: 'act'; act: PcAction; i: number };
+
+/** "কাজের খাতা": open tasks (add / done, works even while the PC is off) and what the assistant did today, with search. */
+export default function PcWorklogScreen() {
+  const { t } = useBn();
+  const { pal } = useKitColors();
+  const { showSnackbar } = useAppFeedback();
+  const { pc, online } = usePcStatus();
+  const [tab, setTab] = useState<'tasks' | 'done'>('tasks');
+  const [tasks, setTasks] = useState<PcTask[] | null>(null);
+  const [acts, setActs] = useState<PcAction[] | null>(null);
+  const [error, setError] = useState('');
+  const [q, setQ] = useState('');
+  const [newTask, setNewTask] = useState('');
+  const [busy, setBusy] = useState('');
+
+  const load = useCallback((query = '') => {
+    if (!online) return;
+    pcPanel.worklog(query)
+      .then((r) => {
+        // a search answers with mixed matches; the normal view with open tasks + recent actions
+        if (r.matches) {
+          setTasks(r.matches.filter((m): m is Extract<WorklogMatch, { kind: 'task' }> => m.kind === 'task'));
+          setActs(r.matches.filter((m): m is Extract<WorklogMatch, { kind: 'action' }> => m.kind === 'action'));
+        } else { setTasks(r.tasks ?? []); setActs(r.actions ?? []); }
+        setError('');
+      })
+      .catch((e) => setError(errorText(e)));
+  }, [online]);
+  const poll = useCallback(() => { if (!q.trim()) load(''); }, [load, q]);  // no auto refresh while a search is shown
+  useFocusPoll(poll, 30_000);
+
+  const run = async (key: string, fn: () => Promise<unknown>, ok: string) => {
+    if (busy) return;
+    setBusy(key);
+    try { await fn(); showSnackbar(ok, 'success'); load(q.trim()); } catch (e) { showSnackbar(errorText(e), 'danger'); } finally { setBusy(''); }
+  };
+  const add = () => {
+    const title = newTask.trim();
+    if (!title) return;
+    void run('add', async () => {
+      if (online) await pcPanel.addTask(title); else await pcApi.command('worklog_add', { title });
+      setNewTask('');
+    }, online ? t('কাজ যোগ হয়েছে', 'Task added') : t('পিসি চালু হলে কাজটি যোগ হবে', 'Will be added when the PC is on'));
+  };
+  const done = (id: number) => void run(`t${id}`,
+    () => (online ? pcPanel.updateTask(id, 'done') : pcApi.command('worklog_update', { id, status: 'done' })), t('শেষ হিসেবে রাখা হলো', 'Marked done'));
+
+  const rows: Row[] = tab === 'tasks'
+    ? (tasks ?? []).map((task) => ({ kind: 'task' as const, task }))
+    : (acts ?? []).map((act, i) => ({ kind: 'act' as const, act, i }));
+  const list = tab === 'tasks' ? tasks : acts;
+
+  return (
+    <Page title={t('কাজের খাতা', 'Work log')} subtitle={t('বাকি কাজ আর সহকারী যা করেছে', 'Open tasks and what the assistant did')} scroll={false}>
+      <FlatList
+        style={{ flex: 1 }}
+        data={online && !error ? rows : []}
+        keyExtractor={(r) => (r.kind === 'task' ? `t${r.task.id}` : `a${r.act.id}-${r.i}`)}
+        contentContainerStyle={{ gap: 8, paddingBottom: 24 }}
+        ListHeaderComponent={
+          <View style={{ gap: 10 }}>
+            <OfflineBanner pc={pc} />
+            <Section tone="emerald" icon="plus-circle-outline" title={t('নতুন কাজ', 'New task')}>
+              <GlassInput value={newTask} onChangeText={setNewTask} placeholder={t('যেমন: কাল সকালে হিসাব পাঠানো', 'e.g. send the accounts tomorrow')} accessibilityLabel={t('নতুন কাজ', 'New task')} />
+              <Pill tone="primary" icon="plus" label={t('কাজ যোগ করুন', 'Add task')} loading={busy === 'add'} disabled={!newTask.trim() || !!busy} onPress={add} />
+              {!online ? <Text style={{ color: pal.textSecondary }}>{t('পিসি বন্ধ থাকলেও লিখে রাখা যায়, চালু হলে যোগ হবে।', 'You can add it now; it is saved when the PC is on.')}</Text> : null}
+            </Section>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                <GlassInput value={q} onChangeText={setQ} placeholder={t('খাতায় খুঁজুন', 'Search the log')} accessibilityLabel={t('খাতায় খোঁজা', 'Search the log')} />
+              </View>
+              <Pill tone="soft" icon="magnify" label={t('খুঁজুন', 'Find')} disabled={!online} onPress={() => load(q.trim())} />
+            </View>
+            <Choices value={tab} onChange={setTab} options={['tasks', 'done'] as const}
+              labelOf={(o) => (o === 'tasks' ? t('বাকি কাজ', 'Open tasks') : t('যা করা হলো', 'Done lately'))} />
+            <StateBox loading={online && list === null && !error} error={online ? error : ''} onRetry={() => load(q.trim())}
+              empty={!online || !rows.length}
+              emptyText={!online ? t('পিসি চালু হলে খাতা দেখা যাবে।', 'Shows when the PC is on.')
+                : tab === 'tasks' ? t('কোনো বাকি কাজ নেই। 👍', 'No open tasks. 👍') : t('সহকারী এখনো কিছু করেনি।', 'Nothing done yet.')} />
+          </View>
+        }
+        renderItem={({ item: r }) => (r.kind === 'task' ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glassDeep }}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: pal.textPrimary }}>{r.task.title}</Text>
+              {r.task.due || r.task.detail ? <Text style={{ color: pal.textSecondary }} numberOfLines={2}>{[r.task.due, r.task.detail].filter(Boolean).join(' · ')}</Text> : null}
+            </View>
+            <Pill tone="soft" icon="check" label={t('শেষ', 'Done')} loading={busy === `t${r.task.id}`} disabled={!!busy} onPress={() => done(r.task.id)} />
+          </View>
+        ) : (
+          <View style={{ padding: 10, borderRadius: 12, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glassDeep, gap: 2 }}>
+            <Text style={{ color: pal.textPrimary }}>{r.act.ok === false ? '⚠️ ' : '✓ '}{TOOL_BN[r.act.tool] ?? r.act.tool}</Text>
+            <Text style={{ color: pal.textSecondary }} numberOfLines={2}>{[r.act.time, r.act.args].filter(Boolean).join(' · ')}</Text>
+          </View>
+        ))}
+      />
+    </Page>
+  );
+}
