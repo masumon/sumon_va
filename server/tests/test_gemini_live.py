@@ -56,10 +56,26 @@ def test_live_voice_setup_payload_contract():
     assert payload["setup"]["generationConfig"]["responseModalities"] == ["AUDIO"]
     assert payload["setup"]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == "Aoede"
     fn_decls = payload["setup"]["tools"][0]["functionDeclarations"]
-    assert len(fn_decls) == 1
-    assert fn_decls[0]["name"] == gl.TOOL_NAME
-    assert fn_decls[0]["behavior"] == "NON_BLOCKING"
-    assert "command" in fn_decls[0]["parameters"]["properties"]
+    names = {f["name"] for f in fn_decls}
+    assert {gl.TOOL_NAME, gl.TOOL_KNOWLEDGE, gl.TOOL_APPROVALS, gl.TOOL_PC} <= names
+    for fn in fn_decls:
+        assert fn["behavior"] == "NON_BLOCKING"
+
+
+@pytest.mark.asyncio
+async def test_execute_pc_tool_reports_status_and_offline(monkeypatch):
+    from types import SimpleNamespace
+    from app.api.v1.routes import pc_link
+
+    monkeypatch.setattr(pc_link, "LINKS", {})
+    off = await gl.execute_pc_tool("status")
+    assert off["online"] is False
+
+    fake_link = SimpleNamespace(status={"cpu": 15, "ram": 50, "battery": 100, "locked": False})
+    monkeypatch.setattr(pc_link, "LINKS", {"pc1": fake_link})
+    on = await gl.execute_pc_tool("status")
+    assert on["online"] is True
+    assert on["status"]["cpu"] == 15
 
 
 @pytest.mark.asyncio

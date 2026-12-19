@@ -35,6 +35,9 @@ LIVE_WS_URL = (
 INPUT_SAMPLE_RATE = 16000
 OUTPUT_SAMPLE_RATE = 24000
 TOOL_NAME = "run_sumonix_command"
+TOOL_KNOWLEDGE = "search_app_and_abo_knowledge"
+TOOL_APPROVALS = "manage_abo_approvals"
+TOOL_PC = "control_or_check_my_pc"
 
 
 async def get_gemini_key(db: AsyncSession) -> str:
@@ -71,33 +74,67 @@ async def build_owner_system_prompt(db: AsyncSession) -> str:
 
     live_ctx = ""
     try:
-        from app.assistant import privacy, wa_ai
-        raw_ctx = await wa_ai.overview_text(db, cfg)
-        live_ctx = privacy.mask_sensitive((raw_ctx or "").strip()[:1800])
+        from app.assistant import presence, privacy, timectx, wa_ai, wa_brain as brain
+        cfg_pres = await presence.apply(db, cfg) if db is not None else cfg
+        now_dhaka = brain.now_dhaka()
+        st = brain.current_status(cfg_pres, now_dhaka)
+        date_block = timectx.context_block(now_dhaka, st)
+        raw_ctx = await wa_ai.overview_text(db, cfg_pres)
+        live_ctx = date_block + "\n" + privacy.mask_sensitive((raw_ctx or "").strip()[:1600])
     except Exception:  # noqa: BLE001 — live snapshot is best-effort
-        live_ctx = ""
+        try:
+            from app.assistant import privacy, wa_ai
+            raw_ctx = await wa_ai.overview_text(db, cfg)
+            live_ctx = privacy.mask_sensitive((raw_ctx or "").strip()[:1600])
+        except Exception:  # noqa: BLE001
+            live_ctx = ""
 
-    kb_bits = kb.retrieve("ABO অর্ডার রিটার্ন ডেলিভারি SUMONIX অফলাইন ভয়েস", cfg=cfg, audience="owner", limit=3)
+    pc_line = ""
+    try:
+        from app.api.v1.routes import pc_link
+        if pc_link.LINKS:
+            lnk = next(iter(pc_link.LINKS.values()))
+            st_pc = lnk.status or {}
+            pc_line = (
+                f"আমার পিসি: অনলাইন (CPU {st_pc.get('cpu', '—')}%, RAM {st_pc.get('ram', '—')}%, "
+                f"ব্যাটারি {st_pc.get('battery', '—')}%, লক: {'হ্যাঁ' if st_pc.get('locked') else 'না'})।"
+            )
+        else:
+            pc_line = "আমার পিসি: এই মুহূর্তে অফলাইন।"
+    except Exception:  # noqa: BLE001
+        pc_line = ""
+
+    kb_bits = kb.retrieve("ABO অর্ডার রিটার্ন ডেলিভারি SUMONIX অফলাইন ভয়েস আমার পিসি", cfg=cfg, audience="owner", limit=5)
     kb_text = "\n".join(f"- {e.topic}: {e.content_bn}" for e in kb_bits)
 
     return (
-        f"তুমি {owner}-এর একক ব্যক্তিগত ভয়েস সহকারী ({my_name} · SUMONIX AI)। "
+        f"তুমি {owner}-এর সর্বজ্ঞ ও একক ব্যক্তিগত ভয়েস সহকারী ({my_name} · SUMONIX AI)। "
         f"{lang_line}"
         "তিনি সালাম দিলে 'ওয়া আলাইকুমুস সালাম ভাই' দিয়ে শুরু করবে; 'আদাব' বলবে না। "
-        "উত্তর সবসময় ১–২টি সংক্ষিপ্ত ও স্বাভাবিক বাক্যে দেবে যাতে কথোপকথন মানুষের মতো দ্রুত ও প্রাণবন্ত হয়। "
-        f"খুব গুরুত্বপূর্ণ নিয়ম: মালিক যদি কাউকে বার্তা পাঠাতে বলেন ('রহিমকে বলো...'), নতুন কাজ/টাস্ক যোগ করতে বলেন, "
-        f"কোনো তথ্য মনে রাখতে বলেন, নিজের অবস্থা বদলাতে বলেন ('আমি এখন ফ্রি/মিটিংয়ে'), অথবা মিসড কল, কার উত্তর বাকি, "
-        f"বাকি কাজ বা নির্দিষ্ট কারো বার্তার খোঁজ চান — তবে অবশ্যই `{TOOL_NAME}` টুল কল করে আসল ফলাফল জেনে বলবে; "
-        "টুল না চালিয়ে কখনোই কাজ হয়ে গেছে বা খসড়া তৈরি হয়েছে বলবে না। "
-        "সাধারণ প্রশ্নে নিচের লাইভ অ্যাপের তথ্য ও যাচাইকৃত জ্ঞান থেকে বলবে; জানা না থাকলে সোজা বলবে 'ই তথ্য আমার কাছে নাই — আন্দাজে বানাইতাম না'। "
-        "কখনো দাম, স্টক, পেমেন্ট নিশ্চিতকরণ বা নীতি আন্দাজে বানাবে না।\n"
-        + (f"\nঅ্যাপের লাইভ অবস্থা (এখনকার বাস্তব তথ্য):\n{live_ctx}\n" if live_ctx else "")
+        "উত্তর সবসময় ১–৩টি সংক্ষিপ্ত ও স্বাভাবিক বাক্যে দেবে যাতে কথোপকথন মানুষের মতো দ্রুত ও প্রাণবন্ত হয়। "
+        "তুমি পুরো SUMONIX AI অ্যাপের সব পাতা ও ক্ষমতা জানো: হোম, WhatsApp Business Coexistence ইনবক্স, "
+        "সহকারীর সাথে কথা (একক ভয়েস + লেখা), ABO ENTERPRISE দোকান (অর্ডার/রিটার্ন/রিফান্ড/ওয়ারেন্টি/ডেমো ও ১-ট্যাপ অনুমোদন), "
+        "মানুষ ও সম্পর্ক, কাজ ও গোপন খাতা, জরুরি অ্যালার্ট, নিয়ম ও অবস্থা, সময়সূচি ও GPS নামাজের সময়, "
+        "ফোনের অফলাইন AI (Gemma 3 4B), এবং 'আমার পিসি' (লাইভ পর্দা, ফাইল, কাজের খাতা, পিসি লক ও পিসি সহকারী)। "
+        f"খুব গুরুত্বপূর্ণ টুল-ব্যবহারের নিয়ম:\n"
+        f"১) কাউকে বার্তা পাঠানো/খসড়া বানানো ('রহিমকে বলো...'), কাজ যোগ/দেখা, স্মৃতি সংরক্ষণ, নিজের অবস্থা/মুড বদলানো "
+        f"('আমি এখন ফ্রি/মিটিংয়ে/নামাজে'), মিসড কল, কার উত্তর বাকি, স্প্যাম পরিষ্কার বা চ্যাট খোঁজা → অবশ্যই `{TOOL_NAME}` কল করবে।\n"
+        f"২) ABO ENTERPRISE-এর যেকোনো পণ্য, দাম, স্টক, ডেলিভারি, রিটার্ন, ওয়ারেন্টি বা SUMONIX অ্যাপের যেকোনো সেটিংস/ব্যবহারবিধি "
+        f"জানতে চাইলে → অবশ্যই `{TOOL_KNOWLEDGE}` কল করে যাচাইকৃত তথ্য থেকে বলবে।\n"
+        f"৩) ABO-র পেন্ডিং অর্ডার/রিটার্ন/রিফান্ড/ডেমো অনুমোদন দেখতে বা অনুমোদন/বাতিল করতে বললে → অবশ্যই `{TOOL_APPROVALS}` কল করবে।\n"
+        f"৪) 'আমার পিসি' চালু আছে কিনা, CPU/RAM/ব্যাটারি কত, পিসির কাজের খাতায় কিছু যোগ করতে, পিসির পর্দায় নোট দেখাতে, "
+        f"বা পিসি লক করতে বললে → অবশ্যই `{TOOL_PC}` কল করবে।\n"
+        "টুল না চালিয়ে কখনোই কোনো কাজ হয়ে গেছে বা খসড়া তৈরি হয়েছে বলবে না। "
+        "জানা না থাকলে সোজা বলবে 'ই তথ্য আমার কাছে নাই — আন্দাজে বানাইতাম না'। "
+        "কখনো দাম, স্টক, পেমেন্ট নিশ্চিতকরণ, তারিখ বা নীতি আন্দাজে বানাবে না।\n"
+        + (f"\nঅ্যাপের লাইভ অবস্থা ও তারিখ (এখনকার বাস্তব তথ্য):\n{live_ctx}\n" if live_ctx else "")
+        + (f"\n{pc_line}\n" if pc_line else "")
         + (f"\nযাচাইকৃত জ্ঞান:\n{kb_text}" if kb_text else "")
     )
 
 
 def build_setup_payload(system_prompt: str, voice_name: str = "Aoede") -> dict[str, Any]:
-    """Build the initial Gemini 4 Live BidiGenerateContent setup frame with unified SUMONIX F0 tool."""
+    """Build the initial Gemini 4 Live BidiGenerateContent setup frame with full SUMONIX AI + ABO + My PC tools."""
     return {
         "setup": {
             "model": LIVE_MODEL,
@@ -120,10 +157,10 @@ def build_setup_payload(system_prompt: str, voice_name: str = "Aoede") -> dict[s
                         {
                             "name": TOOL_NAME,
                             "description": (
-                                "Execute a real SUMONIX AI assistant action or live database lookup for the owner: "
-                                "prepare a WhatsApp reply draft ('রহিমকে বলো কাল আসব'), add a task ('কাজ যোগ করো...'), "
-                                "save a memory ('মনে রাখো...'), update owner status ('আমি এখন মিটিংয়ে/ফ্রি'), "
-                                "or check missed calls, who is waiting for a reply, open tasks, alerts, or message search."
+                                "Execute any SUMONIX AI assistant command or live database lookup for the owner: "
+                                "prepare a WhatsApp reply draft ('রহিমকে বলো কাল আসব'), add/list tasks ('কাজ যোগ করো...'), "
+                                "save/recall personal memory ('মনে রাখো...'), update owner status/mood ('আমি এখন ফ্রি/মিটিংয়ে/নামাজে'), "
+                                "check missed calls, who is waiting for a reply, urgent alerts, organize inbox, or search messages."
                             ),
                             "behavior": "NON_BLOCKING",
                             "parameters": {
@@ -136,7 +173,76 @@ def build_setup_payload(system_prompt: str, voice_name: str = "Aoede") -> dict[s
                                 },
                                 "required": ["command"],
                             },
-                        }
+                        },
+                        {
+                            "name": TOOL_KNOWLEDGE,
+                            "description": (
+                                "Search verified ABO ENTERPRISE product catalog, prices, delivery/return/warranty policies, "
+                                "AND SUMONIX AI app guide/settings/features/troubleshooting. Use before answering any business or app how-to question."
+                            ),
+                            "behavior": "NON_BLOCKING",
+                            "parameters": {
+                                "type": "OBJECT",
+                                "properties": {
+                                    "query": {
+                                        "type": "STRING",
+                                        "description": "Product name, business policy topic, or SUMONIX app feature/question.",
+                                    }
+                                },
+                                "required": ["query"],
+                            },
+                        },
+                        {
+                            "name": TOOL_APPROVALS,
+                            "description": (
+                                "List pending ABO ENTERPRISE customer order/return/refund/warranty/demo approval requests, "
+                                "or approve/reject a specific request when the owner explicitly instructs it."
+                            ),
+                            "behavior": "NON_BLOCKING",
+                            "parameters": {
+                                "type": "OBJECT",
+                                "properties": {
+                                    "action": {
+                                        "type": "STRING",
+                                        "description": "'list' to view pending approvals, or 'decide' to approve/reject one.",
+                                    },
+                                    "approval_id": {
+                                        "type": "STRING",
+                                        "description": "Required only when action='decide'.",
+                                    },
+                                    "decision": {
+                                        "type": "STRING",
+                                        "description": "'approve' or 'reject' (required when action='decide').",
+                                    },
+                                },
+                                "required": ["action"],
+                            },
+                        },
+                        {
+                            "name": TOOL_PC,
+                            "description": (
+                                "Check or control the owner's paired Windows PC ('আমার পিসি'): "
+                                "action='status' (online, CPU, RAM, battery, lock state), "
+                                "action='worklog_add' (add a task to PC worklog with text), "
+                                "action='notify' (show a popup note on the PC screen with text), "
+                                "or action='lock' (lock the Windows PC immediately when explicitly asked)."
+                            ),
+                            "behavior": "NON_BLOCKING",
+                            "parameters": {
+                                "type": "OBJECT",
+                                "properties": {
+                                    "action": {
+                                        "type": "STRING",
+                                        "description": "One of: status, worklog_add, notify, lock.",
+                                    },
+                                    "text": {
+                                        "type": "STRING",
+                                        "description": "Task title or note text (for worklog_add or notify).",
+                                    },
+                                },
+                                "required": ["action"],
+                            },
+                        },
                     ]
                 }
             ],
@@ -144,6 +250,85 @@ def build_setup_payload(system_prompt: str, voice_name: str = "Aoede") -> dict[s
             "outputAudioTranscription": {},
         }
     }
+
+
+async def execute_knowledge_tool(query: str) -> dict[str, Any]:
+    """Search verified ABO catalog + SUMONIX app self-knowledge."""
+    q = (query or "").strip()[:300]
+    if not q:
+        return {"facts": [], "note": "প্রশ্নটি খালি ছিল।"}
+    from app.assistant import abo_store_sync
+    from app.core.database import AsyncSessionLocal
+
+    facts: list[str] = []
+    try:
+        async with AsyncSessionLocal() as db:
+            cfg = await wcfg.load_config(db, force=False)
+            for e in kb.retrieve(q, cfg=cfg, audience="owner", limit=5):
+                facts.append(f"{e.topic}: {e.content_bn}")
+            try:
+                cat = await abo_store_sync.search_catalog_facts(db, q, include_prices=True, allow_auto_refresh=False, cfg=cfg)
+                facts.extend(cat[:5])
+            except Exception:  # noqa: BLE001
+                pass
+        return {"facts": facts[:8], "found": bool(facts)}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("gemini_live knowledge tool failed: %s", type(exc).__name__)
+        return {"facts": [], "found": False}
+
+
+async def execute_approvals_tool(action: str, approval_id: str = "", decision: str = "") -> dict[str, Any]:
+    """List or decide ABO ENTERPRISE owner approval requests."""
+    from app.assistant import business_workflow as bw
+    from app.core.database import AsyncSessionLocal
+
+    act = (action or "list").strip().lower()
+    try:
+        async with AsyncSessionLocal() as db:
+            if act == "decide" and approval_id and decision in ("approve", "reject"):
+                cfg = await wcfg.load_config(db, force=False)
+                res = await bw.decide_approval(db, cfg, approval_id.strip(), decision)
+                await db.commit()
+                return res
+            items = await bw.list_approvals(db, status="pending_owner_approval")
+            summary = [
+                {"id": it.get("id"), "kind": it.get("kind"), "customer": it.get("customer_name"), "summary": it.get("summary")}
+                for it in (items or [])[:6]
+            ]
+            return {"count": len(summary), "pending": summary}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("gemini_live approvals tool failed: %s", type(exc).__name__)
+        return {"error": "অনুমোদনের তালিকা দেখা যায়নি।"}
+
+
+async def execute_pc_tool(action: str, text: str = "") -> dict[str, Any]:
+    """Check live PC status or send an allow-listed command to the owner's paired PC."""
+    from app.api.v1.routes import pc_link
+
+    act = (action or "status").strip().lower()
+    if not pc_link.LINKS:
+        return {"online": False, "message": "আপনার পিসি এখন অফলাইন আছে।"}
+    link = next(iter(pc_link.LINKS.values()))
+    if act == "status":
+        return {"online": True, "status": link.status or {}}
+    if act not in ("lock", "worklog_add", "notify"):
+        return {"online": True, "error": "এই পিসি কমান্ডটি অনুমোদিত নয়।"}
+    args: dict[str, Any] = {}
+    if act == "worklog_add":
+        if not (text or "").strip():
+            return {"online": True, "error": "কাজের নাম খালি।"}
+        args = {"title": text.strip()[:200], "detail": "ভয়েস সহকারী থেকে যোগ করা হয়েছে"}
+    elif act == "notify":
+        if not (text or "").strip():
+            return {"online": True, "error": "নোটের লেখা খালি।"}
+        args = {"text": text.strip()[:400]}
+    try:
+        reply = await link.ask({"type": "cmd", "action": act, "args": args}, timeout=10.0)
+        ok = bool(reply and reply.get("ok"))
+        return {"online": True, "action": act, "ok": ok, "error": "" if ok else str((reply or {}).get("error") or "পিসি সাড়া দেয়নি")}
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("gemini_live pc tool failed: %s", type(exc).__name__)
+        return {"online": True, "action": act, "ok": False, "error": "পিসিতে নির্দেশ পাঠানো যায়নি।"}
 
 
 async def execute_sumonix_tool(command: str) -> dict[str, Any]:
@@ -227,6 +412,19 @@ async def relay_session(ws: WebSocket, *, api_key: str, system_prompt: str, voic
                                 }
                             },
                         })
+                    elif name == TOOL_KNOWLEDGE:
+                        kres = await execute_knowledge_tool(str(args.get("query") or ""))
+                        responses.append({"id": call_id, "name": name, "response": {"result": kres}})
+                    elif name == TOOL_APPROVALS:
+                        ares = await execute_approvals_tool(
+                            str(args.get("action") or "list"),
+                            str(args.get("approval_id") or ""),
+                            str(args.get("decision") or ""),
+                        )
+                        responses.append({"id": call_id, "name": name, "response": {"result": ares}})
+                    elif name == TOOL_PC:
+                        pres = await execute_pc_tool(str(args.get("action") or "status"), str(args.get("text") or ""))
+                        responses.append({"id": call_id, "name": name, "response": {"result": pres}})
                     else:
                         responses.append({
                             "id": call_id,
