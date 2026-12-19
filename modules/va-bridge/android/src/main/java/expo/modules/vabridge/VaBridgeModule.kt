@@ -561,7 +561,7 @@ class VaBridgeModule : Module() {
       val hasTraversal = cleanPath.split('/').any { it == ".." || it == "." }
       val allowedPath = cleanPath.startsWith("/admin/wa/") || cleanPath.startsWith("/admin/inbox/") ||
         cleanPath == "/admin/ai-hub" || cleanPath.startsWith("/admin/ai-hub/") || cleanPath == "/device/logout" ||
-        cleanPath == "/device/pair-code"
+        cleanPath == "/device/pair-code" || cleanPath.startsWith("/admin/pc/")  // Phase 3a: "আমার পিসি"
       if (m !in setOf("GET", "POST", "PUT", "PATCH", "DELETE") || !allowedPath || hasTraversal) {
         promise.resolve(mapOf("status" to 0, "body" to "path not allowed"))
         return@AsyncFunction

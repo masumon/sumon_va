@@ -154,6 +154,7 @@ export function Drawer() {
         { pageId: 'home', href: '/', icon: 'home', labelBn: NOCTURNE_PAGES.home.bn, labelEn: NOCTURNE_PAGES.home.en, badge: pendingAppr || undefined, badgeTone: 'gold' },
         { pageId: 'inbox', href: '/inbox', icon: 'whatsapp', labelBn: NOCTURNE_PAGES.inbox.bn, labelEn: NOCTURNE_PAGES.inbox.en, badge: unreadWa || undefined, badgeTone: 'emerald' },
         { pageId: 'ai', href: '/f0', icon: 'mic', labelBn: NOCTURNE_PAGES.ai.bn, labelEn: NOCTURNE_PAGES.ai.en },
+        { href: '/pc', icon: 'cpu', labelBn: 'আমার পিসি', labelEn: 'My PC' },
         { pageId: 'contacts', href: '/profile', icon: 'users', labelBn: NOCTURNE_PAGES.contacts.bn, labelEn: NOCTURNE_PAGES.contacts.en },
         { pageId: 'tasks', href: '/tasks', icon: 'check', labelBn: NOCTURNE_PAGES.tasks.bn, labelEn: NOCTURNE_PAGES.tasks.en, badge: pendingTasks || undefined, badgeTone: 'emerald' },
       ],
