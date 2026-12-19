@@ -1,4 +1,4 @@
-<#
+﻿<#
   Builds the app and (optionally) installs it. Made to REUSE work instead of repeating it:
     * keeps the Gradle daemon alive between runs (no JVM warm-up each time) and uses the Gradle build cache,
     * never cleans: C++ objects (.cxx), Kotlin/Java classes and the Metro JS cache are reused, so a code-only change rebuilds in minutes,
@@ -31,6 +31,17 @@ $sdk = Join-Path $env:LOCALAPPDATA 'Android\Sdk'
 $adb = Join-Path $sdk 'platform-tools\adb.exe'
 $emulator = Join-Path $sdk 'emulator\emulator.exe'
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
+$logDir = Join-Path $dist 'logs'
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+$buildLog = Join-Path $logDir ('build-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
+Get-ChildItem $logDir -Filter 'build-*.log' | Sort-Object LastWriteTime -Descending | Select-Object -Skip 10 | Remove-Item -Force
+# Only ONE build at a time: two builds share the same folders and memory and break each other.
+$lockFile = Join-Path $dist '.build.lock'
+if (Test-Path $lockFile) {
+  $other = (Get-Content $lockFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+  if ($other -and (Get-Process -Id ([int]$other) -ErrorAction SilentlyContinue)) { throw "আরেকটা বিল্ড এখন চলছে (process $other)। সেটা শেষ হলে আবার চালান।" }
+}
+Set-Content -Path $lockFile -Value $PID
 
 function Get-FreeCommitGB {
   $m = Get-CimInstance Win32_PerfFormattedData_PerfOS_Memory
@@ -51,7 +62,7 @@ Write-Host "Free RAM: $(Get-FreeRamGB) GB   Free commit memory: $(Get-FreeCommit
 $phoneNow = Get-Device $false
 Write-Host ("Phone: " + $(if ($phoneNow) { "connected ($phoneNow)" } else { 'NOT connected (APK will stay in dist\)' }))
 if ($CheckOnly) { Write-Host 'Biggest memory users:'; Show-TopMemory; Write-Host 'CheckOnly: nothing built.'; return }
-$needsMemory = ((Get-FreeCommitGB) -lt 4) -or ((Get-FreeRamGB) -lt 1.5)
+$needsMemory = ((Get-FreeCommitGB) -lt 6) -or ((Get-FreeRamGB) -lt 3)
 if ($FreeMemory -or $needsMemory) {
   if ($needsMemory -and -not $FreeMemory) { Write-Host 'Memory is critically low: freeing the emulator and idle Gradle daemons first.'; $FreeMemory = [switch]::Present }
   if ($Target -eq 'phone' -and (Get-Device $true)) { Write-Host 'Stopping the emulator to free memory...'; & $adb -s (Get-Device $true) emu kill | Out-Null; Start-Sleep 5 }
@@ -72,10 +83,25 @@ foreach ($abi in $abis) {
   # Keep the Gradle daemon warm and reuse JS/native/build caches whenever inputs did not change.
   $tasks = @(':app:createBundleReleaseJsAndAssets')
   if ($FreshJs -or $Qa) { $tasks += '--rerun' }
-  $tasks += @('assembleRelease', "-PreactNativeArchitectures=$abi", '--build-cache', '--max-workers=4', '--console=plain')
+  # Low commit memory (VS Code, Chrome, MCP servers…): a smaller Gradle + 2 workers, so the build cannot run out and crash.
+  $lean = (Get-FreeCommitGB) -lt 8
+  $workers = if ($lean) { 2 } else { 4 }
+  $tasks += @('assembleRelease', "-PreactNativeArchitectures=$abi", '--build-cache', "--max-workers=$workers", '--console=plain')
+  if ($lean) {
+    Write-Host "Memory is tight ($(Get-FreeCommitGB) GB free commit): lean build (2 workers, 1.8 GB Gradle heap)."
+    $tasks += '-Dorg.gradle.jvmargs=-Xmx1800m -XX:MaxMetaspaceSize=640m -XX:+HeapDumpOnOutOfMemoryError'
+  }
   if (-not $FullLint) { $tasks += @('-x', 'lintVitalAnalyzeRelease', '-x', 'lintVitalReportRelease', '-x', 'lintVitalRelease') }
-  & .\gradlew.bat @tasks
+  $prevEap = $ErrorActionPreference; $ErrorActionPreference = 'Continue'  # gradle writes warnings to stderr
+  & .\gradlew.bat @tasks 2>&1 | ForEach-Object { "$_" } | Tee-Object -FilePath $buildLog -Append | Out-Host
   $code = $LASTEXITCODE
+  $ErrorActionPreference = $prevEap
+  if ($code -ne 0) {
+    Write-Host ''
+    Write-Host "=== বিল্ড কেন থামল (পুরো লগ: $buildLog) ==="
+    Select-String -Path $buildLog -Pattern 'What went wrong|error:|Error:|0x5AA|OutOfMemory' -Context 0, 8 | Select-Object -First 4 | ForEach-Object { $_.ToString() } | Out-Host
+    Remove-Item $lockFile -Force -ErrorAction SilentlyContinue
+  }
   Pop-Location
   if ($code -ne 0) { throw "Build failed for $abi (exit $code). Read the last lines above; if you see 0x5AA, free memory and rerun." }
   $short = if ($abi -eq 'arm64-v8a') { 'arm64' } else { 'x86_64' }
@@ -112,3 +138,4 @@ $min = [math]::Round($clock.Elapsed.TotalMinutes, 1)
 Write-Host ''
 Write-Host "=== শেষ (সময় লেগেছে $min মিনিট) ==="
 Write-Host ("APK: dist\ ফোল্ডারে আছে।  " + $(if ($installed) { 'ফোনে/emulator এ ইনস্টল হয়েছে।' } elseif ($NoInstall) { 'ইনস্টল করা হয়নি (-NoInstall)।' } else { 'ইনস্টল হয়নি।' }))
+Remove-Item $lockFile -Force -ErrorAction SilentlyContinue
