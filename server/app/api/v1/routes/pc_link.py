@@ -190,13 +190,21 @@ async def _ack(db: AsyncSession, link: _Link, msg: dict[str, Any]) -> None:
     await db.commit()
 
 
-async def _notify_owner(db: AsyncSession, text: str) -> None:
-    """The PC speaks to the owner through the ONE SUMONIX Telegram bot (it never touches that bot itself)."""
-    from app.assistant.channels import telegram
+async def _notify_owner(db: AsyncSession, text: str, open_path: str | None = None) -> None:
+    """The PC speaks to the owner through the ONE SUMONIX Telegram bot (it never touches that bot itself).
+    With `open_path` (e.g. "pc-approvals" for a new approval card) the phone also gets a notification
+    through the existing alert queue; tapping it opens that page."""
+    from app.assistant.channels import telegram, wake
+    from app.assistant.channels.alerts import valid_open_path, with_open_marker
 
     await telegram.ensure_loaded(db)
     if telegram.configured() and telegram.owner_id():
         await telegram.send_text(telegram.owner_id(), ("💻 " + text.strip())[:3500])
+    page = valid_open_path(open_path)
+    if page:
+        db.add(InboxCommand(device_id=None, kind="alert", target="p2", body=with_open_marker(("💻 " + text.strip())[:380], page)))
+        await db.commit()
+        wake.notify()
 
 
 class PcCommandIn(BaseModel):
@@ -383,7 +391,7 @@ async def pc_link_ws(ws: WebSocket):
                 notes += 1
                 if notes <= 30:  # a runaway PC cannot flood the owner's Telegram
                     async with AsyncSessionLocal() as db:
-                        await _notify_owner(db, msg["text"])
+                        await _notify_owner(db, msg["text"], msg.get("open") if isinstance(msg.get("open"), str) else None)
     except (WebSocketDisconnect, RuntimeError, ValueError):
         pass
     except Exception:  # noqa: BLE001

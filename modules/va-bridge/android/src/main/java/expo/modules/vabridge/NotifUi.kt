@@ -287,7 +287,7 @@ object NotifUi {
     "inbox", "alerts", "tasks", "digest", "health", "ai", "call-log",
     "followup", "pending", "tracking", "settings", "setup", "report",
     "login", "channels", "communication", "coex", "memory", "routine",
-    "rules", "more", "profile", "about", "master-plan",
+    "rules", "more", "profile", "about", "master-plan", "pc", "pc-approvals",
   )
   private val OPEN_INBOX_VIEWS = setOf(
     "waiting", "urgent", "held", "drafts", "vip", "family", "business",

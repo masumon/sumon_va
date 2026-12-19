@@ -12,7 +12,7 @@ export const OPEN_PAGES = new Set([
   'inbox', 'alerts', 'tasks', 'digest', 'health', 'ai', 'call-log',
   'followup', 'pending', 'tracking', 'settings', 'setup', 'report',
   'login', 'channels', 'communication', 'coex', 'memory', 'routine',
-  'rules', 'more', 'profile', 'about', 'master-plan',
+  'rules', 'more', 'profile', 'about', 'master-plan', 'pc', 'pc-approvals',
 ]);
 
 export const OPEN_INBOX_VIEWS = new Set([

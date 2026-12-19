@@ -142,3 +142,21 @@ async def test_telegram_pc_commands_offline(Session):
         assert "চালু হলেই" in await pl.telegram_command(s, "/pc_lock")
         st = (await pl.pc_status(db=s)).data
         assert st[0]["pending"] == 1
+
+
+@pytest.mark.asyncio
+async def test_pc_approval_notice_reaches_the_phone_and_opens_approvals(Session, monkeypatch):
+    from app.assistant.channels import telegram, wake
+
+    async def _noop(*a, **k):
+        return None
+    monkeypatch.setattr(telegram, "ensure_loaded", _noop)
+    monkeypatch.setattr(telegram, "configured", lambda: False)
+    monkeypatch.setattr(wake, "notify", lambda: None)
+    async with Session() as s:
+        await pl._notify_owner(s, "🟡 অনুমতি দরকার (#3)", "pc-approvals")
+        await pl._notify_owner(s, "সাধারণ বার্তা")              # no page → Telegram only, no phone alert
+        await pl._notify_owner(s, "অজানা পাতা", "../../etc")  # unknown page → never queued
+    async with Session() as s:
+        rows = (await s.execute(__import__("sqlalchemy").select(InboxCommand))).scalars().all()
+    assert len(rows) == 1 and rows[0].kind == "alert" and "pc-approvals" in rows[0].body and "অনুমতি" in rows[0].body
