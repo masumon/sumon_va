@@ -107,7 +107,7 @@ export function LockGate({ children }: PropsWithChildren) {
         // phone's own screen-lock credential as a fallback inside the biometric prompt,
         // which unlocks this app with a code that has nothing to do with the PIN the user
         // set for it — anyone who knows the phone's lock defeats App Lock entirely.
-        const res = await LocalAuthentication.authenticateAsync({ promptMessage: bn ? 'আনলক করুন' : 'Unlock the app', disableDeviceFallback: true });
+        const res = await LocalAuthentication.authenticateAsync({ promptMessage: bn ? 'SUMONIX AI খুলতে আঙুল দিন' : 'Unlock SUMONIX AI', disableDeviceFallback: true });
         if (!cancelled && res.success) setUnlocked(true);
       } catch { /* fall back to PIN */ }
     })();

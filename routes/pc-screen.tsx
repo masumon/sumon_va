@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Image, PanResponder, Pressable, StatusBar, TextInput, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { AppState, Image, PanResponder, Pressable, StatusBar, TextInput, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { Stack, router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -8,6 +8,7 @@ import { AppIcon } from '../src/ui/AppIcon';
 import { useAppPreferences } from '../src/app/AppPreferences';
 import { Page } from '../src/va/Page';
 import { Pill, useKitColors } from '../src/va/ui/Kit';
+import { setImmersive } from '../src/va/immersive';
 import { desktopSocketUrl, forgetPanelSession, pcApi, pcPanel, toBase64 } from '../src/va/pc';
 
 type Quality = 'low' | 'medium' | 'high';
@@ -54,6 +55,18 @@ export default function PcLiveScreen() {
   const [note, setNote] = useState('');
   const { width: W, height: H } = useWindowDimensions();
   const monitorRef = useRef({ asked: 0, at: 0 });
+  useEffect(() => { setImmersive(full); return () => setImmersive(false); }, [full]);
+  // Leaving the app (home button, another app, screen off) ends the live screen at once: the PC picture stops,
+  // nothing streams in the background, and the app opens again on the home screen behind its own lock.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'background') return;
+      ws.current?.close(); ws.current = null;
+      setImmersive(false);
+      router.replace('/');
+    });
+    return () => sub.remove();
+  }, []);
 
   const ws = useRef<WebSocket | null>(null);
   const box = useRef({ x: 0, y: 0, w: 1, h: 1 });

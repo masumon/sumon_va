@@ -22,6 +22,7 @@ import { getWindowSizeClass, layout } from '../src/theme';
 import { getStatus, hasSharedMedia, setSecure } from '../modules/va-bridge';
 import { Splash } from '../src/va/Splash';
 import { AppHeader } from '../src/va/AppHeader';
+import { useImmersive } from '../src/va/immersive';
 import { Drawer } from '../src/va/Drawer';
 import { HealthBanner } from '../src/va/HealthBanner';
 import { AutoSync } from '../src/va/AutoSync';
@@ -54,7 +55,8 @@ function AppNavigator() {
   // the shell header renders the page's own title on inner screens (see AppHeader/Page).
   // The bottom bar shows only on the main screens (primaryNavItems, incl. /f0); chat,
   // sign-in, pairing and focused detail screens never show it.
-  const showHeader = signedIn && pathname !== '/contact';
+  const immersive = useImmersive();  // full-screen screens (PC live screen) hide the shell header
+  const showHeader = signedIn && pathname !== '/contact' && !immersive;
   const expandedNav = windowClass === 'expanded';
 
   // Private by default: the recent-apps thumbnail and screenshots show nothing of the owner's chats.
