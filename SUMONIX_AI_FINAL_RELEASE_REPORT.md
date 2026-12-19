@@ -360,3 +360,26 @@ Verified directly in source code + connected Vivo V2317 (Android 15, v2.0.1) + l
 8. **Relationship Mismatch (`wa_ai.py:258-263`):** `suggest_reply()` skips `brain.addressing_line()`, and its family check omits `আম্মা`, `আব্বা`, `ভাবি`, `চাচা`, `মামা`, `খালা`, `শ্বশুর`, `শাশুড়ি`, `বন্ধু`, `হুজুর`, `কর্মচারী`. **Fix:** Use `brain.addressing_line()` + full relationship map in BOTH `suggest_reply()` and `smart_auto_reply()`.
 9. **Background GPS Stale Timeout (`Receivers.kt:949-951`, `timectx.py:92`):** Both native `Receivers.kt` and `timectx.detect_place` drop GPS after 30 min, causing saved-place & prayer GPS to vanish while stationary indoors. **Fix:** Separate short-TTL presence position from 24h last-known location for prayer calculation, and refresh coarse/network fix when screen wakes.
 10. **Chat & Sidebar UI Polish (`routes/contact.tsx`, `src/va/Drawer.tsx`):** Chat must open directly at the latest message without manual scrolling; prevent Bangla bubble text clipping; render `kind === 'call'` missed calls as a clear readable call card (icon + time + Call Back button) instead of faint white text; fix Drawer light-mode hardcoded `#34D399`/`#FBBF24` accents.
+
+---
+
+## 21. SESSION COMPLETION & HANDOFF MEMORY (2026-12-20 03:25 +06:00)
+
+### Commits Pushed to `origin/main` (Latest: `7b8fa01`)
+- **`9a732fc`**: PC offline on-phone AI fallback (`routes/pc-assistant.tsx`) + Gemma 3 (4B) `minFastCores: 2` (removed false slow warning) + `catalog.test.ts` updated.
+- **`75f4393`**: 8 forensic audit fixes — Bangla default (`wa_brain.py`, `wa_ai.py`), today/yesterday/tomorrow date anchors & thread timestamps (`timectx.py`, `wa_ai.py`), live GPS solar prayer times (`prayer.py`, `presence.py`, `auto_mode.py`, `alerts.py`, `routes/master_plan.py`), 6h background GPS retention (`Receivers.kt`), manual `"free"` status override (`wa_brain.py`), visible `"কেন অটো যায়নি"` draft reason (`wa_flow.py`, `routes/contact.tsx`), clean task dedup, richer Sylheti Whisper prompt (`stt.py`), + `test_audit_fixes_20261220.py`.
+- **`f331980`**: Fixed `runtime.ts` `stopCompletion().catch()` timeout crash (returned `undefined` in `llama.rn`), restored fast 6-thread Gemma 3 (4B) speed (verified **7 seconds** warm on Vivo V2317 with `"আগামীকাল তারিখটি হলো ২১ ডিসেম্বর, ২০২৬।"` & `ZERO_CRASHES`), added offline date anchor (`ownerSystemWithDate` in `prompts.ts` + `routes/ondevice.tsx`), tuned DB pool to `5/5` (`database.py`), removed retired `llama-3.3-70b-versatile` from Groq (`ai_providers.py`).
+- **`a441892`** (+ `C:\SumonAssistant\mobile_bridge\server.py` restarted `200 OK`): Fixed "আমার পিসি" voice command failure on Android by sending `audio_b64` JSON instead of React Native `FormData`; `server.py` `/api/voice_command` now accepts both JSON (`audio_b64`) and multipart.
+- **`7b8fa01`**: Upgraded Gemini 4 Live (`server/app/assistant/gemini_live.py`) with 4 NON_BLOCKING full-app tools (`run_sumonix_command`, `search_app_and_abo_knowledge`, `manage_abo_approvals`, `control_or_check_my_pc`), Bangladesh date anchor, live PC status, and live ABO context.
+
+### Verified State
+- **Phone (`Vivo V2317`, `10EDAX04RL0002X`, Android 15):** Latest APK `v2.0.1` (`a441892`, built cached in 1.7m, installed `03:22:34`), 19/19 screens verified `ZERO_CRASHES`, `VaNotificationListener` + `PollService` running, Gemma 3 (4B) active (7s warm, exact Bangla & date). No new APK needed for `7b8fa01` (server-only).
+- **PC Assistant (`C:\SumonAssistant`):** `watchdog`, `server`, `tunnel`, `cloudflared`, `telegram_bot` running; `127.0.0.1:8765` = `200`, `mypc.aboenterprise.com` = `200`, `D:\.sumon\data\assistant.db` active; `45/45` pytest passed.
+- **Automated Tests:** SUMONIX Pytest `1,870+` passed · PC Pytest `45/45` · Jest `210/210` · TypeScript `0` · ESLint `0`.
+- **Remaining Owner-Only Checks:** (1) Deploy `7b8fa01` on Render (if not auto-deployed) and test Gemini 4 Live with real spoken Sylheti; (2) Test PC voice command live on phone; (3) When convenient, test PC restart + mobile lock-screen unlock before removing Chrome Remote Desktop.
+
+## 22. আপডেট ২০২৬-১২-২০ (রাত ৩:৫২)
+- Cloudinary: রেন্ডারে ৩টি CLOUDINARY_* মান বসানো, ডিপ্লয় সফল (কমিট 7b8fa01, জেমিনি ৪ লাইভ ৪-টুলসহ)। আসল আপলোড যাচাই হয়েছে: sumon_va/ ফোল্ডারে authenticated ছবি এসেছে (৬৪ থেকে ৬৫)।
+- সাইডবার ল্যাগ ফিক্স (কমিট f366e6f, src/va/Drawer.tsx): ট্যাপে আগে বন্ধ, পরে নেভিগেট (requestAnimationFrame); keyboardShouldPersistTaps=always; ছায়া elevation 20 থেকে 8। Jest 210/210, tsc ও eslint ০ এরর। ক্যাশ বিল্ড ফোনে ইনস্টল (v2.0.1, ভার্সন বদলায়নি)।
+- OTA: অ্যাপে expo-updates নেই। পুরোনো ডিজাইন নোটে 'No OTA updates' শর্ত আছে। সুমন ভাইয়ের সিদ্ধান্ত বাকি: (১) EAS Update (২) নিজের সার্ভারে OTA (৩) অ্যাপে নতুন APK নোটিফিকেশন।
+- বাকি: ফোনে সাইডবার হাতে যাচাই; OTA সিদ্ধান্ত।
