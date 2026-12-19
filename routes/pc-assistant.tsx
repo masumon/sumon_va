@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, View } from 'react-native';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import { useAppFeedback } from '../src/ui/AppFeedback';
@@ -9,9 +9,11 @@ import { useLiveDictation } from '../src/va/useLiveDictation';
 import { VoiceDictateBar } from '../src/va/VoiceDictateBar';
 import { speakBriefing } from '../modules/va-bridge';
 import { errorText, pcPanel } from '../src/va/pc';
+import { startPcmRecording, type PcmRecording } from '../src/va/pcmRecorder';
 import { ApprovalCard, OfflineBanner, useApprovals, useBn, usePcStatus } from '../src/va/pcKit';
 
 type Msg = { id: string; who: 'me' | 'pc' | 'err'; text: string };
+const MAX_VOICE_SEC = 60;
 
 const EXAMPLES = ['ডেস্কটপে কী কী ফাইল আছে?', 'Chrome খুলে আজকের খবর দেখাও', 'পিসির মেমরি কত ব্যবহার হচ্ছে?', 'Downloads ফোল্ডারের পুরোনো zip গুলো দেখাও'];
 
@@ -30,6 +32,9 @@ export default function PcAssistantScreen() {
   const list = useRef<FlatList<Msg>>(null);
   const approvals = useApprovals('pending', online);
   const dictation = useLiveDictation({ bn, text, setText, onNotice: (m) => showSnackbar(m, 'info') });
+  const recRef = useRef<PcmRecording | null>(null);
+  const [recSec, setRecSec] = useState<number | null>(null);  // null = not recording
+  const recording = recSec !== null;
 
   const send = useCallback(async (raw?: string) => {
     const q = (raw ?? text).trim();
@@ -49,6 +54,40 @@ export default function PcAssistantScreen() {
       setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50);
     }
   }, [text, busy, dictation, approvals, t]);
+
+  /** Real voice: the phone records (its own mic, as WAV), the PC's AI listens to it. */
+  const voiceStop = useCallback(async (sendIt: boolean) => {
+    const r = recRef.current;
+    recRef.current = null;
+    setRecSec(null);
+    const uri = r ? await r.stop(sendIt) : null;
+    if (!sendIt) return;
+    if (!uri) { showSnackbar(t('কিছু শোনা যায়নি, আবার বলুন', 'Nothing heard, try again'), 'warning'); return; }
+    setBusy(true);
+    setMsgs((m) => [...m, { id: `${Date.now()}q`, who: 'me', text: t('🎙 কণ্ঠে নির্দেশ', '🎙 Voice instruction') }]);
+    try {
+      const res = await pcPanel.askVoice({ uri, mime: 'audio/wav' });
+      setMsgs((m) => [...m, { id: `${Date.now()}a`, who: 'pc', text: res.reply || t('(কোনো উত্তর আসেনি)', '(no answer)') }]);
+      approvals.reload();
+    } catch (e) {
+      setMsgs((m) => [...m, { id: `${Date.now()}e`, who: 'err', text: errorText(e) }]);
+    } finally {
+      setBusy(false);
+      setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50);
+    }
+  }, [approvals, showSnackbar, t]);
+  const voiceStart = async () => {
+    if (busy || recRef.current) return;
+    if (dictation.listening) dictation.stop();
+    const r = await startPcmRecording((sec) => setRecSec(sec));
+    if (!r) { showSnackbar(t('মাইক চালু করা গেল না। মাইকের অনুমতি দিন।', 'Could not start the microphone'), 'warning'); return; }
+    recRef.current = r;
+    setRecSec(0);
+  };
+  // never longer than a minute
+  useEffect(() => { if (recSec !== null && recSec >= MAX_VOICE_SEC) void voiceStop(true); }, [recSec, voiceStop]);
+  // leaving the page stops the microphone
+  useEffect(() => () => { void recRef.current?.stop(false); recRef.current = null; }, []);
 
   const listen = (s: string) => { void speakBriefing(s).then((ok) => { if (!ok) showSnackbar(t('ফোনে পড়ে শোনানো গেল না', 'Could not read it aloud'), 'warning'); }); };
 
@@ -104,6 +143,15 @@ export default function PcAssistantScreen() {
             </View>
           }
         />
+        {recording ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(248,113,113,0.5)', backgroundColor: pal.glassDeep }} accessibilityLiveRegion="polite">
+            <Text style={{ flex: 1, color: pal.textPrimary }}>
+              🔴 {t('বলুন… ', 'Speak… ')}{Math.floor(recSec ?? 0)}s / {MAX_VOICE_SEC}s
+            </Text>
+            <Pill tone="neutral" icon="close" label={t('বাতিল', 'Cancel')} onPress={() => void voiceStop(false)} />
+            <Pill tone="primary" icon="send" label={t('পাঠান', 'Send')} onPress={() => void voiceStop(true)} />
+          </View>
+        ) : null}
         {dictation.listening ? (
           <VoiceDictateBar bn={bn} level={dictation.level} elapsedSec={dictation.elapsedSec} onStop={dictation.stop} onCancel={dictation.cancel} />
         ) : null}
@@ -118,9 +166,12 @@ export default function PcAssistantScreen() {
             accessibilityLabel={t('সহকারীর জন্য নির্দেশ', 'Instruction for the assistant')}
             style={{ flex: 1, minHeight: 44, maxHeight: 120, paddingHorizontal: 10, paddingVertical: 10, color: pal.textPrimary, fontSize: 14, fontFamily: fonts.medium }}
           />
-          <Pill tone="neutral" icon={dictation.listening ? 'close' : 'microphone'} label=""
-            accessibilityLabel={dictation.listening ? t('শোনা বন্ধ করুন', 'Stop listening') : t('মুখে বলুন', 'Speak')}
-            disabled={busy} onPress={() => (dictation.listening ? dictation.stop() : dictation.start())} />
+          <Pill tone="neutral" icon={dictation.listening ? 'close' : 'microphone-outline'} label=""
+            accessibilityLabel={dictation.listening ? t('শোনা বন্ধ করুন', 'Stop listening') : t('বলুন, লেখা হয়ে যাবে', 'Dictate as text')}
+            disabled={busy || recording} onPress={() => (dictation.listening ? dictation.stop() : dictation.start())} />
+          <Pill tone="neutral" icon="account-voice" label=""
+            accessibilityLabel={t('কণ্ঠে নির্দেশ পাঠান', 'Send a voice instruction')}
+            disabled={!online || busy || recording} onPress={() => void voiceStart()} />
           <Pill tone="primary" icon="send" label="" accessibilityLabel={t('পাঠান', 'Send')} loading={busy} disabled={!online || !text.trim() || busy} onPress={() => void send()} />
         </View>
       </View>
