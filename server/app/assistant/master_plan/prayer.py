@@ -69,13 +69,33 @@ def _asr_time(lat: float, decl: float, noon: float, factor: int) -> float:
     return noon + math.degrees(math.acos(max(-1.0, min(1.0, cos_h)))) / 15.0
 
 
-def prayer_times(day: date_cls, city: str = "dhaka") -> dict[str, time]:
-    """The five prayers (+ sunrise) for a date, local clock times."""
-    lat, lng, _tz = CITIES.get(city, CITIES["dhaka"])
+def coords_from_cfg(cfg: dict[str, Any] | None) -> tuple[float | None, float | None]:
+    """Extract live GPS (lat, lng) attached by presence.apply() when valid, else (None, None)."""
+    if not isinstance(cfg, dict):
+        return None, None
+    pres = cfg.get("_presence")
+    if isinstance(pres, dict):
+        gps = pres.get("gps")
+        if isinstance(gps, dict):
+            try:
+                lat, lng = float(gps["lat"]), float(gps["lng"])
+                if -90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0:
+                    return lat, lng
+            except (TypeError, ValueError, KeyError):
+                pass
+    return None, None
+
+
+def prayer_times(day: date_cls, city: str = "dhaka", *, lat: float | None = None, lng: float | None = None) -> dict[str, time]:
+    """The five prayers (+ sunrise) for a date, local clock times (uses live GPS lat/lng when provided)."""
+    if lat is not None and lng is not None and -90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0:
+        use_lat, use_lng = float(lat), float(lng)
+    else:
+        use_lat, use_lng, _tz = CITIES.get(city, CITIES["dhaka"])
     tz_hours = 6.0  # Asia/Dhaka is UTC+6 year-round
     jd = (datetime(day.year, day.month, day.day, 12) - datetime(2000, 1, 1, 12)).days + 2451545.0
     decl, eqt = _sun_position(jd)
-    noon = _fixhour(12 - eqt) + tz_hours - lng / 15.0
+    noon = _fixhour(12 - eqt) + tz_hours - use_lng / 15.0
 
     def at(hours: float | None) -> time:
         if hours is None:
@@ -86,15 +106,15 @@ def prayer_times(day: date_cls, city: str = "dhaka") -> dict[str, time]:
             hh, mm = (hh + 1) % 24, 0
         return time(hh % 24, mm)
 
-    fajr = _hour_angle_time(lat, decl, FAJR_ANGLE, -1)
-    sunrise = _hour_angle_time(lat, decl, 0.833, -1)
-    isha = _hour_angle_time(lat, decl, ISHA_ANGLE, +1)
-    maghrib = _hour_angle_time(lat, decl, 0.833, +1)
+    fajr = _hour_angle_time(use_lat, decl, FAJR_ANGLE, -1)
+    sunrise = _hour_angle_time(use_lat, decl, 0.833, -1)
+    isha = _hour_angle_time(use_lat, decl, ISHA_ANGLE, +1)
+    maghrib = _hour_angle_time(use_lat, decl, 0.833, +1)
     return {
         "fajr": at(None if fajr is None else noon + fajr),
         "sunrise": at(None if sunrise is None else noon + sunrise),
         "dhuhr": at(noon),
-        "asr": at(_asr_time(lat, decl, noon, ASR_FACTOR)),
+        "asr": at(_asr_time(use_lat, decl, noon, ASR_FACTOR)),
         "maghrib": at(None if maghrib is None else noon + maghrib),
         "isha": at(None if isha is None else noon + isha),
     }
@@ -104,7 +124,7 @@ def prayer_times(day: date_cls, city: str = "dhaka") -> dict[str, time]:
 PERIODS = ("fajr", "morning", "noon", "afternoon", "evening", "night", "late_night")
 
 
-def current_period(now: datetime, city: str = "dhaka") -> dict[str, Any]:
+def current_period(now: datetime, city: str = "dhaka", *, lat: float | None = None, lng: float | None = None) -> dict[str, Any]:
     """Which prayer/rhythm period `now` is in, and whether it is prayer time.
 
     `in_prayer` is true from a prayer's start until 30 minutes after —
@@ -112,7 +132,7 @@ def current_period(now: datetime, city: str = "dhaka") -> dict[str, Any]:
     """
     if now.tzinfo is not None:  # prayer times are local wall-clock: compare like with like
         now = now.replace(tzinfo=None)
-    times = prayer_times(now.date(), city)
+    times = prayer_times(now.date(), city, lat=lat, lng=lng)
     t = now.time()
     in_prayer = None
     for name in ("fajr", "dhuhr", "asr", "maghrib", "isha"):
@@ -134,4 +154,5 @@ def current_period(now: datetime, city: str = "dhaka") -> dict[str, Any]:
     else:
         period = "night"
     return {"period": period, "in_prayer": in_prayer,
+            "source": "gps" if (lat is not None and lng is not None) else city,
             "times": {k: v.strftime("%H:%M") for k, v in times.items()}}

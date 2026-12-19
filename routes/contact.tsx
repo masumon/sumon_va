@@ -1307,14 +1307,21 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
           </View>
         ) : null}
         {d.note ? (
-          <View>
+          <View style={{ gap: 4 }}>
+            {d.note.startsWith('কেন অটো যায়নি:') ? (
+              <View style={{ paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, backgroundColor: k.soft, borderWidth: 1, borderColor: k.pal.glassBorder }}>
+                <Text numberOfLines={whyOpen ? undefined : 2} style={{ fontSize: 12, lineHeight: 18, fontFamily: fonts.semibold, color: k.gold }}>
+                  {d.note.split(' · ')[0]}
+                </Text>
+              </View>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: whyOpen }}
               onPress={() => setDraftWhyOpen(whyOpen ? null : d.id)}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, alignSelf: 'flex-start', paddingRight: 8 }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36, alignSelf: 'flex-start', paddingRight: 8 }}
             >
-              <Text style={{ fontSize: 12.5, lineHeight: 18, fontFamily: fonts.bold, color: k.pal.textSecondary }}>{bn ? 'কেন এই উত্তর' : 'Why this reply'}</Text>
+              <Text style={{ fontSize: 12.5, lineHeight: 18, fontFamily: fonts.bold, color: k.pal.textSecondary }}>{bn ? 'বিস্তারিত কারণ' : 'Why this reply'}</Text>
               <AppIcon name={whyOpen ? 'chevron-up' : 'chevron-down'} size={16} color={k.pal.textSecondary} />
             </Pressable>
             {whyOpen ? <Text style={{ fontSize: 12.5, lineHeight: 19, fontFamily: fonts.medium, color: k.pal.textSecondary }}>{d.note}</Text> : null}

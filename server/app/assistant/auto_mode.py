@@ -55,9 +55,10 @@ def resolve_auto_mode(
         pol = MODE_POLICIES[manual_override]
         return {"mode": manual_override, "source": "manual", "bn": pol["bn"], "notice_bn": "", "policy": pol}
 
-    # 1. Prayer window (offline Karachi/Hanafi calculation)
-    city = str((c.get("master_plan") or {}).get("prayer_city") or "dhaka")
-    pinfo = prayer.current_period(now_dhaka, city)
+    # 1. Prayer window (offline Karachi/Hanafi calculation using live GPS when available)
+    city = str((c.get("master_plan") or {}).get("prayer_city") or "sylhet")
+    lat, lng = prayer.coords_from_cfg(c)
+    pinfo = prayer.current_period(now_dhaka, city, lat=lat, lng=lng)
     if pinfo.get("in_prayer"):
         pol = MODE_POLICIES["prayer"]
         return {"mode": "prayer", "source": "prayer_schedule", "bn": pol["bn"], "notice_bn": pol["notice_bn"], "policy": pol}

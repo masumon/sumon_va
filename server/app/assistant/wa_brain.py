@@ -33,10 +33,13 @@ _CARE_REASONS = ("urgent", "sick", "condolence")  # one caring acknowledgement p
 _SPLIT = re.compile(r"[\s,.!?;:।'\"()\-]+")
 _BANGLISH = {"ami", "apni", "apnar", "kemon", "bhai", "vai", "koren", "korben", "kobe", "lagbe", "ase", "achen", "achhen", "kaj",
              "dorkar", "valo", "bhalo", "kothay", "hobe", "hoyeche", "dite", "paben", "taka", "assalamu", "salam", "sumon",
-             # everyday Banglish and Sylheti ("koi", "bala ni", "kita") must get a Bangla answer, not an English one
+             # everyday Banglish, Sylheti, and single-word shop/chat terms must stay Bangla, never trigger English replies
              "koi", "kita", "kitha", "ni", "bala", "bhala", "kemne", "keno", "kno", "ki", "tumi", "tui", "amar", "tomar", "ache", "acho",
              "achi", "aschi", "asbo", "jabo", "thik", "accha", "acha", "akhon", "ekhon", "aj", "aaj", "kal", "koto", "kto", "dam", "bolen",
-             "bolo", "khobor", "khabar", "hoise", "hoyse", "korsi", "korcho", "koro", "pathan", "pathao", "apu", "bhaiya", "vaiya", "onek"}
+             "bolo", "khobor", "khabar", "hoise", "hoyse", "korsi", "korcho", "koro", "pathan", "pathao", "apu", "bhaiya", "vaiya", "onek",
+             "kila", "asoin", "oibo", "oise", "zaimu", "aimu", "dimu", "nimu", "tekha", "bakka", "hokol", "ita", "dokan", "mal",
+             "bkash", "nagad", "rocket", "inshallah", "mashallah", "alhamdulillah", "walaikum", "assalam", "ammu", "abbu", "bhabi",
+             "ok", "okay", "okk", "hi", "hello", "bro", "boss", "thanks", "thx", "tnx"}
 _SALAM_ACTUAL = ("আসসালামু", "সালাম", "assalam", "salam", "slm")
 _SALAM = (*_SALAM_ACTUAL, "hello", "hi", "hey", "হ্যালো", "হাই", "নমস্কার", "good morning", "good evening", "good afternoon", "শুভ")
 _RUDE = re.compile(r"শালা|হারামি|বাজে|ফালতু|চুদ|মাদারচোদ|গাধা|বেয়াদব|চোর|বাটপার|stupid|idiot|fuck|bastard|scammer|nonsense|shut up", re.I)
@@ -232,6 +235,18 @@ def current_status(cfg: dict[str, Any], now: datetime | None = None) -> dict[str
     until = _parse_dt(st.get("until"))
     sched = _schedule_now(cfg, table, now)  # (status key, when this block started) or None
     manual = bool(st.get("key")) and st["key"] != "free" and (until is None or until > now)
+    manual_free = (
+        st.get("key") == "free"
+        and st.get("source") == "manual"
+        and (
+            (until is not None and until > now)
+            or (
+                _parse_dt(st.get("set_at")) is not None
+                and (now - _parse_dt(st.get("set_at"))) <= timedelta(hours=6)
+                and (sched is None or _parse_dt(st.get("set_at")) >= sched[1])
+            )
+        )
+    )
     if manual and until is None and sched:
         # Owner 2026-12-16: "সময় অনুযায়ী অটো চেঞ্জ হবে" — a hand-picked status with no end time
         # lasts until the next scheduled change: a block that began after it was picked wins.
@@ -240,6 +255,8 @@ def current_status(cfg: dict[str, Any], now: datetime | None = None) -> dict[str
             manual = False
     if manual:
         key, source = st["key"], "manual"
+    elif manual_free:
+        key, source = "free", "manual"
     elif sched:
         key, source = sched[0], "schedule"
     if source == "default" and cfg.get("auto_presence", True):
@@ -265,8 +282,8 @@ HUMAN_VOICE = (
     "কেউ সরাসরি জিজ্ঞেস করলে কখনো মিথ্যা বলবে না — নিজেকে সুমন বা মানুষ বলে দাবি করবে না। "
     "কারো প্রয়োজন বা কাজের বিস্তারিত অস্পষ্ট থাকলে সঙ্গে সঙ্গে কথা শেষ না করে ২–৪টি সংক্ষিপ্ত, প্রাসঙ্গিক কথার মাধ্যমে আসল প্রয়োজনটি (কী কাজ/কোন অর্ডার/কবে/বিস্তারিত) জেনে নাও যাতে মালিকের জন্য পরিষ্কার টাস্ক তৈরি করা যায়। "
     "কোনো বইয়ের ভাষা বা দাপ্তরিক বুলি নয় ('আপনার উদ্বেগ বুঝতে পারছি', 'অনুগ্রহ করে নিশ্চিন্ত থাকুন', 'আমি আপনাকে জানাতে চাই' — এসব নয়)। "
-    "যে যেভাবে লেখে সেভাবেই উত্তর: বাংলায় বাংলা, ইংরেজিতে ইংরেজি, বাংলিশে বাংলিশ, আর সিলেটিতে লিখলে/বললে সিলেটি ঢঙে "
-    "(যেমন: 'অয় ভাই, আইরাম', 'কিতা খবর', 'ঠিক আছে, বাদে জানাইমু')। সম্বোধন (আপনি/তুমি/তুই) ও আদব ব্যক্তির সাথে মিলিয়ে। "
+    "সবার সাথে পরিষ্কার ও স্বাভাবিক বাংলা হরফে উত্তর দাও (বাংলিশে লিখলেও উত্তর বাংলায় হবে; শুধু কেউ পুরোপুরি ইংরেজি বাক্যে লিখলে তবেই ইংরেজি)। "
+    "সম্বোধন (আপনি/তুমি/তুই) ও আদব ব্যক্তির সম্পর্কের সাথে মিলিয়ে দাও। "
     "সিলেটি শব্দের মানে ঠিকভাবে বুঝে নাও (যেমন: কিতা=কী, কুনু=কোনো, আইতাম=আসব, যাইরাম=যাচ্ছি, বাদে=পরে, হকলে=সবাই, অখন=এখন, ফুয়া=ছেলে, ফুরি=মেয়ে)।"
 )
 
@@ -338,13 +355,22 @@ def has_any(text: str, words: list[str]) -> str | None:
     return None
 
 
+_EN_GRAMMAR = {"the", "is", "are", "am", "was", "were", "can", "could", "would", "will", "please", "need", "want",
+               "what", "where", "when", "how", "why", "you", "your", "my", "this", "that", "about", "with", "from",
+               "have", "has", "send", "help", "sorry", "thank", "good", "morning", "afternoon", "evening", "night",
+               "invoice", "price", "website", "order", "payment", "delivery", "call", "me", "us", "it", "of", "to", "for"}
+
+
 def detect_lang(text: str, fallback: str | None = None) -> str:
     if re.search(r"[ঀ-৿]", text or ""):
         return "bn"
     toks = tokens(text)
     if any(t in _BANGLISH for t in toks):
-        return "bn"  # Banglish ("apni kemon achen") is answered in Bangla script
-    if re.search(r"[a-z]{3,}", (text or "").lower()):
+        return "bn"  # Banglish / Sylheti ("apni kemon achen", "bhai price koto") is answered in Bangla script
+    latin_words = [t for t in toks if re.fullmatch(r"[a-z]{2,}", t)]
+    # Owner 2026-12-20: never flip to English on a single stray word ("price", "location", "photo");
+    # require a genuine multi-word English phrase (>= 2 Latin words with real English grammar words).
+    if len(latin_words) >= 2 and any(t in _EN_GRAMMAR for t in latin_words):
         return "en"
     return fallback or "bn"
 

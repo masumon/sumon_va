@@ -30,7 +30,11 @@ router = APIRouter(tags=["master-plan"])
 async def master_plan_status(_a: str = Depends(owner_or_device("wa.manage")),
                              db: AsyncSession = Depends(get_db)):
     cfg = await wcfg.load_config(db, scope="app")
-    from app.assistant import wa_brain as brain
+    from app.assistant import presence, wa_brain as brain
+    try:
+        cfg = await presence.apply(db, cfg)
+    except Exception:  # noqa: BLE001
+        pass
 
     now = brain.now_dhaka()
     call_secrets = await wcfg.get_call_secrets(db)
@@ -52,7 +56,12 @@ async def master_plan_status(_a: str = Depends(owner_or_device("wa.manage")),
         # Round 2: the Brilliant call line is a pure server-side SIP trunk (LiveKit SIP registers with
         # Intercloud directly) — app_independent: the Brilliant app may stay closed, the phone may be off.
         "call_line": live_call.call_line_status(cfg, call_secrets),
-        "prayer_today": prayer.current_period(now, str((cfg.get("master_plan") or {}).get("prayer_city") or "dhaka")),
+        "prayer_today": prayer.current_period(
+            now,
+            str((cfg.get("master_plan") or {}).get("prayer_city") or "sylhet"),
+            lat=prayer.coords_from_cfg(cfg)[0],
+            lng=prayer.coords_from_cfg(cfg)[1],
+        ),
         "identity": briefing.identity_line(cfg),
         "doc": "docs/MASTER_PLAN_IMPLEMENTATION.md",
     })

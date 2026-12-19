@@ -121,11 +121,32 @@ _PRAYER_WINDOWS = (
 )
 
 
-def _is_bd_prayer_time(local_dt: datetime) -> bool:
+def _gps_for_prayer(p: dict[str, Any], now: datetime) -> dict[str, Any] | None:
+    """Coarse GPS valid up to 24h for accurate local prayer times even while stationary indoors."""
+    pos = p.get("pos") or ((p.get("fixes") or [])[-1] if p.get("fixes") else None)
+    if not isinstance(pos, dict) or pos.get("lat") is None or pos.get("lng") is None:
+        return None
+    at = _t(pos.get("at"))
+    if at and (now - at) > timedelta(hours=24):
+        return None
+    try:
+        return {"lat": float(pos["lat"]), "lng": float(pos["lng"]), "at": pos.get("at")}
+    except (TypeError, ValueError):
+        return None
+
+
+def _is_bd_prayer_time(local_dt: datetime, cfg: dict[str, Any] | None = None, gps: dict[str, Any] | None = None) -> bool:
     minute = local_dt.hour * 60 + local_dt.minute
     if local_dt.weekday() == 4 and (12 * 60 + 45) <= minute <= (14 * 60):
         return True  # Friday Jumma
-    return any(a <= minute <= z for a, z in _PRAYER_WINDOWS)
+    try:
+        from app.assistant.master_plan import prayer
+        city = str(((cfg or {}).get("master_plan") or {}).get("prayer_city") or "sylhet")
+        lat = float(gps["lat"]) if gps and gps.get("lat") is not None else None
+        lng = float(gps["lng"]) if gps and gps.get("lng") is not None else None
+        return bool(prayer.current_period(local_dt, city=city, lat=lat, lng=lng).get("in_prayer"))
+    except Exception:  # noqa: BLE001
+        return any(a <= minute <= z for a, z in _PRAYER_WINDOWS)
 
 
 def hint(p: dict[str, Any], cfg: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
@@ -135,11 +156,12 @@ def hint(p: dict[str, Any], cfg: dict[str, Any], now: datetime | None = None) ->
     st = state(p, now)
     local_dt = now.astimezone(DHAKA)
     hour = local_dt.hour
+    gps = _gps_for_prayer(p, now)
     if st == "moving":
         key = "driving"
     elif st == "still" and (hour >= 22 or hour < 6):
         key = "sleeping"
-    elif cfg.get("auto_prayer", True) and st in ("idle", "still") and _is_bd_prayer_time(local_dt):
+    elif cfg.get("auto_prayer", True) and st in ("idle", "still") and _is_bd_prayer_time(local_dt, cfg, gps):
         key = "prayer"
     elif st == "still" and 10 <= hour < 20:
         key = "busy"
@@ -149,4 +171,5 @@ def hint(p: dict[str, Any], cfg: dict[str, Any], now: datetime | None = None) ->
         "key": key,
         "place": timectx.detect_place(cfg.get("places"), p.get("pos"), now),
         "holding_phone": is_owner_holding_phone(p, now),
+        "gps": gps,
     }

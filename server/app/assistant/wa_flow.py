@@ -1737,14 +1737,16 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                             d.note = (d.note + " · " if d.note else "") + "নতুন তথ্য মনে রাখা হয়েছে (অনুমান, নিশ্চিত করুন)"
                 except Exception:  # noqa: BLE001 - learning facts must never break the reply flow
                     logger.warning("fact extraction failed", exc_info=True)
+            _tasks_made = 0
             for cand in ([] if one_way else [c for c in assignments.detect(text_in, now) if c["confidence"] in ("high", "medium")]):  # only PROPOSED: the owner confirms
                 title = assignments.proposal_title(contact, cand["title_body"], private)
-                if title not in open_titles:
+                if title not in open_titles and _tasks_made < 1:
                     task = WaTask(contact_id=contact.id, title=title, due_at=cand["due_at"], source=assignments.PROPOSED)
                     db.add(task)
                     await db.flush()
                     await task_details.set_details(db, task.id, status="proposed", source_msg_id=msg.id, confidence=cand["confidence"], assigner_contact_id=contact.id)
                     open_titles.add(title)
+                    _tasks_made += 1
                     d.note = (d.note + " · " if d.note else "") + "কাজের অনুরোধ ধরা হয়েছে (প্রস্তাবিত, নিশ্চিত করুন)"
             ob = None if one_way else obligations.detect(text_in, cfg, now)  # domains 3/6: an official matter (dated or undated) or a DATED invitation is not forgotten
             if ob and (ob["due_at"] is not None or ob["kind"] == "official"):
@@ -1755,6 +1757,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                     await db.flush()
                     await task_details.set_details(db, task.id, status="proposed", source_msg_id=msg.id, confidence="medium", assigner_contact_id=contact.id)
                     open_titles.add(title)
+                    _tasks_made += 1
                     d.note = (d.note + " · " if d.note else "") + ("দাপ্তরিক বিষয় ধরা হয়েছে (প্রস্তাবিত, নিশ্চিত করুন)" if ob["kind"] == "official"
                                                                   else "তারিখসহ দাওয়াত ধরা হয়েছে (প্রস্তাবিত, নিশ্চিত করুন)")
             if assignments.asks_status(text_in) or assignments.asks_status(asked):
@@ -1795,7 +1798,10 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             msg.meta = {**(msg.meta or {}), "notified": True, "notified_p": d.priority}
             if call_insight:
                 msg.meta = {**msg.meta, "call_alert": {"p": d.priority, "n": call_insight.attempts_burst}}
-        for t in ([] if one_way else d.tasks[:3]):
+        for t in ([] if (one_way or d.reason in ("salam", "thanks", "emoji", "ack", "reaction")) else d.tasks[:2]):
+            _is_special_task = any(k in t["title"] for k in ("কলব্যাক করুন", "রিফান্ড", "রিটার্ন", "বদল", "ওয়ারেন্টি", "ডেমো", "অভিযোগ", "অর্ডার"))
+            if "_tasks_made" in locals() and _tasks_made >= 1 and not _is_special_task:
+                continue  # keep special support/order/callback tasks, avoid generic duplicate chatter tasks
             is_cb = "কলব্যাক করুন" in t["title"]
             if is_cb and await _callback_open_elsewhere(db, contact):
                 continue  # the same number already has an open callback under its other spelling (+880 1312-… vs +8801312…)
@@ -1924,7 +1930,16 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 break
             if m["direction"] == "in":
                 unanswered += 1
-        why = f"{d.note + ' · ' if d.note else ''}এটি এই ব্যক্তির {brain.bn_digits(unanswered)}-তম অনুত্তরিত বার্তা" + (" (বারবার লিখছেন)" if unanswered >= 3 else " (প্রথম বার)" if unanswered == 1 else "")
+        why_parts = []
+        if mode == "draft" and mode_rule:
+            why_parts.append(f"কেন অটো যায়নি: {mode_rule}")
+        if d.note:
+            why_parts.append(d.note)
+        why_parts.append(
+            f"এটি এই ব্যক্তির {brain.bn_digits(unanswered)}-তম অনুত্তরিত বার্তা"
+            + (" (বারবার লিখছেন)" if unanswered >= 3 else " (প্রথম বার)" if unanswered == 1 else "")
+        )
+        why = " · ".join(why_parts)
         private_out = privacy.is_private(contact, d.category)
         stored_reply = privacy.seal(reply) if private_out else reply
         if mode == "draft":

@@ -954,7 +954,10 @@ async def push_owner(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, 
             from app.assistant.master_plan import prayer as _prayer
             from app.assistant.master_plan import switches as _mp_switches
 
-            if _mp_switches.is_on("prayer_mode", cfg) and d.priority > 1 and _prayer.current_period(now).get("in_prayer"):
+            _pcity = str(((cfg or {}).get("master_plan") or {}).get("prayer_city") or "")
+            _plat, _plng = _prayer.coords_from_cfg(cfg)
+            _pinfo = _prayer.current_period(now, _pcity or "sylhet", lat=_plat, lng=_plng) if (_plat is not None or _pcity) else _prayer.current_period(now)
+            if _mp_switches.is_on("prayer_mode", cfg) and d.priority > 1 and _pinfo.get("in_prayer"):
                 await _record_held(db, who, d.priority, "নামাজের সময়", str(contact.id),
                                    is_family=bool(contact.is_family))
                 return False

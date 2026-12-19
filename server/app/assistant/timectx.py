@@ -12,6 +12,7 @@ from typing import Any
 DHAKA = timezone(timedelta(hours=6))
 WEEKDAYS_BN = ["সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার", "রবিবার"]
 WEEKDAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+MONTHS_BN = ["জানুয়ারি", "ফেব্রুয়ারি", "মার্চ", "এপ্রিল", "মে", "জুন", "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর"]
 # (from hour inclusive, to hour exclusive, bn, en)
 _PARTS = [(0, 4, "মাঝরাত", "after midnight"), (4, 6, "ভোর", "dawn"), (6, 12, "সকাল", "morning"), (12, 15, "দুপুর", "noon and early afternoon"),
           (15, 18, "বিকাল", "late afternoon"), (18, 20, "সন্ধ্যা", "evening"), (20, 24, "রাত", "night")]
@@ -22,15 +23,46 @@ def bn_num(n: Any) -> str:
     return str(n).translate(_BN_DIGITS)
 
 
+def bn_date(dt: datetime) -> str:
+    """Bangla calendar date, e.g. '২০ ডিসেম্বর ২০২৬'."""
+    return f"{bn_num(dt.day)} {MONTHS_BN[dt.month - 1]} {bn_num(dt.year)}"
+
+
+def msg_time_tag(dt: datetime | None, now: datetime | None = None) -> str:
+    """Compact Bangladesh relative timestamp for chat thread lines: '[আজ ০৯:১৫]', '[গতকাল ১৮:৩০]', '[১৫/১২]'."""
+    if not isinstance(dt, datetime):
+        return ""
+    ref = (now or datetime.now(DHAKA)).astimezone(DHAKA)
+    loc = (dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt).astimezone(DHAKA)
+    days = (ref.date() - loc.date()).days
+    hm = bn_num(f"{loc.hour:02d}:{loc.minute:02d}")
+    if days == 0:
+        return f"[আজ {hm}]"
+    if days == 1:
+        return f"[গতকাল {hm}]"
+    if days == 2:
+        return f"[পরশু আগে {hm}]"
+    if days < 0:
+        return f"[{bn_num(loc.day)}/{bn_num(loc.month)} {hm}]"
+    return f"[{bn_num(loc.day)}/{bn_num(loc.month)} {hm}]"
+
+
 def time_context(now: datetime | None = None) -> dict[str, Any]:
     now = (now or datetime.now(DHAKA)).astimezone(DHAKA)
+    yest = now - timedelta(days=1)
+    tom = now + timedelta(days=1)
+    after_tom = now + timedelta(days=2)
     h = now.hour
     bn, en = next((b, e) for a, z, b, e in _PARTS if a <= h < z)
     minute = h * 60 + now.minute
     friday = now.weekday() == 4
     return {"day_part_bn": bn, "day_part_en": en, "weekday_bn": WEEKDAYS_BN[now.weekday()], "weekday_en": WEEKDAYS_EN[now.weekday()],
             "is_friday": friday, "is_jumma_time": friday and 12 * 60 <= minute <= 14 * 60 + 30,
-            "is_late_night": h >= 23 or h < 5, "hhmm": f"{h:02d}:{now.minute:02d}"}
+            "is_late_night": h >= 23 or h < 5, "hhmm": f"{h:02d}:{now.minute:02d}",
+            "date_iso": now.strftime("%Y-%m-%d"), "date_bn": bn_date(now),
+            "yesterday_bn": bn_date(yest), "yesterday_weekday_bn": WEEKDAYS_BN[yest.weekday()],
+            "tomorrow_bn": bn_date(tom), "tomorrow_weekday_bn": WEEKDAYS_BN[tom.weekday()],
+            "day_after_bn": bn_date(after_tom), "day_after_weekday_bn": WEEKDAYS_BN[after_tom.weekday()]}
 
 
 def greeting(now: datetime | None = None, lang: str = "bn") -> str:
@@ -112,7 +144,14 @@ def context_block(now: datetime | None, status: dict[str, Any] | None) -> str:
     """The short time/place block placed in every AI prompt that writes words for the owner."""
     c = time_context(now)
     active = bool(status and status.get("key") not in (None, "free") and (status.get("say") or "").strip())
-    lines = [f"TIME CONTEXT (facts): local time {c['hhmm']} in Bangladesh, {c['day_part_bn']} ({c['day_part_en']}), {c['weekday_bn']} ({c['weekday_en']})."]
+    lines = [
+        f"TIME CONTEXT (facts): local time {c['hhmm']} in Bangladesh, {c['day_part_bn']} ({c['day_part_en']}), {c['weekday_bn']} ({c['weekday_en']}).",
+        f"DATE ANCHOR (Bangladesh): আজ (Today/বর্তমান) = {c['date_bn']} ({c['date_iso']}, {c['weekday_bn']}); "
+        f"গতকাল (Yesterday/অতীত) = {c['yesterday_bn']} ({c['yesterday_weekday_bn']}); "
+        f"আগামীকাল (Tomorrow/ভবিষ্যৎ) = {c['tomorrow_bn']} ({c['tomorrow_weekday_bn']}); "
+        f"পরশু = {c['day_after_bn']} ({c['day_after_weekday_bn']}). "
+        "অতীত, বর্তমান ও ভবিষ্যৎ তারিখ-বার হিসাব করতে এবং চ্যাটের পুরোনো বনাম আজকের বার্তা আলাদা করতে এই ক্যালেন্ডারটিই মানবে।",
+    ]
     if c["is_jumma_time"]:
         lines.append("It is Friday, Jumma prayer time.")
     elif c["is_friday"]:

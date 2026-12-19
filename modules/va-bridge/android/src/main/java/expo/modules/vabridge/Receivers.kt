@@ -947,7 +947,8 @@ object Presence {
     return try {
       val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as android.location.LocationManager
       val loc = listOf("network", "passive", "gps").mapNotNull { try { lm.getLastKnownLocation(it) } catch (_: SecurityException) { null } }.maxByOrNull { it.time }
-      if (loc != null && System.currentTimeMillis() - loc.time < 30 * 60_000) Pair(loc.latitude, loc.longitude) else null
+      // Keep last known coarse fix up to 6 hours so stationary indoor time does not drop GPS prayer coordinates.
+      if (loc != null && System.currentTimeMillis() - loc.time < 6 * 60 * 60_000L) Pair(loc.latitude, loc.longitude) else null
     } catch (_: Exception) { null }
   }
 
