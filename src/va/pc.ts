@@ -1,7 +1,8 @@
 /**
  * "💻 আমার পিসি" — talking to the owner's computer.
  * SUMONIX (our server) knows whether the PC is online and hands out a 60-second ticket.
- * Heavy things (live screen, files, work log) then go straight to the PC's own panel with a short panel session.
+ * Heavy things (live screen, files, work log, the assistant) then go straight to the PC's own panel with a short
+ * panel session. All AI runs on the PC: the app only sends text/voice and shows the answer — no AI keys, no AI decisions here.
  */
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -14,6 +15,22 @@ export type PcStatus = {
 export type PcCommand = { id: string; action: string; status: string; error: string | null; created_at: string | null; done_at: string | null };
 export type PcTask = { id: number; title: string; detail?: string; status: string; due?: string; note?: string; created?: string };
 export type PcFile = { name: string; path: string; is_dir: boolean; size: number };
+export type PcAction = { tool: string; at?: string; ts?: string; args?: string };
+export type AssistantReply = { reply: string; voice_url?: string; has_screenshot?: boolean };
+export type Approval = {
+  id: number; time: string; tool: string; args: Record<string, unknown>; summary: string;
+  status: 'pending' | 'done' | 'denied' | 'expired' | 'failed' | 'undone' | string; result?: string; can_undo?: boolean;
+};
+export type PendingApproval = { pending_approval: number; summary: string };
+export type PcApp = { pid: number; app: string; title: string };
+export type AiProvider = {
+  id: string; provider: string; label: string; model: string; base_url: string; enabled: boolean; is_primary: boolean; key_hint: string;
+};
+export type AiCatalog = Record<string, { label: string; model: string; base?: string }>;
+export type PcHealth = {
+  pc?: string; cpu_pct?: number; ram_used_gb?: number; ram_total_gb?: number; c_free_gb?: number; d_free_gb?: number | null; apps?: string;
+};
+export type Scope = 'panel' | 'unlock';
 
 export const pcApi = {
   status: () => vaCall<PcStatus[]>('GET', '/admin/pc/status'),
@@ -21,61 +38,163 @@ export const pcApi = {
   command: (action: 'lock' | 'worklog_add' | 'worklog_update' | 'notify', args: Record<string, unknown> = {}) =>
     vaCall<{ id: string; queued: boolean }>('POST', '/admin/pc/command', { action, args }),
   commands: () => vaCall<PcCommand[]>('GET', '/admin/pc/commands'),
-  ticket: (scope: 'panel' | 'unlock') => vaCall<{ ticket: string; url: string; expires_in: number }>('POST', '/admin/pc/ticket', { scope }),
+  ticket: (scope: Scope) => vaCall<{ ticket: string; url: string; expires_in: number }>('POST', '/admin/pc/ticket', { scope }),
 };
 
 // ── the PC's own panel ──────────────────────────────────────────────────
 
-type PanelSession = { url: string; token: string; until: number; scope: 'panel' | 'unlock' };
-let session: PanelSession | null = null;
+export type PanelSession = { url: string; token: string; until: number; scope: Scope };
+const sessions: Partial<Record<Scope, PanelSession>> = {};
 
 export class PcOffline extends Error {}
+/** A refusal with a reason already in plain Bangla (safe to show as is). */
+export class PcError extends Error {
+  constructor(message: string, readonly status = 0) { super(message); }
+}
 
-/** A working panel session (reuses the last one while it has more than a minute left). */
-export async function panelSession(scope: 'panel' | 'unlock' = 'panel'): Promise<PanelSession> {
-  if (session && session.until - Date.now() > 60_000 && (scope === 'panel' || session.scope === 'unlock')) return session;
+/**
+ * Which cached session may serve a request (pure, tested).
+ * "panel" work needs a real panel session; the login-screen "unlock" work may use either (panel sessions also see the login screen).
+ * A session is reused only while it has more than a minute left.
+ */
+export function pickSession(cache: Partial<Record<Scope, PanelSession>>, scope: Scope, now: number): PanelSession | null {
+  const ok = (s?: PanelSession) => (s && s.until - now > 60_000 ? s : null);
+  if (scope === 'panel') return ok(cache.panel);
+  return ok(cache.unlock) ?? ok(cache.panel);
+}
+
+/** A working panel session for this scope (cached; a fresh ticket otherwise). */
+export async function panelSession(scope: Scope = 'panel'): Promise<PanelSession> {
+  const hit = pickSession(sessions, scope, Date.now());
+  if (hit) return hit;
   let t: { ticket: string; url: string };
   try {
     t = await pcApi.ticket(scope);
   } catch (e) {
     throw new PcOffline(e instanceof Error ? e.message : 'offline');
   }
-  const res = await fetch(`${t.url}/api/auth/sumonix`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: t.ticket }),
-  });
+  const res = await withTimeout(15_000, (signal) => fetch(`${t.url}/api/auth/sumonix`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: t.ticket }), signal,
+  }));
   if (!res.ok) throw new PcOffline(`panel ${res.status}`);
   const j = (await res.json()) as { token: string; expires_in: number };
-  session = { url: t.url, token: j.token, until: Date.now() + j.expires_in * 1000, scope };
-  return session;
+  const s: PanelSession = { url: t.url, token: j.token, until: Date.now() + j.expires_in * 1000, scope };
+  sessions[scope] = s;
+  return s;
 }
 
-export function forgetPanelSession(): void { session = null; }
+/** Drop cached sessions (one scope, or all). */
+export function forgetPanelSession(scope?: Scope): void {
+  if (scope) delete sessions[scope];
+  else { delete sessions.panel; delete sessions.unlock; }
+}
 
-export async function panel<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
-  const s = await panelSession();
-  const res = await fetch(`${s.url}${path}`, {
-    method,
-    headers: { 'X-Sumon-Session': s.token, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  if (res.status === 401) { session = null; throw new PcOffline('session'); }
-  const j = (await res.json()) as T & { error?: string };
-  if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
-  return j;
+async function withTimeout<R>(ms: number, run: (signal: AbortSignal) => Promise<R>): Promise<R> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await run(ctl.signal);
+  } catch (e) {
+    if (ctl.signal.aborted) throw new PcError('পিসি সময়মতো উত্তর দেয়নি। আবার চেষ্টা করুন।', 408);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A technical answer → one short Bangla sentence for the owner (pure, tested). */
+export function friendlyError(status: number, raw?: string): string {
+  const r = (raw || '').trim();
+  // The PC already answers in Bangla for most refusals: show those as they are.
+  if (r && /[\u0980-\u09FF]/.test(r)) return r;
+  if (status === 409) return 'এই অনুমতির মেয়াদ শেষ বা আগেই সিদ্ধান্ত হয়ে গেছে।';
+  if (status === 401 || status === 403) return 'পিসির সাথে নিরাপদ সংযোগ নতুন করে লাগবে। আবার চেষ্টা করুন।';
+  if (status === 404) return 'যা খুঁজছেন তা পিসিতে পাওয়া যায়নি।';
+  if (status === 408) return 'পিসি সময়মতো উত্তর দেয়নি। আবার চেষ্টা করুন।';
+  if (status === 413) return 'ফাইলটা খুব বড়।';
+  if (status === 400) return 'এই কাজটা এভাবে করা যায় না।';
+  if (status >= 500) return 'পিসিতে একটা সমস্যা হয়েছে। একটু পরে আবার চেষ্টা করুন।';
+  return 'পিসির সাথে যোগাযোগ হচ্ছে না। পিসি চালু আছে কিনা দেখুন।';
+}
+
+/** Any thrown value → a Bangla sentence for the screen. */
+export function errorText(e: unknown): string {
+  if (e instanceof PcError) return e.message;
+  if (e instanceof PcOffline) return 'পিসি এখন অনলাইনে নেই। পিসি চালু আছে কিনা দেখুন।';
+  return friendlyError(0);
+}
+
+/**
+ * Call the PC panel: 15 s timeout (or `timeoutMs`), and on 401 one silent retry with a fresh ticket.
+ * Every PC call in the app goes through here.
+ */
+export async function panel<T>(method: 'GET' | 'POST', path: string, body?: unknown, opts: { timeoutMs?: number; form?: FormData } = {}): Promise<T> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const s = await panelSession('panel');
+    const headers: Record<string, string> = { 'X-Sumon-Session': s.token };
+    if (body !== undefined && !opts.form) headers['Content-Type'] = 'application/json';
+    const res = await withTimeout(opts.timeoutMs ?? 15_000, (signal) => fetch(`${s.url}${path}`, {
+      method, headers, signal,
+      body: opts.form ?? (body !== undefined ? JSON.stringify(body) : undefined),
+    }));
+    if (res.status === 401 && attempt === 0) { forgetPanelSession('panel'); continue; }
+    let j: (T & { error?: string }) | null = null;
+    try { j = (await res.json()) as T & { error?: string }; } catch { /* not JSON */ }
+    if (!res.ok) throw new PcError(friendlyError(res.status, j?.error), res.status);
+    return j as T;
+  }
+  throw new PcError(friendlyError(401), 401);
 }
 
 export const pcPanel = {
-  worklog: (q = '') => panel<{ tasks?: PcTask[]; actions?: { tool: string; at?: string; ts?: string; args?: string }[]; matches?: unknown[] }>('GET', `/api/worklog${q ? `?q=${encodeURIComponent(q)}` : ''}`),
+  // work log
+  worklog: (q = '') => panel<{ tasks?: PcTask[]; actions?: PcAction[]; matches?: unknown[] }>('GET', `/api/worklog${q ? `?q=${encodeURIComponent(q)}` : ''}`),
   addTask: (title: string, detail = '') => panel<{ ok: boolean }>('POST', '/api/worklog', { add: { title, detail } }),
   updateTask: (id: number, status: string, note?: string) => panel<{ ok: boolean }>('POST', '/api/worklog', { update: { id, status, note } }),
+  // clipboard
   clipboardGet: () => panel<{ text: string }>('GET', '/api/clipboard'),
   clipboardSet: (text: string, paste = false) => panel<{ ok: boolean }>('POST', '/api/clipboard', { text, paste }),
+  // files
   files: (path = '') => panel<{ path: string; parent: string; items: PcFile[] }>('GET', `/api/files?path=${encodeURIComponent(path)}`),
+  searchFiles: (q: string, folder = '') =>
+    panel<{ matches?: string[]; count?: number }>('GET', `/api/files/search?q=${encodeURIComponent(q)}${folder ? `&folder=${encodeURIComponent(folder)}` : ''}`),
+  openFile: (path: string) => panel<{ ok: boolean }>('POST', '/api/files/open', { path }),
+  makeFolder: (path: string) => panel<{ ok: boolean; created?: string }>('POST', '/api/files/mkdir', { path }),
+  // the assistant (AI on the PC)
+  ask: (text: string) => panel<AssistantReply>('POST', '/api/command', { text, speak_on_pc: false }, { timeoutMs: 90_000 }),
+  askVoice: (audio: { uri: string; mime: string }) => {
+    const form = new FormData();
+    form.append('audio', { uri: audio.uri, name: `voice.${audio.mime.split('/')[1] || 'm4a'}`, type: audio.mime } as unknown as Blob);
+    form.append('mime', audio.mime);
+    form.append('speak_on_pc', 'false');
+    return panel<AssistantReply>('POST', '/api/voice_command', undefined, { timeoutMs: 90_000, form });
+  },
+  // approval cards
+  approvals: (status: 'pending' | 'all' = 'pending') => panel<{ items: Approval[] }>('GET', `/api/approvals?status=${status}`),
+  decide: (id: number, decision: 'approve' | 'deny' | 'undo') =>
+    panel<{ ok: boolean; status: string; result?: string }>('POST', '/api/approvals', { id, decision }, { timeoutMs: 60_000 }),
+  // programs and power
+  apps: () => panel<{ apps: PcApp[] }>('GET', '/api/apps'),
+  openApp: (target: string) => panel<{ ok?: boolean; opened?: string }>('POST', '/api/apps', { action: 'open', target }),
+  closeApp: (app: { name?: string; pid?: number }) => panel<PendingApproval>('POST', '/api/apps', { action: 'close', ...app }),
+  power: (action: 'restart' | 'shutdown' | 'sleep' | 'cancel') => panel<PendingApproval>('POST', '/api/pc_power', { action }),
+  // health and AI manager (keys go straight to the PC and are never kept in the app)
+  health: () => panel<{ health?: PcHealth; bot_alive?: boolean }>('GET', '/api/status'),
+  ai: () => panel<{ providers: AiProvider[]; catalog: AiCatalog }>('GET', '/api/ai'),
+  aiAction: (action: 'test' | 'make_primary' | 'toggle' | 'delete', id: string) =>
+    panel<{ ok?: boolean; reply?: string; ms?: number }>('POST', '/api/ai', { action, id }, { timeoutMs: action === 'test' ? 45_000 : 15_000 }),
+  aiAdd: (p: { provider: string; label?: string; model?: string; key: string }) => panel<{ ok?: boolean }>('POST', '/api/ai', { action: 'add', ...p }),
 };
+
+/** Full URL of a PC voice answer (`voice_url` is a path on the panel). */
+export async function voiceAnswerUrl(voicePath: string): Promise<{ uri: string; headers: Record<string, string> }> {
+  const s = await panelSession('panel');
+  return { uri: `${s.url}${voicePath}`, headers: { 'X-Sumon-Session': s.token } };
+}
 
 /** Download a PC file into the app (session in a header, never in a URL), then offer "save / open / share". */
 export async function downloadToPhone(path: string, name: string): Promise<boolean> {
-  const s = await panelSession();
+  const s = await panelSession('panel');
   const safe = name.replace(/[\\/:*?"<>|]+/g, '_').slice(0, 120) || 'file';
   const dest = `${FileSystem.cacheDirectory}${safe}`;
   const r = await FileSystem.downloadAsync(`${s.url}/api/download?path=${encodeURIComponent(path)}`, dest, { headers: { 'X-Sumon-Session': s.token } });
@@ -85,16 +204,20 @@ export async function downloadToPhone(path: string, name: string): Promise<boole
 }
 
 export async function uploadToPc(dir: string, file: { uri: string; name: string; mimeType?: string }): Promise<boolean> {
-  const s = await panelSession();
   const form = new FormData();
   form.append('file', { uri: file.uri, name: file.name, type: file.mimeType || 'application/octet-stream' } as unknown as Blob);
-  const res = await fetch(`${s.url}/api/upload?path=${encodeURIComponent(dir)}`, { method: 'POST', headers: { 'X-Sumon-Session': s.token }, body: form });
-  return res.ok;
+  await panel<unknown>('POST', `/api/upload?path=${encodeURIComponent(dir)}`, undefined, { form, timeoutMs: 120_000 });
+  return true;
 }
 
-export async function desktopSocketUrl(scope: 'panel' | 'unlock'): Promise<string> {
+export async function desktopSocketUrl(scope: Scope): Promise<string> {
   const s = await panelSession(scope);
   return `${s.url.replace(/^https:/, 'wss:')}/ws/desktop?token=${encodeURIComponent(s.token)}`;
+}
+
+/** Wait before the n-th reconnect try (1, 2, 4, 8 … seconds, at most 15). */
+export function retryDelay(tries: number): number {
+  return Math.min(1000 * 2 ** Math.max(0, tries - 1), 15_000);
 }
 
 /** ArrayBuffer → base64 (Hermes has btoa), in chunks so big frames do not blow the stack. */

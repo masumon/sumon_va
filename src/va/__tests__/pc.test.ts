@@ -5,7 +5,7 @@ jest.mock('expo-file-system/legacy', () => ({ cacheDirectory: 'file:///cache/', 
 jest.mock('expo-sharing', () => ({ isAvailableAsync: jest.fn(), shareAsync: jest.fn() }));
 
 // eslint-disable-next-line import/first
-import { toBase64 } from '../pc';
+import { friendlyError, pickSession, retryDelay, toBase64, type PanelSession } from '../pc';
 
 describe('আমার পিসি — live screen helpers', () => {
   test('JPEG bytes become the same base64 the browser would make', () => {
@@ -16,5 +16,36 @@ describe('আমার পিসি — live screen helpers', () => {
   test('a big frame (larger than one chunk) does not overflow and stays exact', () => {
     const big = new Uint8Array(200_000).map((_, i) => i % 251);
     expect(toBase64(big.buffer)).toBe(Buffer.from(big).toString('base64'));
+  });
+});
+
+describe('আমার পিসি — sessions, errors, reconnect', () => {
+  const now = 1_000_000;
+  const mk = (scope: 'panel' | 'unlock', left: number): PanelSession => ({ url: 'https://pc', token: scope, until: now + left, scope });
+
+  test('panel work never borrows the login-only unlock session', () => {
+    expect(pickSession({ unlock: mk('unlock', 600_000) }, 'panel', now)).toBeNull();
+    expect(pickSession({ panel: mk('panel', 600_000) }, 'panel', now)?.scope).toBe('panel');
+  });
+
+  test('login-screen work may use the unlock session or, failing that, a panel session', () => {
+    expect(pickSession({ unlock: mk('unlock', 600_000), panel: mk('panel', 600_000) }, 'unlock', now)?.scope).toBe('unlock');
+    expect(pickSession({ panel: mk('panel', 600_000) }, 'unlock', now)?.scope).toBe('panel');
+  });
+
+  test('a session with a minute or less left is not reused', () => {
+    expect(pickSession({ panel: mk('panel', 60_000) }, 'panel', now)).toBeNull();
+    expect(pickSession({ panel: mk('panel', 61_000) }, 'panel', now)).not.toBeNull();
+  });
+
+  test('errors become plain Bangla; the PC\'s own Bangla reason is kept', () => {
+    expect(friendlyError(409)).toContain('মেয়াদ');
+    expect(friendlyError(400, 'ফোল্ডার পাওয়া যায়নি')).toBe('ফোল্ডার পাওয়া যায়নি');
+    expect(friendlyError(500, 'Traceback: KeyError')).not.toContain('Traceback');
+    expect(friendlyError(0)).toMatch(/[\u0980-\u09FF]/);
+  });
+
+  test('reconnect waits 1, 2, 4, 8 s and never more than 15 s', () => {
+    expect([1, 2, 3, 4, 5, 9].map(retryDelay)).toEqual([1000, 2000, 4000, 8000, 15000, 15000]);
   });
 });

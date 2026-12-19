@@ -9,7 +9,7 @@ import { useAppPreferences } from '../src/app/AppPreferences';
 import { Page } from '../src/va/Page';
 import { Pill, useKitColors } from '../src/va/ui/Kit';
 import { setImmersive } from '../src/va/immersive';
-import { desktopSocketUrl, forgetPanelSession, pcApi, pcPanel, toBase64 } from '../src/va/pc';
+import { desktopSocketUrl, forgetPanelSession, pcApi, pcPanel, retryDelay, toBase64, type Scope } from '../src/va/pc';
 
 type Quality = 'low' | 'medium' | 'high';
 
@@ -105,11 +105,16 @@ export default function PcLiveScreen() {
     let alive = true;
     let tries = 0;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
+    // After the PC is unlocked from the login screen it says "need_panel" and closes the login-only line (4001):
+    // then the next line must use a full panel session, even if the server still reports the PC as locked for a moment.
+    let forcePanel = false;
+    let scope: Scope = 'panel';
     const connect = async () => {
       try {
         const st = (await pcApi.status())[0];
         if (!st?.online) throw new Error('offline');
-        const url = await desktopSocketUrl(st.locked ? 'unlock' : 'panel');
+        scope = forcePanel || !st.locked ? 'panel' : 'unlock';
+        const url = await desktopSocketUrl(scope);
         if (!alive) return;
         const sock = new WebSocket(url);
         sock.binaryType = 'arraybuffer';
@@ -117,9 +122,12 @@ export default function PcLiveScreen() {
         sock.onmessage = (m) => {
           if (typeof m.data === 'string') {
             try {
-              const j = JSON.parse(m.data) as { type?: string };
+              const j = JSON.parse(m.data) as { type?: string; need_panel?: boolean };
               if (j.type === 'login_screen') setMode('login');
-              else if (j.type === 'unlocked') setMode('desktop');
+              else if (j.type === 'unlocked') {
+                setMode('desktop');
+                if (j.need_panel) { forcePanel = true; setNote(t('পিসি খুলেছে, পর্দা আবার আনা হচ্ছে…', 'PC unlocked, reconnecting…')); }
+              }
               else if (j.type === 'locked' && monitorRef.current.asked > 1 && Date.now() - monitorRef.current.at < 5000) {
                 monitorRef.current.asked = 1;
                 setMonitor(1);
@@ -132,12 +140,19 @@ export default function PcLiveScreen() {
         };
         sock.onclose = (e) => {
           if (ws.current === sock) ws.current = null;
-          if (e.code === 1008 || e.code === 4401 || e.code === 1006) forgetPanelSession();
+          if (e.code === 4001) {
+            // login-only line ended because the PC is now unlocked: fetch a panel session and come straight back
+            forcePanel = true;
+            forgetPanelSession('unlock');
+            if (alive) { tries = 0; setState('connecting'); retryTimer = setTimeout(connect, 300); }
+            return;
+          }
+          if (e.code === 1008 || e.code === 4401 || e.code === 1006) forgetPanelSession(scope);
           retry();
         };
         ws.current = sock;
       } catch {
-        forgetPanelSession();
+        forgetPanelSession(scope);
         retry();
       }
     };
@@ -147,7 +162,7 @@ export default function PcLiveScreen() {
       if (tries > 6) { setState('closed'); return; }
       setState('retry');
       buf.current.loading = false;
-      retryTimer = setTimeout(connect, Math.min(1500 * tries, 6000));
+      retryTimer = setTimeout(connect, retryDelay(tries));
     };
     (async () => {
       const has = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
