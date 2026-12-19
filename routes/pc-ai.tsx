@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { FlatList, TextInput as RNTextInput, View } from 'react-native';
 import { AppText as Text, AppTextInput as TextInput } from '../src/ui/AppText';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
@@ -6,7 +6,8 @@ import { fonts } from '../src/theme';
 import { Page } from '../src/va/Page';
 import { Choices, GlassInput, Pill, Section, Tag, useKitColors } from '../src/va/ui/Kit';
 import { errorText, pcPanel, type AiCatalog, type AiProvider } from '../src/va/pc';
-import { OfflineBanner, StateBox, confirmWithFinger, useBn, useFocusPoll, usePcStatus } from '../src/va/pcKit';
+import { OfflineBanner, StateBox, confirmWithFinger, useBn, usePcStatus } from '../src/va/pcKit';
+import { useLoad } from '../src/va/hooks';
 
 /**
  * "🧠 AI ম্যানেজার": which AI the PC assistant uses, in what order. Everything lives on the PC: the list comes from the PC
@@ -17,9 +18,6 @@ export default function PcAiScreen() {
   const { pal } = useKitColors();
   const { showSnackbar } = useAppFeedback();
   const { pc, online } = usePcStatus();
-  const [items, setItems] = useState<AiProvider[] | null>(null);
-  const [catalog, setCatalog] = useState<AiCatalog>({});
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [results, setResults] = useState<Record<string, string>>({});
   const [drop, setDrop] = useState<AiProvider | null>(null);
@@ -31,11 +29,11 @@ export default function PcAiScreen() {
   const keyBox = useRef<RNTextInput>(null);
   const [hasKey, setHasKey] = useState(false);
 
-  const load = useCallback(() => {
-    if (!online) return;
-    pcPanel.ai().then((r) => { setItems(r.providers ?? []); setCatalog(r.catalog ?? {}); setError(''); }).catch((e) => setError(errorText(e)));
-  }, [online]);
-  useFocusPoll(load, 0);
+  const aiQ = useLoad(() => pcPanel.ai(), 'pc-ai', undefined, { enabled: online });
+  const items: AiProvider[] | null = online && aiQ.data ? aiQ.data.providers ?? [] : null;
+  const catalog: AiCatalog = aiQ.data?.catalog ?? {};
+  const error = aiQ.error ?? '';
+  const load = () => { void aiQ.reload(); };
 
   const run = async (key: string, fn: () => Promise<unknown>, ok?: string) => {
     if (busy) return;

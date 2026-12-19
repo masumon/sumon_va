@@ -1,11 +1,12 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { AppText as Text } from '../src/ui/AppText';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { Page } from '../src/va/Page';
 import { Choices, GlassInput, Pill, Section, useKitColors } from '../src/va/ui/Kit';
 import { errorText, pcApi, pcPanel, type PcAction, type PcTask, type WorklogMatch } from '../src/va/pc';
-import { OfflineBanner, StateBox, useBn, useFocusPoll, usePcStatus } from '../src/va/pcKit';
+import { OfflineBanner, StateBox, useBn, usePcStatus } from '../src/va/pcKit';
+import { useLoad } from '../src/va/hooks';
 
 const TOOL_BN: Record<string, string> = {
   open_app: 'প্রোগ্রাম খোলা', open_url: 'ওয়েবসাইট খোলা', search_files: 'ফাইল খোঁজা', list_dir: 'ফোল্ডার দেখা', read_file: 'ফাইল পড়া',
@@ -22,28 +23,21 @@ export default function PcWorklogScreen() {
   const { showSnackbar } = useAppFeedback();
   const { pc, online } = usePcStatus();
   const [tab, setTab] = useState<'tasks' | 'done'>('tasks');
-  const [tasks, setTasks] = useState<PcTask[] | null>(null);
-  const [acts, setActs] = useState<PcAction[] | null>(null);
-  const [error, setError] = useState('');
+  const [found, setFound] = useState<WorklogMatch[] | null>(null);  // search results (null = normal view)
+  const [searchErr, setSearchErr] = useState('');
   const [q, setQ] = useState('');
   const [newTask, setNewTask] = useState('');
   const [busy, setBusy] = useState('');
 
-  const load = useCallback((query = '') => {
-    if (!online) return;
-    pcPanel.worklog(query)
-      .then((r) => {
-        // a search answers with mixed matches; the normal view with open tasks + recent actions
-        if (r.matches) {
-          setTasks(r.matches.filter((m): m is Extract<WorklogMatch, { kind: 'task' }> => m.kind === 'task'));
-          setActs(r.matches.filter((m): m is Extract<WorklogMatch, { kind: 'action' }> => m.kind === 'action'));
-        } else { setTasks(r.tasks ?? []); setActs(r.actions ?? []); }
-        setError('');
-      })
-      .catch((e) => setError(errorText(e)));
-  }, [online]);
-  const poll = useCallback(() => { if (!q.trim()) load(''); }, [load, q]);  // no auto refresh while a search is shown
-  useFocusPoll(poll, 30_000);
+  const wl = useLoad(() => pcPanel.worklog(''), 'pc-worklog', 30_000, { enabled: online && found === null });
+  const tasks: PcTask[] | null = found ? found.filter((m): m is Extract<WorklogMatch, { kind: 'task' }> => m.kind === 'task') : wl.data ? wl.data.tasks ?? [] : null;
+  const acts: PcAction[] | null = found ? found.filter((m): m is Extract<WorklogMatch, { kind: 'action' }> => m.kind === 'action') : wl.data ? wl.data.actions ?? [] : null;
+  const error = found ? searchErr : wl.error ?? '';
+  /** An empty query goes back to the normal view; otherwise the PC searches tasks and actions. */
+  const load = (query = '') => {
+    if (!query) { setFound(null); setSearchErr(''); void wl.reload(); return; }
+    pcPanel.worklog(query).then((r) => { setFound(r.matches ?? []); setSearchErr(''); }).catch((e) => { setFound([]); setSearchErr(errorText(e)); });
+  };
 
   const run = async (key: string, fn: () => Promise<unknown>, ok: string) => {
     if (busy) return;

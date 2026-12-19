@@ -47,7 +47,10 @@ export const pcApi = {
 export type PanelSession = { url: string; token: string; until: number; scope: Scope };
 const sessions: Partial<Record<Scope, PanelSession>> = {};
 
-export class PcOffline extends Error {}
+/** The PC cannot be reached right now (its message is plain Bangla, safe to show). */
+export class PcOffline extends Error {
+  constructor() { super('পিসি এখন অনলাইনে নেই। পিসি চালু আছে কিনা দেখুন।'); }
+}
 /** A refusal with a reason already in plain Bangla (safe to show as is). */
 export class PcError extends Error {
   constructor(message: string, readonly status = 0) { super(message); }
@@ -71,13 +74,13 @@ export async function panelSession(scope: Scope = 'panel'): Promise<PanelSession
   let t: { ticket: string; url: string };
   try {
     t = await pcApi.ticket(scope);
-  } catch (e) {
-    throw new PcOffline(e instanceof Error ? e.message : 'offline');
+  } catch {
+    throw new PcOffline();
   }
   const res = await withTimeout(15_000, (signal) => fetch(`${t.url}/api/auth/sumonix`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket: t.ticket }), signal,
   }));
-  if (!res.ok) throw new PcOffline(`panel ${res.status}`);
+  if (!res.ok) throw new PcOffline();
   const j = (await res.json()) as { token: string; expires_in: number };
   const s: PanelSession = { url: t.url, token: j.token, until: Date.now() + j.expires_in * 1000, scope };
   sessions[scope] = s;

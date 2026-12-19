@@ -2,14 +2,14 @@
  * Shared pieces for the "আমার পিসি" pages: PC online status, the offline banner, the four page states
  * (loading / empty / problem / ready), the fingerprint gate for risky work, and the approval card.
  */
-import { useCallback, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { useFocusEffect } from 'expo-router';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { AppText as Text } from '../ui/AppText';
 import { useAppPreferences } from '../app/AppPreferences';
 import { formatBangladeshDateTime } from '../i18n/date-time';
 import { Pill, Section, Tag, useKitColors, type TagTone } from './ui/Kit';
+import { useLoad } from './hooks';
 import { errorText, pcApi, pcPanel, type Approval, type PcStatus } from './pc';
 
 export function useBn() {
@@ -18,23 +18,11 @@ export function useBn() {
   return { bn, language, t: (b: string, e: string) => (bn ? b : e) };
 }
 
-/** Runs `fn` when the page is shown and every `everyMs` while it stays shown (never in the background). */
-export function useFocusPoll(fn: () => void, everyMs: number) {
-  useFocusEffect(useCallback(() => {
-    const first = setTimeout(fn, 0);
-    const id = everyMs > 0 ? setInterval(fn, everyMs) : null;
-    return () => { clearTimeout(first); if (id) clearInterval(id); };
-  }, [fn, everyMs]));
-}
-
-/** Is the PC on? Asked when the page opens and every 15 s while it is open. */
+/** Is the PC on? Asked when the page opens and every 15 s while it is open (the app's shared loader). */
 export function usePcStatus() {
-  const [pc, setPc] = useState<PcStatus | null | undefined>(undefined);  // undefined = still asking
-  const load = useCallback(() => {
-    pcApi.status().then((s) => setPc(s[0] ?? null)).catch(() => setPc((p) => (p === undefined ? null : p)));
-  }, []);
-  useFocusPoll(load, 15_000);
-  return { pc, online: !!pc?.online, known: pc !== undefined, reload: load };
+  const q = useLoad(() => pcApi.status(), 'pc-status', 15_000);
+  const pc: PcStatus | null | undefined = q.data ? q.data[0] ?? null : q.error ? null : undefined;  // undefined = still asking
+  return { pc, online: !!pc?.online, known: pc !== undefined, reload: q.reload };
 }
 
 /** A clear banner while the PC is off; pages grey out their buttons with `online`. */
@@ -102,16 +90,10 @@ const TOOL_BN: Record<string, string> = {
   power_action: 'পাওয়ার', close_app: 'প্রোগ্রাম বন্ধ',
 };
 
-/** Pending approval cards, asked every 30 s while the page is open. */
+/** Approval cards, asked every 30 s while the page is open (only while the PC is online). */
 export function useApprovals(status: 'pending' | 'all' = 'pending', enabled = true) {
-  const [items, setItems] = useState<Approval[] | null>(null);
-  const [error, setError] = useState('');
-  const load = useCallback(() => {
-    if (!enabled) return;
-    pcPanel.approvals(status).then((r) => { setItems(r.items ?? []); setError(''); }).catch((e) => setError(errorText(e)));
-  }, [status, enabled]);
-  useFocusPoll(load, 30_000);
-  return { items, error, reload: load };
+  const q = useLoad(() => pcPanel.approvals(status).then((r) => r.items ?? []), `pc-approvals-${status}`, 30_000, { enabled });
+  return { items: enabled ? q.data : null, error: enabled ? q.error ?? '' : '', reload: () => { void q.reload(); } };
 }
 
 /** One approval card: what the assistant wants to do, then "allow" (fingerprint first) / "no" / "bring it back". */
@@ -166,22 +148,14 @@ export function ApprovalCard({ item, onChanged, disabled }: { item: Approval; on
 export function PcHealthCard({ pc, online }: { pc: PcStatus; online: boolean }) {
   const { t, language } = useBn();
   const { pal } = useKitColors();
-  const [ai, setAi] = useState<{ id: string; label: string } | null | undefined>(undefined);
-  const [disk, setDisk] = useState<string>('');
+  const aiQ = useLoad(() => pcPanel.ai(), 'pc-ai', 60_000, { enabled: online });
+  const healthQ = useLoad(() => pcPanel.health(), 'pc-health', 60_000, { enabled: online });
+  const firstAi = aiQ.data ? (aiQ.data.providers ?? []).find((p) => p.enabled) ?? null : undefined;
+  const ai = firstAi ? { id: firstAi.id, label: firstAi.label || firstAi.provider } : firstAi;
+  const freeC = healthQ.data?.health?.c_free_gb;
+  const disk = freeC != null ? `C: ${freeC} GB` : '';
   const [test, setTest] = useState('');
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => {
-    if (!online) return;
-    pcPanel.ai().then((r) => {
-      const first = (r.providers ?? []).find((p) => p.enabled) ?? null;
-      setAi(first ? { id: first.id, label: first.label || first.provider } : null);
-    }).catch(() => setAi(undefined));
-    pcPanel.health().then((r) => {
-      const h = r.health ?? {};
-      setDisk(h.c_free_gb != null ? `C: ${h.c_free_gb} GB` : '');
-    }).catch(() => setDisk(''));
-  }, [online]);
-  useFocusPoll(load, 60_000);
   const runTest = async () => {
     if (!ai || busy) return;
     setBusy(true); setTest('');

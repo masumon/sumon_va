@@ -1,11 +1,12 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { FlatList, View } from 'react-native';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppConfirmDialog, useAppFeedback } from '../src/ui/AppFeedback';
 import { Page } from '../src/va/Page';
 import { Pill, Section, useKitColors } from '../src/va/ui/Kit';
 import { errorText, pcPanel, type PcApp } from '../src/va/pc';
-import { ApprovalCard, OfflineBanner, StateBox, useApprovals, useBn, useFocusPoll, usePcStatus } from '../src/va/pcKit';
+import { ApprovalCard, OfflineBanner, StateBox, useApprovals, useBn, usePcStatus } from '../src/va/pcKit';
+import { useLoad } from '../src/va/hooks';
 
 const QUICK: { target: string; label: string; icon: string }[] = [
   { target: 'chrome', label: 'Chrome', icon: 'google-chrome' },
@@ -29,18 +30,15 @@ export default function PcAppsScreen() {
   const { pal } = useKitColors();
   const { showSnackbar } = useAppFeedback();
   const { pc, online } = usePcStatus();
-  const [apps, setApps] = useState<PcApp[] | null>(null);
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
   const [closeIt, setCloseIt] = useState<PcApp | null>(null);
   const [power, setPower] = useState<Power | null>(null);
   const approvals = useApprovals('pending', online);
 
-  const load = useCallback(() => {
-    if (!online) return;
-    pcPanel.apps().then((r) => { setApps(r.apps ?? []); setError(''); }).catch((e) => setError(errorText(e)));
-  }, [online]);
-  useFocusPoll(load, 20_000);
+  const appsQ = useLoad(() => pcPanel.apps().then((r) => r.apps ?? []), 'pc-apps', 20_000, { enabled: online });
+  const apps = online ? appsQ.data : null;
+  const error = appsQ.error ?? '';
+  const load = () => { void appsQ.reload(); };
 
   const run = async (key: string, fn: () => Promise<unknown>, ok: string) => {
     if (busy) return;
