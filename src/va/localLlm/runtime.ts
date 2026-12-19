@@ -43,7 +43,10 @@ export async function openModel(model: CatalogModel, fileUri: string, threads: n
   loading = llama().initLlama({
     model: path,
     n_ctx: 2048,
-    n_threads: Math.max(2, Math.min(6, threads - 2)),
+    n_batch: 256,
+    // Cap at 4 threads so 8-core phones with 2 fast cores avoid slow-core contention and thermal throttling.
+    n_threads: Math.max(2, Math.min(4, threads - 2)),
+    use_mmap: true,
     use_mlock: false,
     n_gpu_layers: 0,
   });

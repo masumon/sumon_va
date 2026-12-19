@@ -8,7 +8,9 @@ import { Pill, useKitColors } from '../src/va/ui/Kit';
 import { useLiveDictation } from '../src/va/useLiveDictation';
 import { VoiceDictateBar } from '../src/va/VoiceDictateBar';
 import { speakBriefing } from '../modules/va-bridge';
-import { errorText, pcPanel } from '../src/va/pc';
+import { useSQLiteContext } from 'expo-sqlite';
+import { PcError, PcOffline, errorText, pcPanel } from '../src/va/pc';
+import { localAnswer } from '../src/va/localLlm/draft';
 import { startPcmRecording, type PcmRecording } from '../src/va/pcmRecorder';
 import { ApprovalCard, OfflineBanner, useApprovals, useBn, usePcStatus } from '../src/va/pcKit';
 
@@ -28,6 +30,7 @@ export default function PcAssistantScreen() {
   const { pc, online } = usePcStatus();
   const [text, setText] = useState('');
   const [msgs, setMsgs] = useState<Msg[]>([]);
+  const db = useSQLiteContext();
   const [busy, setBusy] = useState(false);
   const list = useRef<FlatList<Msg>>(null);
   const approvals = useApprovals('pending', online);
@@ -49,11 +52,19 @@ export default function PcAssistantScreen() {
       approvals.reload();  // a change the assistant asked for shows up below as a card
     } catch (e) {
       setMsgs((m) => [...m, { id: `${Date.now()}e`, who: 'err', text: errorText(e) }]);
+      // PC unreachable or too slow: the phone's own AI (if installed and proven) still answers in words.
+      // It never runs anything on the PC, and says so.
+      if (e instanceof PcOffline || (e instanceof PcError && (e.status === 408 || e.status >= 500))) {
+        const local = await localAnswer(db, q).catch(() => null);
+        if (local) {
+          setMsgs((m) => [...m, { id: `${Date.now()}l`, who: 'pc', text: `${local}\n\n${t('(পিসি পাওয়া যায়নি — ফোনের নিজের AI উত্তর দিয়েছে; পিসিতে কোনো কাজ চালানো হয়নি।)', '(PC not reachable — answered by the phone\'s own AI; nothing ran on the PC.)')}` }]);
+        }
+      }
     } finally {
       setBusy(false);
       setTimeout(() => list.current?.scrollToEnd({ animated: true }), 50);
     }
-  }, [text, busy, dictation, approvals, t]);
+  }, [text, busy, dictation, approvals, t, db]);
 
   /** Real voice: the phone records (its own mic, as WAV), the PC's AI listens to it. */
   const voiceStop = useCallback(async (sendIt: boolean) => {

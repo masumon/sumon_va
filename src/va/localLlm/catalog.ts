@@ -50,7 +50,9 @@ export const MODEL_CATALOG: CatalogModel[] = [
     blockedReason: null,
     family: 'gemma3',
     minTotalRamGb: 7,
-    minFastCores: 4,
+    // measured 2026-12-20 on the owner's phone (7.3 GB, 2 fast cores): 5–11 s per reply with correct
+    // Bangla/Sylheti meaning, so 2 fast cores are enough (the old "4" rule wrongly warned "over a minute").
+    minFastCores: 2,
     bnScore: 5,
     smartScore: 4,
     goodForBn: 'বাংলা সবচেয়ে ভালো বোঝে ও লেখে — খসড়া উত্তর, সারাংশ, কে কী চাইছে বোঝা। ৮ GB বা বেশি RAM-এর ফোনে।',

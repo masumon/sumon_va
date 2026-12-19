@@ -55,8 +55,10 @@ describe('ফোনের ছোট AI — মডেলের তালিকা
 
 describe('speed-aware pick (Snapdragon 695 class: 2 fast cores)', () => {
   const sd695 = { totalRam: 7.27 * GB, freeStorage: 50 * GB, fastCores: 2 };
-  test('8 GB phone with only 2 fast cores gets the quick Bangla model, not the slow 4B', () => {
-    expect(pickBestModel(sd695)?.id).toBe('gemma-3-1b-it-q4_k_m');
+  test('8 GB phone with 2 fast cores picks Gemma 3 4B (measured 5–11 s on owner phone) with no false slow warning', () => {
+    expect(pickBestModel(sd695)?.id).toBe('gemma-3-4b-it-q4_k_m');
+    const gemma4b = MODEL_CATALOG.find((m) => m.id === 'gemma-3-4b-it-q4_k_m')!;
+    expect(slowNoteBn(gemma4b, sd695)).toBeNull();
   });
   test('same RAM with 4 fast cores still gets the 4B model', () => {
     expect(pickBestModel({ ...sd695, fastCores: 4 })?.id).toBe('gemma-3-4b-it-q4_k_m');
@@ -64,9 +66,9 @@ describe('speed-aware pick (Snapdragon 695 class: 2 fast cores)', () => {
   test('unknown core speed falls back to RAM only', () => {
     expect(pickBestModel({ ...sd695, fastCores: -1 })?.id).toBe('gemma-3-4b-it-q4_k_m');
   });
-  test('a slow model can still be chosen by hand, with a warning', () => {
-    const big = MODEL_CATALOG.find((m) => m.id === 'gemma-3-4b-it-q4_k_m')!;
-    expect(modelFits(big, sd695).fits).toBe(true);
-    expect(slowNoteBn(big, sd695)).toContain('ধীর');
+  test('a heavier 4-core model (Qwen3 4B) can still be chosen by hand, with a slow warning', () => {
+    const qwen4b = MODEL_CATALOG.find((m) => m.id === 'qwen3-4b-instruct-2507-q4_k_m')!;
+    expect(modelFits(qwen4b, sd695).fits).toBe(true);
+    expect(slowNoteBn(qwen4b, sd695)).toContain('ধীর');
   });
 });
