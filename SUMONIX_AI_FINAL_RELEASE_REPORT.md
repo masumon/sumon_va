@@ -279,3 +279,11 @@ Owner saw the live screen blinking. Verified over USB: 3 of 6 quick screenshots 
 - First CPU reading primed (no more 0 %). `/health` GET every 10 min while linked (keeps free Render awake while the PC is on; when the PC is off the cron-job.org pinger in docs/KEEP_ALIVE_BN.md is still the way).
 - PC tests 20/20.
 **Still open:** (1) ONE APK build (same 2.0.1 vc54, no version bump) — needs the owner's yes; (2) phone test one by one; (3) owner's LAST list: cold-boot PIN unlock test (also confirm exactly one server.py after SumonGuard→watchdog HANDOFF), then remove Chrome Remote Desktop; (4) OTA updates later (separate, approved idea). Server code unchanged since 04efe4f → no Render deploy needed for this batch.
+
+### 19.5 পিসির কোড কোথায় আছে (২০২৬-১২-১৯)
+- পিসি সহকারীর কোড (C:\SumonAssistant) আছে প্রাইভেট রিপো https://github.com/masumon/MY-PC-CONTROL-এ। গোপন ফাইল বাদ দিয়ে, পুরোনো ইতিহাস ছাড়া snapshot পাঠানো হয়েছে।
+- অ্যাপ 2.0.1 (54), fcfe0ee:
+  - লাইভ পর্দা থেকে বেরোলে হোম আসে।
+  - তালার আঙুলের ছাপে "SUMONIX AI খুলতে আঙুল দিন" লেখা।
+  - পুরো পর্দায় উপরের পট্টি নেই।
+  - ফোনে ইনস্টল হয়েছে রাত ৮:৪১-এ, মালিক পরীক্ষা করছেন।
