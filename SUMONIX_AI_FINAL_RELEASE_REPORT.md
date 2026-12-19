@@ -234,3 +234,28 @@ All P0/P1/P2 engineering, security, privacy, regression (`1,847` backend + `195`
 - Gates: pytest 1862/1862 (new `server/tests/test_pc_link.py`, 5 tests), PC tests 18/18, tsc 0 + eslint 0 on changed files (one justified `eslint-disable-next-line react-hooks/refs` on the PanResponder). Not run on a phone yet.
 - Open risk: Render free sleep can drop the PC socket (the PC reconnects by itself); keep-alive = plan §7ঘ.
 - Next, each only with owner OK: (1) commit both repos (SUMONIX on a new branch; never .vscode/, releases/, tools/auto-release.ps1) → (2) push + owner Render Manual Deploy → (3) restart PC assistant → (4) app "আমার পিসি" → কোড নিন → on PC `python scripts\pair_sumonix.py CODE` → restart → (5) APK build → phone test. Owner's "LAST" list (cold-boot login test, Wi-Fi profiles, remove Chrome Remote Desktop) stays at the very end.
+
+### 19.3 2026-12-19 20:20 — Phase 3a live status + professional review (what must improve)
+**Status:** pushed main 9e54086 (04efe4f feature, 36206b3 2.0.1 vc54, 3b8949a native allow-list `/admin/pc/` + drawer item, 9e54086 lean build script). Owner deployed (/health 04efe4f, scheduler running). APK 2.0.1 vc54 installed (rebuilt 20:13 after 2 out-of-memory failures). PC paired 20:15; app shows "পিসি চালু আছে" + CPU/RAM/battery; work log loads via ticket → `/api/auth/sumonix` (end-to-end path proven). Phone feature test (step 5) not done yet.
+
+**Review — P1, fix before calling it "working properly"**
+1. Live screen touch is inside `Page` (a ScrollView): (a) the ScrollView can steal vertical drags (PanResponder terminates) → drag/scroll on the PC breaks; (b) the box position is measured only on layout, so after the page scrolls taps land at the wrong place. Fix in `routes/pc-screen.tsx`: `Page scroll={false}`, `onPanResponderTerminationRequest: () => false`, re-measure on every grant (or use locationX/locationY on the box).
+2. No reconnect on the live screen: if the socket drops (network switch, Render/tunnel blip) the user must go back. Add auto-reconnect with a fresh ticket + "আবার যুক্ত হচ্ছে…" state.
+3. Render free sleep: the PC link and tickets need the server awake. Do plan §7ঘ keep-alive (Cloudflare Worker cron, free; Render 750 h/month — check no other free service uses hours). With owner OK.
+4. Cold-boot test (owner's LAST list) must also confirm: SumonGuard(session 0) → user watchdog HANDOFF leaves exactly ONE server.py, so the PC link does not flip-flop (newer socket closes older with 4409).
+
+**P2 — quality/speed**
+5. Frames: JPEG → base64 in JS → `<Image>` swap per frame costs CPU/battery and can flicker. Better: lower default quality on mobile data; later a small native view or expo-image with no cache.
+6. Double tap sends click + double-click (3 clicks). Delay the single click ~250 ms or send only the double.
+7. Download opens the browser with the session token in the URL (browser history). Use expo-file-system download + share sheet instead.
+8. `routes/pc.tsx` polls status + work log every 15 s even when the screen is not visible → use `useFocusEffect` to poll only while open.
+9. Hidden 1-px TextInput keyboard can lose focus on some Android IMEs; give it a visible small field while the keyboard is open. First CPU reading shows 0% (psutil warm-up) — prime it once at link start.
+10. Telegram from the PC still goes through the old PC bot; the single-bot step (plan §7ঙ) should switch alerts to `{"type":"notify"}` over the link.
+
+**P3 — later**
+11. Monitor switch, clipboard sync, special keys (Ctrl+C/V, Alt+Tab), screen-off saver.
+12. Drawer icon for "আমার পিসি" reuses 'cpu' (same as brain) — add a monitor icon to NocturneIcons.
+13. App-side tests for `src/va/pc.ts` (toBase64, session reuse) and a pc-screen gesture unit.
+14. OTA updates (expo-updates) — owner-approved future task (docs/REMAINING_WORK.md), would make P1/P2 app fixes reach the phone without 5–25 min builds.
+
+**Rules reminder:** every APK build and every version bump needs a fresh owner yes; build with `tools/build-apk.ps1` (it now goes lean under 8 GB free commit and writes dist/logs/).
