@@ -67,3 +67,19 @@ describe('আমার পিসি — touchpad and keyboard', () => {
     expect(keyEvent('f5', [])).toEqual({ type: 'key', key: 'f5' });
   });
 });
+
+describe('আমার পিসি — one login for calls that come together', () => {
+  test('three calls at once ask for a single ticket', async () => {
+    const api = jest.requireMock('../api') as { vaCall: jest.Mock };
+    api.vaCall.mockImplementation(async () => ({ ticket: 't', url: 'https://pc', expires_in: 60 }) as never);
+    const g = globalThis as unknown as { fetch: unknown };
+    g.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ token: 'tok', expires_in: 7200 }) }));
+    const { panelSession, forgetPanelSession } = jest.requireActual('../pc') as typeof import('../pc');
+    forgetPanelSession();
+    const [a, b, c] = await Promise.all([panelSession('panel'), panelSession('panel'), panelSession('panel')]);
+    expect(api.vaCall).toHaveBeenCalledTimes(1);
+    expect(a.token).toBe('tok');
+    expect(b).toBe(a);
+    expect(c).toBe(a);
+  });
+});

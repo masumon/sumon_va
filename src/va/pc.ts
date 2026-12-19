@@ -67,10 +67,23 @@ export function pickSession(cache: Partial<Record<Scope, PanelSession>>, scope: 
   return ok(cache.unlock) ?? ok(cache.panel);
 }
 
-/** A working panel session for this scope (cached; a fresh ticket otherwise). */
-export async function panelSession(scope: Scope = 'panel'): Promise<PanelSession> {
+const inflight: Partial<Record<Scope, Promise<PanelSession>>> = {};
+
+/**
+ * A working panel session for this scope (cached; a fresh ticket otherwise).
+ * Calls that arrive together share ONE ticket/login instead of each opening its own session.
+ */
+export function panelSession(scope: Scope = 'panel'): Promise<PanelSession> {
   const hit = pickSession(sessions, scope, Date.now());
-  if (hit) return hit;
+  if (hit) return Promise.resolve(hit);
+  const running = inflight[scope];
+  if (running) return running;
+  const p = openSession(scope).finally(() => { delete inflight[scope]; });
+  inflight[scope] = p;
+  return p;
+}
+
+async function openSession(scope: Scope): Promise<PanelSession> {
   let t: { ticket: string; url: string };
   try {
     t = await pcApi.ticket(scope);
