@@ -6,7 +6,7 @@ import { useAppPreferences } from '../src/app/AppPreferences';
 import { formatBangladeshDateTime, formatBangladeshNumber } from '../src/i18n/date-time';
 import { Page } from '../src/va/Page';
 import { Pill, Section, Tag, useKitColors } from '../src/va/ui/Kit';
-import { useApprovals } from '../src/va/pcKit';
+import { PcHealthCard, useApprovals } from '../src/va/pcKit';
 import { errorText, pcApi, type PcCommand, type PcStatus } from '../src/va/pc';
 
 /** Big buttons on the PC home: each opens its own page. */
@@ -16,6 +16,7 @@ const TILES: { href: string; icon: string; bn: string; en: string; needsOnline: 
   { href: '/pc-apps', icon: 'apps', bn: 'প্রোগ্রাম ও পাওয়ার', en: 'Programs & power', needsOnline: true },
   { href: '/pc-files', icon: 'folder-outline', bn: 'ফাইল', en: 'Files', needsOnline: true },
   { href: '/pc-worklog', icon: 'clipboard-text-outline', bn: 'কাজের খাতা', en: 'Work log', needsOnline: false },
+  { href: '/pc-ai', icon: 'brain', bn: 'AI ম্যানেজার', en: 'AI manager', needsOnline: true },
 ];
 
 const ACTION_BN: Record<string, string> = { lock: 'পিসি লক', worklog_add: 'কাজ যোগ', worklog_update: 'কাজ বদল', notify: 'পিসিতে বার্তা' };
@@ -119,6 +120,8 @@ export default function PcScreen() {
             })}
           </View>
         ) : null}
+
+        {pc ? <PcHealthCard pc={pc} online={online} /> : null}
 
         {cmds.length ? (
           <Section tone="ocean" icon="history" title={t('পিসিকে দেওয়া শেষ কাজগুলো', 'Recent PC commands')} fold>

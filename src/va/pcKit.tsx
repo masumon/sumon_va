@@ -161,3 +161,44 @@ export function ApprovalCard({ item, onChanged, disabled }: { item: Approval; on
     </View>
   );
 }
+
+/** Home card: online or not, last contact, which AI is first, PC load, and a one-tap AI test. */
+export function PcHealthCard({ pc, online }: { pc: PcStatus; online: boolean }) {
+  const { t, language } = useBn();
+  const { pal } = useKitColors();
+  const [ai, setAi] = useState<{ id: string; label: string } | null | undefined>(undefined);
+  const [disk, setDisk] = useState<string>('');
+  const [test, setTest] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => {
+    if (!online) return;
+    pcPanel.ai().then((r) => {
+      const first = (r.providers ?? []).find((p) => p.enabled) ?? null;
+      setAi(first ? { id: first.id, label: first.label || first.provider } : null);
+    }).catch(() => setAi(undefined));
+    pcPanel.health().then((r) => {
+      const h = r.health ?? {};
+      setDisk(h.c_free_gb != null ? `C: ${h.c_free_gb} GB` : '');
+    }).catch(() => setDisk(''));
+  }, [online]);
+  useFocusPoll(load, 60_000);
+  const runTest = async () => {
+    if (!ai || busy) return;
+    setBusy(true); setTest('');
+    try { const r = await pcPanel.aiAction('test', ai.id); setTest(r.reply ?? ''); } catch (e) { setTest(errorText(e)); } finally { setBusy(false); }
+  };
+  const seen = pc.last_seen_at ? formatBangladeshDateTime(new Date(pc.last_seen_at), language) : t('কখনো না', 'never');
+  return (
+    <Section tone={online ? 'emerald' : 'danger'} icon="heart-pulse" title={t('পিসির স্বাস্থ্য', 'PC health')}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        <Tag tone={online ? 'emerald' : 'danger'} label={online ? t('অনলাইন', 'Online') : t('অফলাইন', 'Offline')} />
+        {disk ? <Tag tone="ocean" label={disk} /> : null}
+        {online && ai ? <Tag tone="gold" label={`AI: ${ai.label}`} /> : null}
+        {online && ai === null ? <Tag tone="danger" label={t('কোনো AI চালু নেই', 'No AI on')} /> : null}
+      </View>
+      <Text style={{ color: pal.textSecondary }}>{t('শেষ সংযোগ: ', 'Last contact: ')}{seen}</Text>
+      {test ? <Text style={{ color: pal.textPrimary }}>{test}</Text> : null}
+      {online && ai ? <Pill tone="soft" icon="flask-outline" label={t('AI পরীক্ষা', 'Test the AI')} loading={busy} disabled={busy} onPress={() => void runTest()} /> : null}
+    </Section>
+  );
+}
