@@ -2,7 +2,7 @@
   "expo": {
     "name": "SUMONIX AI",
     "slug": "sumon-va",
-    "version": "2.0.0",
+    "version": "2.0.1",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "scheme": "sumonva",
@@ -14,7 +14,7 @@
     },
     "android": {
       "package": "com.masumon.sumonva",
-      "versionCode": 53,
+      "versionCode": 54,
       "permissions": [
         "POST_NOTIFICATIONS",
         "RECEIVE_BOOT_COMPLETED",
