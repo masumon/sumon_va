@@ -29,7 +29,8 @@ type Ev = Record<string, unknown> & { type: string };
 const LONG_MS = 550;
 /** Touch callbacks read the time through this (they run on touch, never during render). */
 const clock = () => Date.now();
-const TAP_SLOP = 10;
+const TAP_SLOP = 16;
+const PAD_FLUSH_MS = 28;
 
 /**
  * Live PC screen with touch:
@@ -51,6 +52,7 @@ export default function PcLiveScreen() {
   const [quality, setQuality] = useState<Quality>('medium');
   const [drag, setDrag] = useState(false);
   const [kbd, setKbd] = useState(false);
+  const [kbdVal, setKbdVal] = useState(' ');
   const [ratio, setRatio] = useState(16 / 9);
   const [view, setView] = useState({ s: 1, tx: 0, ty: 0 });
   const [full, setFull] = useState(false);  // landscape full screen
@@ -62,8 +64,10 @@ export default function PcLiveScreen() {
   const [privacy, setPrivacy] = useState(false);  // PC's own screen dark while we work
   const padRef = useRef(pad);
   const modsRef = useRef(mods);
+  const modeRef = useRef(mode);
   useEffect(() => { padRef.current = pad; }, [pad]);
   useEffect(() => { modsRef.current = mods; }, [mods]);
+  useEffect(() => { modeRef.current = mode; }, [mode]);
   const { width: W, height: H } = useWindowDimensions();
   const monitorRef = useRef({ asked: 0, at: 0 });
   useEffect(() => { setImmersive(full); return () => setImmersive(false); }, [full]);
@@ -87,6 +91,7 @@ export default function PcLiveScreen() {
   const input = useRef<TextInput>(null);
   const buf = useRef({ front: 0 as 0 | 1, loading: false, next: '' });
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const relBuf = useRef({ dx: 0, dy: 0, timer: null as ReturnType<typeof setTimeout> | null });
 
   /** Show a frame: if one is still decoding, keep only the newest waiting (old frames are dropped, never queued). */
   const pushFrame = (uri: string) => {
@@ -108,6 +113,16 @@ export default function PcLiveScreen() {
   useEffect(() => { dragRef.current = drag; }, [drag]);
 
   const send = (ev: Ev) => { if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(ev)); };
+  const flushRel = () => {
+    const r = relBuf.current;
+    if (r.timer) { clearTimeout(r.timer); r.timer = null; }
+    if (r.dx || r.dy) { send({ type: 'move_rel', dx: r.dx, dy: r.dy }); r.dx = 0; r.dy = 0; }
+  };
+  const queueRel = (dx: number, dy: number) => {
+    const r = relBuf.current;
+    r.dx += dx; r.dy += dy;
+    if (!r.timer) r.timer = setTimeout(flushRel, PAD_FLUSH_MS);
+  };
 
   // ── open: biometric once → ticket → socket; reconnects by itself (up to 6 tries) when the line drops ──
   const qualityRef = useRef(quality);
@@ -115,6 +130,7 @@ export default function PcLiveScreen() {
   useEffect(() => {
     let alive = true;
     let tries = 0;
+    const rb = relBuf.current;
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     // After the PC is unlocked from the login screen it says "need_panel" and closes the login-only line (4001):
     // then the next line must use a full panel session, even if the server still reports the PC as locked for a moment.
@@ -186,71 +202,126 @@ export default function PcLiveScreen() {
       setState('connecting');
       connect();
     })();
-    return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); if (tapTimer.current) clearTimeout(tapTimer.current); ws.current?.close(); ws.current = null; };
+    return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); if (tapTimer.current) clearTimeout(tapTimer.current); if (rb.timer) clearTimeout(rb.timer); ws.current?.close(); ws.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const setQ = (q: Quality) => { setQuality(q); send({ type: 'quality', quality: q }); };
 
-  // ── touch → PC coordinates (0..1), undoing the on-phone zoom ──
-  const toPc = (pageX: number, pageY: number) => {
+  // ── touch → PC coordinates (0..1), using box-local coords so status bar / header never shift taps ──
+  const clampView = (s: number, tx: number, ty: number) => {
+    const b = box.current;
+    const cs = Math.max(1, Math.min(4, s));
+    if (cs <= 1.001) return { s: 1, tx: 0, ty: 0 };
+    const maxX = (b.w * (cs - 1)) / 2;
+    const maxY = (b.h * (cs - 1)) / 2;
+    return { s: cs, tx: Math.max(-maxX, Math.min(maxX, tx)), ty: Math.max(-maxY, Math.min(maxY, ty)) };
+  };
+  const toPc = (locX: number, locY: number) => {
     const b = box.current;
     const { s, tx, ty } = viewRef.current;
     const cx = b.w / 2;
     const cy = b.h / 2;
-    const x = cx + (pageX - b.x - cx - tx) / s;
-    const y = cy + (pageY - b.y - cy - ty) / s;
+    const x = cx + (locX - cx - tx) / s;
+    const y = cy + (locY - cy - ty) / s;
     return { x: Math.max(0, Math.min(1, x / b.w)), y: Math.max(0, Math.min(1, y / b.h)) };
   };
 
   const gRef = useRef({
-    startX: 0, startY: 0, moved: false, long: false, timer: null as ReturnType<typeof setTimeout> | null,
-    lastTap: 0, pinchDist: 0, pinchS: 1, twoY: 0, panTx: 0, panTy: 0, down: false,
+    startX: 0, startY: 0, startPageX: 0, startPageY: 0, moved: false, long: false,
+    timer: null as ReturnType<typeof setTimeout> | null,
+    lastTap: 0, pinchDist: 0, pinchS: 1, pinchTx: 0, pinchTy: 0, pinchMidX: 0, pinchMidY: 0,
+    twoY: 0, wasPinch: false, panTx: 0, panTy: 0, panStartX: 0, panStartY: 0, down: false,
     // touchpad
     lastX: 0, lastY: 0, lastT: 0, maxTouches: 1, lastPadTap: 0,
   });
 
-  // ── touchpad mode: relative mouse moves at the PC cursor (no screen coordinates) ──
+  const pinchZoomOrScroll = (e: GestureResponderEvent, allowScrollAt?: { x: number; y: number }) => {
+    const g = gRef.current;
+    const [a, b] = e.nativeEvent.touches;
+    if (!a || !b) return;
+    const d = Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY);
+    const mxPage = (a.pageX + b.pageX) / 2;
+    const myPage = (a.pageY + b.pageY) / 2;
+    const bRect = box.current;
+    const mx = mxPage - bRect.x;
+    const my = myPage - bRect.y;
+    if (!g.pinchDist) {
+      g.pinchDist = Math.max(10, d);
+      g.pinchS = viewRef.current.s;
+      g.pinchTx = viewRef.current.tx;
+      g.pinchTy = viewRef.current.ty;
+      g.pinchMidX = mx;
+      g.pinchMidY = my;
+      g.twoY = myPage;
+      g.wasPinch = true;
+      return;
+    }
+    const distDelta = Math.abs(d - g.pinchDist);
+    const ratioS = d / g.pinchDist;
+    if (distDelta > 10 || viewRef.current.s > 1) {
+      const nextS = Math.max(1, Math.min(4, g.pinchS * ratioS));
+      const cx = bRect.w / 2;
+      const cy = bRect.h / 2;
+      const u = (g.pinchMidX - cx - g.pinchTx) / g.pinchS;
+      const v = (g.pinchMidY - cy - g.pinchTy) / g.pinchS;
+      const next = clampView(nextS, mx - cx - nextS * u, my - cy - nextS * v);
+      viewRef.current = next;
+      setView(next);
+    }
+    const dy = myPage - g.twoY;
+    if (Math.abs(dy) > 22 && distDelta < 22) {
+      if (allowScrollAt) send({ type: 'scroll', ...allowScrollAt, dy: dy > 0 ? 3 : -3 });
+      else send({ type: 'scroll', dy: dy > 0 ? 3 : -3 });
+      g.twoY = myPage;
+    }
+  };
+
+  // ── touchpad mode: smooth throttled relative mouse moves + 2-finger pinch zoom & scroll ──
   const padGrant = (pageX: number, pageY: number) => {
     const g = gRef.current;
     const now = clock();
-    Object.assign(g, { startX: pageX, startY: pageY, lastX: pageX, lastY: pageY, lastT: now, moved: false, maxTouches: 1, twoY: 0, down: false });
-    if (now - g.lastPadTap < 300) { g.down = true; send({ type: 'mousedown' }); }  // tap, then touch again and slide = drag
+    Object.assign(g, {
+      startX: pageX, startY: pageY, lastX: pageX, lastY: pageY, lastT: now,
+      moved: false, maxTouches: 1, twoY: 0, pinchDist: 0, wasPinch: false, down: false,
+    });
+    if (now - g.lastPadTap < 280) { g.down = true; flushRel(); send({ type: 'mousedown' }); }
   };
   const padMoveEv = (e: GestureResponderEvent) => {
     const g = gRef.current;
     const touches = e.nativeEvent.touches.length;
     if (touches >= 2) {
       g.maxTouches = 2; g.moved = true;
-      const my = midY(e);
-      if (!g.twoY) { g.twoY = my; return; }
-      if (Math.abs(my - g.twoY) > 18) { send({ type: 'scroll', dy: my > g.twoY ? 3 : -3 }); g.twoY = my; }
+      pinchZoomOrScroll(e);
+      return;
+    }
+    if (g.wasPinch) {
+      // Finger lifted after 2-finger pinch/scroll: re-anchor cleanly without jumping cursor
+      g.wasPinch = false; g.pinchDist = 0;
+      g.lastX = e.nativeEvent.pageX; g.lastY = e.nativeEvent.pageY; g.lastT = clock();
       return;
     }
     const { pageX, pageY } = e.nativeEvent;
-    if (!g.moved && Math.hypot(pageX - g.startX, pageY - g.startY) > TAP_SLOP) g.moved = true;
-    if (!g.moved) return;
+    if (!g.moved) {
+      if (Math.hypot(pageX - g.startX, pageY - g.startY) <= TAP_SLOP) return;
+      g.moved = true;
+      g.lastX = pageX; g.lastY = pageY; g.lastT = clock();
+      return;
+    }
     const now = clock();
     const m = padMove(pageX - g.lastX, pageY - g.lastY, now - g.lastT);
-    if (m.dx || m.dy) { send({ type: 'move_rel', ...m }); g.lastX = pageX; g.lastY = pageY; g.lastT = now; }
+    if (m.dx || m.dy) { queueRel(m.dx, m.dy); g.lastX = pageX; g.lastY = pageY; g.lastT = now; }
   };
   const padRelease = () => {
     const g = gRef.current;
+    flushRel();
     if (g.down) { send({ type: 'mouseup' }); g.down = false; g.lastPadTap = 0; return; }
     if (g.moved && g.maxTouches < 2) return;
-    if (g.maxTouches >= 2) { if (!g.moved || !g.twoY) send({ type: 'click_current', button: 'right' }); return; }
+    if (g.maxTouches >= 2) { if (!g.wasPinch && (!g.moved || !g.twoY)) send({ type: 'click_current', button: 'right' }); return; }
     send({ type: 'click_current' });
     g.lastPadTap = clock();
   };
 
-  const dist = (e: GestureResponderEvent) => {
-    const [a, b] = e.nativeEvent.touches;
-    return a && b ? Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY) : 0;
-  };
-  const midY = (e: GestureResponderEvent) => {
-    const [a, b] = e.nativeEvent.touches;
-    return a && b ? (a.pageY + b.pageY) / 2 : 0;
-  };
   const clearTimer = () => { if (gRef.current.timer) { clearTimeout(gRef.current.timer); gRef.current.timer = null; } };
 
   // The handlers below are touch callbacks (they never run during render); the compiler cannot see that through PanResponder.
@@ -261,10 +332,16 @@ export default function PcLiveScreen() {
     onPanResponderTerminationRequest: () => false,  // the page must not steal a drag from the PC screen
     onPanResponderGrant: (e) => {
       if (padRef.current) { padGrant(e.nativeEvent.pageX, e.nativeEvent.pageY); return; }
-      boxRef.current?.measureInWindow((x, y, w, h) => { box.current = { x, y, w: Math.max(1, w), h: Math.max(1, h) }; });
-      const { pageX, pageY } = e.nativeEvent;
-      Object.assign(gRef.current, { startX: pageX, startY: pageY, moved: false, long: false, pinchDist: 0, down: false,
-        panTx: viewRef.current.tx, panTy: viewRef.current.ty });
+      const { locationX, locationY, pageX, pageY } = e.nativeEvent;
+      // Keep window origin fresh for 2-finger midpoint math without affecting single-finger locationX/Y
+      boxRef.current?.measureInWindow((x, y, w, h) => {
+        if (w > 0 && h > 0) box.current = { x, y, w, h };
+      });
+      Object.assign(gRef.current, {
+        startX: locationX, startY: locationY, startPageX: pageX, startPageY: pageY,
+        moved: false, long: false, pinchDist: 0, wasPinch: false, down: false,
+        panTx: viewRef.current.tx, panTy: viewRef.current.ty, panStartX: pageX, panStartY: pageY,
+      });
       clearTimer();
       gRef.current.timer = setTimeout(() => {
         if (gRef.current.moved || e.nativeEvent.touches.length > 1) return;
@@ -279,16 +356,17 @@ export default function PcLiveScreen() {
       if (touches >= 2) {
         clearTimer();
         gRef.current.moved = true;
-        const d = dist(e);
-        const my = midY(e);
-        if (!gRef.current.pinchDist) { gRef.current.pinchDist = d; gRef.current.pinchS = viewRef.current.s; gRef.current.twoY = my; return; }
-        const s = Math.max(1, Math.min(4, (gRef.current.pinchS * d) / gRef.current.pinchDist));
-        if (Math.abs(s - viewRef.current.s) > 0.02) setView((v) => ({ ...v, s, ...(s === 1 ? { tx: 0, ty: 0 } : {}) }));
-        const dy = my - gRef.current.twoY;
-        if (Math.abs(dy) > 24 && Math.abs(d - gRef.current.pinchDist) < 30) {  // two fingers moving together = mouse wheel
-          send({ type: 'scroll', ...toPc(gRef.current.startX, gRef.current.startY), dy: dy > 0 ? 3 : -3 });
-          gRef.current.twoY = my;
-        }
+        pinchZoomOrScroll(e, toPc(gRef.current.startX, gRef.current.startY));
+        return;
+      }
+      if (gRef.current.wasPinch) {
+        // One finger lifted after pinch: re-anchor pan so screen never jumps
+        gRef.current.wasPinch = false;
+        gRef.current.pinchDist = 0;
+        gRef.current.panTx = viewRef.current.tx;
+        gRef.current.panTy = viewRef.current.ty;
+        gRef.current.panStartX = e.nativeEvent.pageX;
+        gRef.current.panStartY = e.nativeEvent.pageY;
         return;
       }
       if (Math.abs(gs.dx) > TAP_SLOP || Math.abs(gs.dy) > TAP_SLOP) {
@@ -298,38 +376,67 @@ export default function PcLiveScreen() {
       }
       if (!gRef.current.moved) return;
       const { pageX, pageY } = e.nativeEvent;
-      if (gRef.current.down) send({ type: 'move', ...toPc(pageX, pageY) });
-      else if (viewRef.current.s > 1) setView((v) => ({ ...v, tx: gRef.current.panTx + gs.dx, ty: gRef.current.panTy + gs.dy }));  // one finger pans the zoomed picture
+      const curLocX = gRef.current.startX + (pageX - gRef.current.startPageX);
+      const curLocY = gRef.current.startY + (pageY - gRef.current.startPageY);
+      if (gRef.current.down) send({ type: 'move', ...toPc(curLocX, curLocY) });
+      else if (viewRef.current.s > 1) {
+        const next = clampView(
+          viewRef.current.s,
+          gRef.current.panTx + (pageX - gRef.current.panStartX),
+          gRef.current.panTy + (pageY - gRef.current.panStartY),
+        );
+        viewRef.current = next;
+        setView(next);
+      }
     },
     onPanResponderRelease: (e) => {
       if (padRef.current) { padRelease(); return; }
       clearTimer();
       const { pageX, pageY } = e.nativeEvent;
-      if (gRef.current.down) { send({ type: 'mouseup', ...toPc(pageX, pageY) }); gRef.current.down = false; return; }
+      const curLocX = gRef.current.startX + (pageX - gRef.current.startPageX);
+      const curLocY = gRef.current.startY + (pageY - gRef.current.startPageY);
+      if (gRef.current.down) { send({ type: 'mouseup', ...toPc(curLocX, curLocY) }); gRef.current.down = false; return; }
       if (gRef.current.moved || gRef.current.long) return;
-      const now = Date.now();
       const p = toPc(gRef.current.startX, gRef.current.startY);
-      if (now - gRef.current.lastTap < 300 && tapTimer.current) {
+      if (modeRef.current === 'login') { send({ type: 'click', ...p }); return; }
+      const now = Date.now();
+      if (now - gRef.current.lastTap < 260 && tapTimer.current) {
         clearTimeout(tapTimer.current); tapTimer.current = null;
         send({ type: 'click', ...p, clicks: 2 }); gRef.current.lastTap = 0;
       } else {
         gRef.current.lastTap = now;
-        tapTimer.current = setTimeout(() => { tapTimer.current = null; send({ type: 'click', ...p }); }, 250);
+        tapTimer.current = setTimeout(() => { tapTimer.current = null; send({ type: 'click', ...p }); }, 180);
       }
     },
-    onPanResponderTerminate: () => { if (padRef.current) { if (gRef.current.down) { send({ type: 'mouseup' }); gRef.current.down = false; } return; } clearTimer(); if (gRef.current.down) { send({ type: 'mouseup', ...toPc(gRef.current.startX, gRef.current.startY) }); gRef.current.down = false; } },
+    onPanResponderTerminate: () => { if (padRef.current) { flushRel(); if (gRef.current.down) { send({ type: 'mouseup' }); gRef.current.down = false; } return; } clearTimer(); if (gRef.current.down) { send({ type: 'mouseup', ...toPc(gRef.current.startX, gRef.current.startY) }); gRef.current.down = false; } },
   }));
 
-  const onLayout = (_e: LayoutChangeEvent) => {
-    boxRef.current?.measureInWindow((x, y, w, h) => { box.current = { x, y, w: Math.max(1, w), h: Math.max(1, h) }; });
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width: lw, height: lh } = e.nativeEvent.layout;
+    if (lw > 0 && lh > 0) box.current = { ...box.current, w: lw, h: lh };
+    boxRef.current?.measureInWindow((x, y, w, h) => {
+      if (w > 0 && h > 0) box.current = { x, y, w, h };
+    });
   };
 
-  // ── keyboard: the hidden box always holds one space, so any change is a typed text or a backspace ──
+  // ── keyboard: controlled single-space sentinel works reliably on RN 0.86 Fabric + Gboard ──
   const onType = (v: string) => {
-    if (v.length === 2 && modsRef.current.length) { pressKey(v.charAt(1).toLowerCase()); input.current?.setNativeProps({ text: ' ' }); return; }  // Ctrl + letter etc.
-    if (v.length === 0) send({ type: 'key', key: 'backspace' });
-    else if (v.length > 1) send({ type: 'type', text: v.slice(1) });
-    input.current?.setNativeProps({ text: ' ' });
+    if (v.length === 0) {
+      send({ type: 'key', key: 'backspace' });
+      setKbdVal(' ');
+      return;
+    }
+    if (v !== ' ') {
+      const added = v.startsWith(' ') ? v.slice(1) : v.endsWith(' ') ? v.slice(0, -1) : v;
+      if (added) {
+        if (added.length === 1 && modsRef.current.length) {
+          pressKey(added.toLowerCase());
+        } else {
+          send({ type: 'type', text: added });
+        }
+      }
+    }
+    setKbdVal(' ');
   };
   /** A key, together with any held Shift/Ctrl/Alt/Win (which then let go). */
   const pressKey = (k: string) => { send(keyEvent(k, modsRef.current)); if (modsRef.current.length) setMods([]); };
@@ -367,17 +474,19 @@ export default function PcLiveScreen() {
     <View ref={boxRef} onLayout={onLayout} {...responder.panHandlers}
       style={full ? { width: boxW, height: boxH, overflow: 'hidden', backgroundColor: '#000' }
         : { width: '100%', aspectRatio: ratio, overflow: 'hidden', backgroundColor: '#000', borderRadius: 10 }}>
-      {([0, 1] as const).map((i) => (layers[i] ? (
-        <Image key={i} source={{ uri: layers[i] }} fadeDuration={0} resizeMode="stretch" onLoad={(e) => {
-          onLayerLoad(i);
-          const src = e.nativeEvent.source;
-          if (src?.width && src?.height) { const r = src.width / src.height; if (Math.abs(r - ratio) > 0.01) setRatio(r); }
-        }}
-          style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', opacity: i === front ? 1 : 0,
-            transform: [{ translateX: view.tx }, { translateY: view.ty }, { scale: view.s }] }} />
-      ) : null))}
+      <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
+        {([0, 1] as const).map((i) => (layers[i] ? (
+          <Image key={i} source={{ uri: layers[i] }} fadeDuration={0} resizeMode="stretch" onLoad={(e) => {
+            onLayerLoad(i);
+            const src = e.nativeEvent.source;
+            if (src?.width && src?.height) { const r = src.width / src.height; if (Math.abs(r - ratio) > 0.01) setRatio(r); }
+          }}
+            style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', opacity: i === front ? 1 : 0,
+              transform: [{ translateX: view.tx }, { translateY: view.ty }, { scale: view.s }] }} />
+        ) : null))}
+      </View>
       {state !== 'live' && msg ? (
-        <View style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 8, backgroundColor: 'rgba(0,0,0,0.6)' }}>
+        <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 8, backgroundColor: 'rgba(0,0,0,0.6)' }}>
           <Text style={{ color: '#fff', textAlign: 'center' }}>{msg}</Text>
         </View>
       ) : null}
@@ -386,11 +495,14 @@ export default function PcLiveScreen() {
 
   const typeBox = kbd ? (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: full ? 'rgba(0,0,0,0.75)' : 'transparent', padding: full ? 6 : 0, borderRadius: 10 }}>
-      <TextInput ref={input} defaultValue=" " onChangeText={onType} onSubmitEditing={() => key('enter')} blurOnSubmit={false}
-        autoCorrect={false} autoCapitalize="none" secureTextEntry={mode === 'login'}
-        placeholder={t('এখানে লিখুন — পিসিতে যাবে', 'Type here — it goes to the PC')} placeholderTextColor="#94a3b8"
+      <TextInput ref={input} value={kbdVal} onChangeText={onType}
+        onKeyPress={(e) => { if (e.nativeEvent.key === 'Backspace' && kbdVal === ' ') send({ type: 'key', key: 'backspace' }); }}
+        onSubmitEditing={() => key('enter')} blurOnSubmit={false}
+        autoCorrect={false} autoCapitalize="none" autoComplete="off" spellCheck={false}
+        placeholder={mode === 'login' ? t('পিন লিখুন — সরাসরি পিসিতে যাবে', 'Type PIN — sent directly to PC') : t('এখানে লিখুন — পিসিতে যাবে', 'Type here — it goes to the PC')} placeholderTextColor="#94a3b8"
         style={{ flex: 1, minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: '#334155', color: '#f8fafc', paddingHorizontal: 12 }}
         accessibilityLabel={t('পিসিতে লেখা', 'Type on the PC')} />
+      {mode === 'login' ? <Pill tone="primary" icon="lock-open-outline" label={t('পর্দা জাগান', 'Wake')} onPress={() => key('space')} /> : null}
       <Pill tone="neutral" icon="keyboard-return" label="Enter" onPress={() => key('enter')} />
       <Pill tone="neutral" icon="close" label={t('বন্ধ', 'Close')} onPress={() => { input.current?.blur(); setKbd(false); }} />
     </View>
