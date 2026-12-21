@@ -10,6 +10,14 @@ const n = (v: string | number) => num(Number(v), true);
 function oneLine(line: string): string {
   const clean = line.trim();
   if (!clean) return line;
+  // The server's own placeholders for Cloud-API media ("[image]", "[audio]" …) — owner 2026-12-22.
+  const br = clean.match(/^\[(image|photo|audio|voice|video|document|sticker|location|contacts?|reaction|unsupported)\]$/i);
+  if (br) {
+    const k = br[1]!.toLowerCase();
+    return k === 'image' || k === 'photo' ? '📷 ছবি' : k === 'audio' || k === 'voice' ? '🎤 ভয়েস বার্তা' : k === 'video' ? '🎥 ভিডিও'
+      : k === 'document' ? '📄 ফাইল' : k === 'sticker' ? 'স্টিকার' : k === 'location' ? '📍 অবস্থান' : k === 'reaction' ? 'রিঅ্যাকশন'
+        : k.startsWith('contact') ? '👤 পরিচিতি' : 'এমন বার্তা যা এখানে দেখানো যায় না';
+  }
   const voice = clean.match(/^(?:🎤\s*)?(?:Sent a )?(?:voice message|audio)\s*(?:\((\d+):(\d{1,2})\))?$/i);
   if (voice) return voice[1] ? `🎤 ভয়েস বার্তা (${n(voice[1])}:${n(voice[2]!.padStart(2, '0')).padStart(2, '০')})` : '🎤 ভয়েস বার্তা';
   const pv = clean.match(/^(?:📷\s*)?Sent\s+(\d+)\s+photos?,\s*(\d+)\s+videos?$/i);

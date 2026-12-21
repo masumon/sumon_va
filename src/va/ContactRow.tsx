@@ -97,7 +97,7 @@ export const ContactRow = memo(function ContactRow({ contact, onPress, onChanged
       : contact.mode === 'draft' ? (bn ? 'আপনি দেখে পাঠান' : 'You check first')
         : contact.mode === 'telegram' ? (bn ? 'Telegram-এ জিজ্ঞেস করে' : 'Asks on Telegram')
           : contact.mode === 'notify' ? (bn ? 'শুধু জানায়' : 'Only tells you')
-            : (bn ? 'সাধারণ নিয়মে' : 'Default rule');
+            : (bn ? 'সহকারী উত্তর দেবে' : 'Assistant replies');
   const done = contact.state === 'done' && contact.unread === 0;
   const unread = contact.unread > 0;
   const ring = selected ? ctx.emerald.border : urgent ? ctx.danger.border : pal.glassBorder;

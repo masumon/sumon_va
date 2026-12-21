@@ -33,7 +33,7 @@ export const HELD_P45_BN = 'এগুলো এখনই জরুরি নয�
 export const HELD_P45_EN = 'These are not urgent right now, so no alarm now; they will be told together in the morning summary. Not lost — they are in the list.';
 
 export const MODE: Record<Contact['mode'], { bn: string; en: string }> = {
-  inherit: { bn: 'সাধারণ নিয়মে', en: 'Default rule' },
+  inherit: { bn: 'সবার মতো (সহকারী উত্তর দেবে)', en: 'Like everyone (assistant replies)' },
   auto: { bn: 'নিজে উত্তর দেবে', en: 'Replies itself' },
   draft: { bn: 'আমি দেখে পাঠাব', en: 'I check first' },
   notify: { bn: 'শুধু জানাবে', en: 'Only tell me' },

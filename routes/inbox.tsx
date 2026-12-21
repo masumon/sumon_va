@@ -135,6 +135,13 @@ export default function InboxScreen() {
   };
 
   const pickView = useCallback((key: InboxView) => { setView(key); setPage(1); setItems([]); }, []);
+  // Owner 2026-12-22: opening the inbox on an empty "উত্তর বাকি" looked broken ("এখানে কেউ নেই" with
+  // 1,870 people). When nothing waits and the owner did not pick a list, show everyone — newest first.
+  const autoAll = useRef(!fromLink);
+  useEffect(() => {
+    if (autoAll.current && view === 'waiting' && !term && list.data && list.data.total === 0) { autoAll.current = false; pickView('all'); }
+    else if (list.data) autoAll.current = false;
+  }, [list.data, view, term, pickView]);
   // Stable row callbacks: a memoised ContactRow only re-renders when its own
   // contact/selection changes, not on every keystroke in the search box.
   const pageRef = useRef(page);
