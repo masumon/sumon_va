@@ -125,6 +125,23 @@ _OWNER_WA = re.compile(
     r"^\s*(?:আমার\s*)?(?:আপডেট|দ্বিতীয়|২য়|সেকেন্ড)\s*(?:হোয়াটসঅ্যাপ|ওয়াটসআপ|whatsapp)?\s*(?:নম্বর|নাম্বার|হোয়াটসঅ্যাপ|ওয়াটসআপ|whatsapp)(?:\s*(?:সেট\s*করো|হলো|:))?\s*(?P<num>\+?[0-9০-৯\s\-]{7,20})\s*$",
     re.I,
 )
+_BANGLISH_TIME = [
+    (r"\b(?:kalke|kalka|kal|kail|kaile|kailke|kalk)\b", "কাল"), (r"\b(?:ajke|aj|aij|aijke|aiz)\b", "আজ"),
+    (r"\b(?:porshu|porsu|poroshu|forshu)\b", "পরশু"), (r"\b(?:sokal|sokale|shokal|shokale|bihane|bihaane)\b", "সকাল"),
+    (r"\b(?:dupur|dupure)\b", "দুপুর"), (r"\b(?:bikal|bikale|bikel|bikele|bekal)\b", "বিকাল"),
+    (r"\b(?:shondha|sondha|shondhay|sondhay|hainja|hanja)\b", "সন্ধ্যা"), (r"\b(?:rat|raat|rait|raite|rate)\b", "রাত"),
+    (r"\b(\d{1,2})(?::(\d{2}))?\s*(?:ta|tay|tai|tar|tat|tae|baje)\b", r"\1টায়"),
+]
+
+
+def banglish_time(text: str) -> str:
+    """Banglish/Sylheti time words → Bangla so the due-time parser understands them (title itself is kept)."""
+    out = text or ""
+    for pat, rep in _BANGLISH_TIME:
+        out = re.sub(pat, rep, out, flags=re.I)
+    return out
+
+
 _BN_TO_ASCII = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
 _HAS_TIME = re.compile(
     r"আজ|আগামী|আগামিকাল|পরশু|(?<![ঀ-৿])কাল(?![ঀ-৿])|কালকে|সোমবার|মঙ্গলবার|বুধবার|বৃহস্পতিবার|শুক্রবার|শনিবার|রবিবার|সকাল|দুপুর|বিকাল|বিকেল|সন্ধ্যা|রাত|\d+\s*(?:টা|টায়|am|pm)|\d{1,2}:\d{2}|today|tomorrow|tmrw|tonight|morning|evening|afternoon|night|next\s+week|monday|tuesday|wednesday|thursday|friday|saturday|sunday",
@@ -665,7 +682,8 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
         existing_titles = (await db.execute(select(WaTask.title).where(WaTask.is_done == False, WaTask.source != "abandoned"))).scalars().all()  # noqa: E712
         if any((t or "").strip().casefold() == title.casefold() for t in existing_titles):
             return _reply("add_task", f"এই কাজটি আগেই তালিকায় আছে: “{title}”")
-        due_at = promises._due(title, now)[0] if _HAS_TIME.search(title) else None  # noqa: SLF001
+        when_text = banglish_time(title)  # owner 2026-12-22: "kalke 5 tay" must set the time too
+        due_at = promises._due(when_text, now)[0] if _HAS_TIME.search(when_text) else None  # noqa: SLF001
         db.add(WaTask(contact_id=None, title=title, due_at=due_at, source="manual"))
         await db.commit()
         return _reply(

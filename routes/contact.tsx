@@ -788,7 +788,7 @@ type ModeKey = Contact['mode'] | 'owner';
 /** How the assistant answers this one person — plain words (owner 2026-12-18: no "Auto Reply / Pause" English;
  *  "Pause" and "Owner Taking Over" did the same thing, so they are one choice now). */
 const MODE_STRIP: { key: ModeKey; bn: string; en: string; hintBn: string; hintEn: string }[] = [
-  { key: 'inherit', bn: 'সবার মতো', en: 'Like everyone', hintBn: 'সেটিংসের সাধারণ নিয়ম মেনে চলবে।', hintEn: 'Follows the general rule from Settings.' },
+  { key: 'inherit', bn: 'সবার মতো', en: 'Like everyone', hintBn: 'বাকি সবার মতো — এখন সহকারী নিজে বুঝে উত্তর দেবে।', hintEn: 'Follows the general rule from Settings.' },
   { key: 'auto', bn: 'নিজে উত্তর দেবে', en: 'Replies itself', hintBn: 'সহকারী নিজেই উত্তর পাঠাবে।', hintEn: 'The assistant sends replies by itself.' },
   { key: 'draft', bn: 'আমি দেখে পাঠাব', en: 'I check first', hintBn: 'সহকারী উত্তর লিখে রাখবে, আপনি দেখে পাঠাবেন।', hintEn: 'The assistant prepares a reply; you check and send.' },
   { key: 'telegram', bn: 'Telegram-এ জিজ্ঞেস করবে', en: 'Ask on Telegram', hintBn: 'আপনার Telegram বটে জিজ্ঞেস করবে, সেখান থেকে হ্যাঁ/না বলবেন।', hintEn: 'Asks you on your Telegram bot first.' },
