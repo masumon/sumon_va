@@ -572,12 +572,18 @@ def fill_owner_placeholders(text: str, cfg: dict[str, Any], *, en: bool = False)
 
 # ── config row ────────────────────────────────────────────────────────────────
 
-async def _row(db: AsyncSession, key: str) -> Setting | None:
-    return (await db.execute(select(Setting).where(Setting.key == key, Setting.is_deleted == False))).scalar_one_or_none()  # noqa: E712
+async def _row(db: AsyncSession, key: str) -> Any:
+    """Read-only view (`.value`) of a live setting. Egress-saving: the value is downloaded only when its md5 changed."""
+    from app.core import settings_cache
+
+    return await settings_cache.read_row(db, key)
 
 
 async def _put(db: AsyncSession, key: str, value: str, secret: bool) -> None:
-    row = await _row(db, key)
+    from app.core import settings_cache
+
+    row = await settings_cache.row_for_write(db, key, include_deleted=False)  # never download the old value just to replace it
+    settings_cache.remember(key, value)
     if row:
         row.value, row.is_secret = value, secret
     else:

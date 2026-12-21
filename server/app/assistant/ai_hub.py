@@ -376,13 +376,21 @@ class HubError(Exception):
 
 # ── storage ──────────────────────────────────────────────────────────────────
 
-async def _rows(db: AsyncSession, keys: list[str]) -> dict[str, Setting]:
-    rows = await db.execute(select(Setting).where(Setting.key.in_(keys), Setting.is_deleted == False))  # noqa: E712
-    return {s.key: s for s in rows.scalars().all()}
+async def _rows(db: AsyncSession, keys: list[str]) -> dict[str, Any]:
+    """Read-only views (`.value`) of live settings. Egress-saving: each value is downloaded only when its md5 changed
+    (the AI caches here are 45-91 KB and were re-downloaded every minute)."""
+    from types import SimpleNamespace
+
+    from app.core import settings_cache
+
+    return {k: SimpleNamespace(key=k, value=v) for k, v in (await settings_cache.read_values(db, keys)).items()}
 
 
 async def _put(db: AsyncSession, key: str, value: str, secret: bool) -> None:
-    row = (await _rows(db, [key])).get(key)
+    from app.core import settings_cache
+
+    row = await settings_cache.row_for_write(db, key, include_deleted=False)  # never download the old value just to replace it
+    settings_cache.remember(key, value)
     if row:
         row.value, row.is_secret = value, secret
     else:

@@ -2192,12 +2192,16 @@ async def send_unanswered_reminders(db: AsyncSession, now: datetime) -> int:
 # ── cron housekeeping ─────────────────────────────────────────────────────────
 
 async def _get_val(db: AsyncSession, key: str) -> str:
-    row = (await db.execute(select(Setting).where(Setting.key == key, Setting.is_deleted == False))).scalar_one_or_none()  # noqa: E712
-    return row.value if row else ""
+    from app.core import settings_cache  # egress-saving: downloads the value only when its md5 changed
+
+    return (await settings_cache.read_value(db, key)) or ""
 
 
 async def _set_val(db: AsyncSession, key: str, value: str) -> None:
-    row = (await db.execute(select(Setting).where(Setting.key == key))).scalar_one_or_none()
+    from app.core import settings_cache
+
+    row = await settings_cache.row_for_write(db, key)  # never download the old value just to replace it
+    settings_cache.remember(key, value)
     if row:
         row.value, row.is_deleted = value, False
     else:
