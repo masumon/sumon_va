@@ -26,7 +26,6 @@ export const MENU: MenuSection[] = [
     key: 'inbox', bn: 'ইনবক্স', en: 'Inbox',
     items: [
       { href: '/inbox', icon: 'inbox-outline', bn: 'বার্তা', en: 'Messages', hintBn: 'WhatsApp Business-এর বার্তা', hintEn: 'Every message' },
-      { href: '/communication', icon: 'forum-outline', bn: 'সব কথোপকথন', en: 'All chats', hintBn: 'নাম লিখে খুঁজুন', hintEn: 'Search by name' },
     ],
   },
   {
@@ -50,8 +49,6 @@ export const MENU: MenuSection[] = [
     items: [
       { href: '/tasks', icon: 'checkbox-marked-circle-outline', bn: 'কাজ', en: 'Tasks', hintBn: 'কাকে কী কথা দিয়েছেন, কী বাকি', hintEn: 'What you promised and what is left' },
       { href: '/pending', icon: 'clipboard-list-outline', bn: 'বাকি কাজ', en: 'Pending', hintBn: 'যা যা বাকি, এক জায়গায়', hintEn: 'Everything still waiting, in one place' },
-      { href: '/followup', icon: 'brain', bn: 'মনে রাখা ও বাকি কাজ', en: 'Memory & follow-up', hintBn: 'কী শেষ, কী বাকি', hintEn: 'Done and pending' },
-      { href: '/tracking', icon: 'clipboard-check-outline', bn: 'কাজের হিসাব', en: 'Work tracking', hintBn: 'শেষ, বাকি, দেরি, আটকে', hintEn: 'Done, pending, late, stuck' },
       { href: '/routine', icon: 'calendar-clock', bn: 'সময়সূচি ও জায়গা', en: 'Routine & places', hintBn: 'কখন কোন অবস্থা চলবে', hintEn: 'Which mode runs when' },
     ],
   },
@@ -84,7 +81,6 @@ export const MENU: MenuSection[] = [
       { href: '/vivo-setup', icon: 'cellphone-cog', bn: 'ফোনের সাজানো (Vivo)', en: 'Phone setup (Vivo)', hintBn: 'অ্যাপ যাতে বন্ধ না হয়', hintEn: 'So the app keeps running' },
       { href: '/health', icon: 'heart-pulse', bn: 'সব ঠিক আছে কি না', en: 'Is everything OK?', hintBn: 'সমস্যা থাকলে এক চাপে ঠিক করুন', hintEn: 'Find and fix problems' },
       { href: '/simulate', icon: 'flask-outline', bn: 'উত্তর পরীক্ষা', en: 'Test a reply', hintBn: 'পাঠানোর আগে দেখে নিন', hintEn: 'See it before anything is sent' },
-      { href: '/tour', icon: 'school-outline', bn: 'এক নজরে দেখুন', en: 'Quick tour', hintBn: 'ছোট্ট পরিচিতি', hintEn: 'A short introduction' },
       { href: '/about', icon: 'information-outline', bn: 'অ্যাপ সম্পর্কে', en: 'About', hintBn: 'তথ্য ও সংস্করণ', hintEn: 'Information and version' },
     ],
   },

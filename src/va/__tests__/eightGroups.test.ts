@@ -15,7 +15,9 @@ const ROOT = join(__dirname, '..', '..', '..');
 const ROUTES = join(ROOT, 'routes');
 
 /** Pages that are opened from inside other pages, never from the menu (on purpose). */
-const NOT_IN_MENU = new Set(['/contact', '/login', '/pair', '/more', '/+not-found', '/lock-setup', '/pc-screen', '/pc-assistant', '/pc-approvals', '/pc-apps', '/pc-files', '/pc-worklog', '/pc-ai']);
+const NOT_IN_MENU = new Set(['/contact', '/login', '/pair', '/more', '/+not-found', '/lock-setup', '/pc-screen', '/pc-assistant', '/pc-approvals', '/pc-apps', '/pc-files', '/pc-worklog', '/pc-ai',
+  // 2026-12-22 owner: no duplicate menu rows. Opened from inside (inbox/home, about/onboarding) or a retired twin of /tasks + /pending.
+  '/communication', '/tour', '/followup', '/tracking']);
 
 function pageFiles(): string[] {
   return readdirSync(ROUTES)
