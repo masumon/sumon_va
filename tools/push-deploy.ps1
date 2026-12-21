@@ -1,4 +1,4 @@
-<#
+﻿<#
   push + Render deploy, in one step (free; no GitHub Actions or webhooks needed).
 
   Why: Render's Auto-Deploy is "On Commit", but GitHub no longer tells Render about new commits
