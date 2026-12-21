@@ -50,7 +50,7 @@ export default function PcLiveScreen() {
   const [state, setState] = useState<'auth' | 'connecting' | 'live' | 'retry' | 'closed' | 'denied'>('auth');
   const [mode, setMode] = useState<'desktop' | 'login'>('desktop');
   const [quality, setQuality] = useState<Quality>('medium');
-  const [drag, setDrag] = useState(false);
+  const [drag, setDrag] = useState(true);  // like Remote Desktop: one finger drags (mouse held) by default; off = one finger moves the zoomed picture
   const [kbd, setKbd] = useState(false);
   const [kbdVal, setKbdVal] = useState(' ');
   const [ratio, setRatio] = useState(16 / 9);
@@ -65,6 +65,14 @@ export default function PcLiveScreen() {
   const [typed, setTyped] = useState('');          // what already went to the PC (the input box itself must stay empty)
   const followRef = useRef(false);                 // keyboard open + no manual zoom/pan since: follow the PC's text cursor
   const lastTapRef = useRef<{ x: number; y: number } | null>(null);
+  const [tapDot, setTapDot] = useState<{ x: number; y: number; right: boolean } | null>(null);
+  const dotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** A short visible ring where the finger touched (box-local px), so every click is confirmed on the phone. */
+  const showDot = (x: number, y: number, right = false) => {
+    setTapDot({ x, y, right });
+    if (dotTimer.current) clearTimeout(dotTimer.current);
+    dotTimer.current = setTimeout(() => setTapDot(null), 450);
+  };
   const focusRef = useRef<(nx: number, ny: number) => void>(() => {});
   const padRef = useRef(pad);
   const modsRef = useRef(mods);
@@ -289,7 +297,8 @@ export default function PcLiveScreen() {
       setView(next);
     }
     const dy = myPage - g.twoY;
-    if (Math.abs(dy) > 22 && distDelta < 22) {
+    // zoomed in: two fingers move the picture (never scroll the PC); full view: two fingers scroll the PC
+    if (viewRef.current.s <= 1.001 && Math.abs(dy) > 22 && distDelta < 22) {
       if (allowScrollAt) send({ type: 'scroll', ...allowScrollAt, dy: dy > 0 ? 3 : -3 });
       else send({ type: 'scroll', dy: dy > 0 ? 3 : -3 });
       g.twoY = myPage;
@@ -366,7 +375,8 @@ export default function PcLiveScreen() {
         if (gRef.current.moved || e.nativeEvent.touches.length > 1) return;
         gRef.current.long = true;
         const p = toPc(gRef.current.startX, gRef.current.startY);
-        if (dragRef.current) { gRef.current.down = true; send({ type: 'mousedown', ...p }); } else send({ type: 'click', ...p, button: 'right' });
+        send({ type: 'click', ...p, button: 'right' });  // hold = right click, as in Remote Desktop
+        showDot(gRef.current.startX, gRef.current.startY, true);
       }, LONG_MS);
     },
     onPanResponderMove: (e, gs) => {
@@ -398,7 +408,7 @@ export default function PcLiveScreen() {
       const curLocX = gRef.current.startX + (pageX - gRef.current.startPageX);
       const curLocY = gRef.current.startY + (pageY - gRef.current.startPageY);
       if (gRef.current.down) send({ type: 'move', ...toPc(curLocX, curLocY) });
-      else if (viewRef.current.s > 1) {
+      else if (!dragRef.current && viewRef.current.s > 1) {
         followRef.current = false;
         const next = clampView(
           viewRef.current.s,
@@ -419,6 +429,7 @@ export default function PcLiveScreen() {
       if (gRef.current.moved || gRef.current.long) return;
       const p = toPc(gRef.current.startX, gRef.current.startY);
       lastTapRef.current = p;
+      showDot(gRef.current.startX, gRef.current.startY);
       if (modeRef.current === 'login') { send({ type: 'click', ...p }); return; }
       const now = Date.now();
       if (now - gRef.current.lastTap < 260 && tapTimer.current) {
@@ -515,6 +526,10 @@ export default function PcLiveScreen() {
               transform: [{ translateX: view.tx }, { translateY: view.ty }, { scale: view.s }] }} />
         ) : null))}
       </View>
+      {tapDot ? (
+        <View pointerEvents="none" style={{ position: 'absolute', left: tapDot.x - 14, top: tapDot.y - 14, width: 28, height: 28, borderRadius: 14,
+          borderWidth: 2, borderColor: tapDot.right ? '#f59e0b' : '#38bdf8', backgroundColor: tapDot.right ? 'rgba(245,158,11,0.25)' : 'rgba(56,189,248,0.25)' }} />
+      ) : null}
       {state !== 'live' && msg ? (
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, padding: 8, backgroundColor: 'rgba(0,0,0,0.6)' }}>
           <Text style={{ color: '#fff', textAlign: 'center' }}>{msg}</Text>
@@ -555,7 +570,7 @@ export default function PcLiveScreen() {
         <View style={{ position: 'absolute', right: 8, top: 8, bottom: 8, justifyContent: 'center', gap: 8 }}>
           <Btn icon="fullscreen-exit" label={t('পুরো পর্দা বন্ধ', 'Exit full screen')} onPress={() => { setFull(false); setKbd(false); }} />
           <Btn icon="keyboard-outline" label={t('কীবোর্ড', 'Keyboard')} on={kbd} onPress={openKbd} />
-          <Btn icon="gesture-swipe" label={t('টানুন', 'Drag')} on={drag} onPress={() => setDrag((d) => !d)} />
+          <Btn icon="gesture-swipe" label={drag ? t('টেনে ধরা', 'Drag') : t('ছবি সরানো', 'Move picture')} on={drag} onPress={() => setDrag((d) => !d)} />
           <Btn icon="laptop" label={t('Touchpad', 'Touchpad')} on={pad} onPress={() => setPad((v) => !v)} />
           <Btn icon="dots-grid" label={t('পূর্ণ কীবোর্ড', 'Full keyboard')} on={fullKbd} onPress={() => setFullKbd((v) => !v)} />
           {mode === 'desktop' ? <Btn icon="incognito" label={t('Privacy', 'Privacy')} on={privacy} onPress={togglePrivacy} /> : null}
@@ -574,7 +589,7 @@ export default function PcLiveScreen() {
   }
 
   return (
-    <Page scroll={false} title={title} subtitle={mode === 'login' ? t('কীবোর্ড চেপে পিসির পিন লিখুন, তারপর Enter', 'Open the keyboard, type the PC PIN, then Enter') : t('ছুঁয়ে ক্লিক, চেপে ধরে ডান-ক্লিক, দুই আঙুলে স্ক্রল/জুম', 'Tap to click, hold for right click, two fingers to scroll/zoom')}>
+    <Page scroll={false} title={title} subtitle={mode === 'login' ? t('কীবোর্ড চেপে পিসির পিন লিখুন, তারপর Enter', 'Open the keyboard, type the PC PIN, then Enter') : t('ছুঁলে ক্লিক, দুবার ছুঁলে ডাবল-ক্লিক, চেপে ধরলে ডান-ক্লিক, এক আঙুলে টেনে ধরা, দুই আঙুলে স্ক্রল ও জুম', 'Tap = click, double tap = double click, hold = right click, one finger drags, two fingers scroll & zoom')}>
       {orientation}
       <View style={{ gap: 10 }}>
         {screen}
@@ -583,7 +598,7 @@ export default function PcLiveScreen() {
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Pill tone="primary" icon="fullscreen" label={t('পুরো পর্দা', 'Full screen')} onPress={() => setFull(true)} />
           <Pill tone="neutral" icon="keyboard-outline" label={t('কীবোর্ড', 'Keyboard')} selected={kbd} onPress={openKbd} />
-          <Pill tone="neutral" icon="gesture-swipe" label={t('টানুন', 'Drag')} selected={drag} disabled={pad} onPress={() => setDrag((d) => !d)} />
+          <Pill tone="neutral" icon={drag ? 'gesture-swipe' : 'pan'} label={drag ? t('এক আঙুলে টেনে ধরা', 'One-finger drag') : t('এক আঙুলে ছবি সরানো', 'One-finger moves picture')} selected={drag} disabled={pad} onPress={() => setDrag((d) => !d)} />
           <Pill tone="neutral" icon={pad ? 'laptop' : 'gesture-tap'} label={pad ? t('Touchpad', 'Touchpad') : t('সরাসরি ছোঁয়া', 'Direct touch')} selected={pad}
             accessibilityLabel={t('ছোঁয়ার ধরন বদলান', 'Switch touch mode')} onPress={() => setPad((v) => !v)} />
           {mode === 'desktop' ? (
