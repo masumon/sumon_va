@@ -53,6 +53,7 @@ export default function PcLiveScreen() {
   const [quality, setQuality] = useState<Quality>('medium');
   const [drag, setDrag] = useState(true);  // like Remote Desktop: one finger drags (mouse held) by default; off = one finger moves the zoomed picture
   const [kbd, setKbd] = useState(false);
+  const [more, setMore] = useState(false);       // the rarely used controls, folded away
   const kbdPrev = useRef('');                     // what the phone's box holds now (uncontrolled)
   const kbdClearing = useRef(false);
   const [ratio, setRatio] = useState(16 / 9);
@@ -623,52 +624,75 @@ export default function PcLiveScreen() {
         {screen}
         {typeBox}
         {note ? <Text style={{ color: pal.textSecondary }}>{note}</Text> : null}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Pill tone="primary" icon="fullscreen" label={t('পুরো পর্দা', 'Full screen')} onPress={() => setFull(true)} />
-          <Pill tone="neutral" icon="keyboard-outline" label={t('কীবোর্ড', 'Keyboard')} selected={kbd} onPress={openKbd} />
-          <Pill tone="neutral" icon={drag ? 'gesture-swipe' : 'pan'} label={drag ? t('এক আঙুলে টেনে ধরা', 'One-finger drag') : t('এক আঙুলে ছবি সরানো', 'One-finger moves picture')} selected={drag} disabled={pad} onPress={() => setDrag((d) => !d)} />
-          <Pill tone="neutral" icon={pad ? 'laptop' : 'gesture-tap'} label={pad ? t('Touchpad', 'Touchpad') : t('সরাসরি ছোঁয়া', 'Direct touch')} selected={pad}
-            accessibilityLabel={t('ছোঁয়ার ধরন বদলান', 'Switch touch mode')} onPress={() => setPad((v) => !v)} />
+        {/* Owner 2026-12-22: plain and tidy for a non-technical user — the everyday buttons first,
+            every other control (nothing removed) behind "আরও বোতাম". */}
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <Pill flex tone="primary" icon="fullscreen" label={t('পুরো পর্দা', 'Full screen')} onPress={() => setFull(true)} />
+          <Pill flex tone="neutral" icon="keyboard-outline" label={t('লিখুন', 'Type')} selected={kbd} onPress={openKbd} />
           {mode === 'desktop' ? (
-            <Pill tone="neutral" icon="incognito" label={privacy ? t('Privacy চালু', 'Privacy on') : t('Privacy', 'Privacy')} selected={privacy} onPress={togglePrivacy} />
+            <Pill flex tone="neutral" icon={dictation.listening ? 'stop' : 'microphone-outline'} label={dictation.listening ? t('থামুন', 'Stop') : t('বলে লিখুন', 'Speak')}
+              selected={dictation.listening}
+              onPress={() => { if (dictation.listening) { dictation.stop(); return; } if (!kbd) openKbd(); dictation.start(); }} />
           ) : null}
-          <Pill tone="neutral" icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} disabled={view.s === 1} onPress={resetZoom} />
-        </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Pill tone="neutral" icon="dots-grid" label={t('পূর্ণ কীবোর্ড', 'Full keyboard')} selected={fullKbd} onPress={() => setFullKbd((v) => !v)} />
-          <Pill tone="neutral" icon="keyboard-return" label="Enter" onPress={() => key('enter')} />
-          <Pill tone="neutral" icon="backspace-outline" label={t('মুছুন', 'Back')} onPress={() => { key('backspace'); setTyped((x) => Array.from(x).slice(0, -1).join('')); }} />
-          <Pill tone="neutral" icon="keyboard-esc" label="Esc" onPress={() => key('esc')} />
-          <Pill tone="neutral" icon="keyboard-tab" label="Tab" onPress={() => key('tab')} />
-          <Pill tone="neutral" icon="microsoft-windows" label="Win" onPress={() => key('win')} />
-          <Pill tone="neutral" label="Ctrl+C" onPress={() => hot(['ctrl', 'c'])} />
-          <Pill tone="neutral" label="Ctrl+V" onPress={() => hot(['ctrl', 'v'])} />
-          <Pill tone="neutral" label="Ctrl+Z" onPress={() => hot(['ctrl', 'z'])} />
-          <Pill tone="neutral" label="Ctrl+A" onPress={() => hot(['ctrl', 'a'])} />
-          <Pill tone="neutral" label="Alt+Tab" onPress={() => hot(['alt', 'tab'])} />
-          <Pill tone="neutral" icon="arrow-left" label="" accessibilityLabel="Left" onPress={() => key('left')} />
-          <Pill tone="neutral" icon="arrow-up" label="" accessibilityLabel="Up" onPress={() => key('up')} />
-          <Pill tone="neutral" icon="arrow-down" label="" accessibilityLabel="Down" onPress={() => key('down')} />
-          <Pill tone="neutral" icon="arrow-right" label="" accessibilityLabel="Right" onPress={() => key('right')} />
-        </View>
-        {fullKbd ? <PcKeyboard bn={bn} mods={mods} onToggleMod={toggleMod} onKey={pressKey} onHotkey={hot} /> : null}
-        {pad ? (
-          <Text style={{ color: pal.textSecondary, lineHeight: 20 }}>
-            {t('Touchpad: আঙুল সরালে মাউস সরে, এক ছোঁয়া = ক্লিক, দুই আঙুলে ছোঁয়া = ডান ক্লিক, দুই আঙুলে টানলে স্ক্রল, দুবার ছুঁয়ে টানলে ধরে টানা।',
-              'Touchpad: slide to move, tap = click, two-finger tap = right click, two-finger slide = scroll, tap then slide = drag.')}
-          </Text>
-        ) : null}
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          <Pill tone="neutral" icon="monitor-multiple" label={t(`মনিটর ${monitor}`, `Monitor ${monitor}`)} onPress={nextMonitor} />
-          <Pill tone="neutral" icon="content-paste" label={t('পিসির কপি আনুন', 'PC copy → phone')} onPress={pullClip} />
-          <Pill tone="neutral" icon="content-copy" label={t('ফোনের কপি পাঠান', 'Phone copy → PC')} onPress={pushClip} />
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          {(['low', 'medium', 'high'] as Quality[]).map((q) => (
-            <Pill key={q} flex tone="neutral" selected={quality === q} onPress={() => setQ(q)}
-              label={q === 'low' ? t('কম ডেটা', 'Low') : q === 'medium' ? t('মাঝারি', 'Medium') : t('পরিষ্কার', 'Sharp')} />
-          ))}
+          <Pill flex tone="neutral" icon="keyboard-return" label="Enter" onPress={() => key('enter')} />
+          <Pill flex tone="neutral" icon="backspace-outline" label={t('মুছুন', 'Back')} onPress={() => { key('backspace'); setTyped((x) => Array.from(x).slice(0, -1).join('')); }} />
+          <Pill flex tone="neutral" icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} disabled={view.s === 1} onPress={resetZoom} />
         </View>
+        <Pill tone="neutral" icon={more ? 'chevron-up' : 'chevron-down'} label={more ? t('কম বোতাম', 'Fewer buttons') : t('আরও বোতাম (কপি-পেস্ট, তীর, মনিটর…)', 'More buttons (copy-paste, arrows, monitor…)')}
+          selected={more} onPress={() => setMore((v) => !v)} />
+        {more ? (
+          <View style={{ gap: 8 }}>
+            <Text style={{ color: pal.textSecondary }}>{t('ছোঁয়ার ধরন', 'Touch')}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Pill tone="neutral" icon={drag ? 'gesture-swipe' : 'pan'} label={drag ? t('এক আঙুলে টেনে ধরা', 'One-finger drag') : t('এক আঙুলে ছবি সরানো', 'One-finger moves picture')} selected={drag} disabled={pad} onPress={() => setDrag((d) => !d)} />
+              <Pill tone="neutral" icon={pad ? 'laptop' : 'gesture-tap'} label={pad ? t('টাচপ্যাড', 'Touchpad') : t('সরাসরি ছোঁয়া', 'Direct touch')} selected={pad}
+                accessibilityLabel={t('ছোঁয়ার ধরন বদলান', 'Switch touch mode')} onPress={() => setPad((v) => !v)} />
+              {mode === 'desktop' ? (
+                <Pill tone="neutral" icon="incognito" label={privacy ? t('পিসির পর্দা লুকানো', 'PC screen hidden') : t('পিসির পর্দা লুকান', 'Hide PC screen')} selected={privacy} onPress={togglePrivacy} />
+              ) : null}
+            </View>
+            {pad ? (
+              <Text style={{ color: pal.textSecondary, lineHeight: 20 }}>
+                {t('টাচপ্যাড: আঙুল সরালে মাউস সরে, এক ছোঁয়া = ক্লিক, দুই আঙুলে ছোঁয়া = ডান ক্লিক, দুই আঙুলে টানলে স্ক্রল, দুবার ছুঁয়ে টানলে ধরে টানা।',
+                  'Touchpad: slide to move, tap = click, two-finger tap = right click, two-finger slide = scroll, tap then slide = drag.')}
+              </Text>
+            ) : null}
+            <Text style={{ color: pal.textSecondary }}>{t('কাজের বোতাম', 'Shortcuts')}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Pill tone="neutral" label={t('কপি', 'Copy')} icon="content-copy" onPress={() => hot(['ctrl', 'c'])} />
+              <Pill tone="neutral" label={t('পেস্ট', 'Paste')} icon="content-paste" onPress={() => hot(['ctrl', 'v'])} />
+              <Pill tone="neutral" label={t('আগের অবস্থায়', 'Undo')} icon="undo" onPress={() => hot(['ctrl', 'z'])} />
+              <Pill tone="neutral" label={t('সব বাছুন', 'Select all')} icon="select-all" onPress={() => hot(['ctrl', 'a'])} />
+              <Pill tone="neutral" label={t('অন্য উইন্ডো', 'Switch window')} icon="swap-horizontal" onPress={() => hot(['alt', 'tab'])} />
+              <Pill tone="neutral" icon="keyboard-esc" label="Esc" onPress={() => key('esc')} />
+              <Pill tone="neutral" icon="keyboard-tab" label="Tab" onPress={() => key('tab')} />
+              <Pill tone="neutral" icon="microsoft-windows" label={t('স্টার্ট', 'Start')} onPress={() => key('win')} />
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <Pill flex tone="neutral" icon="arrow-left" label="" accessibilityLabel={t('বামে', 'Left')} onPress={() => key('left')} />
+              <Pill flex tone="neutral" icon="arrow-up" label="" accessibilityLabel={t('উপরে', 'Up')} onPress={() => key('up')} />
+              <Pill flex tone="neutral" icon="arrow-down" label="" accessibilityLabel={t('নিচে', 'Down')} onPress={() => key('down')} />
+              <Pill flex tone="neutral" icon="arrow-right" label="" accessibilityLabel={t('ডানে', 'Right')} onPress={() => key('right')} />
+            </View>
+            <Pill tone="neutral" icon="dots-grid" label={t('পুরো কীবোর্ড (F1, Ctrl, Shift…)', 'Full keyboard (F1, Ctrl, Shift…)')} selected={fullKbd} onPress={() => setFullKbd((v) => !v)} />
+            {fullKbd ? <PcKeyboard bn={bn} mods={mods} onToggleMod={toggleMod} onKey={pressKey} onHotkey={hot} /> : null}
+            <Text style={{ color: pal.textSecondary }}>{t('পিসি ও ফোনের মধ্যে', 'Between PC and phone')}</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Pill tone="neutral" icon="monitor-multiple" label={t(`মনিটর ${monitor}`, `Monitor ${monitor}`)} onPress={nextMonitor} />
+              <Pill tone="neutral" icon="content-paste" label={t('পিসির কপি ফোনে আনুন', 'PC copy → phone')} onPress={pullClip} />
+              <Pill tone="neutral" icon="content-copy" label={t('ফোনের কপি পিসিতে পাঠান', 'Phone copy → PC')} onPress={pushClip} />
+            </View>
+            <Text style={{ color: pal.textSecondary }}>{t('ছবির মান (কম ডেটা = ধীর নেটেও চলে)', 'Picture quality (low data works on slow internet)')}</Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              {(['low', 'medium', 'high'] as Quality[]).map((q) => (
+                <Pill key={q} flex tone="neutral" selected={quality === q} onPress={() => setQ(q)}
+                  label={q === 'low' ? t('কম ডেটা', 'Low') : q === 'medium' ? t('মাঝারি', 'Medium') : t('পরিষ্কার', 'Sharp')} />
+              ))}
+            </View>
+          </View>
+        ) : null}
         {state === 'closed' || state === 'denied' ? <Pill tone="primary" icon="arrow-left" label={t('ফিরে যান', 'Go back')} onPress={() => router.back()} /> : null}
       </View>
     </Page>
