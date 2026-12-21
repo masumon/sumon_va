@@ -191,6 +191,18 @@ _AI_SELF_TALK = re.compile(
 )
 
 
+def fix_greeting(reply: str, last_in: str) -> str:
+    """Owner 2026-12-22: the AI opened a customer reply with "নমস্কার" though nobody said it.
+    The owner greets with salam; "নমস্কার"/"আদাব" stay only when the sender used them first."""
+    low_in = (last_in or "").lower()
+    out = reply
+    for word in ("নমস্কার", "আদাব"):
+        if word in out and word not in low_in:
+            out = re.sub(rf"^(\s*){word}[,!।]?\s*", r"\1আসসালামু আলাইকুম, ", out, count=1)
+            out = out.replace(word, "")
+    return out.strip()
+
+
 def _status_label(st: dict[str, Any]) -> str:
     """The status name an AI prompt may see. A saved place's name can be a map code or an address —
     the AI only learns "out", so it can never write where the owner is (owner decision 2026-12-17)."""
@@ -376,7 +388,7 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
         "CRITICAL LANGUAGE RULE: The sender wrote a full English message. Reply in polite, natural English. "
         "NEVER say 'Wa alaikum assalam' unless they explicitly said 'Assalamu alaikum' or 'Salam'.\n"
         if lang == "en"
-        else "ভাষা নিয়ম (কঠোর): অবশ্যই স্বাভাবিক ও ভদ্র বাংলা হরফে উত্তর দাও (কখনোই ইংরেজিতে নয়)। প্রেরক সালাম না দিলে কখনোই 'ওয়ালাইকুম আসসালাম' লিখবে না।\n"
+        else "ভাষা নিয়ম (কঠোর): অবশ্যই স্বাভাবিক ও ভদ্র বাংলা হরফে উত্তর দাও (কখনোই ইংরেজিতে নয়)। প্রেরক সালাম না দিলে কখনোই 'ওয়ালাইকুম আসসালাম' লিখবে না; প্রেরক নিজে না বললে 'নমস্কার' বা 'আদাব' দিয়ে শুরু করবে না — শুভেচ্ছা লাগলে 'আসসালামু আলাইকুম'।\n"
     )
     role_line = f"সক্রিয় ভূমিকা ({role.get('name', '')}): {role.get('instruction', '')}\n"
     dna_line = _clone_dna_block(cfg, contact)
@@ -463,6 +475,7 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
     allowed = " ".join([*notes, thread, _status_say(cfg, st), cfg.get("reply_by", "")])
     checked = brain.guard_text(text, allowed, limit=450)
     if checked:
+        checked = fix_greeting(checked, last_in)
         # Master Plan §12 (Round 2): the Style Engine's anti-AI-tell filter runs over every outgoing
         # smart reply, so the secretary's words read like a person wrote them. Fail-open by design.
         try:
