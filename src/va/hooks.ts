@@ -80,6 +80,11 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
   const [countsSnapshot, setCountsSnapshot] = useState<OverviewCountsSnapshot | null>(null);
   const countsSnapshotRef = useRef<OverviewCountsSnapshot | null>(null);
   const hasDataRef = useRef(syncInitial !== null);
+  // What THIS screen shows now. "Unchanged" must be judged against it, not against the shared memCache:
+  // another reader of the same key (the header) may have stored the new value first, and the screen then
+  // kept showing the old one forever (2026-12-22: Home still said "assistant off" after it was switched on).
+  const shownRef = useRef<T | null>(syncInitial);
+  useEffect(() => { shownRef.current = data; }, [data]);
   const runIdRef = useRef(0);
   const loadRef = useRef(load);
   useEffect(() => { loadRef.current = load; });
@@ -140,11 +145,13 @@ export function useLoad<T>(load: () => Promise<T>, queryKey: string, everyMs?: n
       const unchanged = prev !== undefined && sameValue(prev, fresh);
       const now = Date.now();
       if (isMemCacheable(queryKey)) memCache.set(queryKey, { value: unchanged ? prev : fresh, at: now });
-      // "Unchanged" compares with the shared cache, which another reader of the same key
-      // (e.g. the header) may have filled first — this screen may still have nothing shown.
-      if (!unchanged || !hasDataRef.current) {
+      // Re-render only when what THIS screen shows differs (R5 stays: an unchanged poll sets nothing).
+      const shownSame = hasDataRef.current && shownRef.current !== null && sameValue(shownRef.current, fresh);
+      if (!shownSame) {
         hasDataRef.current = true;
-        setData(unchanged ? (prev as T) : fresh);
+        const next = unchanged ? (prev as T) : fresh;
+        shownRef.current = next;
+        setData(next);
       }
       // A successful fetch confirms the shown data is current even when nothing
       // changed — but only re-render for the timestamp when the minute bucket
