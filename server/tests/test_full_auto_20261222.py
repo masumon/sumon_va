@@ -34,3 +34,15 @@ def test_full_auto_patch_turns_every_gate_on_for_both_scopes(monkeypatch):
             assert cfg["ai"]["enabled"] and cfg["ai"]["family_ai"] and cfg["ai"]["private_voice"]
             assert wcfg.automation_state(cfg) == "running"
     asyncio.run(go())
+
+
+def test_full_auto_drops_only_the_urgent_only_role():
+    from app.api.v1.routes.wa_assistant import full_auto_patch
+    roles = [{"id": "urgent_only", "auto_level": "low"}, {"id": "shop_manager", "auto_level": "balanced"},
+             {"id": "personal_secretary", "auto_level": "high"}]
+    cfg = {"custom_roles": roles, "active_roles": ["urgent_only", "shop_manager"]}
+    assert full_auto_patch(cfg)["active_roles"] == ["shop_manager"]
+    only_low = {"custom_roles": roles, "active_roles": ["urgent_only"]}
+    assert full_auto_patch(only_low)["active_roles"] == ["personal_secretary", "shop_manager"]
+    fine = {"custom_roles": roles, "active_roles": ["shop_manager"]}
+    assert "active_roles" not in full_auto_patch(fine)

@@ -248,6 +248,7 @@ export default function HomeScreen() {
     ...(o.enabled && o.mode !== 'auto' ? [bn ? 'শুধু খসড়া মোড — কাউকে নিজে উত্তর যাচ্ছে না' : 'Drafts only — nobody gets a reply'] : []),
     ...(oAi && oAi.enabled === false ? [bn ? 'AI বন্ধ — বার্তা ও ভয়েস ঠিকমতো বোঝা যাচ্ছে না' : 'AI is off — messages and voice are not understood'] : []),
     ...(oAi && oAi.enabled !== false && oAi.family_ai === false ? [bn ? 'পরিবারের বার্তায় AI বন্ধ — মা, ভাই-বোনকে নিজে উত্তর যাবে না' : 'AI is off for family chats'] : []),
+    ...(o.urgent_only_role ? [bn ? '"শুধু জরুরি" ভূমিকা চালু — সাধারণ বার্তার উত্তর আপনার কাছে আটকে থাকছে' : '"Urgent only" role is on — normal replies are held for you'] : []),
   ];
   const setupNeeded = PERMISSIONS.filter((p) => p.grade === 'must').some((p) => !p.ok(bridge));
   const nowKey = o?.status_now?.key ?? cfg.data?.status_now?.key ?? c?.status.key ?? 'free';

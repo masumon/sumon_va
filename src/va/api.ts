@@ -144,6 +144,8 @@ export type Overview = {
   tasks_open: number; tasks_late: number;
   /** Messages sent today. Optional/backward-compatible: absent on older servers — Home hides it, never guesses 0. */
   sent_today?: number;
+  /** A "শুধু জরুরি" (auto_level low) role is on: every non-urgent reply is held for the owner. */
+  urgent_only_role?: boolean;
   /** AI state summary. Optional/backward-compatible; `ai` accepted as an alias of `ai_status`. */
   ai_status?: OverviewAiStatus | null;
   ai?: OverviewAiStatus | null;

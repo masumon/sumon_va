@@ -322,10 +322,24 @@ FULL_AUTO_PATCH: dict[str, Any] = {
 }
 
 
+def full_auto_patch(cfg: dict[str, Any]) -> dict[str, Any]:
+    """FULL_AUTO_PATCH plus: a "শুধু জরুরি" (auto_level low) role holds every non-urgent reply for the
+    owner, whatever the other switches say — so it is taken off. Every other role stays as it is."""
+    roles = {str(r.get("id")): r for r in wcfg._role_list(cfg)}
+    ids = wcfg.active_role_ids(cfg)
+    keep = [i for i in ids if str((roles.get(i) or {}).get("auto_level") or "balanced") != "low"]
+    if keep == ids:
+        return dict(FULL_AUTO_PATCH)
+    if not keep:
+        keep = [i for i in ("personal_secretary", "shop_manager") if i in roles] or [next(iter(roles))]
+    return {**FULL_AUTO_PATCH, "active_roles": keep}
+
+
 @router.post("/admin/wa/full-auto", response_model=ApiResponse)
 async def full_auto(db: AsyncSession = Depends(get_db), admin_id: str = Depends(owner_or_device(OWNER))):
     before = await wcfg.load_config(db, force=True)
-    cfg = await wcfg.save_config_all(db, FULL_AUTO_PATCH)
+    patch = full_auto_patch(before)
+    cfg = await wcfg.save_config_all(db, patch)
     changed = [k for k in cfg if cfg[k] != before.get(k)]
     _audit(db, admin_id, "wa_full_auto", values={"changed": changed})
     await db.commit()
@@ -474,6 +488,7 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
         "sent_today": sent_today,
         "ai": {"enabled": bool(ai_cfg.get("enabled")), "connected": ai_connected, "voice": bool(ai_cfg.get("voice")),
                "family_ai": bool(ai_cfg.get("family_ai"))},
+        "urgent_only_role": any(str(r.get("auto_level") or "") == "low" for r in wcfg.active_role_objs(cfg)),
         "held": {"count": drafts, "reasons": held_reasons},
         "tasks_open": tasks_open, "tasks_late": tasks_late, "window_closing": [_contact(c) for c in closing],
         "presence": await presence.summary(db),
