@@ -313,6 +313,25 @@ async def put_config(body: ConfigIn, db: AsyncSession = Depends(get_db), admin_i
     return ApiResponse(data={"config": cfg, "status_now": brain.current_status(cfg)}, message="সংরক্ষণ হয়েছে")
 
 
+# Owner 2026-12-22: "the app must be fully autonomous". One tap turns every switch that decides
+# whether the assistant really answers on its own: master on, emergency stop off, auto replies,
+# AI on, AI may read and hear family/personal chats. Both scopes (F-03), audited like any save.
+FULL_AUTO_PATCH: dict[str, Any] = {
+    "enabled": True, "mode": "auto", "master_plan": {"emergency_stop": False},
+    "ai": {"enabled": True, "family_ai": True, "private_voice": True},
+}
+
+
+@router.post("/admin/wa/full-auto", response_model=ApiResponse)
+async def full_auto(db: AsyncSession = Depends(get_db), admin_id: str = Depends(owner_or_device(OWNER))):
+    before = await wcfg.load_config(db, force=True)
+    cfg = await wcfg.save_config_all(db, FULL_AUTO_PATCH)
+    changed = [k for k in cfg if cfg[k] != before.get(k)]
+    _audit(db, admin_id, "wa_full_auto", values={"changed": changed})
+    await db.commit()
+    return ApiResponse(data={"config": cfg, "active": wcfg.is_active(cfg)}, message="সহকারী এখন পুরোপুরি নিজে চলছে")
+
+
 @router.post("/admin/wa/config/reset", response_model=ApiResponse)
 async def reset_config(section: str = Query(max_length=40), db: AsyncSession = Depends(get_db), admin_id: str = Depends(require_role(OWNER))):
     try:
@@ -453,7 +472,8 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
         "mode": cfg["mode"], "status_now": brain.current_status(cfg), "connected": wa_send.ready(creds),
         "waiting": waiting, "urgent": urgent, "urgent_total": urgent_total, "drafts": drafts, "queued": queued, "failed_24h": failed,
         "sent_today": sent_today,
-        "ai": {"enabled": bool(ai_cfg.get("enabled")), "connected": ai_connected, "voice": bool(ai_cfg.get("voice"))},
+        "ai": {"enabled": bool(ai_cfg.get("enabled")), "connected": ai_connected, "voice": bool(ai_cfg.get("voice")),
+               "family_ai": bool(ai_cfg.get("family_ai"))},
         "held": {"count": drafts, "reasons": held_reasons},
         "tasks_open": tasks_open, "tasks_late": tasks_late, "window_closing": [_contact(c) for c in closing],
         "presence": await presence.summary(db),

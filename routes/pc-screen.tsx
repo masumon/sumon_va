@@ -62,6 +62,10 @@ export default function PcLiveScreen() {
   const [fullKbd, setFullKbd] = useState(false);  // F-keys, Del/Home/End, arrows, shortcuts
   const [mods, setMods] = useState<Mod[]>([]);    // sticky Shift/Ctrl/Alt/Win
   const [privacy, setPrivacy] = useState(false);  // PC's own screen dark while we work
+  const [typed, setTyped] = useState('');          // what already went to the PC (the input box itself must stay empty)
+  const followRef = useRef(false);                 // keyboard open + no manual zoom/pan since: follow the PC's text cursor
+  const lastTapRef = useRef<{ x: number; y: number } | null>(null);
+  const focusRef = useRef<(nx: number, ny: number) => void>(() => {});
   const padRef = useRef(pad);
   const modsRef = useRef(mods);
   const modeRef = useRef(mode);
@@ -151,6 +155,10 @@ export default function PcLiveScreen() {
             try {
               const j = JSON.parse(m.data) as { type?: string; need_panel?: boolean };
               if (j.type === 'privacy') setPrivacy(!!(j as { enabled?: boolean }).enabled);
+              else if (j.type === 'caret') {
+                const c = j as { x?: number; y?: number };
+                if (typeof c.x === 'number' && typeof c.y === 'number') focusRef.current(c.x, c.y);
+              }
               else if (j.type === 'login_screen') setMode('login');
               else if (j.type === 'unlocked') {
                 setMode('desktop');
@@ -217,6 +225,16 @@ export default function PcLiveScreen() {
     const maxY = (b.h * (cs - 1)) / 2;
     return { s: cs, tx: Math.max(-maxX, Math.min(maxX, tx)), ty: Math.max(-maxY, Math.min(maxY, ty)) };
   };
+  /** Zoom the picture onto one PC point (0..1) so typed text is readable — only while following the cursor. */
+  const focusOn = (nx: number, ny: number) => {
+    if (!followRef.current) return;
+    const b = box.current;
+    const s = Math.max(viewRef.current.s, 2.2);
+    const next = clampView(s, -s * (nx * b.w - b.w / 2), -s * (ny * b.h - b.h / 2));
+    viewRef.current = next;
+    setView(next);
+  };
+  useEffect(() => { focusRef.current = focusOn; });
   const toPc = (locX: number, locY: number) => {
     const b = box.current;
     const { s, tx, ty } = viewRef.current;
@@ -260,6 +278,7 @@ export default function PcLiveScreen() {
     const distDelta = Math.abs(d - g.pinchDist);
     const ratioS = d / g.pinchDist;
     if (distDelta > 10 || viewRef.current.s > 1) {
+      followRef.current = false;
       const nextS = Math.max(1, Math.min(4, g.pinchS * ratioS));
       const cx = bRect.w / 2;
       const cy = bRect.h / 2;
@@ -380,6 +399,7 @@ export default function PcLiveScreen() {
       const curLocY = gRef.current.startY + (pageY - gRef.current.startPageY);
       if (gRef.current.down) send({ type: 'move', ...toPc(curLocX, curLocY) });
       else if (viewRef.current.s > 1) {
+        followRef.current = false;
         const next = clampView(
           viewRef.current.s,
           gRef.current.panTx + (pageX - gRef.current.panStartX),
@@ -398,6 +418,7 @@ export default function PcLiveScreen() {
       if (gRef.current.down) { send({ type: 'mouseup', ...toPc(curLocX, curLocY) }); gRef.current.down = false; return; }
       if (gRef.current.moved || gRef.current.long) return;
       const p = toPc(gRef.current.startX, gRef.current.startY);
+      lastTapRef.current = p;
       if (modeRef.current === 'login') { send({ type: 'click', ...p }); return; }
       const now = Date.now();
       if (now - gRef.current.lastTap < 260 && tapTimer.current) {
@@ -423,6 +444,7 @@ export default function PcLiveScreen() {
   const onType = (v: string) => {
     if (v.length === 0) {
       send({ type: 'key', key: 'backspace' });
+      setTyped((x) => Array.from(x).slice(0, -1).join(''));
       setKbdVal(' ');
       return;
     }
@@ -433,6 +455,7 @@ export default function PcLiveScreen() {
           pressKey(added.toLowerCase());
         } else {
           send({ type: 'type', text: added });
+          setTyped((x) => (x + added).slice(-80));
         }
       }
     }
@@ -465,7 +488,14 @@ export default function PcLiveScreen() {
   const pushClip = async () => {
     try { const text = await Clipboard.getStringAsync(); if (!text) { flash(t('ফোনে কিছু কপি করা নেই', 'Phone clipboard is empty')); return; } await pcPanel.clipboardSet(text, true); flash(t('ফোনের কপি পিসিতে বসানো হয়েছে', 'Pasted on the PC')); } catch { flash(t('পাঠানো গেল না', 'Could not send it')); }
   };
-  const openKbd = () => { setKbd(true); setTimeout(() => input.current?.focus(), 80); };
+  const openKbd = () => {
+    setKbd(true);
+    setTyped('');
+    followRef.current = true;
+    if (lastTapRef.current) focusOn(lastTapRef.current.x, lastTapRef.current.y);
+    setTimeout(() => input.current?.focus(), 80);
+  };
+  const resetZoom = () => { followRef.current = false; setView({ s: 1, tx: 0, ty: 0 }); };
 
   // The picture box: full width in portrait; in landscape full screen it is as big as fits, centred.
   const boxW = full ? Math.min(W, H * ratio) : undefined;
@@ -494,9 +524,14 @@ export default function PcLiveScreen() {
   );
 
   const typeBox = kbd ? (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: full ? 'rgba(0,0,0,0.75)' : 'transparent', padding: full ? 6 : 0, borderRadius: 10 }}>
+    <View style={{ gap: 6, backgroundColor: full ? 'rgba(0,0,0,0.75)' : 'transparent', padding: full ? 6 : 0, borderRadius: 10 }}>
+    <Text numberOfLines={1} ellipsizeMode="head" style={{ color: full ? '#e2e8f0' : pal.textSecondary }}>
+      {mode === 'login' ? (typed ? t(`পিসিতে গেছে: ${'•'.repeat(Array.from(typed).length)}`, `Sent: ${'•'.repeat(Array.from(typed).length)}`) : t('এখনো কিছু লেখা হয়নি', 'Nothing typed yet'))
+        : (typed ? t(`পিসিতে গেছে: ${typed}`, `Sent to PC: ${typed}`) : t('যা লিখবেন তা এখানে দেখাবে আর পিসিতে যাবে', 'What you type shows here and goes to the PC'))}
+    </Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
       <TextInput ref={input} value={kbdVal} onChangeText={onType}
-        onKeyPress={(e) => { if (e.nativeEvent.key === 'Backspace' && kbdVal === ' ') send({ type: 'key', key: 'backspace' }); }}
+        onKeyPress={(e) => { if (e.nativeEvent.key === 'Backspace' && kbdVal === ' ') { send({ type: 'key', key: 'backspace' }); setTyped((x) => Array.from(x).slice(0, -1).join('')); } }}
         onSubmitEditing={() => key('enter')} blurOnSubmit={false}
         autoCorrect={false} autoCapitalize="none" autoComplete="off" spellCheck={false}
         placeholder={mode === 'login' ? t('পিন লিখুন — সরাসরি পিসিতে যাবে', 'Type PIN — sent directly to PC') : t('এখানে লিখুন — পিসিতে যাবে', 'Type here — it goes to the PC')} placeholderTextColor="#94a3b8"
@@ -504,7 +539,8 @@ export default function PcLiveScreen() {
         accessibilityLabel={t('পিসিতে লেখা', 'Type on the PC')} />
       {mode === 'login' ? <Pill tone="primary" icon="lock-open-outline" label={t('পর্দা জাগান', 'Wake')} onPress={() => key('space')} /> : null}
       <Pill tone="neutral" icon="keyboard-return" label="Enter" onPress={() => key('enter')} />
-      <Pill tone="neutral" icon="close" label={t('বন্ধ', 'Close')} onPress={() => { input.current?.blur(); setKbd(false); }} />
+      <Pill tone="neutral" icon="close" label={t('বন্ধ', 'Close')} onPress={() => { input.current?.blur(); setKbd(false); followRef.current = false; }} />
+    </View>
     </View>
   ) : null;
 
@@ -524,7 +560,7 @@ export default function PcLiveScreen() {
           <Btn icon="dots-grid" label={t('পূর্ণ কীবোর্ড', 'Full keyboard')} on={fullKbd} onPress={() => setFullKbd((v) => !v)} />
           {mode === 'desktop' ? <Btn icon="incognito" label={t('Privacy', 'Privacy')} on={privacy} onPress={togglePrivacy} /> : null}
           <Btn icon="keyboard-esc" label="Esc" onPress={() => key('esc')} />
-          <Btn icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} onPress={() => setView({ s: 1, tx: 0, ty: 0 })} />
+          <Btn icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} onPress={resetZoom} />
         </View>
         {kbd ? <View style={{ position: 'absolute', left: 8, right: 64, top: 8 }}>{typeBox}</View> : null}
         {fullKbd ? (
@@ -553,12 +589,12 @@ export default function PcLiveScreen() {
           {mode === 'desktop' ? (
             <Pill tone="neutral" icon="incognito" label={privacy ? t('Privacy চালু', 'Privacy on') : t('Privacy', 'Privacy')} selected={privacy} onPress={togglePrivacy} />
           ) : null}
-          <Pill tone="neutral" icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} disabled={view.s === 1} onPress={() => setView({ s: 1, tx: 0, ty: 0 })} />
+          <Pill tone="neutral" icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} disabled={view.s === 1} onPress={resetZoom} />
         </View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <Pill tone="neutral" icon="dots-grid" label={t('পূর্ণ কীবোর্ড', 'Full keyboard')} selected={fullKbd} onPress={() => setFullKbd((v) => !v)} />
           <Pill tone="neutral" icon="keyboard-return" label="Enter" onPress={() => key('enter')} />
-          <Pill tone="neutral" icon="backspace-outline" label={t('মুছুন', 'Back')} onPress={() => key('backspace')} />
+          <Pill tone="neutral" icon="backspace-outline" label={t('মুছুন', 'Back')} onPress={() => { key('backspace'); setTyped((x) => Array.from(x).slice(0, -1).join('')); }} />
           <Pill tone="neutral" icon="keyboard-esc" label="Esc" onPress={() => key('esc')} />
           <Pill tone="neutral" icon="keyboard-tab" label="Tab" onPress={() => key('tab')} />
           <Pill tone="neutral" icon="microsoft-windows" label="Win" onPress={() => key('win')} />

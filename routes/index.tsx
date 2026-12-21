@@ -242,6 +242,13 @@ export default function HomeScreen() {
   const c = cfg.data?.config;
   const power = assistantPower(o);
   const auto = power === 'auto';
+  const oAi = o?.ai_status || o?.ai || null;
+  const offReasons: string[] = !o ? [] : [
+    ...(!o.enabled ? [bn ? 'সহকারীর মূল সুইচ বন্ধ — কোনো বার্তা পড়া হচ্ছে না' : 'Main switch is off — no message is read'] : []),
+    ...(o.enabled && o.mode !== 'auto' ? [bn ? 'শুধু খসড়া মোড — কাউকে নিজে উত্তর যাচ্ছে না' : 'Drafts only — nobody gets a reply'] : []),
+    ...(oAi && oAi.enabled === false ? [bn ? 'AI বন্ধ — বার্তা ও ভয়েস ঠিকমতো বোঝা যাচ্ছে না' : 'AI is off — messages and voice are not understood'] : []),
+    ...(oAi && oAi.enabled !== false && oAi.family_ai === false ? [bn ? 'পরিবারের বার্তায় AI বন্ধ — মা, ভাই-বোনকে নিজে উত্তর যাবে না' : 'AI is off for family chats'] : []),
+  ];
   const setupNeeded = PERMISSIONS.filter((p) => p.grade === 'must').some((p) => !p.ok(bridge));
   const nowKey = o?.status_now?.key ?? cfg.data?.status_now?.key ?? c?.status.key ?? 'free';
   const status = c?.statuses.find((x) => x.key === nowKey);
@@ -353,6 +360,18 @@ export default function HomeScreen() {
       refreshing={!!o && (overview.loading || family.loading || urgent.loading || drafts.loading)}
     >
       <Status loading={overview.loading && !o} error={o ? null : overview.error} onRetry={overview.reload} retryLabel={bn ? 'আবার চেষ্টা' : 'Retry'} />
+
+      {/* Owner 2026-12-22: when anything keeps the assistant from answering by itself, say so loudly — with a one-tap fix. */}
+      {o && power !== 'stopped' && offReasons.length ? (
+        <GlassCard tone="danger" style={{ gap: 8 }}>
+          <ContextBadge tone="danger" label={bn ? 'সহকারী এখন নিজে উত্তর দিচ্ছে না' : 'Assistant is not answering by itself'} />
+          {offReasons.map((r) => (
+            <Text key={r} style={{ color: pal.textPrimary }}>{`• ${r}`}</Text>
+          ))}
+          <NocturneButton variant="danger" disabled={busy} label={bn ? 'সম্পূর্ণ নিজে চালান' : 'Run fully by itself'}
+            onPress={() => void run(() => va.fullAuto(), bn ? 'সহকারী এখন পুরোপুরি নিজে চলছে' : 'Assistant now runs fully by itself')} />
+        </GlassCard>
+      ) : null}
 
       {/* Nocturne status strip: one honest line + "handled by itself" bar. Tap = status & switches. */}
       <Pressable accessibilityRole="button" accessibilityLabel={bn ? 'সহকারীর অবস্থা ও চালু/বন্ধ' : 'Assistant state and switches'}

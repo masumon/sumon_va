@@ -130,6 +130,8 @@ export type OverviewAiStatus = {
   enabled?: boolean;
   connected?: boolean;
   voice?: boolean;
+  /** AI may read/hear family & personal chats (needed for real replies to family). */
+  family_ai?: boolean;
   /** How many AI connections are working right now (absent = server did not say). */
   working?: number;
   total?: number;
@@ -534,6 +536,8 @@ export const va = {
   connectTelegram: (d: { bot_token?: string; owner_id?: string } = {}) =>
     call<{ ok?: boolean; url?: string; bot?: string; owner_set?: boolean; configured?: boolean; secret_set?: boolean }>('POST', '/admin/inbox/telegram/connect', d),
   createPairCode: () => call<{ code: string; minutes: number }>('POST', '/device/pair-code', {}),
+  /** One tap: assistant on, auto replies, AI on, AI for family — on WhatsApp Business and the app alike. */
+  fullAuto: () => call<{ active: boolean }>('POST', '/admin/wa/full-auto'),
   killSwitch: (on: boolean) => call<{ kill_switch_on: boolean }>('POST', '/admin/inbox/kill-switch', { on }),
   config: () => call<Record<string, unknown>>('GET', '/admin/wa/config'),
   saveConfig: (config: Record<string, unknown>) => call<unknown>('PUT', '/admin/wa/config', { config }),
