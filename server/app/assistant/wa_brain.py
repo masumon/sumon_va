@@ -1431,7 +1431,7 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
         facts = (facts + "\n" + cfg["abo"]["facts"]).strip()
     private = bool(getattr(contact, "is_family", False)) and not fam_ai  # family words never leave this server — unless the owner turned family_ai on; non-family personal/friend chats can be read for smart understanding
     if fam_ai:
-        d.note = (d.note + " · " if d.note else "") + "পরিবার অটো (family_ai) চালু — স্মার্ট উত্তর যাবে"
+        d.note = (d.note + " · " if d.note else "") + "পরিবারের সাথে নিজে কথা বলা চালু — বুঝে উত্তর যাবে"
     prof = getattr(contact, "profile", None)
     if not private and isinstance(prof, dict):
         mem_lines = [str(f.get("text") or "").strip() for f in memory.view(prof, privacy.unseal) if not f.get("inferred") and f.get("status", "active") == "active" and str(f.get("text") or "").strip()]

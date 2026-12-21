@@ -416,14 +416,29 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
         addr_line = brain.addressing_line(contact, last_in, str(cfg.get("owner_name") or "সুমন ভাই"))
     except Exception:  # noqa: BLE001 — addressing is a nicety, never a blocker
         addr_line = ""
+    # Owner 2026-12-22: to his mother the assistant said "সুমন ভাই এখন ঘুমাচ্ছেন". For family the owner is
+    # "সুমন (আপনার ছেলে)", never "সুমন ভাই" — the status line and the identity are rewritten to match.
+    owner_full = str(cfg.get("owner_name") or "সুমন ভাই").strip()
+    owner_here, ident = owner_full, wcfg.assistant_identity(cfg, en=(lang == "en"))
+    try:
+        _rel = brain.relation_addressing(contact, last_in, owner_full)
+        if lang != "en" and (getattr(contact, "is_family", False) or _rel.get("seniority") in ("elder", "spouse", "junior", "family")):
+            short = str(_rel.get("owner_short") or "").strip()
+            if short and short != owner_full:
+                owner_here = str(_rel.get("owner_ref") or short)
+                ident = ident.replace(f"{owner_full}য়ের", f"{short}-এর").replace(owner_full, short)
+                addr_line += f"এই মানুষের কাছে মালিককে '{owner_here}' বা '{short}' বলবে — কখনো '{owner_full}' বলবে না।\n"
+    except Exception:  # noqa: BLE001 — never block a reply
+        pass
+    status_here = _status_say(cfg, st).replace(owner_full, owner_here.split(" (")[0]) if owner_here != owner_full else _status_say(cfg, st)
     shop_line = (
         "এই প্রশ্নটি দোকান/পণ্য/দাম/অর্ডার নিয়ে — NOTES-এ দোকানের তথ্য থাকলে শুধু সেটুকুই ব্যবহার করো, তার বাইরে কিছু বানাবে না। NOTES-এ দাম/মডেল না থাকলে 'পরে জানাবেন' বলে থেমে যাবে না — একটা ছোট পাল্টা প্রশ্ন করো যাতে সঠিক দাম দেওয়া যায় (যেমন কোন ব্র্যান্ড/মডেল, কী কাজে লাগবে, বাজেট কত, কবে লাগবে); একবারে একটাই প্রশ্ন।\n"
         if _shop_q else
         "এই প্রশ্নটি দোকান নিয়ে নয় — দোকান, পণ্য, দাম, অর্ডার বা ক্যাটালগের কথা একদম বলবে না, কোনো দোকানি টেমপ্লেট ব্যবহার করবে না।\n"
     )
     system = (
-        f"তুমি {wcfg.assistant_identity(cfg, en=(lang == 'en'))} — {cfg.get('owner_name', 'সুমন ভাই')}-এর পেশাদার ও কৌশলী ব্যক্তিগত সহকারী। "
-        f"নিজের পরিচয় দিতে হলে ঠিক এই নামেই দেবে: '{wcfg.assistant_identity(cfg, en=(lang == 'en'))}'। "
+        f"তুমি {ident} — {owner_here}-এর পেশাদার ও কৌশলী ব্যক্তিগত সহকারী। "
+        f"নিজের পরিচয় দিতে হলে ঠিক এই নামেই দেবে: '{ident}'। "
         + lang_rule
         + "কথোপকথনের পুরো প্রসঙ্গ বুঝে প্রেরকের শেষ বার্তায় আসলে যা জানতে চাওয়া হয়েছে, ঠিক সেটারই সরাসরি, ভদ্র ও প্রাসঙ্গিক উত্তর দাও (১–২ বাক্য) — "
         "প্রসঙ্গের বাইরে যাবে না, আগের কোনো টেমপ্লেট টেনে আনবে না। "
@@ -433,7 +448,7 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
         + role_line + dna_line + brain.ai_context(cfg, include_roles=False)
     )
     user = (
-        f"অবস্থা: {_status_label(st)} ({_status_say(cfg, st)}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"
+        f"অবস্থা: {_status_label(st)} ({status_here}); উত্তরের সময়: {cfg.get('reply_by', '')}\n"
         f"NOTES: {'; '.join(notes) or '—'}\n"
         f"বাকি কাজ: {'; '.join(open_tasks or []) or '—'}\n"
         f"কথোপকথন:\n{thread}"
@@ -473,7 +488,7 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
             text = security_guard.pii_restore(text, pii_map)
     except Exception:  # noqa: BLE001
         pass
-    allowed = " ".join([*notes, thread, _status_say(cfg, st), cfg.get("reply_by", "")])
+    allowed = " ".join([*notes, thread, _status_say(cfg, st), status_here, cfg.get("reply_by", "")])
     checked = brain.guard_text(text, allowed, limit=450)
     if checked:
         checked = fix_greeting(checked, last_in)
