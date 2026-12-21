@@ -14,7 +14,6 @@ import {
   NOCTURNE_DARK,
   NOCTURNE_LIGHT,
   NOCTURNE_PAGES,
-  SCENARIO_GROUPS,
   pageSpecForPathname,
   type NocturneContext,
 } from '../theme/nocturne';
@@ -90,10 +89,7 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
           .slice(0, 4)
       : [];
     const contacts = q.length >= 2 ? (contactsLoad.data?.items ?? []).slice(0, 4) : [];
-    const scenarios = SCENARIO_GROUPS.filter(
-      (g) => !q || g.t.toLowerCase().includes(q) || g.who.toLowerCase().includes(q) || String(g.g) === q,
-    ).slice(0, 4);
-    return { pages, subRoutes, contacts, scenarios };
+    return { pages, subRoutes, contacts };
   }, [contactsLoad.data?.items, query]);
 
   // ── 4-Step Setup State ──
@@ -277,21 +273,6 @@ export function NocturneOverlays({ signedIn }: { signedIn: boolean }) {
             </GlassCard>
           ))}
 
-          {searchHits.scenarios.map((g) => (
-            <GlassCard
-              key={g.g}
-              onPress={() => {
-                closeOverlays();
-                router.push(`/simulate?group=${g.g}` as never);
-              }}
-              style={styles.searchRow}
-            >
-              <Text style={[styles.searchRowTitle, { color: pal.textPrimary, flex: 1 }]} numberOfLines={1}>
-                Group {g.g}: {g.t}
-              </Text>
-              <ContextBadge tone="gold" label={`${g.s}–${g.e}`} />
-            </GlassCard>
-          ))}
         </View>
       </NocturneSheet>
 
