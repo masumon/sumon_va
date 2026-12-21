@@ -4,7 +4,7 @@
  * him, so the page is just this one useful test.
  */
 import { useState } from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { AppText as Text } from '../src/ui/AppText';
 import { useAppFeedback } from '../src/ui/AppFeedback';
 import { fonts } from '../src/theme';
@@ -14,6 +14,13 @@ import { Page } from '../src/va/Page';
 import { PRIORITY } from '../src/va/labels';
 
 type Result = Awaited<ReturnType<typeof va.simulate>>;
+/** Who sent the test message — the server answers as it would to that relation (owner 2026-12-22). */
+const RELS = [
+  { key: '', bn: 'অচেনা', en: 'Unknown' }, { key: 'মা', bn: 'মা', en: 'Mother' }, { key: 'বাবা', bn: 'বাবা', en: 'Father' },
+  { key: 'ভাই', bn: 'ভাই', en: 'Brother' }, { key: 'বোন', bn: 'বোন', en: 'Sister' }, { key: 'স্ত্রী', bn: 'স্ত্রী', en: 'Wife' },
+  { key: 'আত্মীয়', bn: 'আত্মীয়', en: 'Relative' }, { key: 'বন্ধু', bn: 'বন্ধু', en: 'Friend' },
+  { key: 'প্রতিবেশী', bn: 'প্রতিবেশী', en: 'Neighbour' }, { key: 'গ্রাহক', bn: 'গ্রাহক', en: 'Customer' },
+];
 
 /** The real brain's answer, shown the same way everywhere on this page. */
 function ResultCard({ r }: { r: Result }) {
@@ -52,12 +59,13 @@ function FreeTest() {
   const { showSnackbar } = useAppFeedback();
   const [text, setText] = useState('');
   const [name, setName] = useState('');
+  const [rel, setRel] = useState('');
   const [ai, setAi] = useState(true);
   const [busy, setBusy] = useState(false);
   const [r, setR] = useState<Result | null>(null);
   const run = async () => {
     setBusy(true);
-    try { setR(await va.simulate(text.trim(), name.trim(), ai)); }
+    try { setR(await va.simulate(text.trim(), name.trim(), ai, rel)); }
     catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); }
     finally { setBusy(false); }
   };
@@ -68,6 +76,14 @@ function FreeTest() {
         <Text style={[s.title, { color: pal.textPrimary }]}>{bn ? 'কেউ এমন বার্তা পাঠালে…' : 'If someone sent this…'}</Text>
         <Text style={[s.meta, { color: pal.textSecondary }]}>{bn ? 'নিচে একটা বার্তা লিখুন, সহকারী কী করত দেখে নিন। কারো কাছে কিছু পাঠানো হয় না।' : 'Write a message and see what the assistant would do. Nothing is sent.'}</Text>
         <TextInput value={name} onChangeText={setName} placeholder={bn ? 'কে পাঠিয়েছেন (নাম, না লিখলেও চলবে)' : 'Who sent it (optional)'} placeholderTextColor={pal.textMuted} style={input} />
+        <Text style={[s.item, { color: pal.textPrimary }]}>{bn ? 'ইনি আপনার কে?' : 'Who is this to you?'}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {RELS.map((r) => (
+            <Pressable key={r.key || 'none'} accessibilityRole="radio" accessibilityState={{ selected: rel === r.key }} hitSlop={6} onPress={() => setRel(r.key)}>
+              <ContextBadge tone={rel === r.key ? 'emerald' : 'muted'} label={bn ? r.bn : r.en} />
+            </Pressable>
+          ))}
+        </View>
         <TextInput value={text} onChangeText={setText} multiline placeholder={bn ? 'যেমন: ভাই, একটা ওয়েবসাইট বানাতে কত খরচ পড়বে?' : 'e.g. How much for a website?'} placeholderTextColor={pal.textMuted} style={[input, s.multi]} />
         <View style={s.row}>
           <View style={{ flex: 1 }}>

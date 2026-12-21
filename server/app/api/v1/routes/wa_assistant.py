@@ -1641,6 +1641,10 @@ class SimIn(BaseModel):
     use_ai: bool = True
     status_key: str | None = Field(default=None, max_length=30)
     note: str = Field(default="", max_length=600)
+    relation: str = Field(default="", max_length=40)  # owner 2026-12-22: test "as if মা / ভাই / গ্রাহক sent it"
+
+
+SIM_FAMILY = ("মা", "বাবা", "ভাই", "বোন", "স্ত্রী", "আত্মীয়")
 
 
 @router.post("/admin/wa/simulate", response_model=ApiResponse)
@@ -1658,8 +1662,12 @@ async def simulate(body: SimIn, db: AsyncSession = Depends(get_db), _a: str = De
         recent = await flow.recent_messages(db, c.id)
         notes += await flow.active_notes(db, c.id)
     else:
+        rel = body.relation.strip()
+        family = rel in SIM_FAMILY
         c = SimpleNamespace(name=body.name or None, lang=None, is_blocked=False, state="assistant", hold_until=None, mode="inherit",
-                            is_family=False, is_vip=False, profile=None)
+                            is_family=family, is_vip=False, profile=None, relation=rel or None,
+                            category=("personal" if family or rel in ("বন্ধু", "প্রতিবেশী") else "business" if rel == "গ্রাহক" else None),
+                            gender=("female" if rel in ("মা", "বোন", "স্ত্রী") else "male" if rel in ("বাবা", "ভাই") else None))
     d = await brain.decide(db, cfg, c, body.text, body.kind, None, recent, notes)
     mode = "auto" if cfg["mode"] == "auto" and getattr(c, "mode", "inherit") != "draft" else "draft"
     action = "silent" if not d.reply else ("send" if (mode == "auto" and cfg["enabled"]) else "draft")
