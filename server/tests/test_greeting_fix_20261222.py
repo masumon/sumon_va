@@ -12,3 +12,9 @@ def test_namaskar_kept_when_sender_said_it():
 
 def test_plain_reply_untouched():
     assert fix_greeting("জি, আছে।", "printer ase?") == "জি, আছে।"
+
+
+def test_identity_uses_given_name_and_says_whose():
+    from app.assistant.wa_config import assistant_identity
+    cfg = {"assistant_given_name": "SUMONIX AI", "assistant_name": "ভার্চুয়াল সহকারী", "owner_name": "সুমন ভাই"}
+    assert assistant_identity(cfg) == "SUMONIX AI, সুমন ভাইয়ের ভার্চুয়াল সহকারী"

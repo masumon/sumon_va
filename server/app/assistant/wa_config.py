@@ -885,6 +885,10 @@ def assistant_identity(cfg: dict[str, Any], en: bool = False) -> str:
     role = str((cfg.get("assistant_name_en") if en else "") or cfg.get("assistant_name") or "").strip()
     if not role:
         role = "Sumon's virtual assistant" if en else "সুমন ভাইয়ের ভার্চুয়াল সহকারী"
+    elif not en and "সুমন" not in role:
+        # owner 2026-12-22: a saved bare "ভার্চুয়াল সহকারী" must still say whose assistant it is
+        owner = str(cfg.get("owner_name") or "সুমন ভাই").strip()
+        role = f"{owner}য়ের {role}" if owner.endswith("ভাই") else f"{owner}-এর {role}"
     given = str((cfg.get("assistant_given_name_en") if en else "") or cfg.get("assistant_given_name") or "").strip()[:40]
     if not given or given.lower() in role.lower():
         return role
