@@ -396,7 +396,7 @@ class PollService : Service() {
       val ok = healthy(ctx)
       val line = if (ok) "বার্তার দিকে নজর রাখছি — জরুরি কিছু এলে সঙ্গে সঙ্গে জানাব"
         else "সার্ভারের সাথে সংযোগ বিচ্ছিন্ন — ইন্টারনেট দেখুন বা অ্যাপ খুলুন"
-      val b = Notification.Builder(ctx, CH_SERVICE).setContentTitle(if (ok) "SUMONIX AI চালু আছে" else "SUMONIX AI — মনোযোগ দিন")
+      val b = Notification.Builder(ctx, CH_SERVICE).setContentTitle(if (ok) "সহকারী কাজ করছে" else "সহকারীর দিকে একটু নজর দিন")
         .setContentText(line)
         .setSubText(if (ok) "সব ঠিক আছে" else "মনোযোগ দিন")
         .setStyle(Notification.BigTextStyle().bigText(line))
@@ -515,7 +515,7 @@ class PollService : Service() {
         .setSubText(chip)
         .setAutoCancel(true).setCategory(if (urgent) Notification.CATEGORY_ALARM else Notification.CATEGORY_MESSAGE)
         .setVisibility(Notification.VISIBILITY_PRIVATE)
-        .setPublicVersion(Notification.Builder(ctx, channel).setSmallIcon(smallIcon(ctx)).setColor(color).setContentTitle(if (urgent) "SUMONIX AI • জরুরি বার্তা" else if (problem) "SUMONIX AI • অ্যাপে সমস্যা" else "SUMONIX AI • নতুন বার্তা").build())
+        .setPublicVersion(Notification.Builder(ctx, channel).setSmallIcon(smallIcon(ctx)).setColor(color).setContentTitle(if (urgent) "জরুরি বার্তা এসেছে" else if (problem) "অ্যাপে একটা সমস্যা হয়েছে" else "নতুন বার্তা এসেছে").build())
       // WhatsApp-style opened panel for a person's message; plain whole words for app problems.
       if (p.ok && !problem) b.setStyle(NotifUi.messagingStyle(title, letter, color, bigText, System.currentTimeMillis()))
       else b.setStyle(Notification.BigTextStyle().bigText(bigText))
