@@ -11,6 +11,7 @@ import { Pill, useKitColors } from '../src/va/ui/Kit';
 import { setImmersive } from '../src/va/immersive';
 import { desktopSocketUrl, forgetPanelSession, keyEvent, padMove, pcApi, pcPanel, retryDelay, toBase64, type Mod, type Scope } from '../src/va/pc';
 import { PcKeyboard } from '../src/va/PcKeyboard';
+import { useLiveDictation } from '../src/va/useLiveDictation';
 
 type Quality = 'low' | 'medium' | 'high';
 
@@ -52,7 +53,8 @@ export default function PcLiveScreen() {
   const [quality, setQuality] = useState<Quality>('medium');
   const [drag, setDrag] = useState(true);  // like Remote Desktop: one finger drags (mouse held) by default; off = one finger moves the zoomed picture
   const [kbd, setKbd] = useState(false);
-  const [kbdVal, setKbdVal] = useState(' ');
+  const kbdPrev = useRef('');                     // what the phone's box holds now (uncontrolled)
+  const kbdClearing = useRef(false);
   const [ratio, setRatio] = useState(16 / 9);
   const [view, setView] = useState({ s: 1, tx: 0, ty: 0 });
   const [full, setFull] = useState(false);  // landscape full screen
@@ -451,26 +453,47 @@ export default function PcLiveScreen() {
     });
   };
 
-  // ── keyboard: controlled single-space sentinel works reliably on RN 0.86 Fabric + Gboard ──
+  // ── keyboard: the box is uncontrolled; each change is diffed against what it held before, so only the
+  // new letters go to the PC (Gboard autocorrect = backspaces + the new word, exactly like on the PC).
+  // Owner 2026-12-22: the old one-space sentinel re-sent the whole word on every key ("hhehel…").
+  const clearBox = () => { kbdClearing.current = true; kbdPrev.current = ''; input.current?.clear(); setTimeout(() => { kbdClearing.current = false; }, 120); };
+  /** Send only the change from `before` to `after`: backspaces for what went away, then the new letters. */
+  const sendDiff = (before: string, after: string) => {
+    const prev = Array.from(before);
+    const next = Array.from(after);
+    let p = 0;
+    while (p < prev.length && p < next.length && prev[p] === next[p]) p += 1;
+    const removed = prev.length - p;
+    const added = next.slice(p).join('');
+    for (let k = 0; k < removed; k += 1) send({ type: 'key', key: 'backspace' });
+    if (removed) setTyped((x) => Array.from(x).slice(0, -removed).join(''));
+    if (added) { send({ type: 'type', text: added }); setTyped((x) => (x + added).slice(-80)); }
+  };
+  // Voice typing (owner 2026-12-22): speak, the words go to the PC as they are heard; a corrected
+  // guess is fixed on the PC the same way (backspace + the better word).
+  const [voiceText, setVoiceText] = useState('');
+  const voicePrev = useRef('');
+  const dictation = useLiveDictation({
+    bn, text: voiceText,
+    setText: (next) => { sendDiff(voicePrev.current, next); voicePrev.current = next; setVoiceText(next); },
+    onNotice: () => undefined,
+  });
   const onType = (v: string) => {
-    if (v.length === 0) {
-      send({ type: 'key', key: 'backspace' });
-      setTyped((x) => Array.from(x).slice(0, -1).join(''));
-      setKbdVal(' ');
-      return;
+    if (kbdClearing.current && v === '') return;
+    const prev = Array.from(kbdPrev.current);
+    const next = Array.from(v);
+    let p = 0;
+    while (p < prev.length && p < next.length && prev[p] === next[p]) p += 1;
+    const removed = prev.length - p;
+    const added = next.slice(p).join('');
+    kbdPrev.current = v;
+    for (let k = 0; k < removed; k += 1) send({ type: 'key', key: 'backspace' });
+    if (removed) setTyped((x) => Array.from(x).slice(0, -removed).join(''));
+    if (added) {
+      if (Array.from(added).length === 1 && modsRef.current.length) pressKey(added.toLowerCase());
+      else { send({ type: 'type', text: added }); setTyped((x) => (x + added).slice(-80)); }
     }
-    if (v !== ' ') {
-      const added = v.startsWith(' ') ? v.slice(1) : v.endsWith(' ') ? v.slice(0, -1) : v;
-      if (added) {
-        if (added.length === 1 && modsRef.current.length) {
-          pressKey(added.toLowerCase());
-        } else {
-          send({ type: 'type', text: added });
-          setTyped((x) => (x + added).slice(-80));
-        }
-      }
-    }
-    setKbdVal(' ');
+    if (next.length > 60 && v.endsWith(' ')) clearBox();
   };
   /** A key, together with any held Shift/Ctrl/Alt/Win (which then let go). */
   const pressKey = (k: string) => { send(keyEvent(k, modsRef.current)); if (modsRef.current.length) setMods([]); };
@@ -545,16 +568,21 @@ export default function PcLiveScreen() {
         : (typed ? t(`পিসিতে গেছে: ${typed}`, `Sent to PC: ${typed}`) : t('যা লিখবেন তা এখানে দেখাবে আর পিসিতে যাবে', 'What you type shows here and goes to the PC'))}
     </Text>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <TextInput ref={input} value={kbdVal} onChangeText={onType}
-        onKeyPress={(e) => { if (e.nativeEvent.key === 'Backspace' && kbdVal === ' ') { send({ type: 'key', key: 'backspace' }); setTyped((x) => Array.from(x).slice(0, -1).join('')); } }}
-        onSubmitEditing={() => key('enter')} blurOnSubmit={false}
+      <TextInput ref={input} defaultValue="" onChangeText={onType}
+        onKeyPress={(e) => { if (e.nativeEvent.key === 'Backspace' && kbdPrev.current === '') { send({ type: 'key', key: 'backspace' }); setTyped((x) => Array.from(x).slice(0, -1).join('')); } }}
+        onSubmitEditing={() => { key('enter'); clearBox(); }} blurOnSubmit={false}
         autoCorrect={false} autoCapitalize="none" autoComplete="off" spellCheck={false}
         placeholder={mode === 'login' ? t('পিন লিখুন — সরাসরি পিসিতে যাবে', 'Type PIN — sent directly to PC') : t('এখানে লিখুন — পিসিতে যাবে', 'Type here — it goes to the PC')} placeholderTextColor="#94a3b8"
         style={{ flex: 1, minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: '#334155', color: '#f8fafc', paddingHorizontal: 12 }}
         accessibilityLabel={t('পিসিতে লেখা', 'Type on the PC')} />
       {mode === 'login' ? <Pill tone="primary" icon="lock-open-outline" label={t('পর্দা জাগান', 'Wake')} onPress={() => key('space')} /> : null}
-      <Pill tone="neutral" icon="keyboard-return" label="Enter" onPress={() => key('enter')} />
-      <Pill tone="neutral" icon="close" label={t('বন্ধ', 'Close')} onPress={() => { input.current?.blur(); setKbd(false); followRef.current = false; }} />
+      <Pill tone="neutral" icon="keyboard-return" label="Enter" onPress={() => { key('enter'); clearBox(); }} />
+      {mode === 'login' ? null : (
+        <Pill tone={dictation.listening ? 'primary' : 'neutral'} icon={dictation.listening ? 'stop' : 'microphone-outline'} label=""
+          accessibilityLabel={dictation.listening ? t('শোনা বন্ধ', 'Stop listening') : t('বলুন — পিসিতে লেখা হবে', 'Speak — it types on the PC')}
+          onPress={() => (dictation.listening ? dictation.stop() : dictation.start())} />
+      )}
+      <Pill tone="neutral" icon="close" label={t('বন্ধ', 'Close')} onPress={() => { if (dictation.listening) dictation.stop(); input.current?.blur(); setKbd(false); followRef.current = false; }} />
     </View>
     </View>
   ) : null;
