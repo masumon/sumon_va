@@ -1664,11 +1664,28 @@ async def simulate(body: SimIn, db: AsyncSession = Depends(get_db), _a: str = De
     else:
         rel = body.relation.strip()
         family = rel in SIM_FAMILY
-        c = SimpleNamespace(name=body.name or None, lang=None, is_blocked=False, state="assistant", hold_until=None, mode="inherit",
-                            is_family=family, is_vip=False, profile=None, relation=rel or None,
+        c = SimpleNamespace(id=None, phone="", tags=None, calls_him=None, name=body.name or None, lang=None, is_blocked=False, state="assistant",
+                            hold_until=None, mode="inherit", is_family=family, is_vip=False, profile=None, relation=rel or None,
                             category=("personal" if family or rel in ("বন্ধু", "প্রতিবেশী") else "business" if rel == "গ্রাহক" else None),
                             gender=("female" if rel in ("মা", "বোন", "স্ত্রী") else "male" if rel in ("বাবা", "ভাই") else None))
     d = await brain.decide(db, cfg, c, body.text, body.kind, None, recent, notes)
+    # Owner 2026-12-22: the test page showed only the brain's first reply, while a real chat then lets the AI
+    # rewrite it with the relation/role/identity (wa_flow → smart_auto_reply). Run that same step here so
+    # "উত্তর পরখ" shows what would really go. Any failure keeps the brain's reply, exactly like the live flow.
+    if d.reply and d.reason not in brain.PROTECTED and (cfg.get("ai") or {}).get("enabled") and brain.contact_engine(c) in ("combined", "ai"):
+        try:
+            from app.assistant import wa_ai
+
+            now = datetime.now(timezone.utc)
+            thread = [SimpleNamespace(direction=m.get("direction"), body=m.get("body"), transcript=None, created_at=m.get("created_at") or now)
+                      for m in recent[-9:] if isinstance(m, dict)]
+            thread.append(SimpleNamespace(direction="in", body=body.text, transcript=None, created_at=now))
+            better = await wa_ai.smart_auto_reply(db, c, cfg, thread, notes, [])
+            checked = brain.guard_text(better, " ".join([*notes, body.text, brain.current_status(cfg).get("say", ""), d.reply]), limit=450) if better else None
+            if checked:
+                d.reply, d.ai_used = checked, True
+        except Exception:  # noqa: BLE001 — the test page must never fail because the AI leg did
+            pass
     mode = "auto" if cfg["mode"] == "auto" and getattr(c, "mode", "inherit") != "draft" else "draft"
     action = "silent" if not d.reply else ("send" if (mode == "auto" and cfg["enabled"]) else "draft")
     return ApiResponse(data={"reply": d.reply, "reason": d.reason, "priority": d.priority, "kind": d.kind, "summary": d.summary, "need": d.need,
