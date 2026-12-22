@@ -28,7 +28,7 @@ import { AppIcon } from '../src/ui/AppIcon';
 import { NocturneAvatar } from '../src/ui/nocturne/NocturnePrimitives';
 import { Choices, GlassInput, Pill, RoundIcon, Section, ToolTile, useChatColors } from '../src/va/chat/ChatKit';
 import { fonts } from '../src/theme';
-import { categoryMeta, CHANNEL, MESSAGE_STATUS, MODE, PRIORITY, displayName, identLine, initialOf, type PriorityMeta } from '../src/va/labels';
+import { categoryMeta, CHANNEL, MESSAGE_STATUS, PRIORITY, displayName, identLine, initialOf, type PriorityMeta } from '../src/va/labels';
 import {
   autoSendInApp,
   callDirect,
@@ -822,6 +822,18 @@ function ownerStateLabel(c: { state?: string; hold_until?: string | null; profil
   return bn ? 'আপনি নিজে সামলাচ্ছেন' : 'You are handling it';
 }
 
+/** #81 (owner 2026-12-22): ONE clear line on top of the chat — who is answering this person right now. */
+function replyStatus(c: Parameters<typeof ownerStateLabel>[0] & { mode?: string }, bn: boolean): { dot: string; text: string } {
+  if (c?.state === 'owner') return { dot: '🟡', text: ownerStateLabel(c, bn) };
+  switch (c?.mode) {
+    case 'draft': return { dot: '⚪', text: bn ? 'আপনি দেখে পাঠাবেন — সহকারী শুধু উত্তর লিখে রাখবে' : 'You check first — the assistant only prepares replies' };
+    case 'notify': return { dot: '🔔', text: bn ? 'সহকারী উত্তর দেবে না, শুধু আপনাকে জানাবে' : 'The assistant only tells you' };
+    case 'telegram': return { dot: '⚪', text: bn ? 'আগে Telegram-এ আপনাকে জিজ্ঞেস করবে' : 'Asks you on Telegram first' };
+    case 'auto': return { dot: '🟢', text: bn ? 'সহকারী নিজে উত্তর দিচ্ছে' : 'The assistant replies by itself' };
+    default: return { dot: '🟢', text: bn ? 'সহকারী চালাচ্ছে (সবার নিয়মে)' : 'The assistant is answering (general rule)' };
+  }
+}
+
 export default function ContactScreen() {
   const { id, info } = useLocalSearchParams<{ id: string; info?: string }>();
   const cid = typeof id === 'string' && id.trim() ? id.trim() : '';
@@ -899,6 +911,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   const lastCountRef = useRef(0);
   // তথ্য-ড্রপডাউন (আগের বড় কার্ডের জায়গায়) + শেখাও ফর্ম।
   const [infoOpen, setInfoOpen] = useState(initialInfo);
+  const [otherOpen, setOtherOpen] = useState(false);
   const [teachFormOpen, setTeachFormOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -1248,6 +1261,9 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   // অন্য নাম · মনে রাখা কথা · ট্যাগ · পুরোনো চ্যাট। কিছুই বাদ নেই — শুধু নতুন সাজ।
   // ⋮ মেনুতে যা আছে (খোঁজা, অ্যাপে খোলা, পরিবার/গুরুত্বপূর্ণ/ব্লক, শেষ) তা এখানে আর নেই — কিছু দুবার নয়।
   const engineOptions = ENGINES.filter((e) => e !== 'telegram' || c?.engine === 'telegram');
+  const modeNow: ModeKey | undefined = c ? (c.state === 'owner' ? 'owner' : c.mode) : undefined;
+  const modeMeta = MODE_STRIP.find((x) => x.key === modeNow);
+  // #81: the per-person rules, in the owner's order — who is this · who answers · how to talk · the rest (folded)
   const infoBody = c ? (
     <>
       <Section
@@ -1273,34 +1289,19 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
         />
       </Section>
 
-      <Section icon="account-edit-outline" title={bn ? 'উত্তর লিখবে কে' : 'Who writes the reply'} hint={bn ? ENGINE_HINT[(c.engine ?? 'combined')].bn : ENGINE_HINT[(c.engine ?? 'combined')].en}>
-        <Choices<Engine>
-          options={engineOptions}
-          value={c.engine ?? 'combined'}
-          labelOf={(e) => (bn ? ENGINE_LABEL[e].bn : ENGINE_LABEL[e].en)}
-          onChange={(e) => {
-            if (busy || e === (c.engine ?? 'combined')) return;
-            void act(() => va.patchContact(c.id, { engine: e }), bn ? `উত্তর লিখবে: ${ENGINE_LABEL[e].bn}` : `Answers: ${ENGINE_LABEL[e].en}`);
+      <Section icon="robot-outline" title={bn ? 'উত্তর কে দেবে' : 'Who answers'} hint={modeMeta ? (bn ? modeMeta.hintBn : modeMeta.hintEn) : undefined}>
+        <Choices<ModeKey>
+          options={/* #68: owner uses only WhatsApp — Telegram hidden unless already chosen */ MODE_STRIP.filter((x) => x.key !== 'telegram' || modeNow === 'telegram').map((x) => x.key)}
+          value={modeNow}
+          labelOf={(key) => { const x = MODE_STRIP.find((y) => y.key === key)!; return bn ? x.bn : x.en; }}
+          onChange={(key) => {
+            if (busy || key === modeNow) return;
+            const x = MODE_STRIP.find((y) => y.key === key)!;
+            const ok = bn ? `${displayName(c)}: ${x.bn}` : `${displayName(c)}: ${x.en}`;
+            if (key === 'owner') void act(() => va.patchContact(c.id, { state: 'owner' }), ok);
+            else void act(() => va.patchContact(c.id, { mode: key, state: 'assistant' }), ok);
           }}
         />
-      </Section>
-
-      <Section icon="swap-horizontal" title={bn ? 'বার্তা না গেলে অন্য উপায়' : 'If a message cannot go'} hint={bn ? 'যেগুলো চালু রাখবেন, লেখার ঘরের নিচে সেগুলোর বোতাম আসবে।' : 'Buttons for the ones you keep on appear under the writing box.'}>
-        <Choices<FallbackMethod>
-          multi
-          options={FALLBACK_OPTIONS.map((o) => o.key)}
-          value={fallbacks}
-          labelOf={(key) => { const o = FALLBACK_OPTIONS.find((x) => x.key === key)!; return bn ? o.bn : o.en; }}
-          onChange={toggleFallback}
-        />
-        {fallbacks.includes('auto') && !a11yOn ? (
-          <Pill
-            tone="gold"
-            icon="cog-outline"
-            label={bn ? 'ফোন নিজে পাঠানোর অনুমতি দিন' : 'Allow the phone to send by itself'}
-            onPress={() => { if (!openAccessibilitySettings()) showSnackbar(bn ? 'পাতাটি খোলা যায়নি — ফোনের সেটিংস → “Accessibility” → “SUMONIX AI” চালু করুন' : 'Could not open it — go to Settings → Accessibility and turn on SUMONIX AI', 'danger'); }}
-          />
-        ) : null}
       </Section>
 
       <Section icon="card-account-details-outline" title={bn ? 'অন্য নাম বা ডাকনাম' : 'Other names'} hint={bn ? 'এই মানুষকে আর যে নামে চেনেন, কমা দিয়ে লিখুন।' : 'Other names you know this person by, separated by commas.'}>
@@ -1314,9 +1315,56 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
         />
       </Section>
       <ContactMemory contactId={c.id} />
-      <TagEditor tags={c.tags ?? []} onSave={(tags) => act(() => va.patchContact(c.id, { tags }))} />
-      <ChatTransfer contactId={c.id} isPrivate={isPrivateChat} onLearned={() => void detail.reload()} />
-      <HistoryImport contactId={c.id} isPrivate={isPrivateChat} />
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: otherOpen }}
+        onPress={() => setOtherOpen((v) => !v)}
+        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 4 }, pressed && { opacity: 0.7 }]}
+      >
+        <AppIcon name="dots-horizontal-circle-outline" size={19} color={k.pal.textSecondary} />
+        <Text style={{ flex: 1, fontSize: 14, lineHeight: 20, fontFamily: fonts.semibold, color: k.pal.textSecondary }}>
+          {bn ? 'অন্যান্য (উত্তর লেখার ধরন, পাঠানোর অন্য উপায়, ট্যাগ, পুরোনো চ্যাট)' : 'More (writing, other ways to send, tags, old chats)'}
+        </Text>
+        <AppIcon name={otherOpen ? 'chevron-up' : 'chevron-down'} size={19} color={k.pal.textSecondary} />
+      </Pressable>
+      {otherOpen ? (
+        <>
+          <Section icon="account-edit-outline" title={bn ? 'উত্তর লিখবে কে' : 'Who writes the reply'} hint={bn ? ENGINE_HINT[(c.engine ?? 'combined')].bn : ENGINE_HINT[(c.engine ?? 'combined')].en}>
+            <Choices<Engine>
+              options={engineOptions}
+              value={c.engine ?? 'combined'}
+              labelOf={(e) => (bn ? ENGINE_LABEL[e].bn : ENGINE_LABEL[e].en)}
+              onChange={(e) => {
+                if (busy || e === (c.engine ?? 'combined')) return;
+                void act(() => va.patchContact(c.id, { engine: e }), bn ? `উত্তর লিখবে: ${ENGINE_LABEL[e].bn}` : `Answers: ${ENGINE_LABEL[e].en}`);
+              }}
+            />
+          </Section>
+
+          <Section icon="swap-horizontal" title={bn ? 'বার্তা না গেলে অন্য উপায়' : 'If a message cannot go'} hint={bn ? 'যেগুলো চালু রাখবেন, লেখার ঘরের নিচে সেগুলোর বোতাম আসবে।' : 'Buttons for the ones you keep on appear under the writing box.'}>
+            <Choices<FallbackMethod>
+              multi
+              options={FALLBACK_OPTIONS.map((o) => o.key)}
+              value={fallbacks}
+              labelOf={(key) => { const o = FALLBACK_OPTIONS.find((x) => x.key === key)!; return bn ? o.bn : o.en; }}
+              onChange={toggleFallback}
+            />
+            {fallbacks.includes('auto') && !a11yOn ? (
+              <Pill
+                tone="gold"
+                icon="cog-outline"
+                label={bn ? 'ফোন নিজে পাঠানোর অনুমতি দিন' : 'Allow the phone to send by itself'}
+                onPress={() => { if (!openAccessibilitySettings()) showSnackbar(bn ? 'পাতাটি খোলা যায়নি — ফোনের সেটিংস → “Accessibility” → “SUMONIX AI” চালু করুন' : 'Could not open it — go to Settings → Accessibility and turn on SUMONIX AI', 'danger'); }}
+              />
+            ) : null}
+          </Section>
+
+          <TagEditor tags={c.tags ?? []} onSave={(tags) => act(() => va.patchContact(c.id, { tags }))} />
+          <ChatTransfer contactId={c.id} isPrivate={isPrivateChat} onLearned={() => void detail.reload()} />
+          <HistoryImport contactId={c.id} isPrivate={isPrivateChat} />
+        </>
+      ) : null}
     </>
   ) : null;
 
@@ -1394,8 +1442,6 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   });
 
   const goBack = () => { if (router.canGoBack()) router.back(); else router.replace('/' as never); };
-  const modeNow: ModeKey | undefined = c ? (c.state === 'owner' ? 'owner' : c.mode) : undefined;
-  const modeMeta = MODE_STRIP.find((x) => x.key === modeNow);
   const helpers: { key: string; icon: IconName; label: string; active: boolean; onPress: () => void }[] = c ? [
     {
       key: 'tpl', icon: 'message-text-outline', label: bn ? 'তৈরি উত্তর' : 'Ready', active: toolsOpen && toolTab === 'tpl',
@@ -1645,29 +1691,22 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
 
       <Status loading={detail.loading && !detail.data} error={detail.data ? null : detail.error} onRetry={detail.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
 
-      {/* এই মানুষকে সহকারী কীভাবে উত্তর দেবে — একটাই জায়গা (⋮ মেনুতে চ্যাটের ভেতরে আর নেই)। */}
-      {c ? (
-        <View style={{ marginTop: 8, gap: 5 }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <Choices<ModeKey>
-              scroll
-              options={/* #68: owner uses only WhatsApp — Telegram hidden unless already chosen */ MODE_STRIP.filter((x) => x.key !== 'telegram' || modeNow === 'telegram').map((x) => x.key)}
-              value={modeNow}
-              labelOf={(key) => { const x = MODE_STRIP.find((y) => y.key === key)!; return bn ? x.bn : x.en; }}
-              onChange={(key) => {
-                if (busy || key === modeNow) return;
-                const x = MODE_STRIP.find((y) => y.key === key)!;
-                const ok = bn ? `${displayName(c)}: ${x.bn}` : `${displayName(c)}: ${x.en}`;
-                if (key === 'owner') void act(() => va.patchContact(c.id, { state: 'owner' }), ok);
-                else void act(() => va.patchContact(c.id, { mode: key, state: 'assistant' }), ok);
-              }}
-            />
-          </ScrollView>
-          {modeMeta ? (
-            <Text style={{ fontSize: 11.5, lineHeight: 17, fontFamily: fonts.medium, color: k.pal.textMuted }}>{bn ? modeMeta.hintBn : modeMeta.hintEn}</Text>
-          ) : null}
-        </View>
-      ) : null}
+      {/* #81: one clear line — who answers this person now; tap = this person's rules (relation, who answers, how to talk…) */}
+      {c ? (() => {
+        const st = replyStatus(c, bn);
+        return (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={bn ? `${st.text} — নিয়ম বদলাতে চাপুন` : `${st.text} — tap to change`}
+            onPress={() => setInfoOpen(true)}
+            style={({ pressed }) => [{ marginTop: 8, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 9, paddingHorizontal: 12, borderRadius: 14, borderWidth: 1, borderColor: k.pal.glassBorder }, pressed && { opacity: 0.8 }]}
+          >
+            <Text style={{ fontSize: 14, lineHeight: 20 }}>{st.dot}</Text>
+            <Text numberOfLines={2} style={{ flex: 1, minWidth: 0, fontSize: 13.5, lineHeight: 19, fontFamily: fonts.semibold, color: k.pal.textPrimary }}>{st.text}</Text>
+            <Text style={{ fontSize: 12, lineHeight: 17, fontFamily: fonts.medium, color: k.accent }}>{bn ? 'নিয়ম ›' : 'Rules ›'}</Text>
+          </Pressable>
+        );
+      })() : null}
 
       {/* সহকারী যা বুঝেছে — পুরো চ্যাট পড়ার আগেই, মানুষটি কী চায়। চাপলে তথ্য-পাতা। */}
       {c && understood ? (
@@ -1891,7 +1930,7 @@ function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children 
                 {bn ? `কতটা জরুরি: ${pr.explainBn}` : `Urgency: ${pr.explainEn}`}
               </Text>
               <Text style={{ fontSize: 13, lineHeight: 20, fontFamily: fonts.medium, color: k.pal.textSecondary }}>
-                {bn ? `উত্তর: ${c.state === 'owner' ? ownerStateLabel(c, true) : MODE[c.mode]?.bn ?? c.mode} · লিখবে: ${ENGINE_LABEL[c.engine ?? 'combined'].bn}` : `Replies: ${c.state === 'owner' ? 'you handle it' : MODE[c.mode]?.en ?? c.mode} · Written by: ${ENGINE_LABEL[c.engine ?? 'combined'].en}`}
+                {`${replyStatus(c, bn).dot} ${replyStatus(c, bn).text}`}
               </Text>
               {isPrivate ? (
                 <Section tone="ocean" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingVertical: 10 }}>
