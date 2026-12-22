@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Stack, router, usePathname } from 'expo-router';
-import { KeyboardAvoidingView, Platform, StatusBar, useWindowDimensions, AppState } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, Platform, StatusBar, useWindowDimensions, AppState } from 'react-native';
 import { SafeAreaProvider, SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFonts } from 'expo-font';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -12,6 +12,7 @@ import { HindSiliguri_500Medium } from '@expo-google-fonts/hind-siliguri/500Medi
 import { HindSiliguri_600SemiBold } from '@expo-google-fonts/hind-siliguri/600SemiBold';
 import { HindSiliguri_700Bold } from '@expo-google-fonts/hind-siliguri/700Bold';
 import { AppProviders } from '../src/app/AppProviders';
+import { useAppFeedback } from '../src/ui/AppFeedback';
 import { useAppPreferences } from '../src/app/AppPreferences';
 import { useSQLiteContext } from 'expo-sqlite';
 import { setSoundEnabled } from '../src/ui/haptics';
@@ -55,6 +56,28 @@ function AppNavigator() {
   // the shell header renders the page's own title on inner screens (see AppHeader/Page).
   // The bottom bar shows only on the main screens (primaryNavItems, incl. /f0); chat,
   // sign-in, pairing and focused detail screens never show it.
+  // Owner 2026-12-22: "অনেক সময় ব্যাক করলে এপ থেকে বাহির হয়ে যায় — বাহির হওয়ার আগে ওয়ার্নিং দিবে".
+  // The phone's back key never closes the app silently: with a page to go back to it goes back (as before);
+  // on a main page other than Home it goes to Home; on Home the first press warns and only a second press
+  // within 2 seconds closes the app. Screens with their own back step (drawer, PC player) still go first —
+  // their listeners are added later, and Android asks the newest listener first.
+  const { showSnackbar } = useAppFeedback();
+  const backRef = useRef({ pathname, signedIn, at: 0 });
+  const snackRef = useRef(showSnackbar);
+  useEffect(() => { backRef.current.pathname = pathname; backRef.current.signedIn = signedIn; snackRef.current = showSnackbar; }, [pathname, signedIn, showSnackbar]);
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (router.canGoBack()) return false;
+      const b = backRef.current;
+      if (b.signedIn && b.pathname !== '/') { router.replace('/' as never); return true; }
+      const now = Date.now();
+      if (now - b.at < 2000) { BackHandler.exitApp(); return true; }
+      b.at = now;
+      snackRef.current('আবার “পেছনে” চাপলে অ্যাপ বন্ধ হবে', 'info');
+      return true;
+    });
+    return () => sub.remove();
+  }, []);  // registered once: screens with their own back step (added later) are always asked first
   const immersive = useImmersive();  // full-screen screens (PC live screen) hide the shell header
   const showHeader = signedIn && pathname !== '/contact' && !immersive;
   const expandedNav = windowClass === 'expanded';
