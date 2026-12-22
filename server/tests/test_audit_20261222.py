@@ -305,3 +305,11 @@ def test_prayer_time_beats_the_weekly_routine_but_not_his_own_status():
     assert brain.current_status({**cfg, "_presence": {}}, now)["key"] == "busy"
     # the phone has not reported: prayer time is still prayer time
     assert presence.hint({}, {}, now.astimezone(brain.DHAKA))["key"] == "prayer"
+
+
+def test_whatsapp_burst_waits_long_enough_for_a_few_short_lines():
+    """Live 2026-12-22: 4 lines 13–15 s apart got 3 replies with a 5 s wait. 20 s groups them into one reply."""
+    import inspect
+
+    assert wa_flow.WA_BURST_WAIT_S >= 15
+    assert "WA_BURST_WAIT_S" in inspect.getsource(wa_flow._group_gate)

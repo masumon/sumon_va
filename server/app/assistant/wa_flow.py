@@ -1274,6 +1274,9 @@ async def _describe_media_wa(db: AsyncSession, cfg: dict[str, Any], media_id: st
         return None
 
 
+WA_BURST_WAIT_S = 20  # seconds a WhatsApp message waits for the person's next line before it is answered
+
+
 async def _group_gate(msg_id: uuid.UUID) -> bool:
     """True = go on now. Messages from one person inside the grouping window are answered ONCE: every message waits the window,
     and only the last one of the burst carries on (it reads the whole burst, see ts.grouped_text). Urgent ones, calls and group
@@ -1299,7 +1302,9 @@ async def _group_gate(msg_id: uuid.UUID) -> bool:
                 await wa_send.mark_read_and_typing(await wcfg.get_secrets(db), msg.wa_id, typing=True)
             except Exception:  # noqa: BLE001
                 pass
-    await asyncio.sleep(min(window * 60, 5) if is_wa else window * 60)
+    # WhatsApp: 20 s, not 5 (live 2026-12-22 — Abid wrote 4 short lines 13–15 s apart and got 3 separate replies in 40 s).
+    # A person typing a few lines in a row now gets ONE reply that reads them all; "typing…" shows meanwhile.
+    await asyncio.sleep(min(window * 60, WA_BURST_WAIT_S) if is_wa else window * 60)
     async with AsyncSessionLocal() as db:
         later = (await db.execute(select(WaMessage).where(WaMessage.contact_id == contact_id, WaMessage.direction == "in", WaMessage.created_at > created)
                                   .limit(20))).scalars().all()
