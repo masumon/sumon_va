@@ -241,3 +241,20 @@ def test_a_talked_call_record_is_never_answered():
     gate = src.index("call_ctx.is_talked_call(")
     assert '"talked_call": True' in src[gate:gate + 600] and "return" in src[gate:gate + 600]
     assert gate < src.index("platforms.settings_for(cfg, platforms.platform_key(contact")  # before any reply work
+
+
+def test_unsure_ai_salam_falls_back_to_the_fixed_reply_not_a_draft():
+    """Owner 2026-12-22: "একটা অলরেডি পাঠিয়ে দিয়েছে আর আরেকটি খসড়া … 'পাঠান' লেখা". A plain salam whose AI wording was unsure got
+    "received" + a draft. Now the fixed short script goes instead, and the confidence gate lets that script through."""
+    import inspect
+
+    from app.assistant import wa_brain as brain
+
+    src = inspect.getsource(wa_flow._process)
+    assert src.count("_script_before_ai = (d.reply, d.source)") == 2
+    fb = src.index("d.reason in SIMPLE_SCRIPT_REASONS")
+    assert fb < src.index('gate_hold = gate_decision["action"] == "hold"')
+    assert set(wa_flow.SIMPLE_SCRIPT_REASONS) <= set(brain._RULE_MATCH_HIGH)
+    d = brain.Decision(priority=5, kind="other", lang="bn", summary="", need="")
+    d.reply, d.reason, d.source, d.confidence = "ওয়ালাইকুম আসসালাম।", "salam", "rule", 0.2
+    assert brain.confidence_gate(d, "salam", {})["action"] == "auto_send"

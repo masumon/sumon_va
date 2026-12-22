@@ -1677,6 +1677,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         # overrides the brain. When every AI leg fails, the brain's own reply
         # still goes — with the honest note — instead of silence.
         _ai_leg_failed = False
+        _script_before_ai: tuple[Any, Any] | None = None  # the fixed script's words, kept when the AI rewrites them
         if d.reply and d.reason not in brain.PROTECTED and (cfg.get("ai") or {}).get("enabled") and engine in ("combined", "ai") and not is_missed_call and _ai_may_read(cfg, contact, d.category):
             _gate_for_proposal = brain.confidence_gate(d, text_in, cfg)
             try:
@@ -1697,6 +1698,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 if _cached and not any(tok in _cached for tok in ("[PERSON_", "[PHONE_", "[EMAIL_", "<PII_")):
                     _checked = brain.guard_text(_cached, _guard_pool, limit=450)
                     if _checked and _gate_for_proposal["action"] != "hold":
+                        _script_before_ai = (d.reply, d.source)
                         d.reply = _checked
                         brain.mark_ai_authored(d, "cache:" + _cache_source)  # F-01: cached AI words are AI words
                 else:
@@ -1718,6 +1720,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                                 d.hold_for_owner = True
                                 d.note = (d.note + " · " if d.note else "") + "AI-র উত্তরে কথা দেওয়া আছে — পাঠানোর আগে আপনি দেখবেন"
                         if _checked and _gate_for_proposal["action"] != "hold":
+                            _script_before_ai = (d.reply, d.source)
                             d.reply = _checked
                             brain.mark_ai_authored(d)  # F-01: the final gate now judges the AI's words, not the replaced script
                         else:
@@ -1764,6 +1767,13 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         # A hold forces a draft + owner notice below (mode override); a validated
         # send must also pass style_engine.gate().
         gate_decision = brain.confidence_gate(d, text_in, cfg)
+        if (gate_decision["action"] == "hold" and gate_decision.get("reason") == "low_confidence" and d.reason in SIMPLE_SCRIPT_REASONS
+                and _script_before_ai is not None and (_script_before_ai[0] or "").strip()):
+            # Owner 2026-12-22: "একটা অলরেডি পাঠিয়ে দিয়েছে আর আরেকটি খসড়া" — a plain salam/thanks must not end as "received" + a
+            # draft with a send button. The AI's wording was unsure, so the fixed short script (certain by construction) goes instead.
+            d.reply, d.source = _script_before_ai
+            d.note = (d.note + " · " if d.note else "") + "AI-র লেখায় নিশ্চিত ছিল না — ছোট নির্দিষ্ট উত্তর পাঠানো হলো"
+            gate_decision = brain.confidence_gate(d, text_in, cfg)
         gate_hold = gate_decision["action"] == "hold" and bool(d.reply)
         if gate_hold:
             try:
@@ -2209,6 +2219,7 @@ async def _telegram_card(db: AsyncSession, contact: WaContact, msg: WaMessage, t
         pass
 
 
+SIMPLE_SCRIPT_REASONS = ("salam", "thanks", "emoji")  # a plain greeting/thanks: its fixed short reply is always safe to send
 HANDLED = ("priority", "grouped", "swept", "paused", "own_number", "talked_call")  # "paused": kept while the phone channel was off (F-28)  # meta keys that mean "the flow already looked at this message"
 
 
