@@ -79,6 +79,25 @@ async def test_execute_pc_tool_reports_status_and_offline(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_gemini_voice_sends_a_spoken_pc_instruction_to_the_pcs_own_assistant(monkeypatch):
+    """Owner 2026-12-22: the app's Gemini voice also commands the PC."""
+    from types import SimpleNamespace
+    from app.api.v1.routes import pc_link
+
+    sent: list[dict] = []
+
+    async def fake_ask(msg, timeout=6.0):
+        sent.append(msg)
+        return {"type": "reply", "ok": True, "reply": "Chrome খোলা হয়েছে"}
+
+    monkeypatch.setattr(pc_link, "LINKS", {"pc1": SimpleNamespace(status={}, ask=fake_ask)})
+    r = await gl.execute_pc_tool("ask", "Chrome খোলো")
+    assert r["ok"] and r["reply"] == "Chrome খোলা হয়েছে"
+    assert sent == [{"type": "ask", "text": "Chrome খোলো"}]
+    assert "error" in await gl.execute_pc_tool("ask", "  ")
+
+
+@pytest.mark.asyncio
 async def test_execute_sumonix_tool_handles_empty_and_f0_delegation(monkeypatch):
     from contextlib import asynccontextmanager
     from app.assistant import f0

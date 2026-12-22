@@ -13,30 +13,71 @@ import { desktopSocketUrl, forgetPanelSession, keyEvent, padMove, pcApi, pcPanel
 import { PcKeyboard } from '../src/va/PcKeyboard';
 import { useLiveDictation } from '../src/va/useLiveDictation';
 
-type Quality = 'low' | 'medium' | 'high';
+type Quality = 'auto' | 'low' | 'medium' | 'high';
 
-/** Round button floating over the full-screen picture. */
+/** Owner 2026-12-22: a player-style control — icon with a short label under it, never cut, easy to hit (48 dp tall). */
+function Ctl({ icon, label, onPress, on, disabled, dark, color }: {
+  icon: string; label: string; onPress: () => void; on?: boolean; disabled?: boolean; dark?: boolean; color: string;
+}) {
+  const fg = on || dark ? '#f8fafc' : color;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!on, disabled: !!disabled }}
+      disabled={disabled} hitSlop={4} onPress={onPress}
+      style={({ pressed }) => ({ flex: 1, minWidth: 46, minHeight: 50, paddingHorizontal: 2, paddingVertical: 5, borderRadius: 12,
+        alignItems: 'center', justifyContent: 'center', gap: 3,
+        backgroundColor: on ? '#10b981' : dark ? 'rgba(15,23,42,0.82)' : 'transparent', opacity: disabled ? 0.4 : pressed ? 0.65 : 1 })}>
+      <AppIcon name={icon as never} size={21} color={fg} />
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ fontSize: 11, lineHeight: 14, color: fg }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** Round button on the full-screen player's side bar. */
 function Btn({ icon, label, onPress, on }: { icon: string; label: string; onPress: () => void; on?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress}
-      style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center',
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={4}
+      style={({ pressed }) => ({ width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center',
         backgroundColor: on ? '#10b981' : 'rgba(15,23,42,0.78)', opacity: pressed ? 0.7 : 1 })}>
-      <AppIcon name={icon as never} size={22} color="#f8fafc" />
+      <AppIcon name={icon as never} size={20} color="#f8fafc" />
+    </Pressable>
+  );
+}
+
+/** A settings chip that wraps to the next line instead of being cut; same look on the dark player and the page. */
+function Chip({ label, icon, on, onPress, dark, color, disabled }: {
+  label: string; icon?: string; on?: boolean; onPress: () => void; dark: boolean; color: string; disabled?: boolean;
+}) {
+  const fg = on ? '#ffffff' : dark ? '#e2e8f0' : color;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!on, disabled: !!disabled }}
+      disabled={disabled} hitSlop={3} onPress={onPress}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, paddingHorizontal: 12, borderRadius: 20,
+        borderWidth: 1, borderColor: on ? '#10b981' : dark ? 'rgba(148,163,184,0.35)' : 'rgba(148,163,184,0.45)',
+        backgroundColor: on ? '#10b981' : dark ? 'rgba(30,41,59,0.9)' : 'transparent', opacity: disabled ? 0.4 : pressed ? 0.7 : 1 })}>
+      {icon ? <AppIcon name={icon as never} size={17} color={fg} /> : null}
+      <Text style={{ fontSize: 13, color: fg }}>{label}</Text>
     </Pressable>
   );
 }
 type Ev = Record<string, unknown> & { type: string };
 
-const LONG_MS = 550;
+/** Hold still this long, then move = drag (select / move a window). A quick swipe scrolls instead (owner 2026-12-22:
+ *  "ক্লিক করলে সিলেক্ট হয়ে যায়" — any wobble used to start a drag and select text). */
+const HOLD_DRAG_MS = 280;
+const LONG_MS = 700;            // hold without moving = right click
 /** Touch callbacks read the time through this (they run on touch, never during render). */
 const clock = () => Date.now();
-const TAP_SLOP = 16;
+const TAP_SLOP = 12;
+const SWIPE_STEP = 30;          // px of one-finger swipe per wheel notch
+const DOUBLE_MS = 320;          // a second tap this soon …
+const DOUBLE_PX = 28;           // … this close lands on the very same PC point, so Windows sees a double click
 const PAD_FLUSH_MS = 28;
 
 /**
- * Live PC screen with touch:
- * tap = click, double tap = double click, hold = right click,
- * "টানুন" mode: one finger drags (mouse held down), two fingers scroll, pinch zooms the picture on the phone.
+ * Live PC screen, laid out like a video player (owner 2026-12-22): the picture as big as it fits, a short row of
+ * touch-friendly controls under it, everything else inside the player's own settings panel.
+ * Touch: tap = click (at once), two quick taps = double click, hold = right click, hold-then-move = drag,
+ * swipe = scroll (or move the zoomed picture), two fingers = scroll & pinch zoom.
  * Every opening asks for the phone's fingerprint/face first, and at the Windows lock screen the PIN is typed here.
  */
 /** Wall clock for the frame watchdog (kept outside the component: only event handlers call it). */
@@ -53,10 +94,10 @@ export default function PcLiveScreen() {
   const [front, setFront] = useState<0 | 1>(0);
   const [state, setState] = useState<'auth' | 'connecting' | 'live' | 'retry' | 'closed' | 'denied'>('auth');
   const [mode, setMode] = useState<'desktop' | 'login'>('desktop');
-  const [quality, setQuality] = useState<Quality>('medium');
-  const [drag, setDrag] = useState(true);  // like Remote Desktop: one finger drags (mouse held) by default; off = one finger moves the zoomed picture
+  const [quality, setQuality] = useState<Quality>('auto');  // owner 2026-12-22: picks the picture size by the line's speed
   const [kbd, setKbd] = useState(false);
-  const [more, setMore] = useState(false);       // the rarely used controls, folded away
+  const [settings, setSettings] = useState(false); // the player's own settings panel (everything rarely used)
+  const [bar, setBar] = useState(true);            // full-screen player: side bar shown (hides by itself)
   const kbdPrev = useRef('');                     // what the phone's box holds now (uncontrolled)
   const kbdClearing = useRef(false);
   const [ratio, setRatio] = useState(16 / 9);
@@ -68,9 +109,10 @@ export default function PcLiveScreen() {
   const [fullKbd, setFullKbd] = useState(false);  // F-keys, Del/Home/End, arrows, shortcuts
   const [mods, setMods] = useState<Mod[]>([]);    // sticky Shift/Ctrl/Alt/Win
   const [privacy, setPrivacy] = useState(false);  // PC's own screen dark while we work
-  const [typed, setTyped] = useState('');          // what already went to the PC (the input box itself must stay empty)
+  const [typed, setTyped] = useState('');          // what already went to the PC — shown in full (owner 2026-12-22)
   const followRef = useRef(false);                 // keyboard open + no manual zoom/pan since: follow the PC's text cursor
   const lastTapRef = useRef<{ x: number; y: number } | null>(null);
+  const prevTap = useRef({ at: 0, lx: 0, ly: 0, pc: { x: 0, y: 0 } });
   const [tapDot, setTapDot] = useState<{ x: number; y: number; right: boolean } | null>(null);
   const dotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** A short visible ring where the finger touched (box-local px), so every click is confirmed on the phone. */
@@ -105,12 +147,12 @@ export default function PcLiveScreen() {
   const box = useRef({ x: 0, y: 0, w: 1, h: 1 });
   const boxRef = useRef<View>(null);
   const viewRef = useRef(view);
-  const dragRef = useRef(drag);
   const input = useRef<TextInput>(null);
   const buf = useRef({ front: 0 as 0 | 1, loading: false, next: '', since: 0, uris: ['', ''] as [string, string] });
-  const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const relBuf = useRef({ dx: 0, dy: 0, timer: null as ReturnType<typeof setTimeout> | null });
 
+  /** The frame is on screen (or given up): ask the PC for the next one. One frame in flight keeps a slow line current. */
+  const ack = () => { if (ws.current?.readyState === WebSocket.OPEN) ws.current.send('{"type":"ack"}'); };
   /** Show a frame: if one is still decoding, keep only the newest waiting (old frames are dropped, never queued). */
   const pushFrame = (uri: string) => {
     const b = buf.current;
@@ -118,12 +160,13 @@ export default function PcLiveScreen() {
     if (b.loading && nowMs() - b.since > 2000) b.loading = false;
     if (b.loading) { b.next = uri; return; }
     const back = (b.front ^ 1) as 0 | 1;
-    if (uri === b.uris[b.front]) return; // the same picture is already on screen
+    if (uri === b.uris[b.front]) { ack(); return; } // the same picture is already on screen
     if (uri === b.uris[back]) {
       // #51: the server resends an unchanged frame; the back layer already holds it, so <Image> fires no onLoad and the
       // buffer used to stay "loading" forever — every later frame waited unseen until the page was opened again. Show it now.
       b.front = back;
       setFront(back);
+      ack();
       return;
     }
     b.loading = true;
@@ -136,7 +179,7 @@ export default function PcLiveScreen() {
     if (i === b.front) return;
     b.loading = false;
     b.uris[i] = '';
-    if (b.next) { const n = b.next; b.next = ''; pushFrame(n); }
+    if (b.next) { const n = b.next; b.next = ''; pushFrame(n); } else ack();
   };
   const onLayerLoad = (i: 0 | 1) => {
     const b = buf.current;
@@ -144,10 +187,9 @@ export default function PcLiveScreen() {
     b.front = i;
     setFront(i);
     b.loading = false;
-    if (b.next) { const n = b.next; b.next = ''; pushFrame(n); }
+    if (b.next) { const n = b.next; b.next = ''; pushFrame(n); } else ack();
   };
   useEffect(() => { viewRef.current = view; }, [view]);
-  useEffect(() => { dragRef.current = drag; }, [drag]);
 
   const send = (ev: Ev) => { if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(ev)); };
   const flushRel = () => {
@@ -182,7 +224,11 @@ export default function PcLiveScreen() {
         if (!alive) return;
         const sock = new WebSocket(url);
         sock.binaryType = 'arraybuffer';
-        sock.onopen = () => { tries = 0; setState('live'); sock.send(JSON.stringify({ type: 'quality', quality: qualityRef.current })); };
+        sock.onopen = () => {
+          tries = 0; setState('live');
+          sock.send('{"type":"hello","ack":true}');  // older PCs ignore it and keep streaming as before
+          sock.send(JSON.stringify({ type: 'quality', quality: qualityRef.current }));
+        };
         sock.onmessage = (m) => {
           if (typeof m.data === 'string') {
             try {
@@ -243,7 +289,7 @@ export default function PcLiveScreen() {
       setState('connecting');
       connect();
     })();
-    return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); if (tapTimer.current) clearTimeout(tapTimer.current); if (rb.timer) clearTimeout(rb.timer); ws.current?.close(); ws.current = null; };
+    return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); if (rb.timer) clearTimeout(rb.timer); ws.current?.close(); ws.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -283,6 +329,7 @@ export default function PcLiveScreen() {
     timer: null as ReturnType<typeof setTimeout> | null,
     lastTap: 0, pinchDist: 0, pinchS: 1, pinchTx: 0, pinchTy: 0, pinchMidX: 0, pinchMidY: 0,
     twoY: 0, wasPinch: false, panTx: 0, panTy: 0, panStartX: 0, panStartY: 0, down: false,
+    startT: 0, swipe: false, swipeY: 0,
     // touchpad
     lastX: 0, lastY: 0, lastT: 0, maxTouches: 1, lastPadTap: 0,
   });
@@ -391,8 +438,8 @@ export default function PcLiveScreen() {
         if (w > 0 && h > 0) box.current = { x, y, w, h };
       });
       Object.assign(gRef.current, {
-        startX: locationX, startY: locationY, startPageX: pageX, startPageY: pageY,
-        moved: false, long: false, pinchDist: 0, wasPinch: false, down: false,
+        startX: locationX, startY: locationY, startPageX: pageX, startPageY: pageY, startT: clock(),
+        moved: false, long: false, pinchDist: 0, wasPinch: false, down: false, swipe: false, swipeY: pageY,
         panTx: viewRef.current.tx, panTy: viewRef.current.ty, panStartX: pageX, panStartY: pageY,
       });
       clearTimer();
@@ -404,66 +451,79 @@ export default function PcLiveScreen() {
         showDot(gRef.current.startX, gRef.current.startY, true);
       }, LONG_MS);
     },
-    onPanResponderMove: (e, gs) => {
+    onPanResponderMove: (e) => {
       if (padRef.current) { padMoveEv(e); return; }
+      const g = gRef.current;
       const touches = e.nativeEvent.touches.length;
       if (touches >= 2) {
         clearTimer();
-        gRef.current.moved = true;
-        pinchZoomOrScroll(e, toPc(gRef.current.startX, gRef.current.startY));
+        g.moved = true;
+        g.swipe = false;
+        pinchZoomOrScroll(e, toPc(g.startX, g.startY));
         return;
       }
-      if (gRef.current.wasPinch) {
-        // One finger lifted after pinch: re-anchor pan so screen never jumps
-        gRef.current.wasPinch = false;
-        gRef.current.pinchDist = 0;
-        gRef.current.panTx = viewRef.current.tx;
-        gRef.current.panTy = viewRef.current.ty;
-        gRef.current.panStartX = e.nativeEvent.pageX;
-        gRef.current.panStartY = e.nativeEvent.pageY;
+      if (g.wasPinch) {
+        // One finger lifted after pinch: re-anchor so the screen never jumps
+        g.wasPinch = false;
+        g.pinchDist = 0;
+        g.panTx = viewRef.current.tx;
+        g.panTy = viewRef.current.ty;
+        g.panStartX = e.nativeEvent.pageX;
+        g.panStartY = e.nativeEvent.pageY;
+        g.swipeY = e.nativeEvent.pageY;
         return;
       }
-      if (Math.abs(gs.dx) > TAP_SLOP || Math.abs(gs.dy) > TAP_SLOP) {
-        if (!gRef.current.moved && dragRef.current && !gRef.current.down) { gRef.current.down = true; send({ type: 'mousedown', ...toPc(gRef.current.startX, gRef.current.startY) }); }
-        gRef.current.moved = true;
-        clearTimer();
-      }
-      if (!gRef.current.moved) return;
+      if (g.long) return;  // the right click already happened
       const { pageX, pageY } = e.nativeEvent;
-      const curLocX = gRef.current.startX + (pageX - gRef.current.startPageX);
-      const curLocY = gRef.current.startY + (pageY - gRef.current.startPageY);
-      if (gRef.current.down) send({ type: 'move', ...toPc(curLocX, curLocY) });
-      else if (!dragRef.current && viewRef.current.s > 1) {
+      if (!g.moved) {
+        if (Math.hypot(pageX - g.startPageX, pageY - g.startPageY) <= TAP_SLOP) return;
+        g.moved = true;
+        clearTimer();
+        if (clock() - g.startT >= HOLD_DRAG_MS && modeRef.current === 'desktop') {
+          // held still first, then moved: press the mouse down and drag (select text, move a window)
+          g.down = true;
+          send({ type: 'mousedown', ...toPc(g.startX, g.startY) });
+          showDot(g.startX, g.startY, true);
+        } else {
+          g.swipe = true;  // a quick swipe: scroll the PC, or move the picture when it is zoomed in
+        }
+      }
+      const curLocX = g.startX + (pageX - g.startPageX);
+      const curLocY = g.startY + (pageY - g.startPageY);
+      if (g.down) { send({ type: 'move', ...toPc(curLocX, curLocY) }); return; }
+      if (!g.swipe) return;
+      if (viewRef.current.s > 1.001) {
         followRef.current = false;
-        const next = clampView(
-          viewRef.current.s,
-          gRef.current.panTx + (pageX - gRef.current.panStartX),
-          gRef.current.panTy + (pageY - gRef.current.panStartY),
-        );
+        const next = clampView(viewRef.current.s, g.panTx + (pageX - g.panStartX), g.panTy + (pageY - g.panStartY));
         viewRef.current = next;
         setView(next);
+        return;
+      }
+      const dy = pageY - g.swipeY;
+      if (modeRef.current === 'desktop' && Math.abs(dy) >= SWIPE_STEP) {
+        const notches = Math.max(1, Math.min(4, Math.floor(Math.abs(dy) / SWIPE_STEP)));
+        send({ type: 'scroll', ...toPc(g.startX, g.startY), dy: (dy > 0 ? 3 : -3) * notches });
+        g.swipeY = pageY;
       }
     },
     onPanResponderRelease: (e) => {
       if (padRef.current) { padRelease(); return; }
       clearTimer();
+      const g = gRef.current;
       const { pageX, pageY } = e.nativeEvent;
-      const curLocX = gRef.current.startX + (pageX - gRef.current.startPageX);
-      const curLocY = gRef.current.startY + (pageY - gRef.current.startPageY);
-      if (gRef.current.down) { send({ type: 'mouseup', ...toPc(curLocX, curLocY) }); gRef.current.down = false; return; }
-      if (gRef.current.moved || gRef.current.long) return;
-      const p = toPc(gRef.current.startX, gRef.current.startY);
+      const curLocX = g.startX + (pageX - g.startPageX);
+      const curLocY = g.startY + (pageY - g.startPageY);
+      if (g.down) { send({ type: 'mouseup', ...toPc(curLocX, curLocY) }); g.down = false; return; }
+      if (g.moved || g.long) return;
+      // A tap clicks at once (no waiting). A second quick tap close by lands on the same PC point → Windows double click.
+      const now = clock();
+      const pt = prevTap.current;
+      const again = now - pt.at < DOUBLE_MS && Math.hypot(g.startX - pt.lx, g.startY - pt.ly) < DOUBLE_PX;
+      const p = again ? pt.pc : toPc(g.startX, g.startY);
+      prevTap.current = again ? { at: 0, lx: 0, ly: 0, pc: p } : { at: now, lx: g.startX, ly: g.startY, pc: p };
       lastTapRef.current = p;
-      showDot(gRef.current.startX, gRef.current.startY);
-      if (modeRef.current === 'login') { send({ type: 'click', ...p }); return; }
-      const now = Date.now();
-      if (now - gRef.current.lastTap < 260 && tapTimer.current) {
-        clearTimeout(tapTimer.current); tapTimer.current = null;
-        send({ type: 'click', ...p, clicks: 2 }); gRef.current.lastTap = 0;
-      } else {
-        gRef.current.lastTap = now;
-        tapTimer.current = setTimeout(() => { tapTimer.current = null; send({ type: 'click', ...p }); }, 180);
-      }
+      showDot(g.startX, g.startY);
+      send({ type: 'click', ...p });
     },
     onPanResponderTerminate: () => { if (padRef.current) { flushRel(); if (gRef.current.down) { send({ type: 'mouseup' }); gRef.current.down = false; } return; } clearTimer(); if (gRef.current.down) { send({ type: 'mouseup', ...toPc(gRef.current.startX, gRef.current.startY) }); gRef.current.down = false; } },
   }));
@@ -490,7 +550,7 @@ export default function PcLiveScreen() {
     const added = next.slice(p).join('');
     for (let k = 0; k < removed; k += 1) send({ type: 'key', key: 'backspace' });
     if (removed) setTyped((x) => Array.from(x).slice(0, -removed).join(''));
-    if (added) { send({ type: 'type', text: added }); setTyped((x) => (x + added).slice(-80)); }
+    if (added) { send({ type: 'type', text: added }); setTyped((x) => (x + added).slice(-400)); }
   };
   // Voice typing (owner 2026-12-22): speak, the words go to the PC as they are heard; a corrected
   // guess is fixed on the PC the same way (backspace + the better word).
@@ -514,9 +574,9 @@ export default function PcLiveScreen() {
     if (removed) setTyped((x) => Array.from(x).slice(0, -removed).join(''));
     if (added) {
       if (Array.from(added).length === 1 && modsRef.current.length) pressKey(added.toLowerCase());
-      else { send({ type: 'type', text: added }); setTyped((x) => (x + added).slice(-80)); }
+      else { send({ type: 'type', text: added }); setTyped((x) => (x + added).slice(-400)); }
     }
-    if (next.length > 60 && v.endsWith(' ')) clearBox();
+    if (next.length > 200 && v.endsWith(' ')) clearBox();
   };
   /** A key, together with any held Shift/Ctrl/Alt/Win (which then let go). */
   const pressKey = (k: string) => { send(keyEvent(k, modsRef.current)); if (modsRef.current.length) setMods([]); };
@@ -585,33 +645,108 @@ export default function PcLiveScreen() {
     </View>
   );
 
+  // Full-screen player: the side bar steps aside after a few seconds so the whole picture shows; the handle brings it back.
+  useEffect(() => {
+    if (!full || !bar || settings || kbd || fullKbd) return undefined;
+    const tm = setTimeout(() => setBar(false), 4000);
+    return () => clearTimeout(tm);
+  }, [full, bar, settings, kbd, fullKbd]);
+
+  const closeKbd = () => { if (dictation.listening) dictation.stop(); input.current?.blur(); setKbd(false); followRef.current = false; };
+  const sentLine = mode === 'login'
+    ? (typed ? t(`পিসিতে গেছে: ${'•'.repeat(Array.from(typed).length)}`, `Sent: ${'•'.repeat(Array.from(typed).length)}`) : t('এখনো কিছু লেখা হয়নি', 'Nothing typed yet'))
+    : (typed ? typed : t('যা লিখবেন তা এখানে দেখাবে আর সাথে সাথে পিসিতে যাবে', 'What you type shows here and goes to the PC'));
+  // Owner 2026-12-22: everything typed stays readable (up to 3 lines, newest at the end) and the box sits ABOVE the
+  // picture, so the phone's keyboard never hides it.
   const typeBox = kbd ? (
-    <View style={{ gap: 6, backgroundColor: full ? 'rgba(0,0,0,0.75)' : 'transparent', padding: full ? 6 : 0, borderRadius: 10 }}>
-    <Text numberOfLines={1} ellipsizeMode="head" style={{ color: full ? '#e2e8f0' : pal.textSecondary }}>
-      {mode === 'login' ? (typed ? t(`পিসিতে গেছে: ${'•'.repeat(Array.from(typed).length)}`, `Sent: ${'•'.repeat(Array.from(typed).length)}`) : t('এখনো কিছু লেখা হয়নি', 'Nothing typed yet'))
-        : (typed ? t(`পিসিতে গেছে: ${typed}`, `Sent to PC: ${typed}`) : t('যা লিখবেন তা এখানে দেখাবে আর পিসিতে যাবে', 'What you type shows here and goes to the PC'))}
-    </Text>
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-      <TextInput ref={input} defaultValue="" onChangeText={onType}
-        onKeyPress={(e) => { if (e.nativeEvent.key === 'Backspace' && kbdPrev.current === '') { send({ type: 'key', key: 'backspace' }); setTyped((x) => Array.from(x).slice(0, -1).join('')); } }}
-        onSubmitEditing={() => { key('enter'); clearBox(); }} blurOnSubmit={false}
-        autoCorrect={false} autoCapitalize="none" autoComplete="off" spellCheck={false}
-        placeholder={mode === 'login' ? t('পিন লিখুন — সরাসরি পিসিতে যাবে', 'Type PIN — sent directly to PC') : t('এখানে লিখুন — পিসিতে যাবে', 'Type here — it goes to the PC')} placeholderTextColor="#94a3b8"
-        style={{ flex: 1, minHeight: 44, borderRadius: 10, borderWidth: 1, borderColor: '#334155', color: '#f8fafc', paddingHorizontal: 12 }}
-        accessibilityLabel={t('পিসিতে লেখা', 'Type on the PC')} />
-      {mode === 'login' ? <Pill tone="primary" icon="lock-open-outline" label={t('পর্দা জাগান', 'Wake')} onPress={() => key('space')} /> : null}
-      <Pill tone="neutral" icon="keyboard-return" label="Enter" onPress={() => { key('enter'); clearBox(); }} />
-      {mode === 'login' ? null : (
-        <Pill tone={dictation.listening ? 'primary' : 'neutral'} icon={dictation.listening ? 'stop' : 'microphone-outline'} label=""
-          accessibilityLabel={dictation.listening ? t('শোনা বন্ধ', 'Stop listening') : t('বলুন — পিসিতে লেখা হবে', 'Speak — it types on the PC')}
-          onPress={() => (dictation.listening ? dictation.stop() : dictation.start())} />
-      )}
-      <Pill tone="neutral" icon="close" label={t('বন্ধ', 'Close')} onPress={() => { if (dictation.listening) dictation.stop(); input.current?.blur(); setKbd(false); followRef.current = false; }} />
-    </View>
+    <View style={{ gap: 6, backgroundColor: full ? 'rgba(2,6,23,0.88)' : 'transparent', padding: full ? 8 : 0, borderRadius: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <AppIcon name={'monitor-arrow-down' as never} size={16} color={full ? '#94a3b8' : pal.textSecondary} />
+        <Text numberOfLines={3} ellipsizeMode="head" style={{ flex: 1, fontSize: 14, lineHeight: 20, color: full ? '#e2e8f0' : pal.textPrimary }}>{sentLine}</Text>
+        {typed && mode === 'desktop' ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('লেখার হিসাব মুছুন', 'Clear the list')} hitSlop={8} onPress={() => setTyped('')}>
+            <AppIcon name={'close-circle-outline' as never} size={18} color={full ? '#94a3b8' : pal.textSecondary} />
+          </Pressable>
+        ) : null}
+      </View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        <TextInput ref={input} defaultValue="" onChangeText={onType}
+          onKeyPress={(e) => { if (e.nativeEvent.key === 'Backspace' && kbdPrev.current === '') { send({ type: 'key', key: 'backspace' }); setTyped((x) => Array.from(x).slice(0, -1).join('')); } }}
+          onSubmitEditing={() => { key('enter'); clearBox(); setTyped((x) => (x ? `${x}\n` : x)); }} blurOnSubmit={false}
+          autoCorrect={false} autoCapitalize="none" autoComplete="off" spellCheck={false}
+          placeholder={mode === 'login' ? t('পিন লিখুন — সরাসরি পিসিতে যাবে', 'Type PIN — sent directly to PC') : t('এখানে লিখুন — পিসিতে যাবে', 'Type here — it goes to the PC')} placeholderTextColor="#94a3b8"
+          style={{ flex: 1, minHeight: 46, borderRadius: 12, borderWidth: 1, borderColor: full ? '#334155' : pal.glassBorder, color: full ? '#f8fafc' : pal.textPrimary, paddingHorizontal: 12, fontSize: 16 }}
+          accessibilityLabel={t('পিসিতে লেখা', 'Type on the PC')} />
+        {mode === 'login' ? <Btn icon="lock-open-outline" label={t('পর্দা জাগান', 'Wake')} onPress={() => key('space')} /> : (
+          <Btn icon={dictation.listening ? 'stop' : 'microphone-outline'} on={dictation.listening}
+            label={dictation.listening ? t('শোনা বন্ধ', 'Stop listening') : t('বলুন — পিসিতে লেখা হবে', 'Speak — it types on the PC')}
+            onPress={() => (dictation.listening ? dictation.stop() : dictation.start())} />
+        )}
+        <Btn icon="keyboard-return" label="Enter" onPress={() => { key('enter'); clearBox(); setTyped((x) => (x ? `${x}\n` : x)); }} />
+        <Btn icon="keyboard-close" label={t('কীবোর্ড বন্ধ', 'Close keyboard')} onPress={closeKbd} />
+      </View>
     </View>
   ) : null;
 
   const orientation = <Stack.Screen options={{ orientation: full ? 'landscape' : 'portrait' }} />;
+  const qLabel = (q: Quality) => (q === 'auto' ? t('নিজে থেকে', 'Auto') : q === 'low' ? t('কম ডেটা', 'Low') : q === 'medium' ? t('মাঝারি', 'Medium') : t('পরিষ্কার', 'Sharp'));
+  const head = (text: string, dark: boolean) => (
+    <Text style={{ fontSize: 12.5, letterSpacing: 0.3, color: dark ? '#94a3b8' : pal.textSecondary, marginTop: 4 }}>{text}</Text>
+  );
+  const row = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8 };
+  /** The player's own settings: every rarely used control, nothing removed. Chips wrap, so no label is ever cut. */
+  const settingsPanel = (dark: boolean) => {
+    const c = dark ? '#e2e8f0' : pal.textPrimary;
+    return (
+      <View style={{ gap: 8 }}>
+        {head(t('ছবির মান — ধীর নেটে "নিজে থেকে" বা "কম ডেটা"', 'Picture — "Auto" or "Low" on slow internet'), dark)}
+        <View style={row}>
+          {(['auto', 'low', 'medium', 'high'] as Quality[]).map((q) => (
+            // onPress runs on touch, never during render (the compiler cannot see that through setQ → send)
+            // eslint-disable-next-line react-hooks/refs
+            <Chip key={q} dark={dark} color={c} label={qLabel(q)} icon={q === 'auto' ? 'auto-fix' : undefined} on={quality === q} onPress={() => setQ(q)} />
+          ))}
+        </View>
+        {head(t('ছোঁয়ার ধরন', 'Touch'), dark)}
+        <View style={row}>
+          <Chip dark={dark} color={c} icon="gesture-tap" label={t('সরাসরি ছোঁয়া', 'Direct touch')} on={!pad} onPress={() => setPad(false)} />
+          <Chip dark={dark} color={c} icon="laptop" label={t('টাচপ্যাড', 'Touchpad')} on={pad} onPress={() => setPad(true)} />
+          {mode === 'desktop' ? <Chip dark={dark} color={c} icon="incognito" label={privacy ? t('পিসির পর্দা লুকানো', 'PC screen hidden') : t('পিসির পর্দা লুকান', 'Hide PC screen')} on={privacy} onPress={togglePrivacy} /> : null}
+        </View>
+        <Text style={{ fontSize: 12.5, lineHeight: 19, color: dark ? '#cbd5e1' : pal.textSecondary }}>
+          {pad
+            ? t('টাচপ্যাড: আঙুল সরালে মাউস সরে, এক ছোঁয়া = ক্লিক, দুই আঙুলে ছোঁয়া = ডান ক্লিক, দুই আঙুলে টানলে স্ক্রল, দুবার ছুঁয়ে টানলে ধরে টানা।',
+              'Touchpad: slide to move, tap = click, two-finger tap = right click, two-finger slide = scroll, tap then slide = drag.')
+            : t('ছুঁলে ক্লিক • দুবার ছুঁলে ডাবল-ক্লিক • চেপে রাখলে ডান-ক্লিক • একটু চেপে রেখে টানলে ধরে টানা (লেখা বাছাই) • এমনি টানলে স্ক্রল • দুই আঙুলে জুম',
+              'Tap = click • double tap = double click • hold = right click • hold then move = drag (select) • swipe = scroll • two fingers = zoom')}
+        </Text>
+        {head(t('কাজের বোতাম', 'Shortcuts'), dark)}
+        <View style={row}>
+          <Chip dark={dark} color={c} icon="content-copy" label={t('কপি', 'Copy')} onPress={() => hot(['ctrl', 'c'])} />
+          <Chip dark={dark} color={c} icon="content-paste" label={t('পেস্ট', 'Paste')} onPress={() => hot(['ctrl', 'v'])} />
+          <Chip dark={dark} color={c} icon="undo" label={t('আগের অবস্থায়', 'Undo')} onPress={() => hot(['ctrl', 'z'])} />
+          <Chip dark={dark} color={c} icon="select-all" label={t('সব বাছুন', 'Select all')} onPress={() => hot(['ctrl', 'a'])} />
+          <Chip dark={dark} color={c} icon="swap-horizontal" label={t('অন্য উইন্ডো', 'Switch window')} onPress={() => hot(['alt', 'tab'])} />
+          <Chip dark={dark} color={c} icon="keyboard-esc" label="Esc" onPress={() => key('esc')} />
+          <Chip dark={dark} color={c} icon="keyboard-tab" label="Tab" onPress={() => key('tab')} />
+          <Chip dark={dark} color={c} icon="microsoft-windows" label={t('স্টার্ট', 'Start')} onPress={() => key('win')} />
+        </View>
+        <View style={row}>
+          <Chip dark={dark} color={c} icon="arrow-left" label={t('বামে', 'Left')} onPress={() => key('left')} />
+          <Chip dark={dark} color={c} icon="arrow-up" label={t('উপরে', 'Up')} onPress={() => key('up')} />
+          <Chip dark={dark} color={c} icon="arrow-down" label={t('নিচে', 'Down')} onPress={() => key('down')} />
+          <Chip dark={dark} color={c} icon="arrow-right" label={t('ডানে', 'Right')} onPress={() => key('right')} />
+        </View>
+        <Chip dark={dark} color={c} icon="dots-grid" label={t('পুরো কীবোর্ড (F1, Ctrl, Shift…)', 'Full keyboard (F1, Ctrl, Shift…)')} on={fullKbd} onPress={() => setFullKbd((v) => !v)} />
+        {head(t('পিসি ও ফোনের মধ্যে', 'Between PC and phone'), dark)}
+        <View style={row}>
+          <Chip dark={dark} color={c} icon="monitor-multiple" label={t(`মনিটর ${monitor}`, `Monitor ${monitor}`)} onPress={nextMonitor} />
+          <Chip dark={dark} color={c} icon="content-paste" label={t('পিসির কপি ফোনে আনুন', 'PC copy → phone')} onPress={pullClip} />
+          <Chip dark={dark} color={c} icon="content-copy" label={t('ফোনের কপি পিসিতে পাঠান', 'Phone copy → PC')} onPress={pushClip} />
+        </View>
+      </View>
+    );
+  };
 
   if (full) {
     return (
@@ -619,104 +754,71 @@ export default function PcLiveScreen() {
         {orientation}
         <StatusBar hidden />
         {screen}
-        <View style={{ position: 'absolute', right: 8, top: 8, bottom: 8, justifyContent: 'center', gap: 8 }}>
-          <Btn icon="fullscreen-exit" label={t('পুরো পর্দা বন্ধ', 'Exit full screen')} onPress={() => { setFull(false); setKbd(false); }} />
-          <Btn icon="keyboard-outline" label={t('কীবোর্ড', 'Keyboard')} on={kbd} onPress={openKbd} />
-          <Btn icon="gesture-swipe" label={drag ? t('টেনে ধরা', 'Drag') : t('ছবি সরানো', 'Move picture')} on={drag} onPress={() => setDrag((d) => !d)} />
-          <Btn icon="laptop" label={t('Touchpad', 'Touchpad')} on={pad} onPress={() => setPad((v) => !v)} />
-          <Btn icon="dots-grid" label={t('পূর্ণ কীবোর্ড', 'Full keyboard')} on={fullKbd} onPress={() => setFullKbd((v) => !v)} />
-          {mode === 'desktop' ? <Btn icon="incognito" label={t('Privacy', 'Privacy')} on={privacy} onPress={togglePrivacy} /> : null}
-          <Btn icon="keyboard-esc" label="Esc" onPress={() => key('esc')} />
-          <Btn icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} onPress={resetZoom} />
-        </View>
-        {kbd ? <View style={{ position: 'absolute', left: 8, right: 64, top: 8 }}>{typeBox}</View> : null}
+        {bar ? (
+          <ScrollView style={{ position: 'absolute', right: 6, top: 6, bottom: 6 }} contentContainerStyle={{ gap: 8, paddingVertical: 4, flexGrow: 1, justifyContent: 'center' }}
+            showsVerticalScrollIndicator={false}>
+            <Btn icon="fullscreen-exit" label={t('পুরো পর্দা বন্ধ', 'Exit full screen')} onPress={() => { setFull(false); setKbd(false); setSettings(false); }} />
+            <Btn icon="keyboard-outline" label={t('কীবোর্ড', 'Keyboard')} on={kbd} onPress={() => (kbd ? closeKbd() : openKbd())} />
+            {mode === 'desktop' ? <Btn icon={dictation.listening ? 'stop' : 'microphone-outline'} label={t('বলে লিখুন', 'Speak')} on={dictation.listening}
+              onPress={() => { if (dictation.listening) { dictation.stop(); return; } if (!kbd) openKbd(); dictation.start(); }} /> : null}
+            <Btn icon="keyboard-return" label="Enter" onPress={() => key('enter')} />
+            <Btn icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} onPress={resetZoom} />
+            <Btn icon="cog-outline" label={t('সেটিং', 'Settings')} on={settings} onPress={() => setSettings((v) => !v)} />
+            <Btn icon="chevron-right" label={t('বোতাম লুকান', 'Hide buttons')} onPress={() => { setSettings(false); setBar(false); }} />
+          </ScrollView>
+        ) : (
+          <Pressable accessibilityRole="button" accessibilityLabel={t('বোতাম দেখান', 'Show buttons')} onPress={() => setBar(true)} hitSlop={10}
+            style={{ position: 'absolute', right: 0, top: '42%', width: 26, height: 64, borderTopLeftRadius: 14, borderBottomLeftRadius: 14,
+              backgroundColor: 'rgba(15,23,42,0.55)', alignItems: 'center', justifyContent: 'center' }}>
+            <AppIcon name={'chevron-left' as never} size={20} color="#f8fafc" />
+          </Pressable>
+        )}
+        {kbd ? <View style={{ position: 'absolute', left: 8, right: bar ? 60 : 30, top: 8 }}>{typeBox}</View> : null}
+        {settings && bar ? (
+          <ScrollView style={{ position: 'absolute', right: 58, top: 6, bottom: 6, width: Math.min(360, W * 0.55), borderRadius: 14, backgroundColor: 'rgba(2,6,23,0.92)' }}
+            contentContainerStyle={{ padding: 12 }}>
+            {settingsPanel(true)}
+          </ScrollView>
+        ) : null}
         {fullKbd ? (
-          <ScrollView style={{ position: 'absolute', left: 8, right: 64, bottom: 8, maxHeight: H * 0.55 }}>
+          <ScrollView style={{ position: 'absolute', left: 8, right: bar ? 60 : 30, bottom: 8, maxHeight: H * 0.55 }}>
             <PcKeyboard bn={bn} dark mods={mods} onToggleMod={toggleMod} onKey={pressKey} onHotkey={hot} />
           </ScrollView>
         ) : null}
-        {note ? <Text style={{ position: 'absolute', bottom: 10, color: '#fff' }}>{note}</Text> : null}
+        {note ? <Text style={{ position: 'absolute', bottom: 10, color: '#fff', backgroundColor: 'rgba(0,0,0,0.6)', paddingHorizontal: 10, borderRadius: 8 }}>{note}</Text> : null}
       </View>
     );
   }
 
   return (
-    <Page scroll={false} title={title} subtitle={mode === 'login' ? t('কীবোর্ড চেপে পিসির পিন লিখুন, তারপর Enter', 'Open the keyboard, type the PC PIN, then Enter') : t('ছুঁলে ক্লিক, দুবার ছুঁলে ডাবল-ক্লিক, চেপে ধরলে ডান-ক্লিক, এক আঙুলে টেনে ধরা, দুই আঙুলে স্ক্রল ও জুম', 'Tap = click, double tap = double click, hold = right click, one finger drags, two fingers scroll & zoom')}>
+    <Page scroll={false} title={title} subtitle={mode === 'login' ? t('কীবোর্ড চেপে পিসির পিন লিখুন, তারপর Enter', 'Open the keyboard, type the PC PIN, then Enter') : t('ছুঁলে ক্লিক • চেপে রাখলে ডান-ক্লিক • চেপে রেখে টানলে বাছাই • টানলে স্ক্রল', 'Tap = click • hold = right click • hold then move = select • swipe = scroll')}>
       {orientation}
-      <View style={{ gap: 10 }}>
-        {screen}
+      <View style={{ flex: 1, gap: 8 }}>
         {typeBox}
-        {note ? <Text style={{ color: pal.textSecondary }}>{note}</Text> : null}
-        {/* Owner 2026-12-22: plain and tidy for a non-technical user — the everyday buttons first,
-            every other control (nothing removed) behind "আরও বোতাম". */}
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Pill flex tone="primary" icon="fullscreen" label={t('পুরো পর্দা', 'Full screen')} onPress={() => setFull(true)} />
-          <Pill flex tone="neutral" icon="keyboard-outline" label={t('লিখুন', 'Type')} selected={kbd} onPress={openKbd} />
+        {screen}
+        {/* Owner 2026-12-22: a player's control row — short, touch-sized, never cut; the rest lives in ⚙ সেটিং. */}
+        <View style={{ flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, borderWidth: 1, borderColor: pal.glassBorder }}>
+          <Ctl color={pal.textPrimary} icon="fullscreen" label={t('বড় পর্দা', 'Full')} onPress={() => { setFull(true); setBar(true); }} />
+          <Ctl color={pal.textPrimary} icon="keyboard-outline" label={t('লিখুন', 'Type')} on={kbd} onPress={() => (kbd ? closeKbd() : openKbd())} />
           {mode === 'desktop' ? (
-            <Pill flex tone="neutral" icon={dictation.listening ? 'stop' : 'microphone-outline'} label={dictation.listening ? t('থামুন', 'Stop') : t('বলে লিখুন', 'Speak')}
-              selected={dictation.listening}
+            <Ctl color={pal.textPrimary} icon={dictation.listening ? 'stop' : 'microphone-outline'} label={dictation.listening ? t('থামুন', 'Stop') : t('বলুন', 'Speak')} on={dictation.listening}
               onPress={() => { if (dictation.listening) { dictation.stop(); return; } if (!kbd) openKbd(); dictation.start(); }} />
           ) : null}
+          <Ctl color={pal.textPrimary} icon="keyboard-return" label="Enter" onPress={() => key('enter')} />
+          <Ctl color={pal.textPrimary} icon="backspace-outline" label={t('মুছুন', 'Back')} onPress={() => { key('backspace'); setTyped((x) => Array.from(x).slice(0, -1).join('')); }} />
+          <Ctl color={pal.textPrimary} icon="magnify-minus-outline" label={t('জুম', 'Zoom')} disabled={view.s === 1} onPress={resetZoom} />
+          <Ctl color={pal.textPrimary} icon="cog-outline" label={t('সেটিং', 'Settings')} on={settings} onPress={() => setSettings((v) => !v)} />
         </View>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Pill flex tone="neutral" icon="keyboard-return" label="Enter" onPress={() => key('enter')} />
-          <Pill flex tone="neutral" icon="backspace-outline" label={t('মুছুন', 'Back')} onPress={() => { key('backspace'); setTyped((x) => Array.from(x).slice(0, -1).join('')); }} />
-          <Pill flex tone="neutral" icon="magnify-minus-outline" label={t('জুম ছাড়ুন', 'Reset zoom')} disabled={view.s === 1} onPress={resetZoom} />
-        </View>
-        <Pill tone="neutral" icon={more ? 'chevron-up' : 'chevron-down'} label={more ? t('কম বোতাম', 'Fewer buttons') : t('আরও বোতাম (কপি-পেস্ট, তীর, মনিটর…)', 'More buttons (copy-paste, arrows, monitor…)')}
-          selected={more} onPress={() => setMore((v) => !v)} />
-        {more ? (
-          <View style={{ gap: 8 }}>
-            <Text style={{ color: pal.textSecondary }}>{t('ছোঁয়ার ধরন', 'Touch')}</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Pill tone="neutral" icon={drag ? 'gesture-swipe' : 'pan'} label={drag ? t('এক আঙুলে টেনে ধরা', 'One-finger drag') : t('এক আঙুলে ছবি সরানো', 'One-finger moves picture')} selected={drag} disabled={pad} onPress={() => setDrag((d) => !d)} />
-              <Pill tone="neutral" icon={pad ? 'laptop' : 'gesture-tap'} label={pad ? t('টাচপ্যাড', 'Touchpad') : t('সরাসরি ছোঁয়া', 'Direct touch')} selected={pad}
-                accessibilityLabel={t('ছোঁয়ার ধরন বদলান', 'Switch touch mode')} onPress={() => setPad((v) => !v)} />
-              {mode === 'desktop' ? (
-                <Pill tone="neutral" icon="incognito" label={privacy ? t('পিসির পর্দা লুকানো', 'PC screen hidden') : t('পিসির পর্দা লুকান', 'Hide PC screen')} selected={privacy} onPress={togglePrivacy} />
-              ) : null}
-            </View>
-            {pad ? (
-              <Text style={{ color: pal.textSecondary, lineHeight: 20 }}>
-                {t('টাচপ্যাড: আঙুল সরালে মাউস সরে, এক ছোঁয়া = ক্লিক, দুই আঙুলে ছোঁয়া = ডান ক্লিক, দুই আঙুলে টানলে স্ক্রল, দুবার ছুঁয়ে টানলে ধরে টানা।',
-                  'Touchpad: slide to move, tap = click, two-finger tap = right click, two-finger slide = scroll, tap then slide = drag.')}
-              </Text>
-            ) : null}
-            <Text style={{ color: pal.textSecondary }}>{t('কাজের বোতাম', 'Shortcuts')}</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Pill tone="neutral" label={t('কপি', 'Copy')} icon="content-copy" onPress={() => hot(['ctrl', 'c'])} />
-              <Pill tone="neutral" label={t('পেস্ট', 'Paste')} icon="content-paste" onPress={() => hot(['ctrl', 'v'])} />
-              <Pill tone="neutral" label={t('আগের অবস্থায়', 'Undo')} icon="undo" onPress={() => hot(['ctrl', 'z'])} />
-              <Pill tone="neutral" label={t('সব বাছুন', 'Select all')} icon="select-all" onPress={() => hot(['ctrl', 'a'])} />
-              <Pill tone="neutral" label={t('অন্য উইন্ডো', 'Switch window')} icon="swap-horizontal" onPress={() => hot(['alt', 'tab'])} />
-              <Pill tone="neutral" icon="keyboard-esc" label="Esc" onPress={() => key('esc')} />
-              <Pill tone="neutral" icon="keyboard-tab" label="Tab" onPress={() => key('tab')} />
-              <Pill tone="neutral" icon="microsoft-windows" label={t('স্টার্ট', 'Start')} onPress={() => key('win')} />
-            </View>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <Pill flex tone="neutral" icon="arrow-left" label="" accessibilityLabel={t('বামে', 'Left')} onPress={() => key('left')} />
-              <Pill flex tone="neutral" icon="arrow-up" label="" accessibilityLabel={t('উপরে', 'Up')} onPress={() => key('up')} />
-              <Pill flex tone="neutral" icon="arrow-down" label="" accessibilityLabel={t('নিচে', 'Down')} onPress={() => key('down')} />
-              <Pill flex tone="neutral" icon="arrow-right" label="" accessibilityLabel={t('ডানে', 'Right')} onPress={() => key('right')} />
-            </View>
-            <Pill tone="neutral" icon="dots-grid" label={t('পুরো কীবোর্ড (F1, Ctrl, Shift…)', 'Full keyboard (F1, Ctrl, Shift…)')} selected={fullKbd} onPress={() => setFullKbd((v) => !v)} />
-            {fullKbd ? <PcKeyboard bn={bn} mods={mods} onToggleMod={toggleMod} onKey={pressKey} onHotkey={hot} /> : null}
-            <Text style={{ color: pal.textSecondary }}>{t('পিসি ও ফোনের মধ্যে', 'Between PC and phone')}</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Pill tone="neutral" icon="monitor-multiple" label={t(`মনিটর ${monitor}`, `Monitor ${monitor}`)} onPress={nextMonitor} />
-              <Pill tone="neutral" icon="content-paste" label={t('পিসির কপি ফোনে আনুন', 'PC copy → phone')} onPress={pullClip} />
-              <Pill tone="neutral" icon="content-copy" label={t('ফোনের কপি পিসিতে পাঠান', 'Phone copy → PC')} onPress={pushClip} />
-            </View>
-            <Text style={{ color: pal.textSecondary }}>{t('ছবির মান (কম ডেটা = ধীর নেটেও চলে)', 'Picture quality (low data works on slow internet)')}</Text>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {(['low', 'medium', 'high'] as Quality[]).map((q) => (
-                <Pill key={q} flex tone="neutral" selected={quality === q} onPress={() => setQ(q)}
-                  label={q === 'low' ? t('কম ডেটা', 'Low') : q === 'medium' ? t('মাঝারি', 'Medium') : t('পরিষ্কার', 'Sharp')} />
-              ))}
-            </View>
-          </View>
-        ) : null}
-        {state === 'closed' || state === 'denied' ? <Pill tone="primary" icon="arrow-left" label={t('ফিরে যান', 'Go back')} onPress={() => router.back()} /> : null}
+        {note ? <Text style={{ color: pal.textSecondary }}>{note}</Text> : null}
+        <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+          {settings ? settingsPanel(false) : (
+            <Text style={{ color: pal.textSecondary, fontSize: 12.5, lineHeight: 19 }}>
+              {t(`ছবির মান: ${qLabel(quality)} • ধীর নেটেও চলে। আরও বোতাম ও নিয়ম ⚙ সেটিং-এ।`, `Picture: ${qLabel(quality)} • works on slow internet. More in ⚙ Settings.`)}
+            </Text>
+          )}
+          {fullKbd ? <PcKeyboard bn={bn} mods={mods} onToggleMod={toggleMod} onKey={pressKey} onHotkey={hot} /> : null}
+          {state === 'closed' || state === 'denied' ? <Pill tone="primary" icon="arrow-left" label={t('ফিরে যান', 'Go back')} onPress={() => router.back()} /> : null}
+        </ScrollView>
       </View>
     </Page>
   );

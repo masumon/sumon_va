@@ -97,7 +97,9 @@ async def build_owner_system_prompt(db: AsyncSession) -> str:
             st_pc = lnk.status or {}
             pc_line = (
                 f"আমার পিসি: অনলাইন (CPU {st_pc.get('cpu', '—')}%, RAM {st_pc.get('ram', '—')}%, "
-                f"ব্যাটারি {st_pc.get('battery', '—')}%, লক: {'হ্যাঁ' if st_pc.get('locked') else 'না'})।"
+                f"ব্যাটারি {st_pc.get('battery', '—')}%, লক: {'হ্যাঁ' if st_pc.get('locked') else 'না'})। "
+                "পিসিতে কিছু করতে বা দেখতে বললে (অ্যাপ খোলা, ফাইল খোঁজা, পর্দায় কী আছে) পিসি টুলে action='ask' দিয়ে তাঁর কথাটাই পাঠান, "
+                "তারপর পিসির উত্তর ছোট করে বলুন।"
             )
         else:
             pc_line = "আমার পিসি: এই মুহূর্তে অফলাইন।"
@@ -222,6 +224,9 @@ def build_setup_payload(system_prompt: str, voice_name: str = "Aoede") -> dict[s
                             "name": TOOL_PC,
                             "description": (
                                 "Check or control the owner's paired Windows PC ('আমার পিসি'): "
+                                "action='ask' (ANY spoken PC instruction or question — open an app or website, find or show "
+                                "files, what is on the PC screen, type or search something — put the owner's words in text; "
+                                "the PC's own assistant does it and answers; anything risky waits for his approval in the app), "
                                 "action='status' (online, CPU, RAM, battery, lock state), "
                                 "action='worklog_add' (add a task to PC worklog with text), "
                                 "action='notify' (show a popup note on the PC screen with text), "
@@ -233,11 +238,11 @@ def build_setup_payload(system_prompt: str, voice_name: str = "Aoede") -> dict[s
                                 "properties": {
                                     "action": {
                                         "type": "STRING",
-                                        "description": "One of: status, worklog_add, notify, lock.",
+                                        "description": "One of: ask, status, worklog_add, notify, lock.",
                                     },
                                     "text": {
                                         "type": "STRING",
-                                        "description": "Task title or note text (for worklog_add or notify).",
+                                        "description": "The owner's instruction in his own words (for ask), or the task title / note text (for worklog_add or notify).",
                                     },
                                 },
                                 "required": ["action"],
@@ -311,6 +316,16 @@ async def execute_pc_tool(action: str, text: str = "") -> dict[str, Any]:
     link = next(iter(pc_link.LINKS.values()))
     if act == "status":
         return {"online": True, "status": link.status or {}}
+    if act == "ask":
+        # Owner 2026-12-22: the app's Gemini voice also commands the PC — the words go to the PC's own assistant.
+        q = (text or "").strip()[:1000]
+        if not q:
+            return {"online": True, "error": "পিসিকে কী করতে হবে বলা হয়নি।"}
+        reply = await link.ask({"type": "ask", "text": q}, timeout=75.0)
+        if not reply:
+            return {"online": True, "action": "ask", "ok": False, "error": "পিসি সময়মতো উত্তর দেয়নি।"}
+        return {"online": True, "action": "ask", "ok": bool(reply.get("ok")),
+                "reply": str(reply.get("reply") or "")[:2000] or "পিসি কোনো উত্তর দেয়নি।"}
     if act not in ("lock", "worklog_add", "notify"):
         return {"online": True, "error": "এই পিসি কমান্ডটি অনুমোদিত নয়।"}
     args: dict[str, Any] = {}
