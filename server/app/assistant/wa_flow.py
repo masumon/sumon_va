@@ -1547,7 +1547,15 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             await db.commit()
             return
         if not platforms.settings_for(cfg, platforms.platform_key(contact, cfg.get("custom_platforms")))["enabled"]:
-            return  # this platform is paused in its own settings: the message stays in the inbox, no draft, no alert
+            # Owner 2026-12-22: a missed PHONE call is answered in the person's WhatsApp chat, so a paused SMS/phone platform
+            # must not swallow it — only when that WhatsApp chat exists and WhatsApp itself is on.
+            _call_wa = None
+            if (msg.direction == "in" and cfg.get("call_tactical_reply", True)
+                    and call_ctx.is_missed_call({"meta": msg.meta, "body": privacy.unseal(msg.body) or "", "kind": msg.kind})
+                    and platforms.settings_for(cfg, "whatsapp")["enabled"]):
+                _call_wa = await whatsapp_of_person(db, contact, person_ids)
+            if _call_wa is None or _call_wa is contact:
+                return  # this platform is paused in its own settings: the message stays in the inbox, no draft, no alert
         now = utcnow()
         _skipped: list[str] = []  # F-23 (2026-12-15): safety steps that failed silently, for the decision trace
         if contact.state == "done":

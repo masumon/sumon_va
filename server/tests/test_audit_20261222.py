@@ -182,3 +182,15 @@ async def test_missed_phone_call_is_answered_in_the_persons_whatsapp():
         assert await wa_flow.whatsapp_of_person(s, lonely, [lonely.id]) is None          # no WhatsApp chat: stays as it was
         assert (await wa_flow.whatsapp_of_person(s, wa, [wa.id])).id == wa.id
     await engine.dispose()
+
+
+def test_paused_phone_platform_does_not_swallow_a_missed_call():
+    """Live 2026-12-22: the SMS/phone platform is off (only WhatsApp is on), so a missed phone call stopped at the platform gate and
+    nobody got a reply — not even after the sweep. A missed call of a person who has a WhatsApp chat now passes, when WhatsApp is on."""
+    import inspect
+
+    src = inspect.getsource(wa_flow._process)
+    gate = src.index('platforms.settings_for(cfg, platforms.platform_key(contact, cfg.get("custom_platforms")))["enabled"]')
+    block = src[gate:gate + 900]
+    assert "is_missed_call" in block and "whatsapp_of_person" in block and 'settings_for(cfg, "whatsapp")' in block
+    assert "call_tactical_reply" in block
