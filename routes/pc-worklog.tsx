@@ -22,7 +22,7 @@ export default function PcWorklogScreen() {
   const { pal } = useKitColors();
   const { showSnackbar } = useAppFeedback();
   const { pc, online } = usePcStatus();
-  const [tab, setTab] = useState<'tasks' | 'done'>('tasks');
+  const [picked, setTab] = useState<'tasks' | 'done' | null>(null);  // null = not chosen yet
   const [found, setFound] = useState<WorklogMatch[] | null>(null);  // search results (null = normal view)
   const [searchErr, setSearchErr] = useState('');
   const [q, setQ] = useState('');
@@ -32,6 +32,8 @@ export default function PcWorklogScreen() {
   const wl = useLoad(() => pcPanel.worklog(''), 'pc-worklog', 30_000, { enabled: online && found === null });
   const tasks: PcTask[] | null = found ? found.filter((m): m is Extract<WorklogMatch, { kind: 'task' }> => m.kind === 'task') : wl.data ? wl.data.tasks ?? [] : null;
   const acts: PcAction[] | null = found ? found.filter((m): m is Extract<WorklogMatch, { kind: 'action' }> => m.kind === 'action') : wl.data ? wl.data.actions ?? [] : null;
+  // Owner 2026-12-22: no open tasks → open on "what was done" instead of an empty page.
+  const tab: 'tasks' | 'done' = picked ?? (tasks && tasks.length === 0 && acts && acts.length > 0 ? 'done' : 'tasks');
   const error = found ? searchErr : wl.error ?? '';
   /** An empty query goes back to the normal view; otherwise the PC searches tasks and actions. */
   const load = (query = '') => {

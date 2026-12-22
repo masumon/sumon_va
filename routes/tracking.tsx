@@ -28,11 +28,13 @@ const openContact = (id: string | null) => { if (id) router.push({ pathname: '/c
 export default function TrackingScreen() {
   const { bn, language } = useKit();
   const { showSnackbar } = useAppFeedback();
-  const [tab, setTab] = useState<Tab>('stuck');
+  const [pickedTab, setTab] = useState<Tab | null>(null);  // null = not chosen yet
   const [busyId, setBusyId] = useState<string | null>(null);
   const ov = useLoad(() => memoryTracking.tracking(), 'tracking-overview', 30000);
   const data = ov.data;
   const counts = data?.counts;
+  // Owner 2026-12-22: never open on an empty list — until a tab is picked, show the first one with items.
+  const tab: Tab = pickedTab ?? (data ? (TABS.find((k) => (k === 'open' ? data.lists.open.length + data.lists.no_due.length : (data.lists[k] ?? []).length) > 0) ?? 'stuck') : 'stuck');
   const shown: TrackingItem[] = data ? (tab === 'open' ? [...data.lists.open, ...data.lists.no_due] : (data.lists[tab] ?? [])) : [];
   // #52: the summary and the filter count the same way — "বাকি" = open with or without a date
   const openAll = (counts?.open ?? 0) + (counts?.no_due ?? 0);

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { AppText as Text } from '../src/ui/AppText';
@@ -39,6 +39,14 @@ export default function PcFilesScreen() {
     setLoading(true); setError(''); setPicked(null);
     try { setDir(await pcPanel.files(path)); } catch (e) { setError(errorText(e)); } finally { setLoading(false); }
   }, []);
+  // Owner 2026-12-22: "pages are empty" — once the PC is on, show its folders straight away instead of a lone button.
+  const autoOpened = useRef(false);
+  useEffect(() => {
+    if (!online || autoOpened.current) return;
+    autoOpened.current = true;
+    const id = setTimeout(() => { void open(''); }, 0);
+    return () => clearTimeout(id);
+  }, [online, open]);
 
   const run = async (key: string, fn: () => Promise<unknown>, ok?: string) => {
     if (busy) return;

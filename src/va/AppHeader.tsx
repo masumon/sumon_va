@@ -113,7 +113,8 @@ export function AppHeader() {
           </Text>
           <View style={styles.subRow}>
             <View style={[styles.subDot, { backgroundColor: dotTok.base }]} />
-            <Text numberOfLines={1} style={[styles.subText, { color: dark ? dotTok.hi : dotTok.base }]}>
+            {/* Owner 2026-12-22: no text may be cut — a long subtitle wraps to a second line instead of "…". */}
+            <Text numberOfLines={2} style={[styles.subText, { color: dark ? dotTok.hi : dotTok.base }]}>
               {subtitle}
             </Text>
           </View>
@@ -181,8 +182,8 @@ const styles = StyleSheet.create({
   left: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 },
   titleGroup: { flex: 1, minWidth: 0 },
   title: { fontSize: 15.5, lineHeight: 20, fontFamily: fonts.displayBold },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 1 },
-  subDot: { width: 6, height: 6, borderRadius: 3, flexShrink: 0 },
+  subRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 5, marginTop: 1 },
+  subDot: { width: 6, height: 6, borderRadius: 3, flexShrink: 0, marginTop: 4 },
   subText: { fontSize: 10.5, lineHeight: 14, fontFamily: fonts.bold, flexShrink: 1 },
   right: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 0 },
   langPill: {

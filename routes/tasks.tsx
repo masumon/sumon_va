@@ -38,7 +38,7 @@ const STATE_LABEL: Record<ProgState, { bn: string; en: string }> = {
 export default function TasksScreen() {
   const { bn, pal, ctx } = useNocturnePalette();
   const { showSnackbar } = useAppFeedback();
-  const [tab, setTab] = useState<TaskTab>('today');
+  const [pickedTab, setTab] = useState<TaskTab | null>(null);  // null = not chosen yet: open the first tab that has something
   const [visibleCount, setVisibleCount] = useState(20);
   const [title, setTitle] = useState('');
   const [addOpen, setAddOpen] = useState(false);
@@ -79,6 +79,9 @@ export default function TasksScreen() {
   const totalCount = confirmedOpen.length + proposedOpen.length + doneRows.length;
   // Never show 100% while something is still open or waiting (199/200 would round up).
   const donePct = totalCount > 0 ? Math.min(confirmedOpen.length + proposedOpen.length > 0 ? 99 : 100, Math.round((doneRows.length / totalCount) * 100)) : 0;
+  // Owner 2026-12-22: "pages are empty" — the page opened on an empty tab while 35 tasks waited in another.
+  // Until the owner picks a tab himself, show the first tab that has something in it.
+  const tab: TaskTab = pickedTab ?? (confirmedOpen.length ? 'today' : lateRows.length ? 'late' : proposedOpen.length ? 'proposed' : doneRows.length ? 'done' : 'today');
   const shown = tab === 'today' ? confirmedOpen : tab === 'late' ? lateRows : tab === 'proposed' ? proposedOpen : doneRows;
 
   const reloadAll = () => Promise.all([open.reload(), done.reload(), ov.reload()]);

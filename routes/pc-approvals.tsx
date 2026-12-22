@@ -15,8 +15,13 @@ export default function PcApprovalsScreen() {
   const { pal } = useKitColors();
   const { showSnackbar } = useAppFeedback();
   const { pc, online } = usePcStatus();
-  const [tab, setTab] = useState<'pending' | 'all'>('pending');
-  const { items, error, reload } = useApprovals(tab, online);
+  const [picked, setTab] = useState<'pending' | 'all' | null>(null);  // null = not chosen yet
+  const pend = useApprovals('pending', online);
+  // Owner 2026-12-22: never open on an empty page — when nothing waits, show the earlier cards instead.
+  const tab = picked ?? (pend.items && pend.items.length === 0 ? 'all' : 'pending');
+  const allQ = useApprovals('all', online && tab === 'all');
+  const { items, error, reload } = tab === 'pending' ? pend : allQ;
+  const autoAll = picked === null && tab === 'all';
 
   return (
     <Page title={t('অনুমতি', 'Approvals')} subtitle={t('সহকারী যা করতে চায়, আপনি হ্যাঁ বললেই হবে', 'Nothing runs until you say yes')} scroll={false}>
@@ -42,7 +47,11 @@ export default function PcApprovalsScreen() {
             data={items ?? []}
             keyExtractor={(a) => String(a.id)}
             contentContainerStyle={{ gap: 10, paddingBottom: 16 }}
-            ListHeaderComponent={tab === 'pending' ? (
+            ListHeaderComponent={autoAll ? (
+              <Text style={{ color: pal.textSecondary, lineHeight: 20 }}>
+                {t('এখন কোনো অনুমতি অপেক্ষায় নেই। 👍 আগের কার্ডগুলো নিচে দেখানো হলো।', 'Nothing is waiting. 👍 Earlier cards are shown below.')}
+              </Text>
+            ) : tab === 'pending' ? (
               <Text style={{ color: pal.textSecondary, lineHeight: 20 }}>
                 {t('লাল কার্ডের কাজ ঝুঁকির। অনুমতি দেওয়ার আগে আঙুলের ছাপ লাগবে। ৩০ মিনিট পর কার্ড নিজে বাতিল হয়।', 'Red cards are risky. Allowing needs your fingerprint. Cards expire after 30 minutes.')}
               </Text>
