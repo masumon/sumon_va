@@ -99,6 +99,7 @@ _EN = {
 
 from app.assistant.channels import platforms  # noqa: E402  (defaults for the per-platform settings)
 PLAN8_MARK = "plan8_platforms_v1"  # set once the §8 "only WhatsApp Business on" pause has been applied
+QUIET_V2_MARK = "_quiet_v2"  # owner 2026-12-22: quiet 15→3 min, chance 3→2 min moved once
 
 DEFAULT_CONFIG: dict[str, Any] = {
     "enabled": False,              # master switch — nothing happens while off
@@ -631,6 +632,15 @@ async def load_config(db: AsyncSession, force: bool = False, scope: str | None =
             if key not in platforms.ON_BY_DEFAULT and isinstance(cfg["platforms"].get(key), dict):
                 cfg["platforms"][key]["enabled"] = False
         cfg[PLAN8_MARK] = True
+    # Owner 2026-12-22 ("সহকারী সাথে সাথে নিবে, এত সময় নিবে না"): every save stores the whole config, so the old
+    # defaults (quiet 15 min, chance 3 min) sat in the row and beat the new 3 / 2. No screen sets these two,
+    # so the old values are moved to the new ones ONCE; the marker is saved with the next save.
+    if not (isinstance(stored, dict) and stored.get(QUIET_V2_MARK)):
+        if cfg.get("owner_quiet_min") in (None, 15):
+            cfg["owner_quiet_min"] = DEFAULT_CONFIG["owner_quiet_min"]
+        if cfg.get("owner_chance_min") in (None, 3):
+            cfg["owner_chance_min"] = DEFAULT_CONFIG["owner_chance_min"]
+        cfg[QUIET_V2_MARK] = True
     # Multi-select roles: a stored pick is pruned to roles that still exist and
     # active_role re-synced to the first pick. Legacy configs (no active_roles
     # key) are left untouched — they keep meaning the single active_role.

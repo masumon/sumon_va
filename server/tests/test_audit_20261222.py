@@ -324,3 +324,31 @@ def test_assistant_answers_at_once_and_keeps_answering_others():
     assert wa_coexist.owner_is_watching(open_chat, now)
     assert not wa_coexist.owner_is_watching(other, now)
     assert "owner_is_watching" in inspect.getsource(wa_flow.explain_mode)
+
+
+@pytest.mark.asyncio
+async def test_old_saved_quiet_window_moves_to_the_short_one_once():
+    """Every save stores the whole config, so the old 15 / 3 sat in the row; they move to 3 / 2 once."""
+    import json
+
+    import app.assistant.wa_config as wc
+
+    stored = {"owner_quiet_min": 15, "owner_chance_min": 3}
+
+    class Row:
+        value = json.dumps(stored)
+
+    async def fake_row(_db, _key):
+        return Row
+
+    orig = wc._row
+    wc._row = fake_row
+    try:
+        cfg = await wc.load_config(None, force=True, scope="app")
+        assert (cfg["owner_quiet_min"], cfg["owner_chance_min"]) == (3, 2) and cfg[wc.QUIET_V2_MARK] is True
+        Row.value = json.dumps({"owner_quiet_min": 10, "owner_chance_min": 5, wc.QUIET_V2_MARK: True})
+        cfg2 = await wc.load_config(None, force=True, scope="app")
+        assert (cfg2["owner_quiet_min"], cfg2["owner_chance_min"]) == (10, 5)   # a later choice is never touched
+    finally:
+        wc._row = orig
+        wc._cache.clear()
