@@ -151,7 +151,7 @@ export type Overview = {
   /** Messages sent today. Optional/backward-compatible: absent on older servers — Home hides it, never guesses 0. */
   sent_today?: number;
   /** #45: আজ সহকারী নিজে যে উত্তরগুলো পাঠিয়েছে — শেষ ৫টি। */
-  recent_auto?: { contact_id: string; name: string; at: string | null; text: string; voice: boolean; reason: string | null }[];
+  recent_auto?: { contact_id: string; name: string; at: string | null; count?: number; text: string; voice: boolean; reason: string | null }[];
   /** A "শুধু জরুরি" (auto_level low) role is on: every non-urgent reply is held for the owner. */
   urgent_only_role?: boolean;
   /** AI state summary. Optional/backward-compatible; `ai` accepted as an alias of `ai_status`. */

@@ -568,7 +568,7 @@ export default function HomeScreen() {
         )}
       </GlassCard>
 
-      {/* #45/#50 (owner 2026-12-22): what the assistant itself sent today — who, when, what; tap = that chat */}
+      {/* #45/#50 (owner 2026-12-22): what the assistant itself sent today — one row per person, the latest reply; tap = that chat */}
       {o?.recent_auto && o.recent_auto.length > 0 ? (
         <GlassCard style={{ gap: 8 }}>
           <SectionTitle
@@ -580,7 +580,9 @@ export default function HomeScreen() {
               style={({ pressed }) => [{ gap: 2, paddingVertical: 4 }, pressed && { opacity: 0.7 }]}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                 <AppIcon name={r.voice ? 'microphone-outline' : 'message-reply-text-outline'} size={15} color={ctx.emerald.hi} />
-                <Text numberOfLines={1} style={[s.body, { color: pal.textPrimary, flex: 1, fontFamily: fonts.bold }]}>{r.name}</Text>
+                <Text numberOfLines={1} style={[s.body, { color: pal.textPrimary, flex: 1, fontFamily: fonts.bold }]}>
+                  {r.name}{(r.count ?? 1) > 1 ? <Text style={[s.meta, { color: pal.textMuted }]}>{bn ? `  · আজ ${formatBangladeshNumber(r.count ?? 1, 'bn')}টি` : `  · ${r.count} today`}</Text> : null}
+                </Text>
                 {r.at ? <Text style={[s.meta, { color: pal.textMuted }]}>{formatBangladeshTime(r.at, bn ? 'bn' : 'en')}</Text> : null}
               </View>
               {r.text ? <Text numberOfLines={2} style={[s.meta, { color: pal.textSecondary }]}>{r.voice ? (bn ? '🎤 ভয়েসে: ' : '🎤 Voice: ') : ''}{r.text}</Text> : null}

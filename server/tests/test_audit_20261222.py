@@ -129,3 +129,32 @@ def test_old_failure_text_is_not_sent_as_transcript():
 def test_sick_patient_names_the_other_person():
     assert brain.sick_patient("আমার মায়ের অপারেশন হবে") != ""
     assert brain.sick_patient("আমার জ্বর") == ""
+
+
+@pytest.mark.asyncio
+async def test_home_sent_list_is_one_row_per_person():
+    """Owner 2026-12-22: the same person never shows twice — one row with the latest reply and today's count."""
+    from app.api.v1.routes import wa_assistant as wa_api
+
+    now = datetime.now(timezone.utc)
+
+    def pair(name, cid, mins, body):
+        c = SimpleNamespace(id=cid, name=name, phone="whatsapp:8801", profile={}, is_family=False, category="customer")
+        m = SimpleNamespace(sent_at=now - timedelta(minutes=mins), body=body, transcript=None, kind="text", reason="answer")
+        return (m, c)
+
+    rows = [pair("Abid Vatija", "a1", 1, "শেষ"), pair("Karim", "k1", 2, "ঠিক আছে"),
+            pair("abid  vatija", "a2", 3, "আগের"), pair("Abid Vatija", "a1", 4, "আরও আগের")]
+
+    class _Res:
+        def all(self):
+            return rows
+
+    class _Db:
+        async def execute(self, _q):
+            return _Res()
+
+    out = await wa_api._recent_auto(_Db(), now - timedelta(hours=5))
+    assert [r["name"] for r in out] == ["Abid Vatija", "Karim"]
+    assert out[0]["count"] == 3 and out[0]["contact_id"] == "a1"
+    assert out[0]["text"] == "শেষ" and out[1]["count"] == 1

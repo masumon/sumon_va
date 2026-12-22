@@ -511,22 +511,33 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
 
 
 async def _recent_auto(db: AsyncSession, day_start: datetime) -> list[dict[str, Any]]:
-    """#45/#50 (owner 2026-12-22): Home shows what the assistant itself sent today — the last 5, newest first: who, when,
-    what (a private chat shows only "ব্যক্তিগত উত্তর"), and the chat to open. The owner's own answers are not here."""
+    """#45/#50 (owner 2026-12-22): Home shows what the assistant itself sent today — ONE row per person (owner: "একক
+    ব্যক্তির একাধিক হবে না"), newest person first: who, the latest reply and when, how many today, and the chat to open
+    (tap = all the detail). A private chat shows only "ব্যক্তিগত উত্তর". The owner's own answers are not here."""
     try:
         rows = (await db.execute(select(WaMessage, WaContact).join(WaContact, WaContact.id == WaMessage.contact_id).where(
             WaMessage.direction == "out", WaMessage.status == "sent", WaMessage.sent_at >= day_start,
             WaMessage.reason.is_(None) | ~WaMessage.reason.in_(("owner", "owner_voice")))
-            .order_by(WaMessage.sent_at.desc()).limit(5))).all()
+            .order_by(WaMessage.sent_at.desc()).limit(200))).all()
     except Exception:  # noqa: BLE001 — Home must never break on this list
         return []
-    out = []
-    for m, c in rows:
+    out: list[dict[str, Any]] = []
+    seen: dict[str, dict[str, Any]] = {}
+    for m, c in rows:  # newest first, so the first row of a person is his latest reply
+        name = c.name or c.phone.split(":", 1)[-1]
+        key = " ".join(name.lower().split())  # the same person on two numbers/channels is still one row
+        if key in seen:
+            seen[key]["count"] += 1
+            continue
+        if len(out) >= 5:
+            continue
         private = privacy.is_private(c)
         text = "" if private else (privacy.unseal(m.body) or privacy.unseal(m.transcript) or "")
-        out.append({"contact_id": str(c.id), "name": c.name or c.phone.split(":", 1)[-1], "at": _iso(m.sent_at),
-                    "text": (text[:160] if text else ("ব্যক্তিগত উত্তর (লেখা সুরক্ষিত)" if private else "")),
-                    "voice": m.kind == "audio", "reason": m.reason})
+        row = {"contact_id": str(c.id), "name": name, "at": _iso(m.sent_at), "count": 1,
+               "text": (text[:160] if text else ("ব্যক্তিগত উত্তর (লেখা সুরক্ষিত)" if private else "")),
+               "voice": m.kind == "audio", "reason": m.reason}
+        seen[key] = row
+        out.append(row)
     return out
 
 
