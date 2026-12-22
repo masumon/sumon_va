@@ -149,6 +149,27 @@ def _is_bd_prayer_time(local_dt: datetime, cfg: dict[str, Any] | None = None, gp
         return any(a <= minute <= z for a, z in _PRAYER_WINDOWS)
 
 
+def prayer_until(local_dt: datetime, cfg: dict[str, Any] | None = None, gps: dict[str, Any] | None = None) -> datetime | None:
+    """Owner 2026-12-22: prayer lasts from the adhan until 30 minutes after it, by the live location's own times.
+    The end of the current window (Asia/Dhaka, aware) — so "নামাজে আছেন, আনুমানিক ৪:০৩-এর পর ফ্রি" can be said."""
+    minute = local_dt.hour * 60 + local_dt.minute
+    if local_dt.weekday() == 4 and (12 * 60 + 45) <= minute <= (14 * 60):
+        return local_dt.replace(hour=14, minute=0, second=0, microsecond=0)  # Friday Jumma (khutba + prayer)
+    try:
+        from app.assistant.master_plan import prayer
+        city = str(((cfg or {}).get("master_plan") or {}).get("prayer_city") or "sylhet")
+        lat = float(gps["lat"]) if gps and gps.get("lat") is not None else None
+        lng = float(gps["lng"]) if gps and gps.get("lng") is not None else None
+        info = prayer.current_period(local_dt, city=city, lat=lat, lng=lng)
+        name = info.get("in_prayer")
+        if not name:
+            return None
+        hh, mm = (int(x) for x in str(info["times"][name]).split(":"))
+        return local_dt.replace(hour=hh, minute=mm, second=0, microsecond=0) + timedelta(minutes=30)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def hint(p: dict[str, Any], cfg: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
     from app.assistant import timectx
 
@@ -169,8 +190,10 @@ def hint(p: dict[str, Any], cfg: dict[str, Any], now: datetime | None = None) ->
         key = "busy"
     else:
         key = None
+    end = prayer_until(local_dt, cfg, gps) if key == "prayer" else None
     return {
         "key": key,
+        "until": end.isoformat() if end else "",
         "place": timectx.detect_place(cfg.get("places"), p.get("pos"), now),
         "holding_phone": is_owner_holding_phone(p, now),
         "gps": gps,

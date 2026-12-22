@@ -150,6 +150,72 @@ export default function TasksScreen() {
     );
   };
 
+  // Owner 2026-12-22: one person = ONE card. However many messages (and tasks) Abid sends, his work sits together in one
+  // card with every item inside it — never a pile of separate cards for the same person. Tasks with no person stay single.
+  type Group = { key: string; who: string; cid: string | null; items: Task[] };
+  const groups: Group[] = [];
+  const byKey = new Map<string, Group>();
+  for (const t of shown) {
+    const cid = (t as Task & { contact_id?: string | null }).contact_id ?? null;
+    const key = cid ? `c:${cid}` : `t:${t.id}`;
+    let g = byKey.get(key);
+    if (!g) { g = { key, who: t.contact_name || t.contact_phone || '', cid, items: [] }; byKey.set(key, g); groups.push(g); }
+    g.items.push(t);
+  }
+  /** "Abid Vatija: টাকা পাঠানো" → "টাকা পাঠানো" inside his own card (the card already says who). */
+  const itemTitle = (t: Task, who: string) => {
+    const name = (who || '').trim();
+    return name && t.title.startsWith(`${name}:`) ? t.title.slice(name.length + 1).trim() || t.title : t.title;
+  };
+  const renderGroup = (g: Group) => {
+    if (g.items.length === 1 && g.items[0]) return renderTask(g.items[0]);
+    const openItems = g.items.filter((t) => !t.is_done);
+    const late = openItems.filter((t) => isOverdue(t.due_at)).length;
+    const waiting = openItems.filter((t) => t.proposed).length;
+    return (
+      <GlassCard key={g.key} style={{ margin: 0, gap: 8 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={g.who} disabled={!g.cid}
+          onPress={() => { if (g.cid) router.push({ pathname: '/contact', params: { id: g.cid } } as never); }}
+          style={[s.row, { alignItems: 'flex-start' }]}>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text numberOfLines={1} style={[s.groupWho, { color: ctx.emerald.hi }]}>{g.who}</Text>
+            <Text style={[s.meta, { color: pal.textSecondary }]}>
+              {bn ? `${num(g.items.length, true)}টি কাজ এক জায়গায়${waiting ? ` • অপেক্ষমাণ ${num(waiting, true)}` : ''}${late ? ` • দেরি ${num(late, true)}` : ''}`
+                : `${g.items.length} tasks together${waiting ? ` • ${waiting} waiting` : ''}${late ? ` • ${late} late` : ''}`}
+            </Text>
+          </View>
+          {openItems.length > 1 && openItems.every((t) => !t.proposed) ? (
+            <NocturneButton size="sm" variant="secondary" label={bn ? 'সব শেষ' : 'All done'} disabled={busy}
+              onPress={() => void act(async () => { for (const t of openItems) await va.toggleTask(t.id); showSnackbar(bn ? `${g.who}-এর সব কাজ শেষ` : 'All done', 'success'); })} />
+          ) : null}
+        </Pressable>
+        {g.items.map((t, i) => {
+          const overdue = !t.is_done && isOverdue(t.due_at);
+          const meta = [t.due_at ? formatBangladeshDateTime(t.due_at, bn ? 'bn' : 'en') : null, t.proposed && !t.is_done ? (bn ? 'নিশ্চিত করুন' : 'confirm') : null,
+            overdue ? (bn ? 'দেরি' : 'late') : null].filter(Boolean).join(' • ');
+          return (
+            <View key={t.id} style={[s.itemRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: pal.glassBorder }]}>
+              <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: t.is_done }} accessibilityLabel={t.title} disabled={busy} hitSlop={10}
+                onPress={() => void act(() => va.toggleTask(t.id))}
+                style={[s.check, { borderColor: t.is_done ? ctx.emerald.base : pal.glassBorder, backgroundColor: t.is_done ? ctx.emerald.base : 'transparent' }]}>
+                {t.is_done ? <NocturneIcon name="check" size={14} color="#FFFFFF" /> : null}
+              </Pressable>
+              <Pressable style={{ flex: 1, minWidth: 0 }} accessibilityRole="button" accessibilityLabel={t.title} onPress={() => { if (!t.is_done) openProgress(t.id); }}>
+                <Text style={[s.title, { color: pal.textPrimary, textDecorationLine: t.is_done ? 'line-through' : 'none', opacity: t.is_done ? 0.6 : 1 }]}>{itemTitle(t, g.who)}</Text>
+                {meta ? <Text style={[s.meta, { color: overdue ? ctx.danger.hi : pal.textSecondary }]}>{meta}</Text> : null}
+              </Pressable>
+              {t.proposed && !t.is_done ? (
+                <NocturneIconButton icon="check" accessibilityLabel={bn ? 'নিশ্চিত' : 'Confirm'}
+                  onPress={() => void act(async () => { await va.confirmTask(t.id); showSnackbar(bn ? 'কাজটি নিশ্চিত করা হয়েছে' : 'Task confirmed', 'success'); })} />
+              ) : null}
+              <NocturneIconButton icon="close" color={ctx.danger.hi} accessibilityLabel={bn ? 'মুছুন' : 'Delete'} onPress={() => setAskDelete({ id: t.id, title: t.title })} />
+            </View>
+          );
+        })}
+      </GlassCard>
+    );
+  };
+
   return (
     <Page title={bn ? 'কাজ ও ভল্ট' : 'Tasks & vault'} hideHeader onRefresh={() => void reloadAll()} refreshing={(open.loading || done.loading) && !!(open.data || done.data)}>
       <View style={[s.row, { marginBottom: 2 }]}>
@@ -192,9 +258,9 @@ export default function TasksScreen() {
         </Text></GlassCard>
       ) : null}
 
-      <View style={{ gap: 8 }}>{shown.slice(0, visibleCount).map(renderTask)}</View>
-      {shown.length > visibleCount ? (
-        <NocturneButton variant="secondary" label={bn ? `আরও দেখান (${num(shown.length - visibleCount, true)}টি বাকি)` : `Show more (${shown.length - visibleCount} left)`} onPress={() => setVisibleCount((c) => c + 25)} />
+      <View style={{ gap: 8 }}>{groups.slice(0, visibleCount).map(renderGroup)}</View>
+      {groups.length > visibleCount ? (
+        <NocturneButton variant="secondary" label={bn ? `আরও দেখান (${num(groups.length - visibleCount, true)}টি বাকি)` : `Show more (${groups.length - visibleCount} left)`} onPress={() => setVisibleCount((c) => c + 25)} />
       ) : null}
 
       <GlassCard style={{ gap: 8 }}>
@@ -279,6 +345,8 @@ const s = StyleSheet.create({
   vaultTitle: { fontSize: 14.5, lineHeight: 21, fontFamily: fonts.displayBold },
   vaultItem: { flex: 1, fontSize: 12.5, lineHeight: 18, fontFamily: fonts.bold },
   who: { fontSize: 12, lineHeight: 17, fontFamily: fonts.bold },
+  groupWho: { fontSize: 14, lineHeight: 20, fontFamily: fonts.displayBold },
+  itemRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 8 },
   title: { fontSize: 13, lineHeight: 19, fontFamily: fonts.bold },
   body: { fontSize: 12, lineHeight: 18, fontFamily: fonts.medium },
   meta: { fontSize: 11, lineHeight: 16, fontFamily: fonts.medium },

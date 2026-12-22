@@ -363,3 +363,20 @@ async def test_no_urgent_alarm_while_the_owner_has_that_chat_open():
     c = SimpleNamespace(id="x", name="Abid", phone="1", channel="whatsapp",
                         profile={"owner_watching": datetime.now(timezone.utc).isoformat()})
     assert await wa_flow._notify(None, {}, c, d, []) is True   # he is looking at it: told, no alarm, no db touched
+
+
+def test_prayer_lasts_30_minutes_from_the_adhan_and_says_until_when():
+    """Owner 2026-12-22: prayer time by live location, from the adhan until 30 minutes after it."""
+    from app.assistant import presence
+
+    at = datetime(2026, 12, 22, 15, 40, tzinfo=brain.DHAKA)          # Sylhet Asr 15:33
+    end = presence.prayer_until(at, {}, None)
+    assert end is not None and (end.hour, end.minute) == (16, 3)
+    assert presence.prayer_until(datetime(2026, 12, 22, 16, 10, tzinfo=brain.DHAKA), {}, None) is None  # 30 min are over
+    gps_dhaka = {"lat": 23.8103, "lng": 90.4125}                      # in Dhaka the adhan is 8 minutes later
+    end_dhaka = presence.prayer_until(datetime(2026, 12, 22, 15, 45, tzinfo=brain.DHAKA), {}, gps_dhaka)
+    assert end_dhaka is not None and (end_dhaka.hour, end_dhaka.minute) == (16, 11)
+    h = presence.hint({}, {}, at)
+    assert h["key"] == "prayer" and h["until"]
+    st = brain.current_status({"statuses": [{"key": "prayer", "label": "নামাজ", "say": "{owner} এখন নামাজে আছেন।"}], "_presence": h}, at)
+    assert st["key"] == "prayer" and st["until"].startswith("2026-12-22T16:03")

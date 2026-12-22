@@ -1965,7 +1965,8 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             no_task = one_way or (not contact.is_family and brain.is_no_reply_sender(contact, msg_plain or text_in))
             for cand in ([] if no_task else [c for c in assignments.detect(text_in, now) if c["confidence"] in ("high", "medium")]):  # only PROPOSED: the owner confirms
                 title = assignments.proposal_title(contact, cand["title_body"], private)
-                if title not in open_titles and _tasks_made < 1:
+                # owner 2026-12-22: the same thing asked again in other words (spaces, dashes, digits) adds nothing new
+                if _norm_title(title) not in {_norm_title(o) for o in open_titles} and _tasks_made < 1:
                     task = WaTask(contact_id=contact.id, title=title, due_at=cand["due_at"], source=assignments.PROPOSED)
                     db.add(task)
                     await db.flush()
@@ -1976,7 +1977,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             ob = None if no_task else obligations.detect(text_in, cfg, now)  # domains 3/6: an official matter (dated or undated) or a DATED invitation is not forgotten
             if ob and (ob["due_at"] is not None or ob["kind"] == "official"):
                 title = obligations.proposal_title(contact, ob["kind"], text_in, private)
-                if title not in open_titles:
+                if _norm_title(title) not in {_norm_title(o) for o in open_titles}:
                     task = WaTask(contact_id=contact.id, title=title, due_at=ob["due_at"], source=assignments.PROPOSED)
                     db.add(task)
                     await db.flush()
