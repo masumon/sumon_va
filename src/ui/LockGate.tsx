@@ -27,6 +27,10 @@ function registerFail(): void {
 }
 const waitLeft = (): number => Math.max(0, Math.ceil((brake.until - Date.now()) / 1000));
 
+// #43: the last time the owner touched the app anywhere — set from the root layout (onTouchStart), read by the still-lock.
+let lastTouchAt = Date.now();
+export function noteAppTouch(): void { lastTouchAt = Date.now(); }
+
 export function LockGate({ children }: PropsWithChildren) {
   const db = useSQLiteContext();
   const { appLockEnabled, appLockBiometric, verifyAppLockPin, colors, language, reduceMotion, design } = useAppPreferences();
@@ -79,8 +83,6 @@ export function LockGate({ children }: PropsWithChildren) {
 
   // The owner just set a PIN (lock turned on while using the app): he is obviously here, so do not ask for it at once.
   const wasEnabled = useRef<boolean | null>(null);
-  const lastTouchRef = useRef(0);
-  useEffect(() => { lastTouchRef.current = Date.now(); }, []);
   useEffect(() => {
     if (wasEnabled.current === false && appLockEnabled) { setUnlocked(true); bioTried.current = true; }
     wasEnabled.current = appLockEnabled;
@@ -93,7 +95,7 @@ export function LockGate({ children }: PropsWithChildren) {
     // #43: still on the desk AND no touch in the app for the same time — reading the screen in the hand never locks it
     const check = () => {
       const still = stillFor();
-      const idleSec = (Date.now() - lastTouchRef.current) / 1000;
+      const idleSec = (Date.now() - lastTouchAt) / 1000;
       if (typeof still === 'number' && still > AWAY_SECONDS && idleSec > AWAY_SECONDS) { setUnlocked(false); bioTried.current = false; }
     };
     const id = setInterval(check, 30_000);
@@ -202,26 +204,14 @@ export function LockGate({ children }: PropsWithChildren) {
     })();
   }, [entry, verifyAppLockPin, clearBrake, saveBrake]);
 
-  // #43 (audit 2026-12-22): the app stays mounted under the lock — it used to be removed while locked, so after unlocking
-  // the owner was thrown back to Home instead of the chat he was reading. Every touch is remembered for the still-lock.
-  const app = (
-    <View
-      style={{ flex: 1 }}
-      onStartShouldSetResponderCapture={() => { lastTouchRef.current = Date.now(); return false; }}
-      importantForAccessibility={appLockEnabled && locked ? 'no-hide-descendants' : 'auto'}
-    >
-      {children}
-    </View>
-  );
-  if (!appLockEnabled || !locked) return <View style={{ flex: 1 }}>{app}</View>;
+  // The gate sits beside the app in the root layout (never around it), so when unlocked it must take no space at all.
+  if (!appLockEnabled || !locked) return <>{children}</>;
 
   const styles = makeStyles(colors, design);
   const dotCount = Math.max(6, Math.min(8, entry.length));
   // The pad + card need ~640dp stacked; on a short screen (small phone, large text)
   // a fixed centred View clips the bottom row with no way to reach it — scroll instead.
   return (
-    <View style={{ flex: 1 }}>
-    {app}
     <ScrollView style={styles.wrap} contentContainerStyle={styles.wrapContent} showsVerticalScrollIndicator={false} accessibilityViewIsModal accessibilityLabel={bn ? 'অ্যাপে তালা' : 'App locked'}>
       <Animated.View style={[styles.card, shakeStyle]}>
         <View style={styles.badge}><AppIcon name="lock-check-outline" size={control.iconSize + 12} color={design.lime} /></View>
@@ -282,7 +272,6 @@ export function LockGate({ children }: PropsWithChildren) {
         })}
       </View>
     </ScrollView>
-    </View>
   );
 }
 

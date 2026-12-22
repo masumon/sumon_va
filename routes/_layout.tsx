@@ -16,7 +16,7 @@ import { useAppPreferences } from '../src/app/AppPreferences';
 import { useSQLiteContext } from 'expo-sqlite';
 import { setSoundEnabled } from '../src/ui/haptics';
 import { AppErrorBoundary } from '../src/ui/AppErrorBoundary';
-import { LockGate } from '../src/ui/LockGate';
+import { LockGate, noteAppTouch } from '../src/ui/LockGate';
 import { PrimaryNav, primaryNavItems } from '../src/ui/PrimaryNav';
 import { getWindowSizeClass, layout } from '../src/theme';
 import { getStatus, hasSharedMedia, setSecure } from '../modules/va-bridge';
@@ -91,7 +91,7 @@ function AppNavigator() {
 
   if (!prefsLoaded) return null;
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['top', 'left', 'right']} onTouchStart={noteAppTouch}>
       <StatusBar barStyle={dark ? 'light-content' : 'dark-content'} />{/* edge-to-edge: Android ignores a background colour (it only logged a warning) */}
       {showHeader ? <AppHeader /> : null}
       {signedIn ? <HealthBanner /> : null}
