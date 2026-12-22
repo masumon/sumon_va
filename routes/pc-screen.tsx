@@ -14,6 +14,18 @@ import { PcKeyboard } from '../src/va/PcKeyboard';
 import { useLiveDictation } from '../src/va/useLiveDictation';
 
 type Quality = 'auto' | 'low' | 'medium' | 'high';
+/** Full-screen picture size (owner 2026-12-22: "ফিট টু স্কিন — স্কিন ফিল করতে হবে, রিয়েল ফিল"):
+ *  fill = the whole phone screen, nothing cut (default) · cover = bigger, top/bottom slide with two fingers ·
+ *  fit = the exact shape with black sides. */
+type Fit = 'fill' | 'cover' | 'fit';
+type Geo = { ox: number; oy: number; iw: number; ih: number };
+/** Where the PC picture sits inside the touch box (box-local px), before any zoom/pan. */
+function geometry(bw: number, bh: number, r: number, fit: Fit, full: boolean): Geo {
+  if (!full || fit === 'fill' || bw <= 0 || bh <= 0 || r <= 0) return { ox: 0, oy: 0, iw: bw, ih: bh };
+  const iw = fit === 'fit' ? Math.min(bw, bh * r) : Math.max(bw, bh * r);
+  const ih = iw / r;
+  return { ox: (bw - iw) / 2, oy: (bh - ih) / 2, iw, ih };
+}
 
 /** Owner 2026-12-22: a player-style control — icon with a short label under it, never cut, easy to hit (48 dp tall). */
 function Ctl({ icon, label, onPress, on, disabled, dark, color }: {
@@ -102,7 +114,9 @@ export default function PcLiveScreen() {
   const kbdClearing = useRef(false);
   const [ratio, setRatio] = useState(16 / 9);
   const [view, setView] = useState({ s: 1, tx: 0, ty: 0 });
-  const [full, setFull] = useState(false);  // landscape full screen
+  const [full, setFull] = useState(true);   // owner 2026-12-22: opens straight into the full-screen player
+  const [fit, setFit] = useState<Fit>('fill');
+  const [bsz, setBsz] = useState({ w: 0, h: 0 });  // the touch box's size, for drawing the picture
   const [monitor, setMonitor] = useState(1);
   const [note, setNote] = useState('');
   const [pad, setPad] = useState(false);          // touchpad mode: the finger moves the PC mouse like a laptop pad
@@ -147,6 +161,11 @@ export default function PcLiveScreen() {
   const box = useRef({ x: 0, y: 0, w: 1, h: 1 });
   const boxRef = useRef<View>(null);
   const viewRef = useRef(view);
+  const geoRef = useRef({ ratio: 16 / 9, fit: 'fill' as Fit, full: true });
+  useEffect(() => { geoRef.current = { ratio, fit, full }; }, [ratio, fit, full]);
+  const geo = (): Geo => { const b = box.current; const g = geoRef.current; return geometry(b.w, b.h, g.ratio, g.fit, g.full); };
+  /** The picture is bigger than the box (cover, or zoomed in): two fingers move it instead of scrolling the PC. */
+  const overflowing = () => { const g = geo(); const b = box.current; const sc = viewRef.current.s; return g.iw * sc > b.w + 1 || g.ih * sc > b.h + 1; };
   const input = useRef<TextInput>(null);
   const buf = useRef({ front: 0 as 0 | 1, loading: false, next: '', since: 0, uris: ['', ''] as [string, string] });
   const relBuf = useRef({ dx: 0, dy: 0, timer: null as ReturnType<typeof setTimeout> | null });
@@ -298,18 +317,20 @@ export default function PcLiveScreen() {
   // ── touch → PC coordinates (0..1), using box-local coords so status bar / header never shift taps ──
   const clampView = (s: number, tx: number, ty: number) => {
     const b = box.current;
-    const cs = Math.max(1, Math.min(4, s));
-    if (cs <= 1.001) return { s: 1, tx: 0, ty: 0 };
-    const maxX = (b.w * (cs - 1)) / 2;
-    const maxY = (b.h * (cs - 1)) / 2;
+    const g = geo();
+    const cs = Math.max(1, Math.min(4, s) <= 1.001 ? 1 : Math.min(4, s));
+    // the picture may move only as far as it is bigger than the box (never shows empty space past its edge)
+    const maxX = Math.max(0, (g.iw * cs - b.w) / 2);
+    const maxY = Math.max(0, (g.ih * cs - b.h) / 2);
     return { s: cs, tx: Math.max(-maxX, Math.min(maxX, tx)), ty: Math.max(-maxY, Math.min(maxY, ty)) };
   };
   /** Zoom the picture onto one PC point (0..1) so typed text is readable — only while following the cursor. */
   const focusOn = (nx: number, ny: number) => {
     if (!followRef.current) return;
     const b = box.current;
+    const g = geo();
     const s = Math.max(viewRef.current.s, 2.2);
-    const next = clampView(s, -s * (nx * b.w - b.w / 2), -s * (ny * b.h - b.h / 2));
+    const next = clampView(s, -s * (g.ox + nx * g.iw - b.w / 2), -s * (g.oy + ny * g.ih - b.h / 2));
     viewRef.current = next;
     setView(next);
   };
@@ -321,7 +342,8 @@ export default function PcLiveScreen() {
     const cy = b.h / 2;
     const x = cx + (locX - cx - tx) / s;
     const y = cy + (locY - cy - ty) / s;
-    return { x: Math.max(0, Math.min(1, x / b.w)), y: Math.max(0, Math.min(1, y / b.h)) };
+    const g = geo();
+    return { x: Math.max(0, Math.min(1, (x - g.ox) / Math.max(1, g.iw))), y: Math.max(0, Math.min(1, (y - g.oy) / Math.max(1, g.ih))) };
   };
 
   const gRef = useRef({
@@ -357,7 +379,8 @@ export default function PcLiveScreen() {
     }
     const distDelta = Math.abs(d - g.pinchDist);
     const ratioS = d / g.pinchDist;
-    if (distDelta > 10 || viewRef.current.s > 1) {
+    const over = overflowing();
+    if (distDelta > 10 || viewRef.current.s > 1 || over) {
       followRef.current = false;
       const nextS = Math.max(1, Math.min(4, g.pinchS * ratioS));
       const cx = bRect.w / 2;
@@ -370,7 +393,7 @@ export default function PcLiveScreen() {
     }
     const dy = myPage - g.twoY;
     // zoomed in: two fingers move the picture (never scroll the PC); full view: two fingers scroll the PC
-    if (viewRef.current.s <= 1.001 && Math.abs(dy) > 22 && distDelta < 22) {
+    if (viewRef.current.s <= 1.001 && !over && Math.abs(dy) > 22 && distDelta < 22) {
       if (allowScrollAt) send({ type: 'scroll', ...allowScrollAt, dy: dy > 0 ? 3 : -3 });
       else send({ type: 'scroll', dy: dy > 0 ? 3 : -3 });
       g.twoY = myPage;
@@ -530,7 +553,7 @@ export default function PcLiveScreen() {
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width: lw, height: lh } = e.nativeEvent.layout;
-    if (lw > 0 && lh > 0) box.current = { ...box.current, w: lw, h: lh };
+    if (lw > 0 && lh > 0) { box.current = { ...box.current, w: lw, h: lh }; setBsz({ w: lw, h: lh }); }
     boxRef.current?.measureInWindow((x, y, w, h) => {
       if (w > 0 && h > 0) box.current = { x, y, w, h };
     });
@@ -614,12 +637,12 @@ export default function PcLiveScreen() {
   };
   const resetZoom = () => { followRef.current = false; setView({ s: 1, tx: 0, ty: 0 }); };
 
-  // The picture box: full width in portrait; in landscape full screen it is as big as fits, centred.
-  const boxW = full ? Math.min(W, H * ratio) : undefined;
-  const boxH = full && boxW ? boxW / ratio : undefined;
+  // The picture box: full width in portrait; full screen = the WHOLE phone screen is the touch area and the picture
+  // fills it (owner 2026-12-22: "ফিট টু স্কিন"), or the shape chosen in settings.
+  const pic = geometry(bsz.w, bsz.h, ratio, fit, full);
   const screen = (
     <View ref={boxRef} onLayout={onLayout} {...responder.panHandlers}
-      style={full ? { width: boxW, height: boxH, overflow: 'hidden', backgroundColor: '#000' }
+      style={full ? { width: '100%', height: '100%', overflow: 'hidden', backgroundColor: '#000' }
         : { width: '100%', aspectRatio: ratio, overflow: 'hidden', backgroundColor: '#000', borderRadius: 10 }}>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
         {([0, 1] as const).map((i) => (layers[i] ? (
@@ -629,7 +652,7 @@ export default function PcLiveScreen() {
             if (src?.width && src?.height) { const r = src.width / src.height; if (Math.abs(r - ratio) > 0.01) setRatio(r); }
           }}
             onError={() => onLayerFail(i)}
-            style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', opacity: i === front ? 1 : 0,
+            style={{ position: 'absolute', left: pic.ox, top: pic.oy, width: bsz.w ? pic.iw : '100%', height: bsz.h ? pic.ih : '100%', opacity: i === front ? 1 : 0,
               transform: [{ translateX: view.tx }, { translateY: view.ty }, { scale: view.s }] }} />
         ) : null))}
       </View>
@@ -706,6 +729,12 @@ export default function PcLiveScreen() {
             // eslint-disable-next-line react-hooks/refs
             <Chip key={q} dark={dark} color={c} label={qLabel(q)} icon={q === 'auto' ? 'auto-fix' : undefined} on={quality === q} onPress={() => setQ(q)} />
           ))}
+        </View>
+        {head(t('পর্দার মাপ (বড় পর্দায়)', 'Screen size (full screen)'), dark)}
+        <View style={row}>
+          <Chip dark={dark} color={c} icon="fit-to-screen-outline" label={t('পুরো পর্দা জুড়ে', 'Fill screen')} on={fit === 'fill'} onPress={() => { setFit('fill'); resetZoom(); }} />
+          <Chip dark={dark} color={c} icon="arrow-expand-all" label={t('বড় করে', 'Bigger')} on={fit === 'cover'} onPress={() => { setFit('cover'); resetZoom(); }} />
+          <Chip dark={dark} color={c} icon="aspect-ratio" label={t('পুরোটা দেখুন', 'Whole picture')} on={fit === 'fit'} onPress={() => { setFit('fit'); resetZoom(); }} />
         </View>
         {head(t('ছোঁয়ার ধরন', 'Touch'), dark)}
         <View style={row}>
@@ -791,7 +820,7 @@ export default function PcLiveScreen() {
   }
 
   return (
-    <Page scroll={false} title={title} subtitle={mode === 'login' ? t('কীবোর্ড চেপে পিসির পিন লিখুন, তারপর Enter', 'Open the keyboard, type the PC PIN, then Enter') : t('ছুঁলে ক্লিক • চেপে রাখলে ডান-ক্লিক • চেপে রেখে টানলে বাছাই • টানলে স্ক্রল', 'Tap = click • hold = right click • hold then move = select • swipe = scroll')}>
+    <Page scroll={false} title={title} subtitle={mode === 'login' ? t('কীবোর্ড চেপে পিসির পিন লিখুন, তারপর Enter', 'Open the keyboard, type the PC PIN, then Enter') : t('ছুঁলে ক্লিক • টানলে স্ক্রল', 'Tap = click • swipe = scroll')}>
       {orientation}
       <View style={{ flex: 1, gap: 8 }}>
         {typeBox}
