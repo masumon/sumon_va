@@ -12,7 +12,20 @@ const TOOL_BN: Record<string, string> = {
   open_app: 'প্রোগ্রাম খোলা', open_url: 'ওয়েবসাইট খোলা', search_files: 'ফাইল খোঁজা', list_dir: 'ফোল্ডার দেখা', read_file: 'ফাইল পড়া',
   screenshot: 'পর্দার ছবি', type_text: 'লেখা', press_key: 'কী চাপা', click: 'ক্লিক', manage_process: 'প্রোগ্রাম', delete_to_recycle: 'রিসাইকেল বিনে পাঠানো',
   move_or_rename: 'সরানো / নাম বদল', run_command: 'কমান্ড', power_action: 'পাওয়ার', worklog: 'কাজের খাতা',
+  // Owner rule: no technical words — every PC tool has a plain Bangla name.
+  system_health: 'পিসির অবস্থা দেখা', pc_lock: 'পিসি লক করা', get_pc_overview: 'পিসির খবর দেখা', take_screenshot: 'পর্দার ছবি',
+  open_url_or_search: 'ওয়েবসাইট / খোঁজা', fetch_webpage: 'ওয়েবপাতা পড়া', read_local_file: 'ফাইল পড়া', read_document: 'নথি পড়া',
+  write_local_file: 'ফাইলে লেখা', gui_action: 'মাউস / কিবোর্ড', run_powershell: 'কমান্ড', run_macro: 'কয়েক ধাপের কাজ',
+  clipboard_get: 'কপি করা লেখা দেখা', clipboard_set: 'লেখা কপি করা', media_control: 'গান / ভিডিও চালানো', volume_control: 'শব্দ কম-বেশি',
+  add_reminder: 'মনে করিয়ে দেওয়া', save_note: 'নোট রাখা', get_notes: 'নোট দেখা', delete_note: 'নোট মোছা',
+  add_expense: 'খরচ লেখা', get_expenses: 'খরচ দেখা', remember_fact: 'মনে রাখা', recall_activity: 'আগের কাজ মনে করা',
+  record_screen_clip: 'পর্দার ভিডিও', zip_and_send_telegram: 'টেলিগ্রামে পাঠানো',
+  task_add: 'কাজ যোগ', task_list: 'কাজের তালিকা', task_update: 'কাজ হালনাগাদ',
 };
+/** Plain words for a step: a known name, otherwise a neutral label — never a raw code name like "system_health". */
+const toolName = (tool: string) => TOOL_BN[tool] ?? (/^[a-z0-9_]+$/.test(tool) ? 'সহকারীর কাজ' : tool);
+/** Details worth showing: "{}", "[]" or "null" mean nothing, so they are hidden. */
+const argsText = (a?: string | null) => { const v = (a ?? '').trim(); return /^(\{\s*\}|\[\s*\]|null|None)?$/.test(v) ? '' : v; };
 
 type Row = { kind: 'task'; task: PcTask } | { kind: 'act'; act: PcAction; i: number };
 
@@ -101,8 +114,8 @@ export default function PcWorklogScreen() {
           </View>
         ) : (
           <View style={{ padding: 10, borderRadius: 12, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glassDeep, gap: 2 }}>
-            <Text style={{ color: pal.textPrimary }}>{r.act.ok === false ? '⚠️ ' : '✓ '}{TOOL_BN[r.act.tool] ?? r.act.tool}</Text>
-            <Text style={{ color: pal.textSecondary }} numberOfLines={2}>{[r.act.time, r.act.args].filter(Boolean).join(' · ')}</Text>
+            <Text style={{ color: pal.textPrimary }}>{r.act.ok === false ? '⚠️ ' : '✓ '}{toolName(r.act.tool)}</Text>
+            <Text style={{ color: pal.textSecondary }} numberOfLines={2}>{[r.act.time, argsText(r.act.args)].filter(Boolean).join(' · ')}</Text>
           </View>
         ))}
       />
