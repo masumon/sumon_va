@@ -106,6 +106,8 @@ function AppNavigator() {
         <Stack
           screenOptions={{
             headerShown: false,
+            // every page stays upright; only the PC screen follows the phone's rotation (owner 2026-12-22)
+            orientation: 'portrait',
             freezeOnBlur: true,
             animation: reduceMotion ? 'none' : 'default',
             contentStyle: { backgroundColor: colors.background, paddingBottom: showNav && !expandedNav ? 0 : insets.bottom, paddingLeft: showNav && expandedNav ? layout.expandedNavWidth : 0 },

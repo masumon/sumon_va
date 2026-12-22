@@ -114,7 +114,9 @@ export default function PcLiveScreen() {
   const kbdClearing = useRef(false);
   const [ratio, setRatio] = useState(16 / 9);
   const [view, setView] = useState({ s: 1, tx: 0, ty: 0 });
-  const [full, setFull] = useState(true);   // owner 2026-12-22: opens straight into the full-screen player
+  // Owner 2026-12-22: never turn the phone by itself — the page opens upright; turning the phone sideways (or the
+  // "বড় পর্দা" button) is what brings the full-screen player.
+  const [fullPick, setFull] = useState(false);
   const [fit, setFit] = useState<Fit>('fill');
   const [bsz, setBsz] = useState({ w: 0, h: 0 });  // the touch box's size, for drawing the picture
   const [monitor, setMonitor] = useState(1);
@@ -143,6 +145,7 @@ export default function PcLiveScreen() {
   useEffect(() => { modsRef.current = mods; }, [mods]);
   useEffect(() => { modeRef.current = mode; }, [mode]);
   const { width: W, height: H } = useWindowDimensions();
+  const full = fullPick || W > H;  // the phone held sideways = the full-screen player
   const monitorRef = useRef({ asked: 0, at: 0 });
   useEffect(() => { setImmersive(full); return () => setImmersive(false); }, [full]);
   // Leaving the app (home button, another app, screen off) ends the live screen at once: the PC picture stops,
@@ -161,7 +164,7 @@ export default function PcLiveScreen() {
   const box = useRef({ x: 0, y: 0, w: 1, h: 1 });
   const boxRef = useRef<View>(null);
   const viewRef = useRef(view);
-  const geoRef = useRef({ ratio: 16 / 9, fit: 'fill' as Fit, full: true });
+  const geoRef = useRef({ ratio: 16 / 9, fit: 'fill' as Fit, full: false });
   useEffect(() => { geoRef.current = { ratio, fit, full }; }, [ratio, fit, full]);
   const geo = (): Geo => { const b = box.current; const g = geoRef.current; return geometry(b.w, b.h, g.ratio, g.fit, g.full); };
   /** The picture is bigger than the box (cover, or zoomed in): two fingers move it instead of scrolling the PC. */
@@ -711,7 +714,8 @@ export default function PcLiveScreen() {
     </View>
   ) : null;
 
-  const orientation = <Stack.Screen options={{ orientation: full ? 'landscape' : 'portrait' }} />;
+  // 'default' follows the phone's own rotation (and its rotation lock); only the "বড় পর্দা" button asks for sideways
+  const orientation = <Stack.Screen options={{ orientation: fullPick ? 'landscape' : 'default' }} />;
   const qLabel = (q: Quality) => (q === 'auto' ? t('নিজে থেকে', 'Auto') : q === 'low' ? t('কম ডেটা', 'Low') : q === 'medium' ? t('মাঝারি', 'Medium') : t('পরিষ্কার', 'Sharp'));
   const head = (text: string, dark: boolean) => (
     <Text style={{ fontSize: 12.5, letterSpacing: 0.3, color: dark ? '#94a3b8' : pal.textSecondary, marginTop: 4 }}>{text}</Text>
@@ -786,7 +790,7 @@ export default function PcLiveScreen() {
         {bar ? (
           <ScrollView style={{ position: 'absolute', right: 6, top: 6, bottom: 6 }} contentContainerStyle={{ gap: 8, paddingVertical: 4, flexGrow: 1, justifyContent: 'center' }}
             showsVerticalScrollIndicator={false}>
-            <Btn icon="fullscreen-exit" label={t('পুরো পর্দা বন্ধ', 'Exit full screen')} onPress={() => { setFull(false); setKbd(false); setSettings(false); }} />
+            <Btn icon="fullscreen-exit" label={t('পুরো পর্দা বন্ধ', 'Exit full screen')} onPress={() => { setFull(false); setKbd(false); setSettings(false); if (!fullPick) flash(t('ফোন সোজা করে ধরুন', 'Hold the phone upright')); }} />
             <Btn icon="keyboard-outline" label={t('কীবোর্ড', 'Keyboard')} on={kbd} onPress={() => (kbd ? closeKbd() : openKbd())} />
             {mode === 'desktop' ? <Btn icon={dictation.listening ? 'stop' : 'microphone-outline'} label={t('বলে লিখুন', 'Speak')} on={dictation.listening}
               onPress={() => { if (dictation.listening) { dictation.stop(); return; } if (!kbd) openKbd(); dictation.start(); }} /> : null}
