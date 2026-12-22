@@ -6,6 +6,8 @@ import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.util.Base64
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -28,6 +30,8 @@ class PcmDuplex(
   private var recorder: AudioRecord? = null
   private var recordThread: Thread? = null
   private var track: AudioTrack? = null
+  private var aec: AcousticEchoCanceler? = null
+  private var ns: NoiseSuppressor? = null
   private val trackLock = Any()
 
   private val inRate = 16000
@@ -57,6 +61,10 @@ class PcmDuplex(
         return false
       }
       recorder = ar
+      // The answer now plays loud on the media speaker (see ensureTrack), so the phone's own echo
+      // canceller is switched on for the mic: the assistant must not hear itself and cut itself off.
+      try { if (AcousticEchoCanceler.isAvailable()) aec = AcousticEchoCanceler.create(ar.audioSessionId)?.also { it.enabled = true } } catch (_: Throwable) {}
+      try { if (NoiseSuppressor.isAvailable()) ns = NoiseSuppressor.create(ar.audioSessionId)?.also { it.enabled = true } } catch (_: Throwable) {}
       running.set(true)
       ar.startRecording()
       recordThread = thread(name = "sumonix-pcm-duplex", isDaemon = true) {
@@ -105,6 +113,10 @@ class PcmDuplex(
     running.set(false)
     try { recorder?.stop() } catch (_: Throwable) {}
     try { recorder?.release() } catch (_: Throwable) {}
+    try { aec?.release() } catch (_: Throwable) {}
+    try { ns?.release() } catch (_: Throwable) {}
+    aec = null
+    ns = null
     recorder = null
     recordThread = null
     synchronized(trackLock) {
@@ -127,7 +139,9 @@ class PcmDuplex(
       val t = AudioTrack.Builder()
         .setAudioAttributes(
           AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+            // Owner 2026-12-22: as a "voice call" the answer was quiet and did not follow the phone's
+            // volume buttons (it used the separate in-call volume). Media = the phone's normal sound.
+            .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
         )
