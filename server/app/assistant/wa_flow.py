@@ -1384,6 +1384,9 @@ def is_own_number(contact: Any) -> bool:
     return bool((getattr(contact, "profile", None) or {}).get("own_number"))
 
 
+QUIET_ASK_GAP = timedelta(minutes=30)
+
+
 async def _running_chat_wait(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, msg: WaMessage, now: datetime) -> bool:
     """#77 (owner 2026-12-22): the chat stays in the assistant's hands. Right after the owner answered it himself the assistant
     is quiet for a short window (wa_coexist.start_owner_quiet). A new message inside that window is NOT decided now: the owner
@@ -1412,8 +1415,22 @@ async def _running_chat_wait(db: AsyncSession, cfg: dict[str, Any], contact: WaC
     until = contact.hold_until
     msg.meta = {**(msg.meta or {}), "owner_window": until.isoformat(timespec="seconds")}
     stamp = until.isoformat(timespec="seconds")
-    if prof.get("quiet_asked") != stamp:
+    # Owner 2026-12-22: "I am writing in the chat — why does it buzz again and again?" Every reply of his starts a new window
+    # (and dropped quiet_asked), so a back-and-forth chat asked on every message. Now: never while he has the chat open or
+    # is typing in it (he already sees it), and at most once per person per QUIET_ASK_GAP otherwise.
+    asked_at = None
+    try:
+        asked_at = datetime.fromisoformat(str(prof.get("quiet_asked_at"))) if prof.get("quiet_asked_at") else None
+        if asked_at is not None and asked_at.tzinfo is None:
+            asked_at = asked_at.replace(tzinfo=timezone.utc)
+    except ValueError:
+        asked_at = None
+    recently_asked = asked_at is not None and timedelta(0) <= now - asked_at < QUIET_ASK_GAP
+    if prof.get("quiet_asked") != stamp and (wa_coexist.owner_is_watching(contact, now) or recently_asked):
         contact.profile = {**prof, "quiet_asked": stamp}
+        await db.commit()
+    elif prof.get("quiet_asked") != stamp:
+        contact.profile = {**prof, "quiet_asked": stamp, "quiet_asked_at": now.isoformat(timespec="seconds")}
         await db.commit()
         who = contact.name or contact.phone.split(":", 1)[-1]
         mins = max(1, int((until - now).total_seconds() // 60) or 1)

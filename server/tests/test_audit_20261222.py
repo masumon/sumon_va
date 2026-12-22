@@ -116,6 +116,47 @@ async def test_message_in_the_quiet_window_waits_and_asks_once(monkeypatch):
     assert not await wa_flow._running_chat_wait(FakeDb(), {}, c, m2, NOW)  # window over: the assistant goes on
 
 
+@pytest.mark.asyncio
+async def test_back_and_forth_chat_does_not_buzz_on_every_message(monkeypatch):
+    """Owner 2026-12-22: while he is writing in the chat, "চলমান চ্যাট" came again and again (each reply of his starts a new
+    window). Now: no notice while he has the chat open / is typing, and at most once per person in 30 minutes."""
+    sent: list[str] = []
+
+    async def fake_notice(db, text, **kw):
+        sent.append(text)
+        return True
+
+    class FakeDb:
+        async def commit(self):
+            return None
+
+    monkeypatch.setattr(wa_flow.alerts, "owner_notice", fake_notice)
+    c = SimpleNamespace(id="c1", name="Rahim", phone="8801", state="owner", hold_until=NOW + timedelta(minutes=10),
+                        profile={"quiet_window": True}, is_blocked=False, is_family=False, category="personal", tags=[],
+                        relation="", calls_him="", mode="inherit")
+    m = lambda: SimpleNamespace(direction="in", meta={}, body="আর একটা কথা", transcript=None)  # noqa: E731
+    assert await wa_flow._running_chat_wait(FakeDb(), {}, c, m(), NOW)
+    assert len(sent) == 1
+    # his reply starts a fresh window (start_owner_quiet drops quiet_asked) — the next message must not buzz again
+    for i in range(1, 6):
+        c.profile = {k: v for k, v in c.profile.items() if k != "quiet_asked"}
+        c.hold_until = NOW + timedelta(minutes=10 + i)
+        assert await wa_flow._running_chat_wait(FakeDb(), {}, c, m(), NOW + timedelta(minutes=i))
+    assert len(sent) == 1
+    # half an hour later, a new window may ask once more
+    later = NOW + timedelta(minutes=40)
+    c.profile = {k: v for k, v in c.profile.items() if k != "quiet_asked"}
+    c.hold_until = later + timedelta(minutes=5)
+    assert await wa_flow._running_chat_wait(FakeDb(), {}, c, m(), later)
+    assert len(sent) == 2
+    # chat open in the app right now: never a notice, the message still waits for him
+    c2 = SimpleNamespace(id="c2", name="Karim", phone="8802", state="assistant", hold_until=None,
+                         profile={"owner_watching": NOW.isoformat()}, is_blocked=False, is_family=False, category="personal",
+                         tags=[], relation="", calls_him="", mode="inherit")
+    assert await wa_flow._running_chat_wait(FakeDb(), {}, c2, m(), NOW)
+    assert len(sent) == 2
+
+
 # -- #64 a failed transcription is never shown as the person's words ----------------------------------------------------
 def test_old_failure_text_is_not_sent_as_transcript():
     from app.api.v1.routes import wa_assistant as r
