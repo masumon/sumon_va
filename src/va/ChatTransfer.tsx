@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Alert, View } from 'react-native';
+import { View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
@@ -34,6 +34,7 @@ export function ChatTransfer({ contactId, isPrivate, onLearned }: { contactId: s
   const [ask, setAsk] = useState(false);
   const [tooLong, setTooLong] = useState<string | null>(null);
   const [slow, setSlow] = useState(false);
+  const [shareAsk, setShareAsk] = useState<((ok: boolean) => void) | null>(null);  // waiting for 'share a private chat?'
   const running = useRef(false);
   const fail = (e: unknown) => {
     // A timeout on the free server does not mean it failed: it may still be reading. Say so, so the owner does not press again at once.
@@ -101,12 +102,9 @@ export function ChatTransfer({ contactId, isPrivate, onLearned }: { contactId: s
       const r = await va.exportChat(contactId);
       if (!r.messages) { showSnackbar(bn ? 'এই ব্যক্তির সাথে এখনও কোনো চ্যাট জমা হয়নি' : 'No chat saved with this person yet', 'info'); return; }
       if (isPrivate) {
-        const go = await new Promise<boolean>((resolve) => Alert.alert(
-          bn ? 'ব্যক্তিগত চ্যাট পাঠাবেন?' : 'Share a private chat?',
-          bn ? 'এটি ব্যক্তিগত বা পরিবারের চ্যাট। শেয়ার মেনুতে ভুল মানুষকে চাপলে চ্যাটটি তার কাছে চলে যাবে।' : 'This is a private or family chat. Tapping the wrong person in the share menu sends it to them.',
-          [{ text: bn ? 'বাতিল' : 'Cancel', style: 'cancel', onPress: () => resolve(false) }, { text: bn ? 'চালিয়ে যান' : 'Continue', onPress: () => resolve(true) }],
-          { cancelable: true, onDismiss: () => resolve(false) },
-        ));
+        // the app's own dialog (the phone's grey system box was the old look)
+        const go = await new Promise<boolean>((resolve) => setShareAsk(() => resolve));
+        setShareAsk(null);
         if (!go) return;
       }
       const path = `${FileSystem.cacheDirectory}${safeFileName(r.filename)}`;
@@ -141,6 +139,10 @@ export function ChatTransfer({ contactId, isPrivate, onLearned }: { contactId: s
         description={bn ? 'একবারে এত লম্বা চ্যাট পড়ানো যায় না (সর্বোচ্চ ৪ লক্ষ অক্ষর)। শেষের দিকের ৪ লক্ষ অক্ষর (সবচেয়ে নতুন কথা) পড়াবেন?' : 'A chat this long cannot be read in one go (max 400,000 characters). Use the last 400,000 characters (the newest messages)?'}
         cancelLabel={bn ? 'না, থাক' : 'No'} confirmLabel={bn ? 'হ্যাঁ, শেষের অংশ নিন' : 'Yes, use the last part'}
         onCancel={() => setTooLong(null)} onConfirm={useLast} />
+      <AppConfirmDialog visible={shareAsk !== null} icon="shield-alert-outline" title={bn ? 'ব্যক্তিগত চ্যাট পাঠাবেন?' : 'Share a private chat?'}
+        description={bn ? 'এটি ব্যক্তিগত বা পরিবারের চ্যাট। শেয়ার মেনুতে ভুল মানুষকে চাপলে চ্যাটটি তার কাছে চলে যাবে।' : 'This is a private or family chat. Tapping the wrong person in the share menu sends it to them.'}
+        cancelLabel={bn ? 'বাতিল' : 'Cancel'} confirmLabel={bn ? 'চালিয়ে যান' : 'Continue'}
+        onCancel={() => shareAsk?.(false)} onConfirm={() => shareAsk?.(true)} />
     </SubBlock>
   );
 }

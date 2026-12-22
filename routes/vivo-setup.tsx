@@ -91,11 +91,14 @@ export default function VivoSetupScreen() {
             <Text style={[s.hint, { color: pal.textSecondary }]}>
               {bn ? `হয়েছে ${num(doneCount, true)}টি / মোট ${num(VIVO_STEPS.length, true)}টি` : `${doneCount} of ${VIVO_STEPS.length} done`}
             </Text>
+            {/* the status badge sits under the title (beside it, it squeezed the title into a narrow column) */}
+            <View style={{ flexDirection: 'row', marginTop: 6 }}>
+              <ContextBadge
+                tone={allVerified ? 'emerald' : 'gold'}
+                label={allVerified ? (bn ? 'সব প্রস্তুত' : 'All ready') : allDone ? (bn ? `সব করা হয়েছে (${num(manualDoneCount, true)}টি আপনার নিজের টিকে)` : `All ticked · ${manualDoneCount} unverified`) : (bn ? `আর ${num(VIVO_STEPS.length - doneCount, true)}টি বাকি` : `${VIVO_STEPS.length - doneCount} left`)}
+              />
+            </View>
           </View>
-          <ContextBadge
-            tone={allVerified ? 'emerald' : 'gold'}
-            label={allVerified ? (bn ? 'সব প্রস্তুত' : 'All ready') : allDone ? (bn ? `সব করা হয়েছে (${num(manualDoneCount, true)}টি আপনার নিজের টিকে)` : `All ticked · ${manualDoneCount} unverified`) : (bn ? `আর ${num(VIVO_STEPS.length - doneCount, true)}টি বাকি` : `${VIVO_STEPS.length - doneCount} left`)}
-          />
         </View>
         <View style={[s.barTrack, { backgroundColor: pal.glass }]}>
           <View style={[s.barFill, { width: `${pct}%`, backgroundColor: allVerified ? ctx.emerald.base : ctx.gold.base }]} />
