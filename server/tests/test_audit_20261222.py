@@ -352,3 +352,14 @@ async def test_old_saved_quiet_window_moves_to_the_short_one_once():
     finally:
         wc._row = orig
         wc._cache.clear()
+
+
+@pytest.mark.asyncio
+async def test_no_urgent_alarm_while_the_owner_has_that_chat_open():
+    from datetime import timezone
+    from types import SimpleNamespace
+
+    d = SimpleNamespace(notify=True, priority=1, summary="জরুরি")
+    c = SimpleNamespace(id="x", name="Abid", phone="1", channel="whatsapp",
+                        profile={"owner_watching": datetime.now(timezone.utc).isoformat()})
+    assert await wa_flow._notify(None, {}, c, d, []) is True   # he is looking at it: told, no alarm, no db touched

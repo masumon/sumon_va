@@ -934,6 +934,11 @@ async def owner_reply(cid: uuid.UUID, body: TextIn, db: AsyncSession = Depends(g
     stored_body = privacy.seal(raw_text) if privacy.is_private(c) else raw_text
     m = WaMessage(contact_id=c.id, direction="out", kind="text", body=stored_body, reason="owner", status="queued", send_after=_now())
     db.add(m)
+    # he wrote his own answer: the assistant's waiting draft is no longer needed (kept in the thread, never deleted)
+    for d in (await db.execute(select(WaMessage).where(WaMessage.contact_id == c.id, WaMessage.direction == "out",
+                                                       WaMessage.status == "draft"))).scalars().all():
+        d.status = "discarded"
+        d.meta = {**(d.meta if isinstance(d.meta, dict) else {}), "discarded_why": "owner_replied"}
     c.unread = 0
     coexist.start_owner_quiet(c, await wcfg.load_config(db), _now())  # #77: short, renewed per owner reply
     c.last_message_at = _now()

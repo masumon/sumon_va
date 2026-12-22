@@ -274,3 +274,40 @@ async def test_cancel_queued_cutoff_and_owner_reasons():
     assert old_q.status == "discarded" and old_q.meta["owner_echo_wa_id"] == "wamid.echo"
     assert new_q.status == "queued" and owner_q.status == "queued" and sending.status == "sending"
     await db.close()
+
+
+@pytest.mark.asyncio
+async def test_owner_echo_also_sets_aside_the_waiting_draft():
+    """Owner 2026-12-22 (Abid): he answered from the WhatsApp Business app; the draft must not stay as 'পাঠান'."""
+    db = await _make_db()
+    orig = await _contact_with_message(db)
+    draft = WaMessage(contact_id=orig.contact_id, direction="out", kind="text", body="খসড়া",
+                      status="draft", reason="urgent", meta={}, created_at=NOW)
+    db.add(draft)
+    await db.flush()
+    assert await coexist.cancel_queued_assistant_replies(db, orig.contact_id, echo_wa_id="wamid.e") == 1
+    await db.refresh(draft)
+    assert draft.status == "discarded" and draft.meta["discarded_why"] == "owner_replied"
+    await db.close()
+
+
+@pytest.mark.asyncio
+async def test_deleted_message_sets_aside_its_draft_only():
+    db = await _make_db()
+    orig = await _contact_with_message(db, wa_id="wamid.del")
+    d1 = WaMessage(contact_id=orig.contact_id, direction="out", kind="text", body="এর উত্তর",
+                   status="draft", reason="urgent", meta={}, created_at=NOW + timedelta(seconds=13))
+    later_in = WaMessage(contact_id=orig.contact_id, direction="in", wa_id="wamid.2", kind="text", body="নতুন",
+                         status="received", meta={}, created_at=NOW + timedelta(minutes=2))
+    d2 = WaMessage(contact_id=orig.contact_id, direction="out", kind="text", body="নতুনের উত্তর",
+                   status="draft", reason="urgent", meta={}, created_at=NOW + timedelta(minutes=3))
+    db.add_all([d1, later_in, d2])
+    await db.flush()
+    handled = await coexist.edit_or_revoke(db, {"type": "revoke", "revoke": {"original_message_id": "wamid.del"}},
+                                           lambda _m: ("text", "", None))
+    assert handled
+    await db.refresh(d1)
+    await db.refresh(d2)
+    assert d1.status == "discarded" and d1.meta["discarded_why"] == "their_message_deleted"
+    assert d2.status == "draft"   # it answers a newer message that was not deleted
+    await db.close()

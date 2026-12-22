@@ -420,6 +420,8 @@ async def edit_or_revoke(db: AsyncSession, m: dict[str, Any], text_of: TextOf,
         if t == "revoke":
             row.body, row.transcript = DELETED_TEXT, None
             row.meta = {**(row.meta if isinstance(row.meta, dict) else {}), "revoked": True}
+            if direction == "in":
+                await _drop_drafts_for_deleted(db, row)
         else:
             _, text, _ = text_of(as_dict(body.get("message")))
             if isinstance(text, str) and text:
@@ -428,6 +430,27 @@ async def edit_or_revoke(db: AsyncSession, m: dict[str, Any], text_of: TextOf,
                 row.body = privacy.seal(plain_edit) if c and privacy.is_private(c) else plain_edit
                 row.meta = {**(row.meta if isinstance(row.meta, dict) else {}), "edited": True}
     return True
+
+
+async def _drop_drafts_for_deleted(db: AsyncSession, row: WaMessage) -> None:
+    """Owner 2026-12-22 (Abid): the person deleted the message itself, so the draft written for it answers nothing.
+    Only a waiting draft made within 10 minutes after it, with no other message of theirs in between, is set aside
+    (status "discarded", kept in the thread — never deleted)."""
+    t0 = aware_dt(row.created_at) if row.created_at else None
+    if t0 is None:
+        return
+    drafts = (await db.execute(select(WaMessage).where(
+        WaMessage.contact_id == row.contact_id, WaMessage.direction == "out", WaMessage.status == "draft",
+        WaMessage.created_at >= t0, WaMessage.created_at <= t0 + timedelta(minutes=10)))).scalars().all()
+    for d in drafts:
+        between = (await db.execute(select(WaMessage.id).where(
+            WaMessage.contact_id == row.contact_id, WaMessage.direction == "in", WaMessage.id != row.id,
+            WaMessage.created_at > t0, WaMessage.created_at <= d.created_at).limit(1))).first()
+        if between:
+            continue
+        d.status = "discarded"
+        d.meta = {**(d.meta if isinstance(d.meta, dict) else {}), "discarded_why": "their_message_deleted"}
+        d.error = "উনি বার্তাটি মুছে দিয়েছেন — এর খসড়া সরিয়ে রাখা হলো"
 
 
 # ── Record-only inbound kinds: stored + deduplicated, never automated ───────
@@ -656,22 +679,26 @@ async def cancel_queued_assistant_replies(
     the sender has already claimed ('sending') is never retro-cancelled.
     ``cutoff`` (for a delayed/old echo) limits cancellation to replies queued
     at or before it, so an old echo cannot kill a reply to a newer message."""
+    # Owner 2026-12-22 (Abid): he answered from the WhatsApp Business app, yet the assistant's DRAFT for the same
+    # chat stayed and the chat still said "খসড়া — পাঠান". A waiting draft is just as redundant as a queued reply.
     where = [WaMessage.contact_id == contact_id, WaMessage.direction == "out",
-             WaMessage.status == "queued",
+             WaMessage.status.in_(("queued", "draft")),
              or_(WaMessage.reason.is_(None), WaMessage.reason.notin_(_OWNER_QUEUED_REASONS))]
     if cutoff is not None:
         where.append(WaMessage.created_at <= cutoff)
     rows = (await db.execute(select(WaMessage).where(*where))).scalars().all()
     cancelled = 0
     for row in rows:
+        was = row.status
         meta = {**(row.meta if isinstance(row.meta, dict) else {}),
-                "cancelled_by_owner_echo": True,
+                "cancelled_by_owner_echo": True, "discarded_why": "owner_replied",
                 **({"owner_echo_wa_id": echo_wa_id[:120]} if echo_wa_id else {})}
         result = await db.execute(
             update(WaMessage)
-            .where(WaMessage.id == row.id, WaMessage.status == "queued")
+            .where(WaMessage.id == row.id, WaMessage.status == was)
             .values(status="discarded", send_after=None, meta=meta,
-                    error="আপনি নিজে উত্তর দিয়েছেন — সহকারীর অপেক্ষমাণ উত্তর বাতিল করা হয়েছে")
+                    error="আপনি নিজে উত্তর দিয়েছেন — সহকারীর অপেক্ষমাণ উত্তর বাতিল করা হয়েছে" if was == "queued"
+                    else "আপনি নিজে উত্তর দিয়েছেন — সহকারীর খসড়া সরিয়ে রাখা হলো")
         )
         cancelled += int(result.rowcount or 0)
         db.expire(row)

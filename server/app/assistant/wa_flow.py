@@ -862,6 +862,11 @@ async def _notify(db: AsyncSession, cfg: dict[str, Any], contact: WaContact, d: 
     if not force and any((m.get("meta") or {}).get("notified") and m["created_at"] >= cut and int((m.get("meta") or {}).get("notified_p", 1)) <= d.priority
                          for m in recent if m["direction"] == "in"):
         return False
+    from app.assistant import wa_coexist as _cx  # local: wa_coexist imports this module
+    if _cx.owner_is_watching(contact, utcnow()):
+        # Owner 2026-12-22 (Abid): "আমি চ্যাট দেখেছি, তবু জরুরি নোটিফিকেশন" — he has this very chat open on screen,
+        # so he already sees it: no alarm. It still counts as told (he is looking at it), so no second alarm follows.
+        return True
     who = contact.name or contact.phone
     if wcfg.scope_for_channel(contact.channel) == "app":
         # The phone app's conversations alert only in the app (phone alarm + its Telegram bot), never in the website's bell.
