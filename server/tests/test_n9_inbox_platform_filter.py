@@ -27,7 +27,8 @@ def _visible(cfg):
 
 @pytest.mark.plan8
 def test_only_whatsapp_business_shows_by_default():
-    assert _visible({}) == {"8801842308832", "notif:com.whatsapp.w4b:Rahim", "abo:alerts", "web:1"}
+    # owner 2026-12-22: the Business app's notification copies are hidden — the coexistence chat is the only one
+    assert _visible({}) == {"8801842308832", "abo:alerts", "web:1"}
 
 
 @pytest.mark.plan8

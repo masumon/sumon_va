@@ -276,10 +276,15 @@ def current_status(cfg: dict[str, Any], now: datetime | None = None) -> dict[str
         set_at = _parse_dt(st.get("set_at"))
         if set_at is not None and sched[1] > set_at:
             manual = False
+    _pres_key = (cfg.get("_presence") or {}).get("key")
     if manual:
         key, source = st["key"], "manual"
     elif manual_free:
         key, source = "free", "manual"
+    elif _pres_key == "prayer" and "prayer" in table and cfg.get("auto_prayer", True):
+        # Owner 2026-12-22: at the local prayer time "সুমন ভাই নামাজে আছেন" — this beats the weekly routine (his 09–13 "busy"
+        # block used to hide Dhuhr); only a status he picked himself comes first.
+        key, source = "prayer", "presence"
     elif sched:
         key, source = sched[0], "schedule"
     if source == "default" and cfg.get("auto_presence", True):

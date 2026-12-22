@@ -757,7 +757,9 @@ async def contact_detail(cid: uuid.UUID, db: AsyncSession = Depends(get_db), _a:
         ids = list(await _identity.person_contact_ids(db, c)) or [cid]
     except Exception:  # noqa: BLE001 — linking is a bonus; the person's own chat always shows
         ids = [cid]
-    msgs = (await db.execute(select(WaMessage).where(WaMessage.contact_id.in_(ids)).order_by(WaMessage.created_at.desc()).limit(120))).scalars().all()
+    # Owner 2026-12-22: no mixing — a linked chat on another app adds only its CALLS here (he called), never its texts.
+    _own = or_(WaMessage.contact_id == cid, WaMessage.kind == "call") if len(ids) > 1 else WaMessage.contact_id == cid
+    msgs = (await db.execute(select(WaMessage).where(WaMessage.contact_id.in_(ids), _own).order_by(WaMessage.created_at.desc()).limit(120))).scalars().all()
     via: dict[Any, str] = {}
     if len(ids) > 1:
         for other in (await db.execute(select(WaContact).where(WaContact.id.in_(ids)))).scalars().all():

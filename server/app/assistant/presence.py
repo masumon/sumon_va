@@ -159,10 +159,12 @@ def hint(p: dict[str, Any], cfg: dict[str, Any], now: datetime | None = None) ->
     gps = _gps_for_prayer(p, now)
     if st == "moving":
         key = "driving"
+    elif cfg.get("auto_prayer", True) and st in ("idle", "still", "unknown") and _is_bd_prayer_time(local_dt, cfg, gps):
+        # Owner 2026-12-22: at the local prayer time the assistant says he is at prayer — also when the phone has not reported
+        # lately ("unknown"). Only an owner actively using his phone, or one on the move, is not taken to be at prayer.
+        key = "prayer"
     elif st == "still" and (hour >= 22 or hour < 6):
         key = "sleeping"
-    elif cfg.get("auto_prayer", True) and st in ("idle", "still") and _is_bd_prayer_time(local_dt, cfg, gps):
-        key = "prayer"
     elif st == "still" and 10 <= hour < 20:
         key = "busy"
     else:

@@ -258,3 +258,50 @@ def test_unsure_ai_salam_falls_back_to_the_fixed_reply_not_a_draft():
     d = brain.Decision(priority=5, kind="other", lang="bn", summary="", need="")
     d.reply, d.reason, d.source, d.confidence = "ওয়ালাইকুম আসসালাম।", "salam", "rule", 0.2
     assert brain.confidence_gate(d, "salam", {})["action"] == "auto_send"
+
+
+def test_whatsapp_business_call_notification_finds_the_one_chat_with_that_name():
+    """A WhatsApp-call notification has only the saved name: exactly one real chat with that name gets the reply."""
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import StaticPool
+
+    from app.models.wa import WaContact
+
+    async def run():
+        engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+        async with engine.begin() as conn:
+            await conn.run_sync(WaContact.__table__.create)
+        async with async_sessionmaker(engine, expire_on_commit=False)() as s:
+            wa = WaContact(phone="8801700000001", name="Abdur Rahman", channel="whatsapp")
+            n1 = WaContact(phone="notif:com.whatsapp.w4b:Abdur Rahman", name="Abdur Rahman", channel="notif")
+            twin_a = WaContact(phone="8801700000002", name="Rahim", channel="whatsapp")
+            twin_b = WaContact(phone="8801700000003", name="Rahim", channel="whatsapp")
+            n2 = WaContact(phone="notif:com.whatsapp.w4b:Rahim", name="Rahim", channel="notif")
+            s.add_all([wa, n1, twin_a, twin_b, n2])
+            await s.commit()
+            assert (await wa_flow.whatsapp_of_person(s, n1, [n1.id])).id == wa.id
+            assert await wa_flow.whatsapp_of_person(s, n2, [n2.id]) is None  # two chats share the name: never guess
+        await engine.dispose()
+
+    asyncio.run(run())
+
+
+def test_prayer_time_beats_the_weekly_routine_but_not_his_own_status():
+    """Owner 2026-12-22: at prayer time say he is at prayer. His 09–13 "busy" routine used to hide Dhuhr (11:51 in Sylhet)."""
+    from datetime import datetime, timedelta
+
+    from app.assistant import presence
+    from app.assistant import wa_brain as brain
+
+    table = [{"key": "busy", "label": "ব্যস্ত", "say": "ব্যস্ত"}, {"key": "prayer", "label": "নামাজ", "say": "{owner} এখন নামাজে আছেন।"}]
+    sched = [{"days": [0, 1, 2, 3, 4, 5, 6], "from": "09:00", "to": "13:00", "status": "busy"}]
+    now = datetime(2026, 12, 22, 12, 0, tzinfo=brain.DHAKA)  # a Tuesday, inside Dhuhr
+    cfg = {"statuses": table, "schedule": sched, "_presence": {"key": "prayer"}}
+    assert brain.current_status(cfg, now)["key"] == "prayer"
+    own = {**cfg, "status": {"key": "busy", "until": (now + timedelta(hours=1)).isoformat()}}
+    assert brain.current_status(own, now)["key"] == "busy"          # his own pick comes first
+    assert brain.current_status({**cfg, "_presence": {}}, now)["key"] == "busy"
+    # the phone has not reported: prayer time is still prayer time
+    assert presence.hint({}, {}, now.astimezone(brain.DHAKA))["key"] == "prayer"

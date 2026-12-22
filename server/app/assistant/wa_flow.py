@@ -770,6 +770,12 @@ async def whatsapp_of_person(db: AsyncSession, contact: WaContact, person_ids: l
         for c in (await db.execute(select(WaContact).where(WaContact.id.in_(linked), WaContact.channel == "whatsapp"))).scalars().all():
             if (c.phone or "").isdigit() and not c.is_blocked:
                 return c
+    phone = contact.phone or ""
+    if phone.startswith("notif:com.whatsapp.w4b:") and (contact.name or "").strip():
+        # a WhatsApp Business call notification carries only the saved name: exactly ONE real chat with that name, or none
+        same = (await db.execute(select(WaContact).where(WaContact.channel == "whatsapp", WaContact.name == contact.name).limit(2))).scalars().all()
+        if len(same) == 1 and (same[0].phone or "").isdigit() and not same[0].is_blocked:
+            return same[0]
     tail = _last_ten(contact.phone)
     if tail:
         for c in (await db.execute(select(WaContact).where(WaContact.channel == "whatsapp", WaContact.phone.like(f"%{tail}")).limit(3))).scalars().all():
