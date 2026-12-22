@@ -101,6 +101,9 @@ export default function InboxScreen() {
     return r;
   }, `contacts:${view}|${term}|${page}`, 30000);
   const total = list.data?.total ?? 0;
+  // Counts on the three main tabs (same numbers as Home), so the owner sees at once where work is waiting.
+  const ov = useLoad(() => va.overview(), 'overview', 30000);
+  const tabCount = (k: InboxView): number => (k === 'waiting' ? ov.data?.waiting : k === 'urgent' ? ov.data?.urgent : k === 'drafts' ? ov.data?.drafts : 0) ?? 0;
   const shown = useMemo(() => (items.length > 0 ? items : (list.data?.items ?? [])), [items, list.data]);
   const rows = useMemo<Row[]>(
     () => [{ kind: 'intro' }, { kind: 'sticky' }, { kind: 'state' }, ...shown.map((contact) => ({ kind: 'contact' as const, contact }))],
@@ -284,7 +287,7 @@ export default function InboxScreen() {
               }]}
             >
               <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={{ fontSize: 12, lineHeight: 16, fontFamily: fonts.bold, color: active ? '#FFFFFF' : pal.textSecondary }}>
-                {bn ? v.bn : v.en}
+                {bn ? v.bn : v.en}{tabCount(k) > 0 ? ` ${num(tabCount(k), bn)}` : ''}
               </Text>
             </Pressable>
           );

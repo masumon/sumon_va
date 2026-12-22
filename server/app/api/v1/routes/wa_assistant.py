@@ -206,17 +206,17 @@ def _tag(m: WaMessage) -> str | None:
         eng = str(meta.get("engine") or "").lower()
         ai_on = bool(meta.get("ai"))
         if src in ("local_llm", "on_phone", "local"):
-            return "ফোনের লোকাল AI"
+            return "সহকারী লিখেছে (ফোনের AI)"
         if ai_on and (eng == "combined" or src == "combined"):
-            return "ক্লাউড AI + ব্রেইন সমন্বয়ে"
+            return "সহকারী লিখেছে (AI-এর সাহায্যে)"
         if ai_on or src in ("ai", "cloud"):
-            return "ক্লাউড AI"
+            return "সহকারী লিখেছে (AI)"
         if src == "minimal_ack":
-            return "ব্রেইন (অপেক্ষা বার্তা)"
+            return "সহকারী: অপেক্ষার বার্তা"
         if src in ("rules", "brain", "faq", "pattern") or eng in ("rules", "brain") or (m.reason or "") in (
             "salam", "ask1", "ask2", "ask3", "ask4", "thanks", "unknown", "urgent", "voice", "media_ack", "hold_ack",
         ):
-            return "ব্রেইন ও নিয়ম"
+            return "সহকারী: তৈরি উত্তর"
         return "সহকারী"
     return None
 

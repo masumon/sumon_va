@@ -158,3 +158,27 @@ async def test_home_sent_list_is_one_row_per_person():
     assert [r["name"] for r in out] == ["Abid Vatija", "Karim"]
     assert out[0]["count"] == 3 and out[0]["contact_id"] == "a1"
     assert out[0]["text"] == "শেষ" and out[1]["count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_missed_phone_call_is_answered_in_the_persons_whatsapp():
+    """Owner 2026-12-22: a missed call by phone (or a WhatsApp-call notification) gets its reply in the person's WhatsApp chat."""
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+    from sqlalchemy.pool import StaticPool
+
+    from app.models.wa import WaContact
+
+    engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    async with engine.begin() as conn:
+        await conn.run_sync(WaContact.__table__.create)
+    async with async_sessionmaker(engine, expire_on_commit=False)() as s:
+        wa = WaContact(phone="8801646896660", name="Wife", channel="whatsapp")
+        call = WaContact(phone="sms:+8801646896660", name="حبيبتي", channel="sms")
+        lonely = WaContact(phone="sms:+8801711111111", name="Someone", channel="sms")
+        s.add_all([wa, call, lonely])
+        await s.commit()
+        assert (await wa_flow.whatsapp_of_person(s, call, [call.id])).id == wa.id      # same number
+        assert (await wa_flow.whatsapp_of_person(s, call, [call.id, wa.id])).id == wa.id  # linked person
+        assert await wa_flow.whatsapp_of_person(s, lonely, [lonely.id]) is None          # no WhatsApp chat: stays as it was
+        assert (await wa_flow.whatsapp_of_person(s, wa, [wa.id])).id == wa.id
+    await engine.dispose()

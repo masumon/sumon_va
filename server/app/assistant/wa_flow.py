@@ -755,6 +755,29 @@ def _norm_reply(text: str) -> str:
     return " ".join((text or "").split()).casefold()
 
 
+def _last_ten(phone: str | None) -> str:
+    digits = "".join(ch for ch in (phone or "") if ch.isdigit())
+    return digits[-10:] if len(digits) >= 10 else ""
+
+
+async def whatsapp_of_person(db: AsyncSession, contact: WaContact, person_ids: list[Any]) -> WaContact | None:
+    """Owner 2026-12-22 ("মিসডকল … ওয়াটসআপ যাতে মেসেজ যায়"): the same human's WhatsApp Business chat, for answering a call that
+    came in by phone or as a WhatsApp-call notification. Linked people first, then the same phone number. None = no such chat."""
+    if (contact.channel or "whatsapp") == "whatsapp":
+        return contact
+    linked = [i for i in person_ids if i != contact.id]
+    if linked:
+        for c in (await db.execute(select(WaContact).where(WaContact.id.in_(linked), WaContact.channel == "whatsapp"))).scalars().all():
+            if (c.phone or "").isdigit() and not c.is_blocked:
+                return c
+    tail = _last_ten(contact.phone)
+    if tail:
+        for c in (await db.execute(select(WaContact).where(WaContact.channel == "whatsapp", WaContact.phone.like(f"%{tail}")).limit(3))).scalars().all():
+            if (c.phone or "").isdigit() and not c.is_blocked:
+                return c
+    return None
+
+
 async def _same_reply_just_sent(db: AsyncSession, msg: WaMessage) -> bool:
     """N5: True when this person already got (or is getting) the very same assistant text in the last
     10 minutes through ANY path — a second copy would only be noise. Bodies are sealed, so the few
@@ -2033,9 +2056,13 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         # Last guard (owner 2026-12-17): whatever wrote the words (rules, AI, polish), the owner's exact
         # location — map plus-code, coordinates, map link — never goes out to anyone.
         reply = privacy.strip_location(reply)
-        mode, mode_rule = explain_mode(cfg, contact)
+        # A missed call by phone or a WhatsApp-call notification is answered in the person's WhatsApp chat (owner 2026-12-22).
+        send_to = contact
+        if is_missed_call and (contact.channel or "whatsapp") != "whatsapp" and cfg.get("call_tactical_reply", True):
+            send_to = await whatsapp_of_person(db, contact, person_ids) or contact
+        mode, mode_rule = explain_mode(cfg, send_to)
         # Phase 4: mode-vs-engine precedence lives in ONE place (brain).
-        mode, engine, _prec_reason = brain.resolve_mode_engine(cfg, contact, mode, engine)
+        mode, engine, _prec_reason = brain.resolve_mode_engine(cfg, send_to, mode, engine)
         if _prec_reason and mode == "draft":
             mode_rule = _prec_reason
         if mode == "draft" and d.source == "minimal_ack" and str(mode_rule).startswith("বিভাগ:"):
@@ -2065,7 +2092,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                     _bg.spawn(_later(ack_row.id, 5), name="wa-ack-send")
             except Exception:  # noqa: BLE001 — the acknowledgement must never stop the draft for the owner
                 logger.exception("minimal ack failed")
-        if mode == "auto" and (contact.channel or "whatsapp") == "whatsapp" and not (contact.phone or "").isdigit():
+        if mode == "auto" and (send_to.channel or "whatsapp") == "whatsapp" and not (send_to.phone or "").isdigit():
             # BSUID/username-only: nothing can be sent to, so hold a draft instead
             # of queueing a send that can only bounce back.
             mode, mode_rule = "draft", "WhatsApp username — ফোন নম্বর নেই, তাই খসড়া ধরে রাখা হলো"
@@ -2085,12 +2112,12 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             + (" (বারবার লিখছেন)" if unanswered >= 3 else " (প্রথম বার)" if unanswered == 1 else "")
         )
         why = " · ".join(why_parts)
-        private_out = privacy.is_private(contact, d.category)
+        private_out = privacy.is_private(contact, d.category) or (send_to is not contact and privacy.is_private(send_to))
         stored_reply = privacy.seal(reply) if private_out else reply
         if mode == "draft":
             # One draft per person: a new message UPDATES the waiting draft instead of piling up another one.
             # (never the OWNER's own draft, e.g. one made in F0: those words are his and must not be rewritten by the assistant)
-            waiting = (await db.execute(select(WaMessage).where(WaMessage.contact_id == contact.id, WaMessage.direction == "out", WaMessage.status == "draft",
+            waiting = (await db.execute(select(WaMessage).where(WaMessage.contact_id == send_to.id, WaMessage.direction == "out", WaMessage.status == "draft",
                                                                 or_(WaMessage.reason.is_(None), WaMessage.reason.notin_(("owner", "manual"))))
                                         .order_by(WaMessage.created_at.desc()).limit(1))).scalar_one_or_none()
             if waiting:
@@ -2105,7 +2132,7 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                     await _telegram_card(db, contact, msg, plain, waiting)
                 return
             # Your own phone's chats (WhatsApp, Messenger, ...) get a draft only when there is something to answer (or the owner explicitly set this person to draft mode).
-            if (contact.channel or "whatsapp") == "notif" and d.priority >= 5 and not brain.is_question(msg_plain or transcript or "") and not via_tg and getattr(contact, "mode", None) != "draft":
+            if (send_to.channel or "whatsapp") == "notif" and d.priority >= 5 and not brain.is_question(msg_plain or transcript or "") and not via_tg and getattr(contact, "mode", None) != "draft":
                 return
         delay = random.randint(int(cfg["delay"]["min"]), max(int(cfg["delay"]["min"]), int(cfg["delay"]["max"])))
         if (contact.channel or "whatsapp") == "whatsapp":
@@ -2124,10 +2151,11 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
                 delay = max(delay, 60)
         except Exception:  # noqa: BLE001 — timing must never break sending
             pass
-        out = WaMessage(contact_id=contact.id, direction="out", kind="text", body=stored_reply, reason=d.reason,
+        out = WaMessage(contact_id=send_to.id, direction="out", kind="text", body=stored_reply, reason=d.reason,
                         status="queued" if mode == "auto" else "draft", send_after=now + timedelta(seconds=delay) if mode == "auto" else None,
                         meta={"source": d.source, "ai": d.ai_used, "mode": mode, "note": why, "rule": mode_rule,
                               "decision": decision_trace,
+                              **({"call_from": str(contact.id), "via": "whatsapp_for_call"} if send_to is not contact else {}),
                               **({"held_reason": mode_rule, "bsuid_only": True}
                                  if (contact.channel or "whatsapp") == "whatsapp" and not (contact.phone or "").isdigit() else
                                  {"held_reason": mode_rule} if mode == "draft" else {})})
