@@ -172,8 +172,11 @@ def test_presence_holding_phone_switches_auto_to_draft():
     assert wa_flow.effective_mode(c, who) == "auto"
 
     c_holding = {**c, "_presence": presence.hint(p_active, c, NOW)}
+    # owner 2026-12-22: phone in hand alone no longer holds everyone — the other chats are answered at once
+    assert wa_flow.explain_mode(c_holding, who)[0] == "auto"
+    who.profile = {**(getattr(who, "profile", None) or {}), "owner_watching": datetime.now(timezone.utc).isoformat()}
     mode, why = wa_flow.explain_mode(c_holding, who)
-    assert mode == "draft" and "ফোন এখন আপনার হাতে সচল" in why
+    assert mode == "draft" and "চ্যাটটি এখন খুলে রেখেছেন" in why
 
 
 # ── 4. Owner's Personal Second WhatsApp Relay ─────────────────────────────────

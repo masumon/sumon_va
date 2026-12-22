@@ -288,8 +288,13 @@ def explain_mode(cfg: dict[str, Any], contact: WaContact) -> tuple[str, str]:
         return "draft", "মাধ্যম: এই ব্যক্তি বা এই সময়ে নিজে উত্তরের অনুমতি নেই"
     if contact.mode == "draft":
         return "draft", "ব্যক্তি: এই ব্যক্তির জন্য আপনি শুধু খসড়া বেছেছেন"
-    if cfg.get("presence_draft_when_active", True) and (cfg.get("_presence") or {}).get("holding_phone") and (cfg.get("status") or {}).get("key", "free") == "free" and not explicit:
-        return "draft", "উপস্থিতি: ফোন এখন আপনার হাতে সচল, তাই খসড়া তৈরি করে রাখা হলো"
+    from app.assistant import wa_coexist as _cx  # local: wa_coexist imports this module
+    if (cfg.get("presence_draft_when_active", True) and (cfg.get("_presence") or {}).get("holding_phone")
+            and (cfg.get("status") or {}).get("key", "free") == "free" and not explicit
+            and _cx.owner_is_watching(contact, utcnow())):
+        # Owner 2026-12-22: "আমি একটি বার্তা দিয়েছি, এর ভিতরে অনেকে এসেছে — সহকারী সেগুলোর উত্তর দিবে". Phone in his hand used to
+        # turn EVERY chat into drafts; now only the chat he has open waits for him — everyone else is answered at once.
+        return "draft", "উপস্থিতি: আপনি এই চ্যাটটি এখন খুলে রেখেছেন, তাই খসড়া তৈরি করে রাখা হলো"
     return "auto", "সব নিয়ম অনুমতি দিয়েছে" + (" (এই ব্যক্তির জন্য আপনি ‘নিজে’ বেছেছেন)" if explicit else "")
 
 
@@ -1274,7 +1279,7 @@ async def _describe_media_wa(db: AsyncSession, cfg: dict[str, Any], media_id: st
         return None
 
 
-WA_BURST_WAIT_S = 20  # seconds a WhatsApp message waits for the person's next line before it is answered
+WA_BURST_WAIT_S = 5  # owner 2026-12-22: "সহকারী সাথে সাথে নিবে, সময় কেন নিবে" — answer fast; only a near-instant second line is grouped
 
 
 async def _group_gate(msg_id: uuid.UUID) -> bool:

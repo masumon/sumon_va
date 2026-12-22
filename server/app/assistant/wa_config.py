@@ -118,8 +118,8 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "reply_by": "পরে সুযোগ পেলেই",  # said as {reply_by}; the owner usually sets e.g. "বিকেল ৪টার পর"
     "delay": {"min": 2, "max": 6},        # seconds to wait before an automatic reply
     "hold_hours": 12,              # the owner chose "আমি নিজে দেখব" on a chat: the assistant stays out this long
-    "owner_quiet_min": 15,         # #77: after the owner REPLIES himself, the assistant is quiet only this long (renewed per reply)
-    "owner_chance_min": 3,         # #77: a message arrives while the owner has the chat open: he gets this long to answer first
+    "owner_quiet_min": 3,          # #77: after the owner REPLIES himself, the assistant is quiet only this long (renewed per reply)
+    "owner_chance_min": 2,         # #77: a message arrives while the owner has the chat open: he gets this long to answer first
     "hold_minutes": 15,            # quick hold window after manual activity
     "quiet_after_reply_min": 20,   # don't answer again within this time unless it is urgent or a new question
     "per_sender_hour": 10,         # at most this many automatic replies to one person per hour

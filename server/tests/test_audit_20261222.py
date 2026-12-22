@@ -76,7 +76,7 @@ def test_own_number_flag():
 def test_owner_reply_starts_a_short_quiet_window():
     c = SimpleNamespace(category="business", is_family=False, state="assistant", hold_until=None, profile={"quiet_asked": "x"})
     wa_coexist.start_owner_quiet(c, {}, NOW)
-    assert c.state == "owner" and c.hold_until == NOW + timedelta(minutes=15)
+    assert c.state == "owner" and c.hold_until == NOW + timedelta(minutes=3)
     assert c.profile["quiet_window"] is True and "quiet_asked" not in c.profile
     wa_coexist.start_owner_quiet(c, {"owner_quiet_min": 30}, NOW)
     assert c.hold_until == NOW + timedelta(minutes=30)
@@ -87,7 +87,7 @@ def test_owner_watching_is_fresh_only_for_a_short_while():
     assert wa_coexist.owner_is_watching(c, NOW)
     assert not wa_coexist.owner_is_watching(c, NOW + timedelta(minutes=5))
     assert not wa_coexist.owner_is_watching(SimpleNamespace(profile={}), NOW)
-    assert wa_coexist.owner_chance_minutes({}) == 3
+    assert wa_coexist.owner_chance_minutes({}) == 2
 
 
 @pytest.mark.asyncio
@@ -307,9 +307,20 @@ def test_prayer_time_beats_the_weekly_routine_but_not_his_own_status():
     assert presence.hint({}, {}, now.astimezone(brain.DHAKA))["key"] == "prayer"
 
 
-def test_whatsapp_burst_waits_long_enough_for_a_few_short_lines():
-    """Live 2026-12-22: 4 lines 13–15 s apart got 3 replies with a 5 s wait. 20 s groups them into one reply."""
+def test_assistant_answers_at_once_and_keeps_answering_others():
+    """Owner 2026-12-22: no long wait; while he answers one chat the others still get answered."""
     import inspect
+    from datetime import timezone
+    from types import SimpleNamespace
 
-    assert wa_flow.WA_BURST_WAIT_S >= 15
+    from app.assistant import wa_coexist
+
+    assert wa_flow.WA_BURST_WAIT_S <= 5
+    assert wa_coexist.OWNER_QUIET_MIN <= 3 and wa_coexist.OWNER_CHANCE_MIN <= 2
     assert "WA_BURST_WAIT_S" in inspect.getsource(wa_flow._group_gate)
+    now = datetime.now(timezone.utc)
+    open_chat = SimpleNamespace(profile={"owner_watching": now.isoformat()})
+    other = SimpleNamespace(profile={})
+    assert wa_coexist.owner_is_watching(open_chat, now)
+    assert not wa_coexist.owner_is_watching(other, now)
+    assert "owner_is_watching" in inspect.getsource(wa_flow.explain_mode)

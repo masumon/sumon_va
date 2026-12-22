@@ -220,7 +220,7 @@ def test_owner_reply_gives_short_quiet_window_for_everyone():
     # the old "customer stays with the owner until resumed" is an opt-in switch now.
     cust = SimpleNamespace(category="business", is_family=False)
     friend = SimpleNamespace(category="personal", is_family=False)
-    assert wa_coexist.takeover_hours(cust, {}, 12) == 15 / 60
+    assert wa_coexist.takeover_hours(cust, {}, 12) == 3 / 60
     assert wa_coexist.takeover_hours(friend, {"owner_quiet_min": 30}, 12) == 0.5
     assert wa_coexist.takeover_hours(cust, {"coex": {"customer_hold_until_resume": True}}, 12) == wa_coexist.CUSTOMER_HOLD_HOURS
 

@@ -38,7 +38,7 @@ MEDIA_STORAGE_ENABLED_DEFAULT = False  # Supabase Storage upload stays OFF until
 CUSTOMER_HOLD_HOURS = 24.0 * 3650  # "until the owner taps 'give back to the assistant'" (owner spec 2026-12-16, ch. 6)
 
 
-OWNER_QUIET_MIN = 15  # #77 (owner 2026-12-22): after the owner answers, the assistant is quiet only this long (renewed per reply)
+OWNER_QUIET_MIN = 3  # owner 2026-12-22: "এত সময় নিবে না" — after his own reply the assistant waits only a few minutes (renewed per reply)
 
 
 def owner_quiet_minutes(cfg: dict[str, Any] | None) -> int:
@@ -54,7 +54,7 @@ def takeover_hours(contact: Any, cfg: dict[str, Any] | None, default_hours: floa
     """How long the assistant stays quiet after the owner answered a chat himself.
 
     Owner 2026-12-22 (#77): the chat always stays in the assistant's hands — when the owner answers, the assistant is quiet
-    only a short while (owner_quiet_min, 15 min), renewed with each of his replies; then it carries on by itself. The older
+    only a short while (owner_quiet_min, 3 min), renewed with each of his replies; then it carries on by itself. The older
     customer rule (quiet until "give back") stays only as an opt-in switch: cfg["coex"]["customer_hold_until_resume"]
     (default now off). `default_hours` is kept for old callers and no longer used."""
     on = bool(((cfg or {}).get("coex") or {}).get("customer_hold_until_resume", False))
@@ -65,7 +65,7 @@ def takeover_hours(contact: Any, cfg: dict[str, Any] | None, default_hours: floa
 
 
 OWNER_WATCH_FRESH_S = 150  # the app pings about once a minute while the chat is open / the owner types
-OWNER_CHANCE_MIN = 3  # owner has the chat open: he gets this long to answer before the assistant takes it back
+OWNER_CHANCE_MIN = 2  # owner has the chat open: he gets this long to answer before the assistant takes it back (2026-12-22: shorter)
 
 
 def owner_is_watching(contact: Any, now: datetime) -> bool:
