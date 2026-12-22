@@ -74,11 +74,14 @@ export default function TasksScreen() {
   const lateRows = confirmedOpen.filter((t) => isOverdue(t.due_at));
   const longLateRows = lateRows.filter((t) => overdueDays(t.due_at) >= 7);
   const proposedOpen = openRows.filter((t) => !!t.proposed);
-  const doneRows = done.data ?? [];
+  // Owner audit 2026-12-22: "শেষ ২৪৮" here vs "শেষ ২৪৬" on the tracking page — 2 were set aside (abandoned), not done.
+  // They stay in the list (nothing hidden), after the finished ones and marked, but are not counted as done.
+  const finishedRows = (done.data ?? []).filter((t) => !t.abandoned);
+  const doneRows = [...finishedRows, ...(done.data ?? []).filter((t) => t.abandoned)];
   // Owner check 2026-12-22: the ring said 100% with 35 tasks still waiting — waiting (proposed) tasks are not done either.
-  const totalCount = confirmedOpen.length + proposedOpen.length + doneRows.length;
+  const totalCount = confirmedOpen.length + proposedOpen.length + finishedRows.length;
   // Never show 100% while something is still open or waiting (199/200 would round up).
-  const donePct = totalCount > 0 ? Math.min(confirmedOpen.length + proposedOpen.length > 0 ? 99 : 100, Math.round((doneRows.length / totalCount) * 100)) : 0;
+  const donePct = totalCount > 0 ? Math.min(confirmedOpen.length + proposedOpen.length > 0 ? 99 : 100, Math.round((finishedRows.length / totalCount) * 100)) : 0;
   // Owner 2026-12-22: "pages are empty" — the page opened on an empty tab while 35 tasks waited in another.
   // Until the owner picks a tab himself, show the first tab that has something in it.
   const tab: TaskTab = pickedTab ?? (confirmedOpen.length ? 'today' : lateRows.length ? 'late' : proposedOpen.length ? 'proposed' : doneRows.length ? 'done' : 'today');
@@ -97,7 +100,7 @@ export default function TasksScreen() {
     { key: 'today' as TaskTab, label: bn ? `খোলা (${num(confirmedOpen.length, true)})` : `Open (${confirmedOpen.length})` },
     { key: 'late' as TaskTab, label: bn ? `দেরি (${num(lateRows.length, true)})` : `Late (${lateRows.length})` },
     { key: 'proposed' as TaskTab, label: bn ? `অপেক্ষমাণ (${num(proposedOpen.length, true)})` : `Waiting (${proposedOpen.length})` },
-    { key: 'done' as TaskTab, label: bn ? `শেষ (${num(doneRows.length, true)})` : `Done (${doneRows.length})` },
+    { key: 'done' as TaskTab, label: bn ? `শেষ (${num(finishedRows.length, true)})` : `Done (${finishedRows.length})` },
   ];
 
   const privateVoice = cfg.data?.config?.ai?.private_voice ?? true;
@@ -115,7 +118,7 @@ export default function TasksScreen() {
     const overdue = !t.is_done && isOverdue(t.due_at);
     const honest = t.is_done ? 'Completed' : t.proposed ? 'Awaiting Approval' : 'Pending';
     const who = t.contact_name || t.contact_phone;
-    const meta = [t.due_at ? formatBangladeshDateTime(t.due_at, bn ? 'bn' : 'en') : (bn ? 'সময় ঠিক নেই' : 'No time'), t.source === 'ai' ? (bn ? 'সহকারী লিখেছে' : 'by assistant') : null].filter(Boolean).join(' • ');
+    const meta = [t.due_at ? formatBangladeshDateTime(t.due_at, bn ? 'bn' : 'en') : (bn ? 'সময় ঠিক নেই' : 'No time'), t.source === 'ai' ? (bn ? 'সহকারী লিখেছে' : 'by assistant') : null, t.abandoned ? (bn ? 'বাদ দেওয়া (শেষ হয়নি)' : 'Set aside (not done)') : null].filter(Boolean).join(' • ');
     return (
       <SwipeTaskRow key={t.id} done={t.is_done} revealLabel={t.is_done ? (bn ? 'পুনরায় চালু' : 'Reopen') : (bn ? 'সম্পন্ন করুন' : 'Complete')}
         onToggle={() => void act(async () => { await va.toggleTask(t.id); showSnackbar(bn ? 'কাজের অবস্থা বদলেছে' : 'Task updated', 'success'); })}>
@@ -235,8 +238,8 @@ export default function TasksScreen() {
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[s.cardTitle, { color: pal.textPrimary }]}>{bn ? 'কাজের অগ্রগতি' : 'Task progress'}</Text>
           <Text style={[s.meta, { color: pal.textSecondary }]}>
-            {bn ? `খোলা ${num(confirmedOpen.length, true)} • অপেক্ষমাণ ${num(proposedOpen.length, true)} • দেরি ${num(lateRows.length, true)} • শেষ ${num(doneRows.length, true)}`
-              : `Open ${confirmedOpen.length} • Waiting ${proposedOpen.length} • Late ${lateRows.length} • Done ${doneRows.length}`}
+            {bn ? `খোলা ${num(confirmedOpen.length, true)} • অপেক্ষমাণ ${num(proposedOpen.length, true)} • দেরি ${num(lateRows.length, true)} • শেষ ${num(finishedRows.length, true)}`
+              : `Open ${confirmedOpen.length} • Waiting ${proposedOpen.length} • Late ${lateRows.length} • Done ${finishedRows.length}`}
           </Text>
         </View>
       </GlassCard>

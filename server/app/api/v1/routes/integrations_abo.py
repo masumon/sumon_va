@@ -157,6 +157,10 @@ FIELD_NAMES: dict[str, str] = {
     "stock_quantity": "বাকি মজুত", "threshold": "সীমা", "date": "তারিখ", "time": "সময়", "address": "ঠিকানা",
     "area": "এলাকা", "zone": "এলাকা", "status": "অবস্থা", "note": "নোট", "reason_bn": "কেন", "action_bn": "করণীয়",
     "summary_bn": "সারাংশ", "message_bn": "খবর", "at": "সময়",
+    # Owner audit 2026-12-22: support-case cards showed English keys ("reference:", "service type:", "country:")
+    "reference": "রেফারেন্স নম্বর", "reference_no": "রেফারেন্স নম্বর", "case_no": "কেস নম্বর", "service_type": "সেবার ধরন",
+    "email": "ই-মেইল", "whatsapp": "হোয়াটসঅ্যাপ", "country": "দেশ", "age_band": "বয়স", "summary": "সারাংশ",
+    "message": "খবর", "subject": "বিষয়", "category": "ধরন", "city": "শহর", "nationality": "জাতীয়তা",
 }
 _SKIP_FIELDS = {"type", "token", "secret", "code", "otp", "password", "pin"}
 
@@ -210,7 +214,8 @@ def event_text(payload: dict) -> tuple[str, str]:
             continue
         if isinstance(v, (dict, list)):
             v = json.dumps(v, ensure_ascii=False, default=str)
-        lines.append(f"{FIELD_NAMES.get(k, k)}: {plain_times(_s(v, 200))}")
+        label = FIELD_NAMES.get(k) or FIELD_NAMES.get(str(k).strip().lower().replace(" ", "_").replace("-", "_"), k)
+        lines.append(f"{label}: {plain_times(_s(v, 200))}")
     return title[:255], "\n".join(lines[:14])
 
 

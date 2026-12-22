@@ -380,3 +380,9 @@ def test_prayer_lasts_30_minutes_from_the_adhan_and_says_until_when():
     assert h["key"] == "prayer" and h["until"]
     st = brain.current_status({"statuses": [{"key": "prayer", "label": "নামাজ", "say": "{owner} এখন নামাজে আছেন।"}], "_presence": h}, at)
     assert st["key"] == "prayer" and st["until"].startswith("2026-12-22T16:03")
+
+
+def test_abo_case_fields_in_bangla():
+    from app.api.v1.routes.integrations_abo import FIELD_NAMES
+    for k in ("reference", "service_type", "email", "whatsapp", "country", "age_band"):
+        assert k in FIELD_NAMES and not FIELD_NAMES[k].isascii()

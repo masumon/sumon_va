@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Image, PanResponder, ScrollView, Pressable, StatusBar, TextInput, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { AppState, BackHandler, Image, PanResponder, ScrollView, Pressable, StatusBar, TextInput, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { Stack, router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -625,6 +625,25 @@ export default function PcLiveScreen() {
     send({ type: 'monitor', monitor: m });
   };
   const flash = (text: string) => { setNote(text); setTimeout(() => setNote(''), 2500); };
+  // Owner check 2026-12-22: the phone's back key in the full-screen player left the whole PC screen.
+  // Back now steps out one layer at a time: settings → keyboard → full screen; only then the page closes.
+  // Held sideways the player IS the view, so the first back only says how to leave; a second back within 2 s leaves.
+  const backAt = useRef(0);
+  useEffect(() => {
+    if (!full && !settings && !kbd) return undefined;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (settings) { setSettings(false); return true; }
+      if (kbd) { setKbd(false); return true; }
+      if (fullPick) { setFull(false); return true; }
+      const now = Date.now();
+      if (now - backAt.current < 2000) return false;
+      backAt.current = now;
+      setNote(bn ? 'ফোন সোজা করে ধরুন — বা আবার পেছনে চাপুন' : 'Hold the phone upright, or press back again');
+      setTimeout(() => setNote(''), 2500);
+      return true;
+    });
+    return () => sub.remove();
+  }, [full, fullPick, settings, kbd, bn]);
   const pullClip = async () => {
     try { const r = await pcPanel.clipboardGet(); await Clipboard.setStringAsync(r.text || ''); flash(t('পিসির কপি ফোনে এসেছে', 'PC clipboard copied to phone')); } catch { flash(t('আনা গেল না', 'Could not get it')); }
   };
@@ -753,6 +772,16 @@ export default function PcLiveScreen() {
             : t('ছুঁলে ক্লিক • দুবার ছুঁলে ডাবল-ক্লিক • চেপে রাখলে ডান-ক্লিক • একটু চেপে রেখে টানলে ধরে টানা (লেখা বাছাই) • এমনি টানলে স্ক্রল • দুই আঙুলে জুম',
               'Tap = click • double tap = double click • hold = right click • hold then move = drag (select) • swipe = scroll • two fingers = zoom')}
         </Text>
+        {quickKeys(dark)}
+      </View>
+    );
+  };
+  // Shortcuts, arrows, full keyboard and PC↔phone copy: inside ⚙ settings, and (owner audit 2026-12-22) always shown
+  // under the picture when the phone is upright, so the empty half of the screen is useful instead of blank.
+  const quickKeys = (dark: boolean) => {
+    const c = dark ? '#e2e8f0' : pal.textPrimary;
+    return (
+      <View style={{ gap: 8 }}>
         {head(t('কাজের বোতাম', 'Shortcuts'), dark)}
         <View style={row}>
           <Chip dark={dark} color={c} icon="content-copy" label={t('কপি', 'Copy')} onPress={() => hot(['ctrl', 'c'])} />
@@ -845,9 +874,12 @@ export default function PcLiveScreen() {
         {note ? <Text style={{ color: pal.textSecondary }}>{note}</Text> : null}
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
           {settings ? settingsPanel(false) : (
-            <Text style={{ color: pal.textSecondary, fontSize: 12.5, lineHeight: 19 }}>
-              {t(`ছবির মান: ${qLabel(quality)} • ধীর নেটেও চলে। আরও বোতাম ও নিয়ম ⚙ সেটিং-এ।`, `Picture: ${qLabel(quality)} • works on slow internet. More in ⚙ Settings.`)}
-            </Text>
+            <>
+              <Text style={{ color: pal.textSecondary, fontSize: 12.5, lineHeight: 19 }}>
+                {t(`ছবির মান: ${qLabel(quality)} • ধীর নেটেও চলে • ফোন আড়াআড়ি ধরলে পুরো পর্দা। ছবির মান, মাপ ও ছোঁয়ার ধরন ⚙ সেটিং-এ।`, `Picture: ${qLabel(quality)} • works on slow internet • turn the phone sideways for full screen. Quality, size and touch in ⚙ Settings.`)}
+              </Text>
+              {quickKeys(false)}
+            </>
           )}
           {fullKbd ? <PcKeyboard bn={bn} mods={mods} onToggleMod={toggleMod} onKey={pressKey} onHotkey={hot} /> : null}
           {state === 'closed' || state === 'denied' ? <Pill tone="primary" icon="arrow-left" label={t('ফিরে যান', 'Go back')} onPress={() => router.back()} /> : null}

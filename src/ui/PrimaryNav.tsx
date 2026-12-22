@@ -67,8 +67,10 @@ export function PrimaryNav() {
   const pal = dark ? NOCTURNE_DARK : NOCTURNE_LIGHT;
 
   const ov = useLoad(() => va.overview(), 'overview', 30000, { always: true });
-  const unreadWa = ov.data?.waiting ?? 0;
-  const pendingAppr = (ov.data?.drafts ?? 0) + (ov.data?.urgent ?? 0);
+  // Owner audit 2026-12-22: the draft was counted on Home while it sits in the inbox. Each badge now counts what its page shows:
+  // inbox = people waiting + replies ready to approve; home = live urgent chats (the same number as the bell).
+  const unreadWa = (ov.data?.waiting ?? 0) + (ov.data?.drafts ?? 0);
+  const pendingAppr = ov.data ? (ov.data.urgent_total ?? ov.data.urgent) : 0;
   const expanded = getWindowSizeClass(width) === 'expanded';
 
   return (

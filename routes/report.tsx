@@ -26,6 +26,8 @@ export default function ReportScreen() {
   const { bn, colors, language, pal } = useKit();
   const [days, setDays] = useState<(typeof DAYS)[number]>('7');
   const rep = useLoad(() => va.report(Number(days)), `report-${days}`, 60000);
+  // "অনুমোদনের অপেক্ষায়" is a now-number: the inbox's live count, so both pages agree.
+  const ov = useLoad(() => va.overview(), 'overview', 30000);
   const n = (v: number) => formatBangladeshNumber(v, language);
   const d = rep.data;
   const avgText = (s: number, b: boolean) => {
@@ -49,7 +51,7 @@ export default function ReportScreen() {
           <Hero icon="chart-box-outline" eyebrow={bn ? 'এই সময়ের রিপোর্ট' : 'Report for this period'} title={bn ? `সহকারী ${n(d.counts.in ?? 0)}টি বার্তা সামলেছে` : `The assistant handled ${d.counts.in ?? 0} messages`} subtitle={d.avg_reply_seconds != null ? (bn ? `গড়ে ${avgText(d.avg_reply_seconds, true)} উত্তর` : `Replied in ${avgText(d.avg_reply_seconds, false)} on average`) : undefined}>
             <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
               <HeroStat value={n(d.counts.sent ?? 0)} label={bn ? 'পাঠানো' : 'Sent'} onPress={() => inbox('all')} />
-              <HeroStat value={n(d.counts.draft ?? 0)} label={bn ? 'অনুমোদনের অপেক্ষায়' : 'Waiting for approval'} onPress={() => inbox('drafts')} />
+              <HeroStat value={n(ov.data?.drafts ?? d.counts.draft ?? 0)} label={bn ? 'অনুমোদনের অপেক্ষায়' : 'Waiting for approval'} onPress={() => inbox('drafts')} />
               <HeroStat value={d.approval_rate != null ? `${n(d.approval_rate)}%` : '—'} label={bn ? 'খসড়ার মধ্যে পাঠানো' : 'Drafts sent'} onPress={() => inbox('drafts')} />
             </View>
           </Hero>

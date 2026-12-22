@@ -178,7 +178,7 @@ export type ChannelsInfo = {
   devices: { id: string; name: string; paired_at: string; last_seen_at: string | null; revoked: boolean }[];
 };
 
-export type Task = { id: string; title: string; due_at: string | null; is_done: boolean; source: string; contact_name?: string | null; contact_phone?: string | null; proposed?: boolean };
+export type Task = { id: string; title: string; due_at: string | null; is_done: boolean; source: string; contact_name?: string | null; contact_phone?: string | null; proposed?: boolean; abandoned?: boolean };
 export type FollowUp = { total: number; done: number; pending: number; blocked: number; proposed: number; percent: number; waiting: number; urgent: number; held: number; next: { id: string; title: string; due_at: string | null; late: boolean }[]; summary: string; reminders_on: boolean; reminders_lead_min: number };
 export type OwnerMemoryKind = 'decision' | 'preference' | 'prohibition' | 'fact';
 export type OwnerMemoryEntry = { id: string; kind: OwnerMemoryKind; kinds?: OwnerMemoryKind[]; text: string; pinned?: boolean; created_at: string; superseded_by: string | null };

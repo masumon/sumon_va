@@ -96,6 +96,9 @@ export function useApprovals(status: 'pending' | 'all' = 'pending', enabled = tr
   return { items: enabled ? q.data : null, error: enabled ? q.error ?? '' : '', reload: () => { void q.reload(); } };
 }
 
+/** Owner rule (no technical words): "PID 15456" means nothing to the owner — the program's name follows in the result. */
+const plainPc = (v?: string | null) => (v ?? '').replace(/[:：]?\s*\(?\bPID\s*[:#]?\s*\d+\)?/gi, '').replace(/\s{2,}/g, ' ').trim();
+
 /** One approval card: what the assistant wants to do, then "allow" (fingerprint first) / "no" / "bring it back". */
 export function ApprovalCard({ item, onChanged, disabled }: { item: Approval; onChanged: (msg: string, ok: boolean) => void; disabled?: boolean }) {
   const { t, language } = useBn();
@@ -130,8 +133,9 @@ export function ApprovalCard({ item, onChanged, disabled }: { item: Approval; on
         <Text style={{ flex: 1, color: pal.textSecondary }}>{TOOL_BN[item.tool] ?? t('সহকারীর কাজ', 'Assistant task')}{when ? ` · ${when}` : ''}</Text>
         <Tag tone={tone} label={label} />
       </View>
-      <Text style={{ color: pal.textPrimary, lineHeight: 21 }} selectable>{item.summary}</Text>
-      {item.result && item.status !== 'pending' ? <Text style={{ color: pal.textSecondary, lineHeight: 20 }}>{item.result}</Text> : null}
+      <Text style={{ color: pal.textPrimary, lineHeight: 21 }} selectable>{plainPc(item.summary)}</Text>
+      {/* the result is hidden when it only repeats the summary ("শুরু হয়েছে: <same text>") */}
+      {item.result && item.status !== 'pending' && !plainPc(item.result).includes(plainPc(item.summary)) ? <Text style={{ color: pal.textSecondary, lineHeight: 20 }}>{plainPc(item.result)}</Text> : null}
       {item.status === 'pending' ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Pill flex tone={risky ? 'danger' : 'primary'} icon="fingerprint" label={t('অনুমতি দিন', 'Allow')} loading={busy === 'approve'} disabled={disabled || !!busy} onPress={() => void act('approve')} />

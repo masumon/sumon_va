@@ -28,6 +28,9 @@ export default function TrustScreen() {
   const [ask, setAsk] = useState<TrustRow | null>(null);
   const [busy, setBusy] = useState(false);
   const d = rep.data;
+  // Owner audit 2026-12-22: "৭টি অপেক্ষায়" here but 1 in the inbox — use the inbox's own live count.
+  const ov = useLoad(() => va.overview(), 'overview', 30000);
+  const waitingNow = ov.data?.drafts ?? d?.overall.waiting ?? 0;
   const pct = (p: number | null) => (p === null ? '—' : `${num(p, true)}%`);
 
   const start = async (row: TrustRow) => {
@@ -89,7 +92,7 @@ export default function TrustScreen() {
             {stat('close-circle-outline', d.overall.rejected, bn ? 'বাতিল' : 'Dropped', k.danger)}
             {stat('robot-outline', d.overall.auto, bn ? 'নিজে গেছে' : 'Auto', k.accent)}
           </View>
-          <Pill tone="soft" icon="message-reply-text-outline" label={bn ? `অপেক্ষায় ${num(d.overall.waiting, true)}টি — দেখুন` : `${d.overall.waiting} waiting — open`} onPress={() => router.push({ pathname: '/inbox', params: { view: 'drafts' } } as never)} />
+          <Pill tone="soft" icon="message-reply-text-outline" label={bn ? `অপেক্ষায় ${num(waitingNow, true)}টি — দেখুন` : `${waitingNow} waiting — open`} onPress={() => router.push({ pathname: '/inbox', params: { view: 'drafts' } } as never)} />
         </Section>
       ) : null}
 

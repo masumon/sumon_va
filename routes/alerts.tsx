@@ -23,6 +23,8 @@ import { Page } from '../src/va/Page';
 import { parseOpenPath } from '../src/va/deepLink';
 import { alertHistory, clearAlertHistory, testAlert, type AlertHistoryItem } from '../modules/va-bridge';
 import { HelperLinks } from '../src/va/ui/HelperLinks';
+import { va } from '../src/va/api';
+import { useLoad } from '../src/va/hooks';
 
 const READ_KEY = 'sumonixAlertsReadUntil';
 // #56: the alarm test ("পরীক্ষা: এভাবেই জরুরি বার্তা বাজবে") is not real news — shown, never counted as urgent
@@ -79,8 +81,11 @@ export default function AlertsScreen() {
     router.push({ pathname: '/inbox', params: { view: a.target === 'p1' ? 'urgent' : 'waiting' } } as never);
   };
 
-  const urgentN = items.filter(isUrgent).length;
-  const waitingN = items.filter(isWaiting).length;
+  // Owner audit 2026-12-22: these tiles counted old alerts ("জরুরি ৭") but opened the live inbox list (0 people).
+  // They now show the same live numbers as the bell and the inbox they open.
+  const ov = useLoad(() => va.overview(), 'overview', 30000);
+  const urgentN = ov.data ? (ov.data.urgent_total ?? ov.data.urgent) : 0;
+  const waitingN = ov.data?.waiting ?? 0;
   const unread = items.filter((a) => a.at > readUntil).length;
   const count = (val: number, label: string, tone: NocturneContext | 'default', go?: () => void) => (
     <View style={{ flex: 1 }}>
@@ -115,8 +120,8 @@ export default function AlertsScreen() {
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
         {count(urgentN, bn ? 'জরুরি' : 'Urgent', urgentN ? 'danger' : 'default', () => router.push({ pathname: '/inbox', params: { view: 'urgent' } } as never))}
-        {count(waitingN, bn ? 'অপেক্ষমাণ' : 'Waiting', 'default', () => router.push({ pathname: '/inbox', params: { view: 'waiting' } } as never))}
-        {count(unread, bn ? 'না-পড়া' : 'Unread', 'default', () => router.push('/inbox' as never))}
+        {count(waitingN, bn ? 'উত্তর বাকি' : 'Waiting', 'default', () => router.push({ pathname: '/inbox', params: { view: 'waiting' } } as never))}
+        {count(unread, bn ? 'না-পড়া খবর' : 'Unread news', 'default')}
       </View>
 
       <Text style={[s.section, { color: pal.textPrimary }]}>{bn ? 'এখনকার সমস্যা' : 'Problems right now'}</Text>
