@@ -535,6 +535,12 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
                                              **({"group": True} if it.group else {})}, at=at)
                     if mid:
                         ids.append(mid)
+                    if mid and is_talked:
+                        # Owner audit 2026-12-22: an answered call (they talked) was counted as an unread message, so the
+                        # person sat in "উত্তর বাকি" for hours. Talking IS the answer: nothing is waiting from them now.
+                        talked_c = (await db.execute(select(WaContact).where(WaContact.phone == key).limit(1))).scalar_one_or_none()
+                        if talked_c:
+                            talked_c.unread = 0
                     continue
                 voice_secs = _voice_note_seconds(text) if it.channel == "notif" else None
                 media = _media_notif(text) if it.channel == "notif" and voice_secs is None else None

@@ -283,3 +283,15 @@ async def test_only_whatsapp_business_is_taken_from_the_phone(Session):
                             item(body="personal", ext_id="x:3", channel="notif", app="com.whatsapp"))
         assert r["skipped"] == 3
         assert await all_msgs(s) == []
+
+
+@pytest.mark.asyncio
+async def test_answered_incoming_call_leaves_nothing_waiting(Session):
+    """Owner audit 2026-12-22: an answered call (33 s of talk) sat in "উত্তর বাকি" for hours as an unread message."""
+    async with Session() as s:
+        dev = await make_device(s)
+        await ingest(s, dev, item(type="call", direction="in", kind="call", body="[কল ধরেছিলেন · কথা: ৩৩ সেকেন্ড]",
+                                  ext_id="ic:talk", duration_sec=33))
+        await s.commit()
+        c = (await s.execute(select(WaContact))).scalars().first()
+        assert c is not None and (c.unread or 0) == 0
