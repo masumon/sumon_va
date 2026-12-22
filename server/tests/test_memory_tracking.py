@@ -57,8 +57,13 @@ async def _task(s, title, contact=None, due=None, done=False, source="manual"):
     return t
 
 
+def _wcfg_key():
+    from app.assistant import wa_config
+    return wa_config.SCOPES["app"]  # one main settings row since 2026-12-22
+
+
 async def _enable(s):
-    s.add(Setting(key="va_app_config", value=json.dumps({"enabled": True})))
+    s.add(Setting(key=_wcfg_key(), value=json.dumps({"enabled": True})))
     await s.commit()
 
 

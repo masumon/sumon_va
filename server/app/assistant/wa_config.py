@@ -476,7 +476,11 @@ _cache: dict[str, tuple[float, dict[str, Any]]] = {}  # per scope
 # Two owners of settings, kept apart on purpose: the admin WEBSITE runs the official WhatsApp (Cloud API) number, the phone APP
 # (সুমনের ভার্চুয়াল সহকারী) runs everything the phone and the bot bring in. A change on one side never changes the other.
 # The scope follows the request (phone token -> "app") or the conversation's channel (Cloud-API WhatsApp -> "web").
-SCOPES = {"web": CONFIG_KEY, "app": "va_app_config"}
+# Owner 2026-12-22: "WhatsApp Business-এর সেটিংসই মূল… অ্যাপের আলাদা কিছু থাকবে না" — ONE set of settings for everything.
+# Both scope names now read and write the same main row (wa_config); the old "va_app_config" row stays in the database
+# untouched (nothing deleted) but is no longer used. APP_CONFIG_KEY keeps its name for reference.
+APP_CONFIG_KEY = "va_app_config"
+SCOPES = {"web": CONFIG_KEY, "app": CONFIG_KEY}
 _scope: ContextVar[str] = ContextVar("wa_cfg_scope", default="web")
 
 
@@ -711,7 +715,7 @@ async def save_config(db: AsyncSession, patch: dict[str, Any], scope: str | None
     merged = deep_merge(current, clean)
     await _put(db, SCOPES[sc], json.dumps(merged, ensure_ascii=False), False)
     await db.commit()
-    _cache.pop(sc, None)
+    _cache.clear()  # one row behind both scope names: every cached copy is now old
     return merged
 
 
@@ -719,6 +723,8 @@ async def save_config_all(db: AsyncSession, patch: dict[str, Any]) -> dict[str, 
     """Restoration 2026-12-15 (F-03): one owner, one set of choices. Every owner change (app, F0, Telegram) is written
     to BOTH scopes, so WhatsApp Business (web) and every other channel (app) never drift apart again.
     Returns the app scope's result (what the phone shows)."""
+    if SCOPES["web"] == SCOPES["app"]:  # one set of settings (owner 2026-12-22): save once
+        return await save_config(db, patch, scope="app")
     await save_config(db, patch, scope="web")
     return await save_config(db, patch, scope="app")
 
@@ -732,7 +738,7 @@ async def reset_section(db: AsyncSession, section: str) -> dict[str, Any]:
         current[section] = copy.deepcopy(DEFAULT_CONFIG[section])
         await _put(db, SCOPES[sc], json.dumps(current, ensure_ascii=False), False)
         await db.commit()
-        _cache.pop(sc, None)
+        _cache.clear()
         out = current
     return out
 
@@ -762,7 +768,7 @@ async def align_scopes(db: AsyncSession, keys: list[str], source: str = "app") -
     target.update(patch)  # whole-key copy (not a merge), so the two really become equal
     await _put(db, SCOPES[dst], json.dumps(target, ensure_ascii=False), False)
     await db.commit()
-    _cache.pop(dst, None)
+    _cache.clear()
     return sorted(patch)
 
 

@@ -54,17 +54,13 @@ async def test_f0_role_switch_reaches_whatsapp_business(db):
 
 
 @pytest.mark.asyncio
-async def test_differences_are_listed_and_aligned_only_on_request(db):
+async def test_one_set_of_settings_has_no_differences(db):
+    """Owner 2026-12-22: one set of settings — a change from either side is the same change, nothing to align."""
     await wcfg.save_config(db, {"assistant_name": "ওয়েব-নাম"}, scope="web")
     await wcfg.save_config(db, {"assistant_name": "অ্যাপ-নাম"}, scope="app")
-    diff = await wcfg.scope_differences(db)
-    assert any(d["key"] == "assistant_name" for d in diff)
-    web, _ = await both(db)
-    assert web["assistant_name"] == "ওয়েব-নাম"  # listing never changes anything
-    assert await wcfg.align_scopes(db, ["assistant_name"], "app") == ["assistant_name"]
     web, app = await both(db)
     assert web["assistant_name"] == app["assistant_name"] == "অ্যাপ-নাম"
-    assert not any(d["key"] == "assistant_name" for d in await wcfg.scope_differences(db))
+    assert await wcfg.scope_differences(db) == []
 
 
 @pytest.mark.asyncio
@@ -88,12 +84,10 @@ async def test_every_stop_and_resume_button_means_the_same(db):
 
 
 @pytest.mark.asyncio
-async def test_f0_shows_and_aligns_the_two_settings(db):
+async def test_f0_settings_check_finds_nothing_to_align(db):
     await wcfg.save_config(db, {"assistant_name": "ওয়েব"}, scope="web")
     await wcfg.save_config(db, {"assistant_name": "অ্যাপ"}, scope="app")
     shown = await f0.run(db, "সেটিংস অমিল দেখাও")
-    assert shown["intent"] == "scope_diff" and any(i["title"] == "সহকারীর নাম" for i in shown["items"])
-    done = await f0.run(db, "সেটিংস এক করো")
-    assert done["intent"] == "scope_align"
+    assert shown["intent"] == "scope_diff" and not any(i["title"] == "সহকারীর নাম" for i in shown.get("items") or [])
     web, app = await both(db)
     assert web["assistant_name"] == app["assistant_name"] == "অ্যাপ"

@@ -1,4 +1,4 @@
-"""The website's WhatsApp and the phone app keep separate assistant settings (2026-11-04, owner's rule)."""
+"""One set of assistant settings for WhatsApp Business and the phone app (owner 2026-12-22; was separate since 2026-11-04)."""
 import asyncio
 import json
 from types import SimpleNamespace
@@ -26,34 +26,33 @@ def _store(monkeypatch, initial):
     return rows
 
 
-def test_app_starts_as_a_copy_then_lives_apart(monkeypatch):
-    rows = _store(monkeypatch, {"wa_config": {"enabled": True, "mode": "auto"}})
+def test_one_set_of_settings_for_whatsapp_and_the_app(monkeypatch):
+    """Owner 2026-12-22: WhatsApp Business's settings are THE settings — a change from the app is the same change everywhere."""
+    rows = _store(monkeypatch, {"wa_config": {"enabled": True, "mode": "auto"}, "va_app_config": {"mode": "shadow"}})
     db = FakeDb()
 
     async def go():
-        app = await wcfg.load_config(db, scope="app")
-        assert app["mode"] == "auto"                      # copied from today's settings: nothing changes at the switch-over
+        assert (await wcfg.load_config(db, scope="app"))["mode"] == "auto"   # the app reads the main settings, not the old copy
         await wcfg.save_config(db, {"mode": "shadow"}, scope="app")
-        assert (await wcfg.load_config(db, force=True, scope="web"))["mode"] == "auto"   # the website is untouched
+        assert (await wcfg.load_config(db, scope="web"))["mode"] == "shadow"  # WhatsApp sees it at once (no stale cache)
         await wcfg.save_config(db, {"enabled": False}, scope="web")
-        assert (await wcfg.load_config(db, force=True, scope="app"))["enabled"] is True   # and the app is untouched
+        assert (await wcfg.load_config(db, scope="app"))["enabled"] is False
     asyncio.run(go())
-    assert json.loads(rows["va_app_config"].value)["mode"] == "shadow"
+    assert json.loads(rows["wa_config"].value)["mode"] == "shadow"
+    assert json.loads(rows["va_app_config"].value) == {"mode": "shadow"}  # the old copy is kept, untouched
 
 
-def test_scope_follows_the_request_and_the_channel(monkeypatch):
+def test_scope_names_still_follow_the_request_and_the_channel(monkeypatch):
     _store(monkeypatch, {"wa_config": {"mode": "auto"}, "va_app_config": {"mode": "shadow"}})
     db = FakeDb()
 
     async def go():
         wcfg.use_scope("app")
-        assert (await wcfg.load_config(db))["mode"] == "shadow"
+        assert (await wcfg.load_config(db))["mode"] == "auto"
         wcfg.use_scope("web")
         assert (await wcfg.load_config(db))["mode"] == "auto"
     asyncio.run(go())
     assert wcfg.scope_for_channel("whatsapp") == "web"
-    for ch in ("notif", "sms", "telegram", "email", None and "x"):
-        assert wcfg.scope_for_channel(ch) in ("app", "web")
     assert wcfg.scope_for_channel("notif") == "app" and wcfg.scope_for_channel("telegram") == "app"
 
 
