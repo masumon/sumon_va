@@ -1913,6 +1913,14 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
         one_way = brain.is_one_way_sms(contact, text_in) and not contact.is_family and not (msg.meta or {}).get("group")
         if d.category and (contact.category in (None, "", "spam", "social") or d.category == "spam" or (d.reason == "one_way_sms" and not contact.is_family) or one_way):
             contact.category = d.category  # a person sorted as business/personal keeps it until the owner changes it (one-way bank/OTP SMS stays business)
+        if (msg.direction == "in" and not is_missed_call and not (msg.meta or {}).get("group") and not one_way
+                and d.reason not in ("blocked", "spam", "promo") and d.category != "spam"):
+            try:  # owner 2026-12-22: who is this? sure → set; a hint → ask him once (who_is.py). Never stops the message.
+                from app.assistant import who_is
+
+                await who_is.check(db, contact, text_in, d.need or d.summary or "", now)  # only reads + one notice; never rolls back the message
+            except Exception:  # noqa: BLE001
+                _skipped.append("who_is")
         open_titles = {t for (t,) in (await db.execute(select(WaTask.title).where(WaTask.is_done == False, WaTask.source != "abandoned", WaTask.contact_id == contact.id))).all()}  # noqa: E712
         if msg.direction == "in" and not is_missed_call and not (msg.meta or {}).get("group") and d.reason not in ("blocked", "spam"):
             private = privacy.is_private(contact, d.category)
