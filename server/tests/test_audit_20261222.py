@@ -194,3 +194,16 @@ def test_paused_phone_platform_does_not_swallow_a_missed_call():
     block = src[gate:gate + 900]
     assert "is_missed_call" in block and "whatsapp_of_person" in block and 'settings_for(cfg, "whatsapp")' in block
     assert "call_tactical_reply" in block
+
+
+def test_family_missed_call_follows_the_whatsapp_chat_rule():
+    """Owner 2026-12-22: the wife's chats follow everyone's rule ("inherit"); her WhatsApp texts are answered, so her missed call is too."""
+    from types import SimpleNamespace
+
+    from app.assistant import call_context as cc
+
+    wife = SimpleNamespace(is_family=True, mode="inherit", is_vip=False, category="family", name="Wife", phone="sms:+8801646896660")
+    ins = cc.CallInsight(facts=["আগে কথা হয়েছে"])
+    cfg = {"owner_name": "সুমন ভাই", "call_tactical_reply": True}
+    assert cc.tactful_call_reply(cfg, wife, ins, status={"key": "free"}) is None           # WhatsApp chat not on auto: as before
+    assert cc.tactful_call_reply(cfg, wife, ins, status={"key": "free"}, family_auto=True)  # WhatsApp chat on auto: a reply

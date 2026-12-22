@@ -1842,7 +1842,12 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             tasks = [{"title": t, "due_at": due} for t, due in (await db.execute(
                 select(WaTask.title, WaTask.due_at).where(WaTask.is_done == False, WaTask.source != "abandoned", WaTask.contact_id.in_(person_ids)).limit(10))).all()]  # noqa: E712
             ins = call_ctx.analyze(cfg, contact, wide, tasks, now, d.priority)
-            if call_ctx.apply(d, ins, cfg, contact=contact, status=brain.current_status(cfg)):
+            _fam_auto = False
+            if getattr(contact, "is_family", False) and cfg.get("call_tactical_reply", True):
+                # Owner 2026-12-22: a family member whose WhatsApp chat the assistant answers gets the missed-call reply there too.
+                _wa_c = await whatsapp_of_person(db, contact, person_ids)
+                _fam_auto = _wa_c is not None and effective_mode(cfg, _wa_c) == "auto"
+            if call_ctx.apply(d, ins, cfg, contact=contact, status=brain.current_status(cfg), family_auto=_fam_auto):
                 call_insight = ins
         else:
             late = call_ctx.after_call_note(recent, now)

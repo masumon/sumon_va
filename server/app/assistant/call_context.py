@@ -193,11 +193,13 @@ def tactful_call_reply(
     ins: CallInsight,
     status: dict[str, Any] | None = None,
     lang: str = "bn",
+    family_auto: bool = False,
 ) -> str | None:
-    """Craft a polite, status-aware & context-aware tactical reply for a missed or unanswered call."""
+    """Craft a polite, status-aware & context-aware tactical reply for a missed or unanswered call.
+    `family_auto`: this family member's WhatsApp chat is answered by the assistant (owner 2026-12-22: then a missed call is too)."""
     if "আপনি আগেই উত্তর দিয়েছেন" in (ins.facts or []):
         return None
-    if contact is not None and getattr(contact, "is_family", False) and getattr(contact, "mode", None) != "auto":
+    if contact is not None and getattr(contact, "is_family", False) and getattr(contact, "mode", None) != "auto" and not family_auto:
         return None
     is_vip = bool(getattr(contact, "is_vip", False))
     cat = getattr(contact, "category", None)
@@ -254,6 +256,7 @@ def apply(
     cfg: dict[str, Any],
     contact: Any = None,
     status: dict[str, Any] | None = None,
+    family_auto: bool = False,
 ) -> bool:
     """Put the insight into the brain's decision. Returns False (and changes nothing) after a hard stop such as a blocked number."""
     if d.reason in NO_OVERRIDE:
@@ -278,7 +281,7 @@ def apply(
     if (0 < len(_digits) < 8) or brain.is_no_reply_sender(contact):  # a short code / service line: nobody reads a reply
         want_reply = False
     if want_reply:
-        d.reply = tactful_call_reply(cfg, contact, ins, status=status, lang=d.lang)
+        d.reply = tactful_call_reply(cfg, contact, ins, status=status, lang=d.lang, family_auto=family_auto)
         d.reason = "call_missed"
     else:
         d.reply, d.reason = None, "call_missed"
