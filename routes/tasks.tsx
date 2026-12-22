@@ -75,9 +75,10 @@ export default function TasksScreen() {
   const longLateRows = lateRows.filter((t) => overdueDays(t.due_at) >= 7);
   const proposedOpen = openRows.filter((t) => !!t.proposed);
   const doneRows = done.data ?? [];
-  const totalCount = confirmedOpen.length + doneRows.length;
-  // Never show 100% while something is still open (199/200 would round up).
-  const donePct = totalCount > 0 ? Math.min(confirmedOpen.length > 0 ? 99 : 100, Math.round((doneRows.length / totalCount) * 100)) : 0;
+  // Owner check 2026-12-22: the ring said 100% with 35 tasks still waiting — waiting (proposed) tasks are not done either.
+  const totalCount = confirmedOpen.length + proposedOpen.length + doneRows.length;
+  // Never show 100% while something is still open or waiting (199/200 would round up).
+  const donePct = totalCount > 0 ? Math.min(confirmedOpen.length + proposedOpen.length > 0 ? 99 : 100, Math.round((doneRows.length / totalCount) * 100)) : 0;
   const shown = tab === 'today' ? confirmedOpen : tab === 'late' ? lateRows : tab === 'proposed' ? proposedOpen : doneRows;
 
   const reloadAll = () => Promise.all([open.reload(), done.reload(), ov.reload()]);

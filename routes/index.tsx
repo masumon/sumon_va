@@ -307,8 +307,8 @@ export default function HomeScreen() {
   const summary = !o
     ? (bn ? 'আপনার বার্তাগুলো দেখে নিচ্ছি…' : 'Checking your messages…')
     : bn
-      ? `আসসালামু আলাইকুম ${first ? `${first} ` : ''}ভাই! আজ WhatsApp-এ সহকারী ${n(sent)}টি উত্তর পাঠিয়েছে — ${n(decisions.length + proposedN)}টি অনুমোদন বাকি, ${n(o.waiting)}টি বার্তার উত্তর বাকি এবং ${bizHome.data?.available ? `ABO-তে ${n(bizHome.data.pending_orders ?? 0)}টি অর্ডার চলমান।` : `${n(o.tasks_open)}টি কাজ চলমান।`}`
-      : `${first ? `${first}, ` : ''}today the assistant sent ${sent} replies — ${decisions.length} approvals pending, ${o.waiting} waiting, ${o.tasks_open} open tasks.`;
+      ? `আসসালামু আলাইকুম ${first ? `${first} ` : ''}ভাই! আজ WhatsApp-এ সহকারী ${n(sent)}টি উত্তর পাঠিয়েছে — ${n(decisions.length + proposedN)}টি অনুমোদন বাকি, ${n(o.waiting)}টি বার্তার উত্তর বাকি এবং ${bizHome.data?.available ? `ABO-তে ${n(bizHome.data.pending_orders ?? 0)}টি অর্ডার চলমান।` : `${n(Math.max(0, o.tasks_open - proposedN))}টি কাজ চলমান।`}`
+      : `${first ? `${first}, ` : ''}today the assistant sent ${sent} replies — ${decisions.length + proposedN} approvals pending, ${o.waiting} waiting, ${Math.max(0, o.tasks_open - proposedN)} open tasks.`;
 
   const { reload: reloadOverview } = overview;
   const { reload: reloadCfg } = cfg;
@@ -476,15 +476,19 @@ export default function HomeScreen() {
           <GlassCard tone="gold" onPress={() => go('/inbox', { view: 'waiting' })} style={s.bentoMini}>
             <View style={{ flex: 1 }}>
               <Text style={[s.miniEye, { color: ctx.gold.hi }]}>{bn ? 'অনুমোদন বাকি' : 'Awaiting Approval'}</Text>
-              <Text style={[s.miniNum, { color: pal.textPrimary }]}>{n(decisions.length)}</Text>
-              <Text style={[s.miniSub, { color: pal.textMuted }]}>{bn ? 'আপনার সিদ্ধান্ত লাগবে' : 'Needs your decision'}</Text>
+              {/* owner check 2026-12-22: the same total as the greeting above (it said 36, this said 1) */}
+              <Text style={[s.miniNum, { color: pal.textPrimary }]}>{n(decisions.length + proposedN)}</Text>
+              <Text numberOfLines={2} style={[s.miniSub, { color: pal.textMuted }]}>
+                {proposedN > 0 ? (bn ? `সিদ্ধান্ত ${n(decisions.length)} • প্রস্তাবিত কাজ ${n(proposedN)}` : `${decisions.length} decisions • ${proposedN} proposed tasks`)
+                  : (bn ? 'আপনার সিদ্ধান্ত লাগবে' : 'Needs your decision')}
+              </Text>
             </View>
             <SquareIconBox icon="shield" tone="gold" size={34} />
           </GlassCard>
           <GlassCard tone="ocean" onPress={() => go('/tasks')} style={s.bentoMini}>
             <View style={{ flex: 1 }}>
               <Text style={[s.miniEye, { color: ctx.ocean.hi }]}>{bn ? 'বাকি কাজ' : 'Open tasks'}</Text>
-              <Text style={[s.miniNum, { color: pal.textPrimary }]}>{o ? n(o.tasks_open) : '…'}</Text>
+              <Text style={[s.miniNum, { color: pal.textPrimary }]}>{o ? n(Math.max(0, o.tasks_open - proposedN)) : '…'}</Text>
               <Text style={[s.miniSub, { color: (o?.tasks_late ?? 0) > 0 ? ctx.danger.hi : pal.textMuted }]}>
                 {(o?.tasks_late ?? 0) > 0 ? (bn ? `${n(o!.tasks_late)}টি দেরি` : `${o!.tasks_late} late`) : (bn ? 'সময়মতো চলছে' : 'On time')}
               </Text>
