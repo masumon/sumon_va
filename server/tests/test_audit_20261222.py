@@ -229,3 +229,15 @@ def test_missed_call_reply_says_when_the_owner_is_free():
     st = brain.current_status({"status": {"key": "meeting", "until": (now + timedelta(hours=1)).isoformat()},
                                "statuses": [{"key": "meeting", "label": "মিটিং", "say": "মিটিংয়ে"}]}, now)
     assert st["until"] and brain.current_status({}, now)["until"] == ""
+
+
+def test_a_talked_call_record_is_never_answered():
+    """Live 2026-12-22 (15:08): the owner talked 10 s on a WhatsApp call; the phone's call-log record reached the sweep as a "lost"
+    message and got an AI answer kept as a draft. A talked call is now marked and never answered, and the sweep skips it."""
+    import inspect
+
+    assert "talked_call" in wa_flow.HANDLED
+    src = inspect.getsource(wa_flow._process)
+    gate = src.index("call_ctx.is_talked_call(")
+    assert '"talked_call": True' in src[gate:gate + 600] and "return" in src[gate:gate + 600]
+    assert gate < src.index("platforms.settings_for(cfg, platforms.platform_key(contact")  # before any reply work

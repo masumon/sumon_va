@@ -1540,6 +1540,12 @@ async def _process(db: AsyncSession, msg_id: uuid.UUID) -> None:
             return
         if (msg.meta or {}).get("promo"):
             return  # promotional (operator / shop offer): spam folder only, nothing to answer or alert
+        if msg.direction == "in" and call_ctx.is_talked_call({"meta": msg.meta, "body": privacy.unseal(msg.body) or "", "kind": msg.kind}):
+            # Live 2026-12-22 (Abdur Rahman 15:08): a call the owner TALKED on (the phone's call log) is not a message — he already
+            # handled that person himself. It used to reach the sweep as "lost" and got an AI answer as a draft. Mark it, never answer.
+            msg.meta = {**(msg.meta or {}), "talked_call": True}
+            await db.commit()
+            return
         if is_own_number(contact):
             # #62 (owner 2026-12-22): the owner's own shop number — not a customer. It stays in the inbox (voice already
             # written out), but the assistant never answers it, proposes no task and raises no alert.
@@ -2203,7 +2209,7 @@ async def _telegram_card(db: AsyncSession, contact: WaContact, msg: WaMessage, t
         pass
 
 
-HANDLED = ("priority", "grouped", "swept", "paused", "own_number")  # "paused": kept while the phone channel was off (F-28)  # meta keys that mean "the flow already looked at this message"
+HANDLED = ("priority", "grouped", "swept", "paused", "own_number", "talked_call")  # "paused": kept while the phone channel was off (F-28)  # meta keys that mean "the flow already looked at this message"
 
 
 async def sweep_unprocessed(db: AsyncSession, now: datetime) -> int:
