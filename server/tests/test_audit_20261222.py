@@ -207,3 +207,25 @@ def test_family_missed_call_follows_the_whatsapp_chat_rule():
     cfg = {"owner_name": "সুমন ভাই", "call_tactical_reply": True}
     assert cc.tactful_call_reply(cfg, wife, ins, status={"key": "free"}) is None           # WhatsApp chat not on auto: as before
     assert cc.tactful_call_reply(cfg, wife, ins, status={"key": "free"}, family_auto=True)  # WhatsApp chat on auto: a reply
+
+
+def test_missed_call_reply_says_when_the_owner_is_free():
+    """Owner wish 2026-12-22: the missed-call reply says when he is free — only from the end time he set on his own status."""
+    from datetime import datetime, timedelta
+    from types import SimpleNamespace
+
+    from app.assistant import call_context as cc
+    from app.assistant import wa_brain as brain
+
+    friend = SimpleNamespace(is_family=False, mode="inherit", is_vip=False, category="personal", name="Abid", phone="sms:+8801700000000")
+    ins = cc.CallInsight(facts=["আগে কথা হয়েছে"])
+    cfg = {"owner_name": "সুমন ভাই", "call_tactical_reply": True}
+    at = datetime(2026, 12, 22, 15, 30, tzinfo=brain.DHAKA)
+    txt = cc.tactful_call_reply(cfg, friend, ins, status={"key": "meeting", "say": "মিটিংয়ে আছেন", "until": at.isoformat()})
+    assert "বিকাল ৩:৩০-এর পর ফ্রি হবেন" in txt
+    assert "ফ্রি হবেন" not in cc.tactful_call_reply(cfg, friend, ins, status={"key": "meeting", "say": "মিটিংয়ে আছেন"})
+    # current_status names the end only for the owner's own (manual) status
+    now = datetime(2026, 12, 22, 14, 0, tzinfo=brain.DHAKA)
+    st = brain.current_status({"status": {"key": "meeting", "until": (now + timedelta(hours=1)).isoformat()},
+                               "statuses": [{"key": "meeting", "label": "মিটিং", "say": "মিটিংয়ে"}]}, now)
+    assert st["until"] and brain.current_status({}, now)["until"] == ""

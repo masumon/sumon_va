@@ -295,7 +295,10 @@ def current_status(cfg: dict[str, Any], now: datetime | None = None) -> dict[str
             key, source = pres["key"], "presence"
     row = row or table.get(key) or {"key": key, "label": key, "say": ""}
     say = (st.get("custom") or "").strip() if source == "manual" and st.get("custom") else row.get("say", "")
-    return {"key": key, "label": row.get("label", key), "say": say, "say_en": row.get("say_en") or DEFAULT_SAY_EN.get(key, ""), "source": source}
+    # until: the end the owner gave his own status ("মিটিং, ৩:৩০ পর্যন্ত") — the only end time we really know
+    until_s = until.isoformat() if source == "manual" and key != "free" and until is not None and until > now else ""
+    return {"key": key, "label": row.get("label", key), "say": say, "say_en": row.get("say_en") or DEFAULT_SAY_EN.get(key, ""), "source": source,
+            "until": until_s}
 
 
 # Owner wish 2026-12-16 + 2026-12-18: natural human conversation + Sylheti + professional virtual assistant intro & 2-4 turn need discovery.

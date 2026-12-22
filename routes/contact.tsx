@@ -995,6 +995,8 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   const lastInSource = [...(detail.data?.messages ?? [])].reverse().find((m) => m.direction === 'in' && m.source)?.source;
   // Owner check 2026-12-17: "what the assistant understood" is shown only when it adds something — a summary that is just
   // the start of the last message again (no AI understanding yet) is hidden instead of repeating the message.
+  const openTasks = useMemo(() => (detail.data?.tasks ?? []).filter((t) => !t.is_done), [detail.data?.tasks]);
+  const chatNotes = detail.data?.notes ?? [];
   const understood = (() => {
     const t = (c?.need || c?.summary || '').trim();
     if (!t) return '';
@@ -1708,8 +1710,8 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
         );
       })() : null}
 
-      {/* সহকারী যা বুঝেছে — পুরো চ্যাট পড়ার আগেই, মানুষটি কী চায়। চাপলে তথ্য-পাতা। */}
-      {c && understood ? (
+      {/* সংক্ষেপে (owner 2026-12-22): মানুষটি কী চায় + তার বাকি কাজ + নোট — পুরো চ্যাট পড়ার আগেই। চাপলে সব খোলে। */}
+      {c && (understood || openTasks.length > 0 || chatNotes.length > 0) ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={bn ? `সহকারী যা বুঝেছে: ${understood}` : `Understood: ${understood}`}
@@ -1719,8 +1721,32 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
           <Section tone="emerald" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 10 }}>
             <AppIcon name="lightbulb-on-outline" size={20} color={k.accent} />
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text style={{ fontSize: 12, lineHeight: 17, fontFamily: fonts.bold, color: k.accent }}>{bn ? 'সহকারী যা বুঝেছে' : 'What the assistant understood'}</Text>
-              <Text numberOfLines={summaryOpen ? undefined : 2} style={{ fontSize: 14.5, lineHeight: 21, fontFamily: fonts.medium, color: k.pal.textPrimary }}>{localizeMediaText(understood, bn)}</Text>
+              <Text style={{ fontSize: 12, lineHeight: 17, fontFamily: fonts.bold, color: k.accent }}>{bn ? 'সংক্ষেপে' : 'In short'}</Text>
+              {understood ? (
+                <Text numberOfLines={summaryOpen ? undefined : 2} style={{ fontSize: 14.5, lineHeight: 21, fontFamily: fonts.medium, color: k.pal.textPrimary }}>{localizeMediaText(understood, bn)}</Text>
+              ) : null}
+              {!summaryOpen && (openTasks.length > 0 || chatNotes.length > 0) ? (
+                <Text style={{ fontSize: 12.5, lineHeight: 18, fontFamily: fonts.medium, color: k.pal.textMuted }}>
+                  {[openTasks.length > 0 ? (bn ? `বাকি কাজ ${num(openTasks.length, bn)}টি` : `${openTasks.length} open tasks`) : '',
+                    chatNotes.length > 0 ? (bn ? `নোট ${num(chatNotes.length, bn)}টি` : `${chatNotes.length} notes`) : ''].filter(Boolean).join(' · ')}
+                </Text>
+              ) : null}
+              {summaryOpen && openTasks.length > 0 ? (
+                <View style={{ marginTop: 4, gap: 2 }}>
+                  <Text style={{ fontSize: 12, lineHeight: 17, fontFamily: fonts.bold, color: k.pal.textMuted }}>{bn ? 'বাকি কাজ' : 'Open tasks'}</Text>
+                  {openTasks.slice(0, 5).map((t) => (
+                    <Text key={t.id} style={{ fontSize: 13.5, lineHeight: 19, fontFamily: fonts.medium, color: k.pal.textPrimary }}>• {t.title}</Text>
+                  ))}
+                </View>
+              ) : null}
+              {summaryOpen && chatNotes.length > 0 ? (
+                <View style={{ marginTop: 4, gap: 2 }}>
+                  <Text style={{ fontSize: 12, lineHeight: 17, fontFamily: fonts.bold, color: k.pal.textMuted }}>{bn ? 'নোট' : 'Notes'}</Text>
+                  {chatNotes.slice(0, 3).map((x) => (
+                    <Text key={x.id} style={{ fontSize: 13.5, lineHeight: 19, fontFamily: fonts.medium, color: k.pal.textPrimary }}>• {x.text}</Text>
+                  ))}
+                </View>
+              ) : null}
             </View>
             <AppIcon name={summaryOpen ? 'chevron-up' : 'chevron-down'} size={20} color={k.accent} />
           </Section>

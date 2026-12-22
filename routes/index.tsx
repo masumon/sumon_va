@@ -15,6 +15,7 @@ import { SvgCircleRing, SvgMultiDonut } from '../src/ui/nocturne/NocturneCharts'
 import { va, clearApiCache, type Contact, errTone } from '../src/va/api';
 import { activeRoleNames } from '../src/va/roles';
 import { useLoad } from '../src/va/hooks';
+import { num } from '../src/va/bd';
 import { useShell } from '../src/va/shell';
 import { snapshotAgeLabel, stalenessLevel } from '../src/va/staleness';
 import { Page, Status } from '../src/va/Page';
@@ -231,6 +232,9 @@ export default function HomeScreen() {
   // #54: the tasks the assistant proposed also wait for the owner's OK — counted here as on the follow-up page
   const followUp = useLoad(() => va.followUp(), 'follow-up', 60000);
   const proposedN = followUp.data?.proposed ?? 0;
+  // Owner wish 2026-12-22 ("আজকের কাজ"): today's and late tasks by name, on Home. Dhaka day by a fixed +6 h (no Intl time zones needed).
+  const dhakaDay = (ms: number) => new Date(ms + 6 * 3600e3).toISOString().slice(0, 10);
+  const todayTasks = (followUp.data?.next ?? []).filter((t) => t.late || (t.due_at && dhakaDay(Date.parse(t.due_at)) === dhakaDay(mountMs))).slice(0, 3);
   // Wave 2 (below-the-fold charts & summary): starts right after overview arrives so DB pool isn't saturated on cold open
   const wave2 = Boolean(overview.data);
   const business = useLoad(() => va.contacts('business'), 'contacts:business-home', 60000, { enabled: wave2 });
@@ -535,6 +539,26 @@ export default function HomeScreen() {
             </View>
             <Text style={[s.link, { color: ctx.ocean.hi }]}>→</Text>
           </View>
+        </GlassCard>
+      ) : null}
+
+      {/* আজকের কাজ — আজ যেগুলোর সময় বা দেরি হয়েছে; কিছু না থাকলে কার্ডই নেই */}
+      {todayTasks.length > 0 ? (
+        <GlassCard tone="ocean" style={{ gap: 8 }} onPress={() => go('/tasks')}>
+          <SectionTitle title={bn ? 'আজকের কাজ' : "Today's tasks"} right={<ContextBadge tone="gold" label={bn ? 'সব দেখুন ›' : 'See all ›'} />} />
+          {todayTasks.map((t) => {
+            const at = t.due_at ? new Date(Date.parse(t.due_at) + 6 * 3600e3) : null;
+            const hm = at && (at.getUTCHours() || at.getUTCMinutes()) ? `${at.getUTCHours() % 12 || 12}:${String(at.getUTCMinutes()).padStart(2, '0')}` : '';
+            return (
+              <View key={t.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <AppIcon name={t.late ? 'alert-circle-outline' : 'clock-outline'} size={17} color={t.late ? ctx.danger.hi : ctx.ocean.hi} />
+                <Text numberOfLines={2} style={[s.body, { color: pal.textPrimary, flex: 1 }]}>{t.title}</Text>
+                <Text style={[s.miniSub, { color: t.late ? ctx.danger.hi : pal.textMuted }]}>
+                  {t.late ? (bn ? 'দেরি' : 'late') : hm ? (bn ? num(hm, bn) : hm) : ''}
+                </Text>
+              </View>
+            );
+          })}
         </GlassCard>
       ) : null}
 

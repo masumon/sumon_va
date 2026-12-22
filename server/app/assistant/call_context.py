@@ -244,8 +244,16 @@ def tactful_call_reply(
         ctx_part = " আপনার আগের কাজের বিষয়টি আমাদের নোটে আছে।"
     elif not stranger and ("বার্তার উত্তর যায়নি" in facts_joined or "বার্তা পাঠিয়েছেন" in facts_joined):
         ctx_part = " আপনার আগের বার্তাটিও নজরে আছে।"
+    free_at = ""
+    _until = brain._parse_dt((st or {}).get("until")) if not stranger and st_key != "free" else None
+    if _until is not None:
+        # Owner wish 2026-12-22: say when he will be free — only the end time he set himself, never a guess
+        loc = _until.astimezone(brain.DHAKA)
+        h = loc.hour
+        part = "রাত" if h < 4 or h >= 20 else "ভোর" if h < 6 else "সকাল" if h < 12 else "দুপুর" if h < 15 else "বিকাল" if h < 18 else "সন্ধ্যা"
+        free_at = f" উনি আনুমানিক {part} {brain.bn_digits(f'{h % 12 or 12}:{loc.minute:02d}')}-এর পর ফ্রি হবেন।"
     return (
-        f"আসসালামু আলাইকুম। {status_part}ব্যস্ততার কারণে আপনার কলটি রিসিভ করা সম্ভব হয়নি, দুঃখিত।{ctx_part}"
+        f"আসসালামু আলাইকুম। {status_part}ব্যস্ততার কারণে আপনার কলটি রিসিভ করা সম্ভব হয়নি, দুঃখিত।{free_at}{ctx_part}"
         " দয়া করে কী প্রয়োজন একটু লিখে বা ভয়েস দিয়ে জানাবেন — সুযোগ পেলেই দেখে নেওয়া হবে।"
     )
 
