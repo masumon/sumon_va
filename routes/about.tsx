@@ -43,14 +43,14 @@ export default function AboutScreen() {
         </Text>
         <Text style={{ fontSize: 14, lineHeight: 22, fontFamily: fonts.medium, color: pal.textSecondary, textAlign: 'center', maxWidth: 420 }}>
           {bn
-            ? 'সিলেটি-প্রধান ব্যক্তিগত ও ব্যবসায়িক AI সহকারী — WhatsApp Business Coexistence, ABO ENTERPRISE ও দৈনন্দিন কাজ সামলায়।'
+            ? 'সিলেটি-প্রধান ব্যক্তিগত ও ব্যবসায়িক AI সহকারী — WhatsApp Business, ABO ENTERPRISE ও দৈনন্দিন কাজ সামলায়।'
             : 'Sylheti-first personal & business AI assistant — handles WhatsApp Business Coexistence, ABO ENTERPRISE, and daily tasks.'}
         </Text>
       </View>
       <Card icon="information-outline" title={bn ? 'এই অ্যাপ' : 'This app'}>
         <Text style={{ lineHeight: 22, fontSize: 13.5, fontFamily: fonts.regular, color: pal.textPrimary }}>
           {bn
-            ? 'WhatsApp Business Coexistence, ব্যক্তিগত বার্তা ও মিসড কলের সব খবর এক জায়গায়। সহকারী যাচাইকৃত ব্যবসায়িক তথ্য দিয়ে গ্রাহকের প্রশ্নের উত্তর দেয়, অর্ডার ও সাপোর্ট সাজায়, আর পরিবার ও জরুরি খবর আপনাকে সঙ্গে সঙ্গে জানায়। আপনার ব্যক্তিগত তথ্য সুরক্ষিতভাবে শুধু আপনার নিয়ন্ত্রণেই থাকে।'
+            ? 'WhatsApp Business, ব্যক্তিগত বার্তা ও মিসড কলের সব খবর এক জায়গায়। সহকারী যাচাইকৃত ব্যবসায়িক তথ্য দিয়ে গ্রাহকের প্রশ্নের উত্তর দেয়, অর্ডার ও সাপোর্ট সাজায়, আর পরিবার ও জরুরি খবর আপনাকে সঙ্গে সঙ্গে জানায়। আপনার ব্যক্তিগত তথ্য সুরক্ষিতভাবে শুধু আপনার নিয়ন্ত্রণেই থাকে।'
             : 'WhatsApp Business Coexistence, personal messages, and missed calls in one place. Answers customer inquiries from verified business data, manages order drafts and support, and alerts you immediately for family and urgent matters.'}
         </Text>
         <View style={{ marginTop: 8 }}>

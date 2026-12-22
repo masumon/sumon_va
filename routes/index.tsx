@@ -528,7 +528,7 @@ export default function HomeScreen() {
                 </Text>
                 <Text numberOfLines={1} style={[s.meta, { color: pal.textSecondary }]}>
                   {bn
-                    ? `আজ ${n(o.sent_today ?? 0)}টি উত্তর · ${n(o.drafts)}টি খসড়া · কোন মডেল কী করেছে দেখুন`
+                    ? `আজ ${n(o.sent_today ?? 0)}টি উত্তর · ${n(o.drafts)}টি খসড়া · বিস্তারিত দেখুন`
                     : `${o.sent_today ?? 0} replies today · ${o.drafts} drafts · tap for model details`}
                 </Text>
               </View>
