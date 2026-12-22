@@ -275,7 +275,73 @@ export function RoundIcon({
   );
 }
 
+/**
+ * One setting of a person (owner 2026-12-22: "৩ ডটের এগুলো প্রফেশনালভাবে সাজান — পুরোনো UI বাদ"):
+ * a single tidy row — icon · name · what is chosen now · arrow. Tapping opens the choices right under it;
+ * the sheet keeps only one row open at a time, so it never turns into a long wall of cards and buttons.
+ */
+export function SheetRow({
+  icon, title, value, open, onToggle, tone = 'emerald', children,
+}: {
+  icon: IconName;
+  title: string;
+  /** what is set now, shown under the title (wraps, never cut) */
+  value?: string;
+  open: boolean;
+  onToggle: () => void;
+  tone?: 'emerald' | 'gold' | 'danger' | 'ocean';
+  children?: ReactNode;
+}) {
+  const k = useChatColors();
+  const t = k.ctx[tone];
+  return (
+    <View style={[s.row, { borderColor: open ? t.border : k.pal.glassBorder, backgroundColor: open ? (k.dark ? 'rgba(255,255,255,0.045)' : '#FFFFFF') : k.soft }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        accessibilityLabel={value ? `${title}: ${value}` : title}
+        onPress={() => { tapLight(); onToggle(); }}
+        style={({ pressed }) => [s.rowHead, pressed && { opacity: 0.75 }]}
+      >
+        <View style={[s.rowIcon, { backgroundColor: t.soft, borderColor: t.border }]}>
+          <AppIcon name={icon} size={17} color={k.dark ? t.hi : t.base} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[s.rowTitle, { color: k.pal.textPrimary }]}>{title}</Text>
+          {value ? <Text style={[s.rowValue, { color: k.pal.textSecondary }]}>{value}</Text> : null}
+        </View>
+        <AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={20} color={k.pal.textMuted} />
+      </Pressable>
+      {open && children ? <View style={s.rowBody}>{children}</View> : null}
+    </View>
+  );
+}
+
+/** A titled group inside an open SheetRow — a heading and its content, without a second card frame. */
+export function SubBlock({ title, children }: { title: string; children?: ReactNode }) {
+  const k = useChatColors();
+  return (
+    <View style={{ gap: 8 }}>
+      <Text style={{ fontSize: 13.5, lineHeight: 19, fontFamily: fonts.bold, color: k.pal.textPrimary }}>{title}</Text>
+      {children}
+    </View>
+  );
+}
+
+/** A small grey heading over a group of rows ("এই মানুষ", "উত্তর", "আরও"). */
+export function SheetLabel({ children }: { children: string }) {
+  const k = useChatColors();
+  return <Text style={[s.sheetLabel, { color: k.pal.textMuted }]}>{children}</Text>;
+}
+
 const s = StyleSheet.create({
+  row: { borderRadius: 16, borderWidth: 1, overflow: 'hidden' },
+  rowHead: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 58, paddingHorizontal: 12, paddingVertical: 9 },
+  rowIcon: { width: 34, height: 34, borderRadius: 11, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  rowTitle: { fontSize: 14.5, lineHeight: 20, fontFamily: fonts.bold },
+  rowValue: { fontSize: 12.5, lineHeight: 18, fontFamily: fonts.medium, marginTop: 1 },
+  rowBody: { gap: 10, paddingHorizontal: 12, paddingBottom: 12, paddingTop: 2 },
+  sheetLabel: { fontSize: 12, lineHeight: 16, fontFamily: fonts.bold, letterSpacing: 0.3, marginTop: 6, marginLeft: 4 },
   pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, paddingHorizontal: 14, borderRadius: 14, borderWidth: 1 },
   pillText: { fontSize: 13, lineHeight: 18, fontFamily: fonts.bold, flexShrink: 1 },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },

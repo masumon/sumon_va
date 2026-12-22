@@ -3,9 +3,9 @@ import { View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { AppText as Text } from '../ui/AppText';
-import { AppButton } from '../ui/AppSurface';
+import { Pill, SubBlock } from './chat/ChatKit';
 import { AppConfirmDialog, useAppFeedback } from '../ui/AppFeedback';
-import { Card, ChipGroup, useKit } from '../ui/AppKit';
+import { ChipGroup, useKit } from '../ui/AppKit';
 import { errTone, va, type HistoryReport } from './api';
 import { readChatFile } from '../../modules/va-bridge';
 import { num } from './bd';
@@ -71,7 +71,7 @@ export function HistoryImport({ contactId, isPrivate }: { contactId: string; isP
   };
 
   return (
-    <Card icon="history" title={bn ? 'পুরোনো চ্যাট এখানে রাখুন' : 'Keep an earlier chat here'}>
+    <SubBlock title={bn ? 'পুরোনো চ্যাট এখানে রাখুন' : 'Keep an earlier chat here'}>
       <Text style={{ fontSize: 14, lineHeight: 21, color: colors.textSecondary, marginBottom: 8 }}>{bn ? 'কী করবেন: নিজের সংরক্ষণ করা চ্যাটের ফাইলটি দিন। সহকারী এটি শুধু আগের কথা হিসেবে মনে রাখবে। পুরোনো বার্তার কোনো উত্তর যাবে না, সতর্কবার্তাও আসবে না।' : 'Bring in your saved chat file. It is kept only as earlier context: no replies and no alerts from old messages.'}</Text>
       <ChipGroup<Days> label={bn ? 'কত দিনের বার্তা' : 'How many days'} options={DAYS} value={days} labelOf={(d) => (d === '0' ? (bn ? 'সব' : 'All') : num(d, bn))} onChange={(d) => { if (d) setDays(d); }} />
       {speakers.length > 0 && text ? (
@@ -80,7 +80,7 @@ export function HistoryImport({ contactId, isPrivate }: { contactId: string; isP
           <ChipGroup<string> options={speakers} value={null} labelOf={(s) => s} onChange={(s) => { if (s) void run(text, s); }} />
         </View>
       ) : null}
-      <AppButton icon="history" label={bn ? 'ফাইল বেছে পুরোনো চ্যাট রাখুন' : 'Pick a file and keep the old chat'} loading={busy} disabled={busy} onPress={() => void pick()} />
+      <Pill tone="primary" icon="history" label={bn ? 'ফাইল বেছে পুরোনো চ্যাট রাখুন' : 'Pick a file and keep the old chat'} loading={busy} disabled={busy} onPress={() => void pick()} />
       {report ? (
         <View style={{ marginTop: 10, gap: 2 }}>
           <Text style={{ fontSize: 15, fontWeight: '700', color: colors.textPrimary }}>{bn ? 'ফলাফল' : 'Result'}</Text>
@@ -94,6 +94,6 @@ export function HistoryImport({ contactId, isPrivate }: { contactId: string; isP
         description={isPrivate ? (bn ? 'এটি ব্যক্তিগত বা পরিবারের চ্যাট। বার্তাগুলো সুরক্ষিতভাবে রাখা হবে। আপনি কি রাজি?' : 'This is a private or family chat. The messages are stored safely. Do you agree?') : ''}
         cancelLabel={bn ? 'না, থাক' : 'No'} confirmLabel={bn ? 'হ্যাঁ, রাখুন' : 'Yes, keep it'}
         onCancel={() => { setAsk(false); setText(null); }} onConfirm={() => { setAsk(false); if (text) void run(text, undefined, true); }} />
-    </Card>
+    </SubBlock>
   );
 }

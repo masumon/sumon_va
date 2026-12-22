@@ -4,9 +4,9 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { AppText as Text } from '../ui/AppText';
-import { AppButton } from '../ui/AppSurface';
+import { Pill, SubBlock } from './chat/ChatKit';
 import { AppConfirmDialog, useAppFeedback } from '../ui/AppFeedback';
-import { Card, ChipGroup, useKit } from '../ui/AppKit';
+import { ChipGroup, useKit } from '../ui/AppKit';
 import { errTone, va } from './api';
 import { readChatFile } from '../../modules/va-bridge';
 import { num } from './bd';
@@ -119,7 +119,7 @@ export function ChatTransfer({ contactId, isPrivate, onLearned }: { contactId: s
   };
 
   return (
-    <Card icon="file-swap-outline" title={bn ? 'পুরোনো চ্যাট আনা ও পাঠানো' : 'Bring in or send out old chats'}>
+    <SubBlock title={bn ? 'পুরোনো চ্যাট আনা ও পাঠানো' : 'Bring in or send out old chats'}>
       <Text style={{ fontSize: 14, lineHeight: 21, color: colors.textSecondary, marginBottom: 8 }}>{bn ? 'কী করবেন: হোয়াটসঅ্যাপ থেকে আগের চ্যাটের ফাইলটি এনে দিন। সহকারী পড়ে বুঝবে এই ব্যক্তি কে এবং কীভাবে কথা বলতে হবে। শুধু ছোট একটি পরিচিতি রাখা হয়, চ্যাটের লেখা রাখা হয় না।' : 'Bring in an earlier chat file from WhatsApp. The assistant learns who this person is and how to talk to them. Only short details are kept, never the chat text.'}</Text>
       {speakers.length > 0 && text ? (
         <View style={{ marginBottom: 8 }}>
@@ -128,8 +128,8 @@ export function ChatTransfer({ contactId, isPrivate, onLearned }: { contactId: s
         </View>
       ) : null}
       <View style={{ gap: 8 }}>
-        <AppButton icon="file-import-outline" label={bn ? 'পুরোনো চ্যাটের ফাইল বাছুন' : 'Pick an old chat file'} loading={busy === 'import'} disabled={busy !== null} onPress={() => void pick()} />
-        <AppButton variant="secondary" icon="file-export-outline" label={bn ? 'এই ব্যক্তির চ্যাট পাঠান' : 'Send out this chat'} loading={busy === 'export'} disabled={busy !== null} onPress={() => void exportIt()} />
+        <Pill tone="primary" icon="file-import-outline" label={bn ? 'পুরোনো চ্যাটের ফাইল বাছুন' : 'Pick an old chat file'} loading={busy === 'import'} disabled={busy !== null} onPress={() => void pick()} />
+        <Pill tone="soft" icon="file-export-outline" label={bn ? 'এই ব্যক্তির চ্যাট পাঠান' : 'Send out this chat'} loading={busy === 'export'} disabled={busy !== null} onPress={() => void exportIt()} />
       </View>
       {slow ? <Text style={{ fontSize: 13.5, lineHeight: 20, color: colors.textSecondary, marginTop: 8 }}>{bn ? 'সহকারী পড়ছে। এক মিনিট পর্যন্ত লাগতে পারে, অ্যাপটি বন্ধ করবেন না।' : 'The assistant is reading. This can take up to a minute; please do not close the app.'}</Text> : null}
       {isPrivate ? <Text style={{ fontSize: 13, lineHeight: 19, color: colors.textMuted, marginTop: 8 }}>{bn ? 'এটি ব্যক্তিগত বা পরিবারের চ্যাট। পড়তে দেওয়ার আগে প্রতিবার আপনার অনুমতি চাওয়া হবে।' : 'This is a private or family chat. You will be asked each time before it is read.'}</Text> : null}
@@ -141,6 +141,6 @@ export function ChatTransfer({ contactId, isPrivate, onLearned }: { contactId: s
         description={bn ? 'একবারে এত লম্বা চ্যাট পড়ানো যায় না (সর্বোচ্চ ৪ লক্ষ অক্ষর)। শেষের দিকের ৪ লক্ষ অক্ষর (সবচেয়ে নতুন কথা) পড়াবেন?' : 'A chat this long cannot be read in one go (max 400,000 characters). Use the last 400,000 characters (the newest messages)?'}
         cancelLabel={bn ? 'না, থাক' : 'No'} confirmLabel={bn ? 'হ্যাঁ, শেষের অংশ নিন' : 'Yes, use the last part'}
         onCancel={() => setTooLong(null)} onConfirm={useLast} />
-    </Card>
+    </SubBlock>
   );
 }

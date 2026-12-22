@@ -26,7 +26,7 @@ import { ContactMemory, SamePersonBanner } from '../src/va/ContactMemory';
 import { ChatMenuButton } from '../src/va/ChatMenu';
 import { AppIcon } from '../src/ui/AppIcon';
 import { NocturneAvatar } from '../src/ui/nocturne/NocturnePrimitives';
-import { Choices, GlassInput, Pill, RoundIcon, Section, ToolTile, useChatColors } from '../src/va/chat/ChatKit';
+import { Choices, GlassInput, Pill, RoundIcon, Section, SheetLabel, SheetRow, ToolTile, useChatColors } from '../src/va/chat/ChatKit';
 import { fonts } from '../src/theme';
 import { categoryMeta, CHANNEL, MESSAGE_STATUS, PRIORITY, displayName, identLine, initialOf, type PriorityMeta } from '../src/va/labels';
 import {
@@ -798,14 +798,13 @@ const MODE_STRIP: { key: ModeKey; bn: string; en: string; hintBn: string; hintEn
   { key: 'notify', bn: 'শুধু জানাবে', en: 'Only tell me', hintBn: 'উত্তর দেবে না, শুধু আপনাকে খবর দেবে।', hintEn: 'Does not reply; only tells you.' },
   { key: 'owner', bn: 'আমি নিজে সামলাব', en: 'I handle it', hintBn: 'সহকারী চুপ থাকবে, আপনি নিজে উত্তর দেবেন। কিছু সময় পরে নিজে থেকে আবার সহকারীর হাতে যাবে।', hintEn: 'The assistant stays quiet; it takes over again by itself later.' },
 ];
+// The relations, grouped so the owner finds one at a glance instead of 39 buttons in one heap.
+const REL_GROUPS: { bn: string; en: string; items: string[] }[] = [
+  { bn: 'নিজের পরিবার', en: 'Own family', items: ['স্ত্রী', 'আম্মা', 'আব্বা', 'ছোট ভাই', 'ছোট বোন', 'বড় ভাই', 'বড় বোন'] },
+  { bn: 'আত্মীয়', en: 'Relatives', items: ['চাচা', 'চাচি', 'ফুফু', 'মামা', 'মামি', 'খালা', 'খালু', 'নানা', 'নানি', 'দাদা', 'দাদি', 'শ্বশুর', 'শাশুড়ি', 'শালা', 'দুলাভাই', 'চাচাতো ভাই', 'মামাতো ভাই', 'খালাতো ভাই', 'ভাতিজা', 'ভাগ্নে', 'পরিবার', 'গুরুজন'] },
+  { bn: 'কাজ ও পরিচিত', en: 'Work & others', items: ['অংশীদার', 'কর্মচারী', 'ক্লায়েন্ট', 'অফিস', 'ড্রাইভার', 'ভাড়াটিয়া', 'বন্ধু', 'প্রতিবেশী', 'হুজুর', 'অচেনা'] },
+];
 // The assistant addresses each person by this relation ("ভাবি", "আম্মা", "চাচা", "তুমি" to a younger brother).
-const RELATIONS = [
-  'স্ত্রী', 'আম্মা', 'আব্বা', 'ছোট ভাই', 'ছোট বোন', 'বড় ভাই', 'বড় বোন',
-  'চাচা', 'চাচি', 'ফুফু', 'মামা', 'মামি', 'খালা', 'খালু', 'নানা', 'নানি', 'দাদা', 'দাদি',
-  'শ্বশুর', 'শাশুড়ি', 'শালা', 'দুলাভাই', 'চাচাতো ভাই', 'মামাতো ভাই', 'খালাতো ভাই', 'ভাতিজা', 'ভাগ্নে',
-  'বন্ধু', 'প্রতিবেশী', 'হুজুর', 'অংশীদার', 'কর্মচারী', 'ড্রাইভার', 'ভাড়াটিয়া',
-  'পরিবার', 'গুরুজন', 'ক্লায়েন্ট', 'অফিস', 'অচেনা',
-] as const;
 
 const W5_ROWS: [string, string, string][] = [
   ['who', '👤 কে', 'Who'], ['what', '🎯 কী চায়', 'Wants'], ['why', '❓ কেন', 'Why'], ['for_whom', '🤝 কার জন্য', 'For whom'],
@@ -911,7 +910,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   const lastCountRef = useRef(0);
   // তথ্য-ড্রপডাউন (আগের বড় কার্ডের জায়গায়) + শেখাও ফর্ম।
   const [infoOpen, setInfoOpen] = useState(initialInfo);
-  const [otherOpen, setOtherOpen] = useState(false);
+  const [openRow, setOpenRow] = useState<string | null>(null);  // the one open row of the person sheet
   const [teachFormOpen, setTeachFormOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -1266,32 +1265,54 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   const modeNow: ModeKey | undefined = c ? (c.state === 'owner' ? 'owner' : c.mode) : undefined;
   const modeMeta = MODE_STRIP.find((x) => x.key === modeNow);
   // #81: the per-person rules, in the owner's order — who is this · who answers · how to talk · the rest (folded)
+  // Owner 2026-12-22: "৩ ডটের এগুলো সুন্দর করে প্রফেশনালভাবে সাজান — পুরোনো UI বাদ". Every per-person setting is now
+  // one tidy row (icon · name · what is chosen now); tapping opens its choices under it and only one row is open
+  // at a time. Nothing was removed — the 39 relations are grouped, the rarely used ones sit under "আরও".
+  const row = (id: string) => ({ open: openRow === id, onToggle: () => setOpenRow(openRow === id ? null : id) });
+  const aliasNow = (aliases.data?.aliases ?? []).join(', ');
+  const fallbackNow = FALLBACK_OPTIONS.filter((o) => fallbacks.includes(o.key)).map((o) => (bn ? o.bn : o.en)).join(', ');
   const infoBody = c ? (
     <>
-      <Section
+      <Pill
+        tone="soft"
         icon="check-circle-outline"
-        title={bn ? 'অন্য অ্যাপে নিজে উত্তর দিয়েছেন?' : 'Answered in the other app?'}
-        hint={bn ? 'এখানে চাপলে সহকারী এই মানুষকে কিছুক্ষণ আর উত্তর দেবে না।' : 'Tap and the assistant stays quiet with this person for a while.'}
-      >
+        label={bn ? 'অন্য অ্যাপে আমি নিজে উত্তর দিয়েছি' : 'I answered in the other app'}
+        loading={busy}
+        onPress={() => void act(() => va.sentByHand(c.id, text.trim() || (bn ? '(নিজে উত্তর দিয়েছি)' : '(I answered myself)')), bn ? 'লিখে রাখা হয়েছে। সহকারী কিছুক্ষণ চুপ থাকবে।' : 'Noted. The assistant will stay quiet for a while.')}
+      />
+
+      <SheetLabel>{bn ? 'এই মানুষ' : 'This person'}</SheetLabel>
+      <SheetRow icon="account-heart-outline" title={bn ? 'ইনি আপনার কে' : 'Relationship'}
+        value={c.relation ? (bn ? `${c.relation} — সহকারী এই নামেই ডাকবে` : c.relation) : (bn ? 'এখনো বাছা হয়নি' : 'Not chosen yet')} {...row('rel')}>
+        {REL_GROUPS.map((g) => (
+          <View key={g.bn} style={{ gap: 6 }}>
+            <Text style={{ fontSize: 12, lineHeight: 16, fontFamily: fonts.bold, color: k.pal.textMuted }}>{bn ? g.bn : g.en}</Text>
+            <Choices<string>
+              options={g.items}
+              value={c.relation ?? ''}
+              labelOf={(r) => r}
+              onChange={(r) => { if (r && r !== c.relation) void act(() => va.patchContact(c.id, { relation: r }), bn ? `সম্পর্ক রাখা হয়েছে: ${r}` : 'Relationship saved'); }}
+            />
+          </View>
+        ))}
+      </SheetRow>
+      <SheetRow icon="card-account-details-outline" title={bn ? 'অন্য নাম বা ডাকনাম' : 'Other names'}
+        value={aliasNow || (bn ? 'নেই — যোগ করতে চাপুন' : 'None — tap to add')} {...row('alias')}>
+        <Text style={{ fontSize: 12.5, lineHeight: 18, color: k.pal.textSecondary }}>{bn ? 'এই মানুষকে আর যে নামে চেনেন, কমা দিয়ে লিখুন।' : 'Other names, separated by commas.'}</Text>
+        <GlassInput value={aliasText ?? aliasNow} onChangeText={setAliasText} placeholder={bn ? 'যেমন: রহিম, বড় ভাই' : 'e.g. Rahim'} />
         <Pill
-          tone="soft"
-          icon="check"
-          label={bn ? 'হ্যাঁ, আমি নিজে উত্তর দিয়েছি' : 'Yes, I answered myself'}
-          loading={busy}
-          onPress={() => void act(() => va.sentByHand(c.id, text.trim() || (bn ? '(নিজে উত্তর দিয়েছি)' : '(I answered myself)')), bn ? 'লিখে রাখা হয়েছে। সহকারী কিছুক্ষণ চুপ থাকবে।' : 'Noted. The assistant will stay quiet for a while.')}
+          tone="primary"
+          icon="content-save-outline"
+          label={bn ? 'রাখুন' : 'Save'}
+          disabled={aliasText === null}
+          onPress={() => void act(async () => { await va.setAliases(c.id, (aliasText ?? '').split(',').map((x) => x.trim()).filter(Boolean)); setAliasText(null); await aliases.reload(); }, bn ? 'রাখা হয়েছে' : 'Saved')}
         />
-      </Section>
+      </SheetRow>
+      <ContactMemory contactId={c.id} open={openRow} onOpen={setOpenRow} />
 
-      <Section icon="account-group-outline" title={bn ? 'ইনি আপনার কে?' : 'Relationship'} hint={bn ? 'সহকারী এই নামেই ডাকবে ও চিনবে।' : 'The assistant addresses and knows them by this.'}>
-        <Choices<string>
-          options={RELATIONS}
-          value={c.relation ?? ''}
-          labelOf={(r) => r}
-          onChange={(r) => { if (r && r !== c.relation) void act(() => va.patchContact(c.id, { relation: r }), bn ? `সম্পর্ক রাখা হয়েছে: ${r}` : 'Relationship saved'); }}
-        />
-      </Section>
-
-      <Section icon="robot-outline" title={bn ? 'উত্তর কে দেবে' : 'Who answers'} hint={modeMeta ? (bn ? modeMeta.hintBn : modeMeta.hintEn) : undefined}>
+      <SheetLabel>{bn ? 'উত্তর' : 'Replies'}</SheetLabel>
+      <SheetRow icon="robot-outline" title={bn ? 'উত্তর কে দেবে' : 'Who answers'}
+        value={modeMeta ? (bn ? `${modeMeta.bn} — ${modeMeta.hintBn}` : `${modeMeta.en} — ${modeMeta.hintEn}`) : (bn ? 'সবার নিয়মে' : 'General rule')} {...row('mode')}>
         <Choices<ModeKey>
           options={/* #68: owner uses only WhatsApp — Telegram hidden unless already chosen */ MODE_STRIP.filter((x) => x.key !== 'telegram' || modeNow === 'telegram').map((x) => x.key)}
           value={modeNow}
@@ -1304,69 +1325,49 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
             else void act(() => va.patchContact(c.id, { mode: key, state: 'assistant' }), ok);
           }}
         />
-      </Section>
-
-      <Section icon="card-account-details-outline" title={bn ? 'অন্য নাম বা ডাকনাম' : 'Other names'} hint={bn ? 'এই মানুষকে আর যে নামে চেনেন, কমা দিয়ে লিখুন।' : 'Other names you know this person by, separated by commas.'}>
-        <GlassInput value={aliasText ?? (aliases.data?.aliases ?? []).join(', ')} onChangeText={setAliasText} placeholder={bn ? 'যেমন: রহিম, বড় ভাই' : 'e.g. Rahim'} />
-        <Pill
-          tone="soft"
-          icon="content-save-outline"
-          label={bn ? 'রাখুন' : 'Save'}
-          disabled={aliasText === null}
-          onPress={() => void act(async () => { await va.setAliases(c.id, (aliasText ?? '').split(',').map((x) => x.trim()).filter(Boolean)); setAliasText(null); await aliases.reload(); }, bn ? 'রাখা হয়েছে' : 'Saved')}
+      </SheetRow>
+      <SheetRow icon="account-edit-outline" title={bn ? 'উত্তর লিখবে কে' : 'Who writes the reply'}
+        value={bn ? `${ENGINE_LABEL[c.engine ?? 'combined'].bn} — ${ENGINE_HINT[(c.engine ?? 'combined')].bn}` : ENGINE_LABEL[c.engine ?? 'combined'].en} {...row('engine')}>
+        <Choices<Engine>
+          options={engineOptions}
+          value={c.engine ?? 'combined'}
+          labelOf={(e) => (bn ? ENGINE_LABEL[e].bn : ENGINE_LABEL[e].en)}
+          onChange={(e) => {
+            if (busy || e === (c.engine ?? 'combined')) return;
+            void act(() => va.patchContact(c.id, { engine: e }), bn ? `উত্তর লিখবে: ${ENGINE_LABEL[e].bn}` : `Answers: ${ENGINE_LABEL[e].en}`);
+          }}
         />
-      </Section>
-      <ContactMemory contactId={c.id} />
+      </SheetRow>
+      <SheetRow icon="swap-horizontal" title={bn ? 'বার্তা না গেলে অন্য উপায়' : 'If a message cannot go'}
+        value={fallbackNow || (bn ? 'কোনোটা চালু নেই' : 'None on')} {...row('fallback')}>
+        <Text style={{ fontSize: 12.5, lineHeight: 18, color: k.pal.textSecondary }}>{bn ? 'যেগুলো চালু রাখবেন, লেখার ঘরের নিচে সেগুলোর বোতাম আসবে।' : 'Buttons for the ones you keep on appear under the writing box.'}</Text>
+        <Choices<FallbackMethod>
+          multi
+          options={FALLBACK_OPTIONS.map((o) => o.key)}
+          value={fallbacks}
+          labelOf={(key) => { const o = FALLBACK_OPTIONS.find((x) => x.key === key)!; return bn ? o.bn : o.en; }}
+          onChange={toggleFallback}
+        />
+        {fallbacks.includes('auto') && !a11yOn ? (
+          <Pill
+            tone="gold"
+            icon="cog-outline"
+            label={bn ? 'ফোন নিজে পাঠানোর অনুমতি দিন' : 'Allow the phone to send by itself'}
+            onPress={() => { if (!openAccessibilitySettings()) showSnackbar(bn ? 'পাতাটি খোলা যায়নি — ফোনের সেটিংস → “Accessibility” → “SUMONIX AI” চালু করুন' : 'Could not open it — go to Settings → Accessibility and turn on SUMONIX AI', 'danger'); }}
+          />
+        ) : null}
+      </SheetRow>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: otherOpen }}
-        onPress={() => setOtherOpen((v) => !v)}
-        style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 4 }, pressed && { opacity: 0.7 }]}
-      >
-        <AppIcon name="dots-horizontal-circle-outline" size={19} color={k.pal.textSecondary} />
-        <Text style={{ flex: 1, fontSize: 14, lineHeight: 20, fontFamily: fonts.semibold, color: k.pal.textSecondary }}>
-          {bn ? 'অন্যান্য (উত্তর লেখার ধরন, পাঠানোর অন্য উপায়, ট্যাগ, পুরোনো চ্যাট)' : 'More (writing, other ways to send, tags, old chats)'}
-        </Text>
-        <AppIcon name={otherOpen ? 'chevron-up' : 'chevron-down'} size={19} color={k.pal.textSecondary} />
-      </Pressable>
-      {otherOpen ? (
-        <>
-          <Section icon="account-edit-outline" title={bn ? 'উত্তর লিখবে কে' : 'Who writes the reply'} hint={bn ? ENGINE_HINT[(c.engine ?? 'combined')].bn : ENGINE_HINT[(c.engine ?? 'combined')].en}>
-            <Choices<Engine>
-              options={engineOptions}
-              value={c.engine ?? 'combined'}
-              labelOf={(e) => (bn ? ENGINE_LABEL[e].bn : ENGINE_LABEL[e].en)}
-              onChange={(e) => {
-                if (busy || e === (c.engine ?? 'combined')) return;
-                void act(() => va.patchContact(c.id, { engine: e }), bn ? `উত্তর লিখবে: ${ENGINE_LABEL[e].bn}` : `Answers: ${ENGINE_LABEL[e].en}`);
-              }}
-            />
-          </Section>
-
-          <Section icon="swap-horizontal" title={bn ? 'বার্তা না গেলে অন্য উপায়' : 'If a message cannot go'} hint={bn ? 'যেগুলো চালু রাখবেন, লেখার ঘরের নিচে সেগুলোর বোতাম আসবে।' : 'Buttons for the ones you keep on appear under the writing box.'}>
-            <Choices<FallbackMethod>
-              multi
-              options={FALLBACK_OPTIONS.map((o) => o.key)}
-              value={fallbacks}
-              labelOf={(key) => { const o = FALLBACK_OPTIONS.find((x) => x.key === key)!; return bn ? o.bn : o.en; }}
-              onChange={toggleFallback}
-            />
-            {fallbacks.includes('auto') && !a11yOn ? (
-              <Pill
-                tone="gold"
-                icon="cog-outline"
-                label={bn ? 'ফোন নিজে পাঠানোর অনুমতি দিন' : 'Allow the phone to send by itself'}
-                onPress={() => { if (!openAccessibilitySettings()) showSnackbar(bn ? 'পাতাটি খোলা যায়নি — ফোনের সেটিংস → “Accessibility” → “SUMONIX AI” চালু করুন' : 'Could not open it — go to Settings → Accessibility and turn on SUMONIX AI', 'danger'); }}
-              />
-            ) : null}
-          </Section>
-
-          <TagEditor tags={c.tags ?? []} onSave={(tags) => act(() => va.patchContact(c.id, { tags }))} />
-          <ChatTransfer contactId={c.id} isPrivate={isPrivateChat} onLearned={() => void detail.reload()} />
-          <HistoryImport contactId={c.id} isPrivate={isPrivateChat} />
-        </>
-      ) : null}
+      <SheetLabel>{bn ? 'আরও' : 'More'}</SheetLabel>
+      <SheetRow icon="tag-outline" title={bn ? 'ট্যাগ' : 'Tags'}
+        value={(c.tags ?? []).length ? (c.tags ?? []).map((t) => String(t)).join(', ') : (bn ? 'নেই' : 'None')} {...row('tags')}>
+        <TagEditor tags={c.tags ?? []} onSave={(tags) => act(() => va.patchContact(c.id, { tags }))} />
+      </SheetRow>
+      <SheetRow icon="history" title={bn ? 'পুরোনো চ্যাট আনা ও শেখানো' : 'Old chats'}
+        value={bn ? 'আগের চ্যাট আনুন, সহকারী তা থেকে শিখবে' : 'Bring in old chats to learn from'} {...row('history')}>
+        <ChatTransfer contactId={c.id} isPrivate={isPrivateChat} onLearned={() => void detail.reload()} />
+        <HistoryImport contactId={c.id} isPrivate={isPrivateChat} />
+      </SheetRow>
     </>
   ) : null;
 
@@ -1954,7 +1955,7 @@ function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children 
             <RoundIcon icon="close" tone="soft" size={42} accessibilityLabel={bn ? 'বন্ধ' : 'Close'} onPress={onClose} />
           </View>
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-            <View style={{ gap: 12, paddingHorizontal: 14, paddingTop: 14, paddingBottom: Math.max(24, insets.bottom + 16) }}>
+            <View style={{ gap: 9, paddingHorizontal: 14, paddingTop: 14, paddingBottom: Math.max(24, insets.bottom + 16) }}>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                 <AppBadge label={bn ? pr.bn : pr.en} tone={pr.tone} />
                 {cat ? <AppBadge label={bn ? cat.bn : cat.en} tone={cat.tone} /> : null}
@@ -1963,12 +1964,19 @@ function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children 
                 {c.is_blocked ? <AppBadge label={bn ? 'ব্লক করা' : 'Blocked'} tone="danger" /> : null}
                 {c.category === 'spam' ? <AppBadge label={bn ? 'অদরকারি' : 'Spam'} tone="warning" /> : null}
               </View>
-              <Text style={{ fontSize: 13, lineHeight: 20, fontFamily: fonts.medium, color: k.pal.textSecondary }}>
-                {bn ? `কতটা জরুরি: ${pr.explainBn}` : `Urgency: ${pr.explainEn}`}
-              </Text>
-              <Text style={{ fontSize: 13, lineHeight: 20, fontFamily: fonts.medium, color: k.pal.textSecondary }}>
-                {`${replyStatus(c, bn).dot} ${replyStatus(c, bn).text}`}
-              </Text>
+              {/* one status card: who is answering now (the main fact) and how urgent this person is */}
+              <View style={{ gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: k.pal.glassBorder, backgroundColor: k.soft }}>
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 9 }}>
+                  <Text style={{ fontSize: 14, lineHeight: 20 }}>{replyStatus(c, bn).dot}</Text>
+                  <Text style={{ flex: 1, minWidth: 0, fontSize: 14, lineHeight: 20, fontFamily: fonts.bold, color: k.pal.textPrimary }}>{replyStatus(c, bn).text}</Text>
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 9 }}>
+                  <AppIcon name="alert-circle-outline" size={16} color={k.pal.textMuted} />
+                  <Text style={{ flex: 1, minWidth: 0, fontSize: 12.5, lineHeight: 18, fontFamily: fonts.medium, color: k.pal.textSecondary }}>
+                    {bn ? `কতটা জরুরি: ${pr.explainBn}` : `Urgency: ${pr.explainEn}`}
+                  </Text>
+                </View>
+              </View>
               {isPrivate ? (
                 <Section tone="ocean" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingVertical: 10 }}>
                   <AppIcon name="shield-lock-outline" size={17} color={k.dark ? k.ctx.ocean.hi : '#0369A1'} />

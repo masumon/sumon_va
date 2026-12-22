@@ -1,11 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { readJsonPref, writeJsonPref } from './localPrefs';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { AppText as Text } from '../ui/AppText';
-import { AppBadge, AppButton } from '../ui/AppSurface';
-import { AppIcon } from '../ui/AppIcon';
-import { Card, Field, useKit } from '../ui/AppKit';
+import { AppBadge } from '../ui/AppSurface';
+import { AppIcon, type IconName } from '../ui/AppIcon';
+import { GlassInput, Pill, SheetRow } from './chat/ChatKit';
+import { useKit } from '../ui/AppKit';
 import { AppConfirmDialog, useAppFeedback } from '../ui/AppFeedback';
 import { spacing, typography } from '../theme';
 import { va, errTone, type Fact, type IdentityRef, type IdentitySuggestion } from './api';
@@ -32,23 +33,22 @@ const STATUS: Record<Fact['status'], { bn: string; en: string } | null> = {
 };
 
 /** A compact card that starts closed: the header is one 48 dp button. */
-function Fold({ title, count, hint, children }: { title: string; count?: number; hint?: string; children: ReactNode }) {
-  const { colors, bn } = useKit();
-  const [open, setOpen] = useState(false);
+/**
+ * One folding row. Inside the person sheet it is the same tidy row as every other setting (SheetRow) and the sheet
+ * decides which row is open (only one at a time); used on its own it keeps its own open state.
+ */
+function Fold({ id, icon, title, count, hint, children }: { id: string; icon: IconName; title: string; count?: number; hint?: string; children: ReactNode }) {
+  const ctl = useContext(FoldCtl);
+  const [own, setOwn] = useState(false);
+  const open = ctl ? ctl.open === id : own;
   return (
-    <Card>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel={`${title}${count ? ` (${count})` : ''}, ${open ? (bn ? 'বন্ধ করুন' : 'collapse') : (bn ? 'খুলুন' : 'expand')}`}
-        onPress={() => setOpen((v) => !v)} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ ...typography.cardTitle, color: colors.textPrimary }}>{title}{count ? ` (${count})` : ''}</Text>
-          {hint ? <Text style={{ fontSize: 13, lineHeight: 18, color: colors.textMuted }}>{hint}</Text> : null}
-        </View>
-        <AppIcon name={open ? 'chevron-up' : 'chevron-down'} size={22} color={colors.textMuted} />
-      </Pressable>
-      {open ? <View style={{ gap: spacing.smd, marginTop: spacing.sm }}>{children}</View> : null}
-    </Card>
+    <SheetRow icon={icon} title={`${title}${count ? ` (${count})` : ''}`} value={hint} open={open}
+      onToggle={() => (ctl ? ctl.setOpen(open ? null : id) : setOwn((v) => !v))}>
+      {children}
+    </SheetRow>
   );
 }
+const FoldCtl = createContext<{ open: string | null; setOpen: (id: string | null) => void } | null>(null);
 
 function Muted({ children }: { children: ReactNode }) {
   const { colors } = useKit();
@@ -79,13 +79,13 @@ function SamePerson({ contactId }: { contactId: string }) {
   const err = sugg.error || linked.error;
 
   return (
-    <Fold title={bn ? 'একই ব্যক্তি?' : 'Same person?'} count={mine.length + links.length} hint={bn ? 'অন্য অ্যাপের চ্যাট একই মানুষের হলে যুক্ত করুন।' : 'Link chats that belong to the same person.'}>
+    <Fold id="same" icon="account-multiple-check-outline" title={bn ? 'একই ব্যক্তি?' : 'Same person?'} count={mine.length + links.length} hint={bn ? 'অন্য অ্যাপের চ্যাট একই মানুষের হলে যুক্ত করুন।' : 'Link chats that belong to the same person.'}>
       {err && !sugg.data && !linked.data ? <Muted>{bn ? 'তথ্য আনা যায়নি। পরে আবার দেখুন।' : 'Could not load this. Please check again later.'}</Muted> : null}
       {links.length > 0 ? <Muted>{bn ? 'এই ব্যক্তির আরও যে চ্যাট যুক্ত আছে' : 'Other chats linked to this person'}</Muted> : null}
       {links.map((r) => (
         <View key={r.id} style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
           <Text style={{ flex: 1 }}>{chan(r)}</Text>
-          <AppButton variant="secondary" label={bn ? 'আলাদা করুন' : 'Separate'} disabled={busy} onPress={() => setUnlink(r)} />
+          <Pill tone="soft" label={bn ? 'আলাদা করুন' : 'Separate'} disabled={busy} onPress={() => setUnlink(r)} />
         </View>
       ))}
       {mine.length > 0 ? <Muted>{bn ? 'সহকারীর ধারণা, এরা একই মানুষ হতে পারে' : 'The assistant thinks these may be the same person'}</Muted> : null}
@@ -96,7 +96,7 @@ function SamePerson({ contactId }: { contactId: string }) {
             <AppBadge label={x.level === 'high' ? (bn ? 'সম্ভাবনা বেশি' : 'Likely') : (bn ? 'সম্ভাবনা মাঝারি' : 'Possible')} tone={x.level === 'high' ? 'primary' : 'neutral'} />
           </View>
           {x.reasons.length > 0 ? <Muted>{x.reasons.join(' · ')}</Muted> : null}
-          <AppButton variant="secondary" label={bn ? 'যুক্ত করুন' : 'Link'} disabled={busy} onPress={() => setLink(x)} />
+          <Pill tone="soft" label={bn ? 'যুক্ত করুন' : 'Link'} disabled={busy} onPress={() => setLink(x)} />
         </View>
       ))}
       {!err && links.length === 0 && mine.length === 0 && (sugg.data || linked.data) ? <Muted>{bn ? 'কোনো প্রস্তাব নেই' : 'No suggestions'}</Muted> : null}
@@ -135,7 +135,7 @@ function Facts({ contactId }: { contactId: string }) {
   const list = facts.data ?? [];
 
   return (
-    <Fold title={bn ? 'মনে রাখা তথ্য' : 'Remembered facts'} count={list.length} hint={bn ? 'সহকারী এই ব্যক্তি সম্পর্কে যা মনে রেখেছে।' : 'What the assistant remembers about this person.'}>
+    <Fold id="facts" icon="brain" title={bn ? 'মনে রাখা তথ্য' : 'Remembered facts'} count={list.length} hint={bn ? 'সহকারী এই ব্যক্তি সম্পর্কে যা মনে রেখেছে।' : 'What the assistant remembers about this person.'}>
       {facts.error && !facts.data ? <Muted>{bn ? 'মনে রাখা তথ্য আনা যায়নি। পরে আবার দেখুন।' : 'Could not load the remembered facts.'}</Muted> : null}
       {facts.data && list.length === 0 ? <Muted>{bn ? 'এখনও কিছু মনে রাখা হয়নি' : 'Nothing remembered yet'}</Muted> : null}
       {list.map((f) => {
@@ -144,11 +144,11 @@ function Facts({ contactId }: { contactId: string }) {
           <View key={f.id} style={{ gap: spacing.xs, padding: spacing.md, borderRadius: 20, borderWidth: 1, borderColor: pal.glassBorder, backgroundColor: pal.glass }}>
             {editId === f.id ? (
               <>
-                <Field label="" value={editText} onChangeText={setEditText} multiline />
+                <GlassInput value={editText} onChangeText={setEditText} multiline />
                 <View style={{ flexDirection: 'row', gap: spacing.sm }}>
-                  <AppButton variant="secondary" label={bn ? 'সংশোধন রাখুন' : 'Save fix'} disabled={busy || !editText.trim()}
+                  <Pill tone="soft" label={bn ? 'সংশোধন রাখুন' : 'Save fix'} disabled={busy || !editText.trim()}
                     onPress={() => void act(async () => { await va.correctFact(contactId, f.id, editText.trim()); setEditId(null); }, bn ? 'সংশোধন হয়েছে' : 'Corrected')} />
-                  <AppButton variant="ghost" label={bn ? 'থাক' : 'Cancel'} onPress={() => setEditId(null)} />
+                  <Pill tone="neutral" label={bn ? 'থাক' : 'Cancel'} onPress={() => setEditId(null)} />
                 </View>
               </>
             ) : (
@@ -162,17 +162,17 @@ function Facts({ contactId }: { contactId: string }) {
                 {f.provenance === 'ai' ? <Muted>{bn ? 'এটা সহকারীর অনুমান, নিশ্চিত তথ্য নয়। ভুল হলে শুধরে দিন।' : 'This is the assistant’s guess, not a sure fact. Correct it if wrong.'}</Muted> : null}
                 <View style={{ flexDirection: 'row', gap: spacing.sm }}>
                   {f.status === 'active' || f.status === 'disputed' ? (
-                    <AppButton variant="secondary" label={bn ? 'শুধরান' : 'Correct'} disabled={busy} onPress={() => { setEditId(f.id); setEditText(f.text); }} />
+                    <Pill tone="soft" label={bn ? 'শুধরান' : 'Correct'} disabled={busy} onPress={() => { setEditId(f.id); setEditText(f.text); }} />
                   ) : null}
-                  <AppButton variant="ghost" label={bn ? 'মুছুন' : 'Delete'} disabled={busy} onPress={() => setDrop(f)} />
+                  <Pill tone="danger" label={bn ? 'মুছুন' : 'Delete'} disabled={busy} onPress={() => setDrop(f)} />
                 </View>
               </>
             )}
           </View>
         );
       })}
-      <Field label={bn ? 'নতুন তথ্য যোগ করুন' : 'Add a fact'} value={adding} onChangeText={setAdding} placeholder={bn ? 'যেমন: সকালে ফোন ধরেন না' : 'e.g. does not answer mornings'} />
-      <AppButton variant="secondary" icon="plus" label={bn ? 'মনে রাখুন' : 'Remember'} loading={busy} disabled={!adding.trim()}
+      <GlassInput label={bn ? 'নতুন তথ্য যোগ করুন' : 'Add a fact'} value={adding} onChangeText={setAdding} placeholder={bn ? 'যেমন: সকালে ফোন ধরেন না' : 'e.g. does not answer mornings'} />
+      <Pill tone="soft" icon="plus" label={bn ? 'মনে রাখুন' : 'Remember'} loading={busy} disabled={!adding.trim()}
         onPress={() => void act(async () => { await va.addFact(contactId, adding.trim()); setAdding(''); }, bn ? 'মনে রাখা হয়েছে' : 'Remembered')} />
 
       <AppConfirmDialog visible={!!drop} danger icon="trash-can-outline" title={bn ? 'এই তথ্য মুছবেন?' : 'Delete this fact?'} description={drop?.text ?? ''}
@@ -189,7 +189,7 @@ function Relationship({ contactId }: { contactId: string }) {
   const rel = useLoad(() => va.relationship(contactId), `relationship:${contactId}`);
   const obs = rel.data?.observations ?? [];
   return (
-    <Fold title={bn ? 'সম্পর্কের লক্ষণ' : 'Relationship signs'} count={obs.length} hint={bn ? 'এগুলো সহকারীর অনুমান, নিশ্চিত তথ্য নয়।' : 'These are guesses, not sure facts.'}>
+    <Fold id="signs" icon="lightbulb-on-outline" title={bn ? 'সম্পর্কের লক্ষণ' : 'Relationship signs'} count={obs.length} hint={bn ? 'এগুলো সহকারীর অনুমান, নিশ্চিত তথ্য নয়।' : 'These are guesses, not sure facts.'}>
       {rel.error && !rel.data ? <Muted>{bn ? 'তথ্য আনা যায়নি। পরে আবার দেখুন।' : 'Could not load this.'}</Muted> : null}
       {rel.data && obs.length === 0 ? <Muted>{bn ? 'এখনও কোনো লক্ষণ ধরা পড়েনি' : 'No signs noticed yet'}</Muted> : null}
       {obs.map((o, i) => (
@@ -207,13 +207,14 @@ function Relationship({ contactId }: { contactId: string }) {
 }
 
 /** The three extra cards at the bottom of a contact screen. */
-export function ContactMemory({ contactId }: { contactId: string }) {
+export function ContactMemory({ contactId, open, onOpen }: { contactId: string; open?: string | null; onOpen?: (id: string | null) => void }) {
+  const ctl = onOpen ? { open: open ?? null, setOpen: onOpen } : null;
   return (
-    <>
+    <FoldCtl.Provider value={ctl}>
       <SamePerson contactId={contactId} />
       <Facts contactId={contactId} />
       <Relationship contactId={contactId} />
-    </>
+    </FoldCtl.Provider>
   );
 }
 
@@ -280,8 +281,8 @@ export function SamePersonBanner({ contactId }: { contactId: string }) {
         {bn ? 'যুক্ত করলে দুই জায়গার সব কথা এক চ্যাটে দেখাবে। ভুল হলে পরে আলাদা করা যাবে।' : 'Linking shows both in one chat. You can separate them later.'}
       </Text>
       <View style={{ flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' }}>
-        <AppButton label={bn ? 'হ্যাঁ, যুক্ত করুন' : 'Yes, link'} icon="link-variant" disabled={busy} onPress={() => setLink(first)} />
-        <AppButton variant="secondary" label={bn ? 'না, আলাদা মানুষ' : 'No, different'} disabled={busy} onPress={() => notSame(`${first.a.id}-${first.b.id}`)} />
+        <Pill tone="primary" label={bn ? 'হ্যাঁ, যুক্ত করুন' : 'Yes, link'} icon="link-variant" disabled={busy} onPress={() => setLink(first)} />
+        <Pill tone="soft" label={bn ? 'না, আলাদা মানুষ' : 'No, different'} disabled={busy} onPress={() => notSame(`${first.a.id}-${first.b.id}`)} />
       </View>
       <AppConfirmDialog visible={!!link} icon="link-variant" title={bn ? 'একই মানুষ হিসেবে যুক্ত করবেন?' : 'Link as one person?'}
         description={bn ? `${other.name || other.key} (${where}) এই চ্যাটের সঙ্গে যুক্ত হবে।` : `${other.name || other.key} (${where}) will be linked to this chat.`}
