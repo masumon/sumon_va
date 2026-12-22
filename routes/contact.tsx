@@ -1376,8 +1376,19 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
     const isEditingThis = editingDraft?.id === d.id;
     const shownBody = fillOwner(d.body ?? '', ac?.owner_name, { assistant: ac?.assistant_name, replyBy: ac?.reply_by, bn });
     const whyOpen = draftWhyOpen === d.id;
+    // Owner 2026-12-22: "একটা অলরেডি পাঠিয়ে দিয়েছে আর আরেকটি খসড়া" — when only the short "received" went out with this draft,
+    // say so plainly: this is the REAL answer and it has not gone yet.
+    const dAt = Date.parse(d.created_at ?? '');
+    const ackWent = (detail.data?.messages ?? []).some((x) => x.reason === 'hold_ack' && ['sent', 'delivered', 'read'].includes(String(x.status))
+      && Math.abs(Date.parse(x.created_at ?? '') - dAt) < 3 * 60e3);
     return (
       <Section key={d.id} tone="gold" icon="robot-outline" title={bn ? 'সহকারীর তৈরি উত্তর' : 'Reply the assistant prepared'} style={{ gap: 8, paddingVertical: 11 }}>
+        {ackWent ? (
+          <Text style={{ fontSize: 12.5, lineHeight: 18, fontFamily: fonts.semibold, color: k.pal.textSecondary }}>
+            {bn ? "মানুষটিকে শুধু 'বার্তা পেয়েছি' জানানো হয়েছে। আসল উত্তর এটি — এখনো যায়নি; দেখে পাঠান বা বাদ দিন।"
+              : "Only a short 'received' went out. This is the real answer — not sent yet; send it or drop it."}
+          </Text>
+        ) : null}
         {isEditingThis ? (
           <>
             <GlassInput value={editingDraft.text} onChangeText={(v) => setEditingDraft({ id: d.id, text: v })} multiline autoFocus />
