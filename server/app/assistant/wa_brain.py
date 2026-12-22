@@ -29,6 +29,29 @@ PROTECTED = {
     "condolence", "sick", "sensitive", "vip_tactful", "voice", "media_ack", "call_missed",
     "group", "political", "injection_suspect", "emoji",  # hard stops: no AI rewrite may reopen them
 }  # never reworded or overwritten by casual AI rewrites
+# Owner 2026-12-22 (#13): "আমার মায়ের অপারেশন" — the patient is the sender's mother, not the sender.
+_PATIENT_WORDS = (
+    (r"মায়ের|মায়ের|আম্মার|আম্মুর|mayer|ammar|ammur|\bmar\b", "মাকে"),
+    (r"বাবার|আব্বার|আব্বুর|babar|abbar|abbur", "বাবাকে"),
+    (r"ভাইয়ের|ভাইয়ের|ভাইয়ার|vaier|bhaier|bhaiyer", "ভাইকে"),
+    (r"বোনের|আপুর|boner|apur", "বোনকে"),
+    (r"স্ত্রীর|বউয়ের|বউয়ের|wife er|bour", "স্ত্রীকে"),
+    (r"ছেলের|পুতর|cheler|puter", "ছেলেকে"),
+    (r"মেয়ের|মেয়ের|meyer|furir", "মেয়েকে"),
+    (r"নানার|নানির|দাদার|দাদির|চাচার|মামার|খালার|ফুফুর|nanar|nanir|dadar|dadir|chachar|mamar|khalar", "আপনজনকে"),
+)
+_MONEY_NEED = re.compile(r"টাকা\s*(লাগবে|লাগবো|লাগব|দরকার)|taka\s*(lagbe|lagbo|dorkar)", re.I)
+
+
+def sick_patient(text: str) -> str:
+    """Who is ill, when the sender says it is someone else ("আমার মায়ের অপারেশন") — '' when it is the sender."""
+    t = text or ""
+    for pat, who in _PATIENT_WORDS:
+        if re.search(pat, t, re.I):
+            return who
+    return ""
+
+
 _CARE_REASONS = ("urgent", "sick", "condolence")  # one caring acknowledgement per 30 minutes, whichever came first
 _SPLIT = re.compile(r"[\s,.!?;:।'\"()\-]+")
 _BANGLISH = {"ami", "apni", "apnar", "kemon", "bhai", "vai", "koren", "korben", "kobe", "lagbe", "ase", "achen", "achhen", "kaj",
@@ -283,12 +306,13 @@ HUMAN_VOICE = (
     "কারো প্রয়োজন বা কাজের বিস্তারিত অস্পষ্ট থাকলে সঙ্গে সঙ্গে কথা শেষ না করে ২–৪টি সংক্ষিপ্ত, প্রাসঙ্গিক কথার মাধ্যমে আসল প্রয়োজনটি (কী কাজ/কোন অর্ডার/কবে/বিস্তারিত) জেনে নাও যাতে মালিকের জন্য পরিষ্কার টাস্ক তৈরি করা যায়। "
     "কোনো বইয়ের ভাষা বা দাপ্তরিক বুলি নয় ('আপনার উদ্বেগ বুঝতে পারছি', 'অনুগ্রহ করে নিশ্চিন্ত থাকুন', 'আমি আপনাকে জানাতে চাই' — এসব নয়)। "
     "সবার সাথে পরিষ্কার ও স্বাভাবিক বাংলা হরফে উত্তর দাও (বাংলিশে লিখলেও উত্তর বাংলায় হবে; শুধু কেউ পুরোপুরি ইংরেজি বাক্যে লিখলে তবেই ইংরেজি)। "
-    "সম্বোধন (আপনি/তুমি/তুই) ও আদব ব্যক্তির সম্পর্কের সাথে মিলিয়ে দাও। "
-    "সিলেটি শব্দের মানে ঠিকভাবে বুঝে নাও (যেমন: কিতা=কী, কুনু=কোনো, আইতাম=আসব, যাইরাম=যাচ্ছি, বাদে=পরে, হকলে=সবাই, অখন=এখন, ফুয়া=ছেলে, ফুরি=মেয়ে, আইমু/aimu=আসব, লাগবো/lagbo=লাগবে, অইবো/oibo=হবে, নি/ni=কি (প্রশ্ন), কিলা/kila=কেমন; দাম বা সংখ্যার প্রসঙ্গে 'কিতা অইবো/kita oibo' মানে 'কত হবে'; বাংলিশ সিলেটিও একইভাবে বুঝবে)। মা-বাবা বা গুরুজন ছেলেকে আদর করে 'বাবা'/'বাবু'/'আব্বা' বলে ডাকেন — তখন এর মানে মালিককে ডাকা, প্রেরক বাবা নন।"
+    "সম্বোধন (আপনি/তুমি) ও আদব ব্যক্তির সম্পর্কের সাথে মিলিয়ে দাও — সহকারী কাউকে কখনো 'তুই' বলবে না। "
+    "সিলেটি শব্দের মানে ঠিকভাবে বুঝে নাও (যেমন: কিতা=কী, কুনু=কোনো, আইতাম=আসব, যাইরাম=যাচ্ছি, বাদে=পরে, হকলে=সবাই, অখন=এখন, ফুয়া=ছেলে, ফুরি=মেয়ে, আইমু/aimu=আসব, লাগবো/lagbo=লাগবে, অইবো/oibo=হবে, নি/ni=কি (প্রশ্ন), কিলা/kila=কেমন, রেইত/rate=রাতে (দাম নয়), খাইবা/khaiba=খাবে, খাইছো/khaiso=খেয়েছ, কই আছো/koi aso=কোথায় আছ, আইবায়/aibay=আসবে, বাসাত/basay=বাসায়; দাম বা সংখ্যার প্রসঙ্গে 'কিতা অইবো/kita oibo' মানে 'কত হবে'; বাংলিশ সিলেটিও একইভাবে বুঝবে)। মা-বাবা বা গুরুজন ছেলেকে আদর করে 'বাবা'/'বাবু'/'আব্বা' বলে ডাকেন — তখন এর মানে মালিককে ডাকা, প্রেরক বাবা নন।"
 )
 
 
-def ai_context(cfg: dict[str, Any], now: datetime | None = None, include_roles: bool = True) -> str:
+def ai_context(cfg: dict[str, Any], now: datetime | None = None, include_roles: bool = True,
+               voice: dict[str, str] | None = None) -> str:
     """Time/place + every active role block for ALL AI prompts (both auto-replies
     and drafts). Several roles can be on at once; wcfg.merged_role applies the
     conflict rules (privacy first, urgent-only filter next, cautious wins)."""
@@ -298,12 +322,14 @@ def ai_context(cfg: dict[str, Any], now: datetime | None = None, include_roles: 
     now = (now or now_dhaka()).astimezone(DHAKA)
     st = current_status(cfg, now)
     owner = cfg.get("owner_name", "")
-    st = {**st, "say": fill(st.get("say", ""), owner=owner)}
+    # relation_voice: to family the status names the owner as they know him ("সুমন"), never "সুমন ভাই"
+    st = {**st, "say": fill(st.get("say", ""), owner=(voice or {}).get("owner_short") or owner)}
     base = timectx.context_block(now, st)
     if include_roles:
         role = wcfg.merged_role(wcfg.active_role_objs(cfg))
         base += f"\nসক্রিয় ভূমিকা ({role.get('name', '')}): {role.get('instruction', '')}"
-    return base + "\n" + HUMAN_VOICE + f"\nতোমার পরিচয়: {wcfg.assistant_identity(cfg)} (ইংরেজিতে: {wcfg.assistant_identity(cfg, en=True)})।"
+    ident = (voice or {}).get("ident") or wcfg.assistant_identity(cfg)
+    return base + "\n" + HUMAN_VOICE + f"\nতোমার পরিচয়: {ident} (ইংরেজিতে: {wcfg.assistant_identity(cfg, en=True)})।"
 
 
 def tokens(text: str) -> list[str]:
@@ -428,8 +454,12 @@ def rule_priority(text: str, cfg: dict[str, Any], contact: Any, kind: str, repea
     rules = cfg.get("priority_rules") or {}
     if has_any(text, rules.get("p1") or []):
         return 1, "urgent"
-    if has_any(text, rules.get("p2") or []) or kind == "money" or getattr(contact, "is_family", False):
+    if has_any(text, rules.get("p2") or []) or kind == "money":
         return 2, "money_or_family"
+    if getattr(contact, "is_family", False):
+        # Owner 2026-12-22: "ভাত খেয়েছ?" from mother is not "জরুরি — এখনই জানাবে". With family auto-talk on, an ordinary
+        # family message is told as important (P3); with it off, the owner answers family himself, so it stays P2.
+        return (3, "family") if (cfg.get("ai") or {}).get("family_ai") else (2, "money_or_family")
     if privacy.mask_secrets(text)[1]:
         return 2, "otp_or_code"
     if kind in ("work", "money", "update") and has_any(text, cfg.get("deadline_words") or []):
@@ -834,6 +864,16 @@ def relation_addressing(contact: Any, text: str = "", owner_name: str = "সু�
     elif any(w in rel_low for w in ("বড় বোন", "বড় আপা", "চাচাতো বড় বোন", "আপু")):
         person_addr = f"{first_name} আপু" if first_name and "আপু" in rel_low else "আপা"
         owner_ref, owner_short = "সুমন", "সুমন"
+    elif saved_rel in ("ভাই", "বোন", "ভাইয়া", "আপু") and (getattr(contact, "is_family", False) or saved_rel in ("ভাই", "বোন")):
+        # Owner 2026-12-22: a plain "ভাই/বোন" is a sibling. One who calls him "bhaiya/ভাইয়া" is younger: 'তুমি',
+        # and the owner is "তোমার ভাইয়া" — never "সুমন ভাই" said to his own brother or sister.
+        base = re.sub(r"\s*(ভাই|ভাইয়া|সাহেব)$", "", owner_name).strip() or owner_name
+        if re.search(r"ভাইয়া|ভাইয়া|ভাইজান|bhaiya|vaiya|bhaia|\bbhai\b|\bvai\b", f"{combined} {calls_him}", re.I):
+            pronoun, possessive, obj_pronoun = "তুমি", "তোমার", "তোমাকে"
+            owner_ref, owner_short = f"তোমার ভাইয়া ({base})", "ভাইয়া"
+            person_addr = first_name if first_name and first_name not in ("ভাই", "বোন") else ""
+        else:
+            owner_ref, owner_short = base, base
     elif any(w in rel_low for w in ("মামা", "মামি", "মামী", "চাচা", "চাচি", "চাচী", "খালা", "খালু", "ফুফু", "ফুফা", "দাদা", "নানা",
                                      "দাদি", "নানি", "শ্বশুর", "শাশুড়ি", "mother_in_law", "father_in_law")):
         for elder_w in ("মামি", "মামী", "মামা", "চাচি", "চাচী", "চাচা", "খালু", "খালা", "ফুফা", "ফুফু", "দাদা", "নানা", "দাদি", "নানি", "শ্বশুর", "শাশুড়ি"):
@@ -848,11 +888,46 @@ def relation_addressing(contact: Any, text: str = "", owner_name: str = "সু�
     elif any(w in rel_low for w in ("স্যার", "ম্যাডাম", "sir", "madam")):
         person_addr = "ম্যাডাম" if ("ম্যাডাম" in rel_low or "madam" in rel_low) else "স্যার"
     if saved_pronoun in ("তুই", "তুমি", "আপনি") and seniority not in ("elder", "spouse"):
-        pronoun = saved_pronoun
+        # #61 (audit 2026-12-22): the owner may say "তুই" to a close friend — the assistant is not the owner and never
+        # does; the nearest polite form is "তুমি".
+        pronoun = "তুমি" if saved_pronoun == "তুই" else saved_pronoun
         possessive, obj_pronoun = {"তুমি": ("তোমার", "তোমাকে"), "তুই": ("তোর", "তোকে")}.get(pronoun, ("আপনার", "আপনাকে"))
     return {"role_label": rel_label, "seniority": seniority, "person_addr": person_addr, "pronoun": pronoun,
             "possessive": possessive, "obj_pronoun": obj_pronoun, "owner_ref": owner_ref, "owner_short": owner_short,
             "guide": guide}
+
+
+def relation_voice(contact: Any, text: str, cfg: dict[str, Any], en: bool = False) -> dict[str, str]:
+    """One place for how the assistant speaks to THIS person (owner 2026-12-22): the identity line, how the owner is
+    named, and the addressing rule. Used by the first AI read (analyze) and by the AI rewrite (smart_auto_reply), so
+    the two can never disagree. To his mother the owner is "সুমন (আপনার ছেলে)", never "সুমন ভাই"."""
+    from app.assistant import wa_config as wcfg
+
+    owner_full = str(cfg.get("owner_name") or "সুমন ভাই").strip()
+    out = {"ident": wcfg.assistant_identity(cfg, en=en), "owner_here": owner_full, "owner_short": owner_full,
+           "owner_base": owner_full, "addr_line": "", "family_like": ""}
+    if en:
+        return out
+    try:
+        rel = relation_addressing(contact, text or "", owner_full)
+    except Exception:  # noqa: BLE001 — never block a reply
+        return out
+    family_like = bool(getattr(contact, "is_family", False)) or rel.get("seniority") in ("elder", "spouse", "junior", "family")
+    base = re.sub(r"\s*(ভাই|ভাইয়া|সাহেব|স্যার)$", "", owner_full).strip() or owner_full
+    short = str(rel.get("owner_short") or "").strip()
+    lines = []
+    if rel.get("role_label"):
+        lines.append(f"প্রেরক মালিকের: {rel['role_label']}")
+    if rel.get("person_addr"):
+        lines.append(f"তাঁকে ডাকবে '{rel['person_addr']}' বলে")
+    lines.append(f"সম্বোধন '{rel.get('pronoun') or 'আপনি'}'")
+    if family_like and short and short != owner_full:
+        out["owner_here"], out["owner_short"], out["owner_base"] = str(rel.get("owner_ref") or short), short, base
+        out["ident"] = out["ident"].replace(f"{owner_full}য়ের", f"{base}ের").replace(owner_full, base)
+        lines.append(f"মালিককে '{out['owner_here']}' বা '{short}' বলবে — কখনো '{owner_full}' বলবে না")
+    out["family_like"] = "1" if family_like else ""
+    out["addr_line"] = "; ".join(lines) + "।"
+    return out
 
 
 _CRITIC_SHOP_WORDS = ("ABO Enterprise", "ডেলিভারি চার্জ", "আমাদের ক্যাটালগ", "আমাদের দোকান", "অর্ডার কনফার্ম")
@@ -1388,7 +1463,15 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
     if kind_media == "audio" and not transcript:
         d.priority, d.notify, d.kind = min(p, 3), True, "voice"
         d.summary = d.need = "ভয়েস বার্তা (লেখায় রূপান্তর হয়নি) — শুনে দেখুন"
-        d.reply, d.reason = _compose([say("voice_ack"), status_line]), "voice"
+        ack, st_line = say("voice_ack"), status_line
+        try:  # owner 2026-12-22: to family/friends the owner is named as they know him, never "সুমন ভাই"
+            rv = relation_voice(contact, body, cfg, en=en)
+            owner_full = str(cfg.get("owner_name") or "").strip()
+            if owner_full and rv.get("family_like") and rv["owner_short"] != owner_full:
+                ack, st_line = ack.replace(owner_full, rv["owner_short"]), st_line.replace(owner_full, rv["owner_short"])
+        except Exception:  # noqa: BLE001 — the ack must always go
+            pass
+        d.reply, d.reason = _compose([ack, st_line]), "voice"
         return d
     if kind_media in ("image", "video") and not transcript and (not body or body in ("[ছবি]", "[ভিডিও]", "📷 Photo", "🎥 Video")):
         d.priority, d.notify, d.kind = min(p, 3), True, kind_media
@@ -1447,7 +1530,7 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
             category=d.category or getattr(contact, "category", None),
         )
         try:
-            ai = await analyze(db, cfg, body, recent, facts)
+            ai = await analyze(db, cfg, body, recent, facts, voice=relation_voice(contact, body, cfg, en=en))
         finally:
             privacy.CALL_CONTEXT.reset(_ctx_tok)
     if ai:
@@ -1513,10 +1596,26 @@ async def _decide_impl(db: Any, cfg: dict[str, Any], contact: Any, text: str, ki
             return d
         d.reason = "sick"
         owner_n = cfg.get("owner_name_en") if en else cfg.get("owner_name", "সুমন ভাই")
-        d.reply = (
-            f"So sorry to hear that. Please take care and get well soon. I am informing {owner_n} right away."
-            if en else f"শুনে খুব খারাপ লাগল। নিজের যত্ন নিন, আল্লাহ দ্রুত সুস্থ করে দিন। {owner_n}-কে এখনই জানাচ্ছি।"
-        )
+        if not en:
+            try:  # to family/friends the owner is named as they know him (owner 2026-12-22)
+                _rv = relation_voice(contact, body, cfg)
+                if _rv.get("family_like"):
+                    owner_n = _rv["owner_short"]
+            except Exception:  # noqa: BLE001
+                pass
+        patient = sick_patient(body)
+        if _MONEY_NEED.search(body):
+            d.summary += " — টাকা লাগবে বলেছেন"
+        if patient and not en:
+            d.summary = d.summary.replace("অসুস্থতা/দুর্ঘটনার খবর", f"{patient} অসুস্থতা/দুর্ঘটনার খবর")
+            d.reply = f"শুনে খুব খারাপ লাগল। আল্লাহ আপনার {patient} দ্রুত সুস্থ করে দিন। {owner_n}-কে এখনই জানাচ্ছি।"
+        elif patient:
+            d.reply = f"So sorry to hear that. Praying for a quick recovery. I am informing {owner_n} right away."
+        else:
+            d.reply = (
+                f"So sorry to hear that. Please take care and get well soon. I am informing {owner_n} right away."
+                if en else f"শুনে খুব খারাপ লাগল। নিজের যত্ন নিন, আল্লাহ দ্রুত সুস্থ করে দিন। {owner_n}-কে এখনই জানাচ্ছি।"
+            )
         return d
     if p == 1:
         d.handoff = True
@@ -1713,8 +1812,22 @@ def _json_of(text: str) -> dict[str, Any] | None:
     return None
 
 
+# Owner 2026-12-22 ("সব কিছু সে নিজে করবে"): the answer must finish what it can, in the relationship's own voice.
+AUTONOMY_RULES = (
+    "OWNER'S RULES FOR 'answer' (strict): You work fully on your own — finish what you can yourself; never leave the person with only "
+    "'he is sleeping/busy, he will reply'. "
+    "Family/relatives/friends: reply warmly to what they actually said, in the relationship's own words (WHO line), like a caring member of "
+    "the household would; keep the conversation going; mention the owner's status only when it matters, plainly, e.g. "
+    "'উনি এখন ঘুমাচ্ছেন — কিছু লাগলে আমাকে বলুন'. "
+    "Shop customers: catalog lines in FACTS are the truth. If a line starting 'ক্যাটালগ:' says the item is not in the list, say politely that "
+    "we do not have it right now (e.g. 'দুঃখিত ভাই, আমাদের কাছে এখন প্রিন্টার নেই') and offer only what FACTS lists. If what they want is "
+    "unclear (model, brand, budget, use), ask ONE short counter-question. Do not tell a customer that the owner is sleeping unless needed.\n"
+)
+
+
 async def analyze(db: Any, cfg: dict[str, Any], body: str, recent: list[dict[str, Any]], facts: str,
-                  *, is_family: bool = False, family_ai: bool = False, category: str | None = None) -> dict[str, Any] | None:
+                  *, is_family: bool = False, family_ai: bool = False, category: str | None = None,
+                  voice: dict[str, str] | None = None) -> dict[str, Any] | None:
     from app.assistant import ai_hub
     from app.assistant import draft_writer as dw
 
@@ -1733,11 +1846,14 @@ async def analyze(db: Any, cfg: dict[str, Any], body: str, recent: list[dict[str
         "\"w5\":{\"who\":\"কে (ব্যক্তি/প্রতিষ্ঠান, পরিচয় বোঝা গেলে)\",\"what\":\"কী চায়/কী বলছে\",\"why\":\"কেন\",\"for_whom\":\"কার জন্য\",\"when\":\"কখন (তারিখ/সময়, না থাকলে খালি)\",\"where\":\"কোথায়\",\"how\":\"কীভাবে/কোন উপায়ে\"} each <=60 chars plain Bangla, empty string when the message does not say it — never guess,"
         "\"sylheti_terms\":[{\"term\":\"a Sylheti word used in the message\",\"meaning_bn\":\"its standard Bangla meaning\"}] (max 3, only real Sylheti words, [] otherwise),"
         "\"category\":\"business|personal|social|spam\",\"urgent\":bool,\"upset\":bool,\"tasks\":[{\"title\":\"clear Bangla action\",\"due\":\"YYYY-MM-DD or null\"}],"
-        "\"answer\":\"<=3 warm, polite, professional sentences in the person's own language, dialect, and respectful tone (Sylheti, Sylheti Banglish like 'kita khobor/koi aso/bari koi', Bangladeshi Banglish like 'vai dam koto/kaj ta koto dur', standard Bangla, or English). If RECENT has no prior Assistant intro, briefly introduce yourself as the owner's virtual assistant. Complete everything you can honestly answer from FACTS/catalog/thread yourself; if the owner's personal action is needed and key 5W details (who/what/when/why/how) are missing, ask 1-2 short clarifying questions so you can build a complete task for the owner. Never invent prices, times, money, availability, or shop/product facts; empty string when unsure\"}. "
+        "\"answer\":\"<=3 warm, polite, professional sentences in the person's own language, dialect, and respectful tone (Sylheti, Sylheti Banglish like 'kita khobor/koi aso/bari koi', Bangladeshi Banglish like 'vai dam koto/kaj ta koto dur', standard Bangla, or English). If RECENT has no prior Assistant intro, briefly introduce yourself with exactly the name in 'তোমার পরিচয়'. Complete everything you can honestly answer from FACTS/catalog/thread yourself; if the owner's personal action is needed and key 5W details (who/what/when/why/how) are missing, ask 1-2 short clarifying questions so you can build a complete task for the owner. Never invent prices, times, money, availability, or shop/product facts; empty string when unsure\"}. "
         "Never promise prices, times, money or availability. Empty string when unsure. urgent = health, accident, death, emergency, urgent deadline. upset = angry, complaining, frustrated.\n"
         "Shop customers: catalog lines in FACTS are true shop facts — answer like a polite, professional shop assistant from them. "
         "A [LINK] line tells what the link the person sent is. An [ORDER] line means they are buying: follow it exactly "
-        "(ask only for what is still missing, one or two things at a time; confirm back when all is there). Never copy the [..] lines themselves.\n" + ai_context(cfg)
+        "(ask only for what is still missing, one or two things at a time; confirm back when all is there). Never copy the [..] lines themselves.\n"
+        + AUTONOMY_RULES
+        + (f"WHO (follow exactly): {voice['addr_line']}\n" if voice and voice.get("addr_line") else "")
+        + ai_context(cfg, voice=voice)
     )
     lines_ = (facts or "").split("\n")
     facts = "\n".join([x for x in lines_ if x.startswith(("[ORDER]", "[LINK]"))] + [x for x in lines_ if not x.startswith(("[ORDER]", "[LINK]"))])

@@ -39,6 +39,9 @@ const PAD_FLUSH_MS = 28;
  * "টানুন" mode: one finger drags (mouse held down), two fingers scroll, pinch zooms the picture on the phone.
  * Every opening asks for the phone's fingerprint/face first, and at the Windows lock screen the PIN is typed here.
  */
+/** Wall clock for the frame watchdog (kept outside the component: only event handlers call it). */
+const nowMs = () => Date.now();
+
 export default function PcLiveScreen() {
   const { language } = useAppPreferences();
   const bn = language === 'bn';
@@ -104,17 +107,36 @@ export default function PcLiveScreen() {
   const viewRef = useRef(view);
   const dragRef = useRef(drag);
   const input = useRef<TextInput>(null);
-  const buf = useRef({ front: 0 as 0 | 1, loading: false, next: '' });
+  const buf = useRef({ front: 0 as 0 | 1, loading: false, next: '', since: 0, uris: ['', ''] as [string, string] });
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const relBuf = useRef({ dx: 0, dy: 0, timer: null as ReturnType<typeof setTimeout> | null });
 
   /** Show a frame: if one is still decoding, keep only the newest waiting (old frames are dropped, never queued). */
   const pushFrame = (uri: string) => {
     const b = buf.current;
+    // #51 (owner 2026-12-22): a decode that never reports back must not freeze the screen — after 2 s it is given up
+    if (b.loading && nowMs() - b.since > 2000) b.loading = false;
     if (b.loading) { b.next = uri; return; }
-    b.loading = true;
     const back = (b.front ^ 1) as 0 | 1;
+    if (uri === b.uris[b.front]) return; // the same picture is already on screen
+    if (uri === b.uris[back]) {
+      // #51: the server resends an unchanged frame; the back layer already holds it, so <Image> fires no onLoad and the
+      // buffer used to stay "loading" forever — every later frame waited unseen until the page was opened again. Show it now.
+      b.front = back;
+      setFront(back);
+      return;
+    }
+    b.loading = true;
+    b.since = nowMs();
+    b.uris[back] = uri;
     setLayers((l) => (back === 0 ? [uri, l[1]] : [l[0], uri]));
+  };
+  const onLayerFail = (i: 0 | 1) => {
+    const b = buf.current;
+    if (i === b.front) return;
+    b.loading = false;
+    b.uris[i] = '';
+    if (b.next) { const n = b.next; b.next = ''; pushFrame(n); }
   };
   const onLayerLoad = (i: 0 | 1) => {
     const b = buf.current;
@@ -546,6 +568,7 @@ export default function PcLiveScreen() {
             const src = e.nativeEvent.source;
             if (src?.width && src?.height) { const r = src.width / src.height; if (Math.abs(r - ratio) > 0.01) setRatio(r); }
           }}
+            onError={() => onLayerFail(i)}
             style={{ position: 'absolute', left: 0, top: 0, width: '100%', height: '100%', opacity: i === front ? 1 : 0,
               transform: [{ translateX: view.tx }, { translateY: view.ty }, { scale: view.s }] }} />
         ) : null))}

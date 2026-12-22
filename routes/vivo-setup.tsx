@@ -80,7 +80,7 @@ export default function VivoSetupScreen() {
   const pct = Math.round((doneCount / VIVO_STEPS.length) * 100);
 
   return (
-    <Page title={bn ? 'ফোনের সাজানো (Vivo)' : 'Phone setup (Vivo)'} subtitle={bn ? 'অ্যাপ যাতে বন্ধ না হয়' : 'So the app keeps running'} back={bn ? 'আরও' : 'More'}>
+    <Page title={bn ? 'ফোন ঠিক রাখা (Vivo)' : 'Phone setup (Vivo)'} subtitle={bn ? 'অ্যাপ যাতে বন্ধ না হয়' : 'So the app keeps running'} back={bn ? 'আরও' : 'More'}>
       <HeroBento style={{ gap: 10 }}>
         <View style={s.row}>
           <View style={[s.heroIcon, { backgroundColor: ctx.emerald.soft, borderColor: ctx.emerald.border }]}>
@@ -94,14 +94,14 @@ export default function VivoSetupScreen() {
           </View>
           <ContextBadge
             tone={allVerified ? 'emerald' : 'gold'}
-            label={allVerified ? (bn ? 'সব প্রস্তুত' : 'All ready') : allDone ? (bn ? `সব টিক · ${num(manualDoneCount, true)} যাচাই বাকি` : `All ticked · ${manualDoneCount} unverified`) : (bn ? `আর ${num(VIVO_STEPS.length - doneCount, true)}টি বাকি` : `${VIVO_STEPS.length - doneCount} left`)}
+            label={allVerified ? (bn ? 'সব প্রস্তুত' : 'All ready') : allDone ? (bn ? `সব করা হয়েছে (${num(manualDoneCount, true)}টি আপনার নিজের টিকে)` : `All ticked · ${manualDoneCount} unverified`) : (bn ? `আর ${num(VIVO_STEPS.length - doneCount, true)}টি বাকি` : `${VIVO_STEPS.length - doneCount} left`)}
           />
         </View>
         <View style={[s.barTrack, { backgroundColor: pal.glass }]}>
           <View style={[s.barFill, { width: `${pct}%`, backgroundColor: allVerified ? ctx.emerald.base : ctx.gold.base }]} />
         </View>
         <Text style={[s.body, { color: pal.textSecondary }]}>
-          {bn ? 'Vivo ফোন ব্যাটারি বাঁচাতে পেছনে চলা অ্যাপ বন্ধ করে দেয়। নিচের ধাপগুলো করে নিলে ২–৩ দিন অ্যাপ না খুললেও WhatsApp আর SMS চলবে।' : 'Vivo phones stop background apps to save battery. Complete these steps once so WhatsApp and SMS keep running.'}
+          {bn ? 'Vivo ফোন ব্যাটারি বাঁচাতে পেছনে চলা অ্যাপ বন্ধ করে দেয়। নিচের ধাপগুলো করে নিলে ২–৩ দিন অ্যাপ না খুললেও WhatsApp-এর বার্তা ঠিকমতো আসবে।' : 'Vivo phones stop background apps to save battery. Complete these steps once so WhatsApp and SMS keep running.'}
         </Text>
         <View style={s.row}>
           <AppIcon name={bridge.serviceAlive ? 'check-circle-outline' : 'alert-circle-outline'} size={15} color={bridge.serviceAlive ? ctx.emerald.hi : ctx.gold.hi} />
@@ -157,7 +157,7 @@ export default function VivoSetupScreen() {
         );
       })}
 
-      <Section fold="open" tone={firebaseHere ? 'emerald' : 'ocean'} icon="bell-ring-outline" title={bn ? 'সহকারীর কাছ থেকে ফোন জাগানো (Firebase)' : 'Wake phone from assistant (Firebase)'}>
+      <Section fold="open" tone={firebaseHere ? 'emerald' : 'ocean'} icon="bell-ring-outline" title={bn ? 'সহকারীর কাছ থেকে ফোন জাগানো' : 'Wake phone from assistant (Firebase)'}>
         {firebaseHere ? (
           <View style={s.row}>
             <View style={{ flex: 1, minWidth: 0, gap: 2 }}>

@@ -62,7 +62,7 @@ export default function RoutineScreen() {
   const [addr, setAddr] = useState(''); // the place's real name from the phone (area, city), shown instead of bare numbers
   const [drop, setDrop] = useState<{ name: string; run: () => void } | null>(null);
   const ownerName = c?.owner_name;
-  const say = (x: { label: string; say: string }) => (x.say.trim() ? fillOwner(x.say, ownerName, { assistant: c?.assistant_name, replyBy: c?.reply_by, bn }) : (bn ? `সহকারী বলবে: ${fillOwner('{owner}', ownerName, { bn })} এখন “${x.label}” অবস্থায় আছেন।` : `The assistant will say ${fillOwner('{owner}', ownerName, { bn })} is “${x.label}” right now.`));
+  const say = (x: { label: string; say: string }) => (x.say.trim() ? fillOwner(x.say, ownerName, { assistant: c?.assistant_name, replyBy: c?.reply_by, bn }) : (bn ? `এই সময়ে কেউ লিখলে সহকারী জানাবে, ${fillOwner('{owner}', ownerName, { bn })} এখন: “${x.label}” (পরিবারকে বলবে সম্পর্ক অনুযায়ী নামে)` : `The assistant will say ${fillOwner('{owner}', ownerName, { bn })} is “${x.label}” right now.`));
 
   const save = async (patch: Record<string, unknown>): Promise<boolean> => {
     try { await va.saveAssistantConfig(patch); await cfg.reload(); showSnackbar(bn ? 'সংরক্ষণ হয়েছে' : 'Saved', 'success'); return true; }

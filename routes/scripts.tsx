@@ -32,7 +32,9 @@ const MARKS: [string, string, string][] = [
   ['{reply_by}', '«উত্তরের সময়»', '«reply time»'], ['{status}', '«আপনার অবস্থা»', '«your status»'], ['{note}', '«নোট»', '«note»'],
 ];
 const toPlain = (s: string, bn: boolean) => MARKS.reduce((x, [k, b, e]) => x.split(k).join(bn ? b : e), s);
-const toMarks = (s: string) => MARKS.reduce((x, [k, b, e]) => x.split(b).join(k).split(e).join(k), s);
+// Older saved answers carried other marks for the assistant's name (same list as the server's LEGACY_MARKS).
+const LEGACY: [string, string][] = [['«ভার্চুয়াল অ্যাসিস্ট্যান্ট»', '{assistant}'], ['«ভার্চুয়াল সহকারী»', '{assistant}']];
+const toMarks = (s: string) => LEGACY.reduce((x, [b, k]) => x.split(b).join(k), MARKS.reduce((x, [k, b, e]) => x.split(b).join(k).split(e).join(k), s));
 type Scripts = Record<Lang, Record<string, string>>;
 
 /** The assistant's ready-made sentences, in Bangla and English. Edit any of them; the assistant fills {name}, {owner}, {reply_by} itself. */

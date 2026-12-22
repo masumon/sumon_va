@@ -104,7 +104,7 @@ export function PrimaryNav() {
                 key="orb-ai"
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
-                accessibilityLabel={bn ? 'সিলেটি AI ও Live Voice' : 'Sylheti AI & Live Voice'}
+                accessibilityLabel={bn ? 'সহকারীর সাথে কথা বলুন (সিলেটিতেও)' : 'Sylheti AI & Live Voice'}
                 hitSlop={8}
                 onPress={() => {
                   tapSelect();

@@ -46,7 +46,7 @@ def _mask_names(*contacts: Any) -> None:
 
 async def overview_text(db: AsyncSession, cfg: dict[str, Any]) -> str:
     from datetime import timedelta
-    from app.assistant.call_context import is_call
+    from app.assistant.call_context import is_missed_call
 
     st = brain.current_status(cfg)
     waiting = (await db.execute(select(WaContact).where(WaContact.unread > 0, WaContact.state != "done")
@@ -69,7 +69,7 @@ async def overview_text(db: AsyncSession, cfg: dict[str, Any]) -> str:
     )).all()
     call_counts: dict[Any, tuple[WaContact, int]] = {}
     for m, c in call_rows:
-        if is_call({"meta": m.meta, "body": m.body}):
+        if is_missed_call({"meta": m.meta, "body": m.body, "kind": m.kind}):
             prev_c, n = call_counts.get(c.id, (c, 0))
             call_counts[c.id] = (prev_c, n + 1)
     if call_counts:
@@ -419,18 +419,11 @@ async def smart_auto_reply(db: AsyncSession, contact: WaContact, cfg: dict[str, 
     # Owner 2026-12-22: to his mother the assistant said "সুমন ভাই এখন ঘুমাচ্ছেন". For family the owner is
     # "সুমন (আপনার ছেলে)", never "সুমন ভাই" — the status line and the identity are rewritten to match.
     owner_full = str(cfg.get("owner_name") or "সুমন ভাই").strip()
-    owner_here, ident = owner_full, wcfg.assistant_identity(cfg, en=(lang == "en"))
-    try:
-        _rel = brain.relation_addressing(contact, last_in, owner_full)
-        if lang != "en" and (getattr(contact, "is_family", False) or _rel.get("seniority") in ("elder", "spouse", "junior", "family")):
-            short = str(_rel.get("owner_short") or "").strip()
-            if short and short != owner_full:
-                owner_here = str(_rel.get("owner_ref") or short)
-                ident = ident.replace(f"{owner_full}য়ের", f"{short}-এর").replace(owner_full, short)
-                addr_line += f"এই মানুষের কাছে মালিককে '{owner_here}' বা '{short}' বলবে — কখনো '{owner_full}' বলবে না।\n"
-    except Exception:  # noqa: BLE001 — never block a reply
-        pass
-    status_here = _status_say(cfg, st).replace(owner_full, owner_here.split(" (")[0]) if owner_here != owner_full else _status_say(cfg, st)
+    _voice = brain.relation_voice(contact, last_in, cfg, en=(lang == "en"))  # same rule as the first AI read (analyze)
+    owner_here, ident = _voice["owner_here"], _voice["ident"]
+    if owner_here != owner_full:
+        addr_line += f"এই মানুষের কাছে মালিককে '{owner_here}' বা '{_voice['owner_short']}' বলবে — কখনো '{owner_full}' বলবে না।\n"
+    status_here = _status_say(cfg, st).replace(owner_full, _voice["owner_short"]) if owner_here != owner_full else _status_say(cfg, st)
     shop_line = (
         "এই প্রশ্নটি দোকান/পণ্য/দাম/অর্ডার নিয়ে — NOTES-এ দোকানের তথ্য থাকলে শুধু সেটুকুই ব্যবহার করো, তার বাইরে কিছু বানাবে না। NOTES-এ দাম/মডেল না থাকলে 'পরে জানাবেন' বলে থেমে যাবে না — একটা ছোট পাল্টা প্রশ্ন করো যাতে সঠিক দাম দেওয়া যায় (যেমন কোন ব্র্যান্ড/মডেল, কী কাজে লাগবে, বাজেট কত, কবে লাগবে); একবারে একটাই প্রশ্ন।\n"
         if _shop_q else

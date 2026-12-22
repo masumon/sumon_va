@@ -92,7 +92,7 @@ export const CATEGORY = {
   friend: { bn: 'বন্ধু', en: 'Friend', icon: 'account-heart-outline', tone: 'success', hintBn: 'বন্ধু ও পরিচিতজন', hintEn: 'Friends and close acquaintances' },
   personal: { bn: 'ব্যক্তিগত', en: 'Personal', icon: 'account-outline', tone: 'success', hintBn: 'ব্যক্তিগত পরিচিতজন। আপনি নিজে উত্তর দেন', hintEn: 'Personal contacts — you answer yourself' },
   social: { bn: 'সামাজিক', en: 'Social', icon: 'party-popper', tone: 'warning', hintBn: 'দাওয়াত, শুভেচ্ছা, দোয়া ও সামাজিক অনুষ্ঠান', hintEn: 'Invitations and greetings' },
-  finance: { bn: 'ব্যাংক ও টাকা-পয়সা', en: 'Finance', icon: 'bank-outline', tone: 'warning', hintBn: 'ব্যাংক, কিস্তি, পাওনা ও আর্থিক বিষয়', hintEn: 'Banking, installments and payments' },
+  finance: { bn: 'টাকা-পয়সা', en: 'Finance', icon: 'bank-outline', tone: 'warning', hintBn: 'ব্যাংক, কিস্তি, পাওনা ও আর্থিক বিষয়', hintEn: 'Banking, installments and payments' },
   medical: { bn: 'ডাক্তার ও চিকিৎসা', en: 'Medical', icon: 'hospital-box-outline', tone: 'danger', hintBn: 'ডাক্তার, ফার্মেসি, ল্যাব রিপোর্ট ও চিকিৎসা', hintEn: 'Doctors, pharmacies and medical updates' },
   religious: { bn: 'ধর্মীয়', en: 'Religious', icon: 'mosque', tone: 'success', hintBn: 'মসজিদ, মাদ্রাসা, ওয়াজ ও ধর্মীয় বিষয়', hintEn: 'Religious community and events' },
   official: { bn: 'সরকারি ও আইনি', en: 'Official', icon: 'shield-account-outline', tone: 'danger', hintBn: 'সরকারি নোটিশ, পাসপোর্ট, আইনি বিষয় — শুধু জানাবে', hintEn: 'Official and legal matters — notify only' },

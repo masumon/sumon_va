@@ -331,7 +331,7 @@ def test_family_and_personal_are_private_business_and_social_are_not():
 def run_decide(contact, text, monkeypatch):
     called = []
 
-    async def spy(db, c, body, recent, facts):
+    async def spy(db, c, body, recent, facts, **_kw):
         called.append(body)
         return None
 

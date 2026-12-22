@@ -89,6 +89,8 @@ export type Contact = {
   draft_id?: string | null; draft_body?: string | null;
   /** Per-person profile JSON from the server (tone, address, reply length, sensitive topics…). */
   profile?: Record<string, unknown> | null;
+  /** সহকারী কখন পর্যন্ত চুপ (আপনি উত্তর দিলে অল্পক্ষণ, নিজে নিলে বেশিক্ষণ)। */
+  hold_until?: string | null;
   lang?: string | null;
   /** Learned from this person's own chats (server, 2026-12-16): 'sylheti' | 'bangla' | 'english'. */
   lang_learned?: string | null;
@@ -123,6 +125,10 @@ export type Message = {
   stale?: boolean;
   /** "private" = পরিবারের/ব্যক্তিগত ভয়েস ইচ্ছা করে লেখা হয়নি (গোপন রাখা)। */
   transcribe_skipped?: string | null;
+  /** ভয়েস লেখায় আনা যায়নি — কারণ (শুধু ছোট নোট হিসেবে দেখানো হয়, কথা হিসেবে নয়)। */
+  transcribe_error?: string | null;
+  /** সহকারীর উত্তর কণ্ঠেও (ভয়েস নোট) পাঠানো হয়েছে। */
+  audio_sent?: boolean;
 };
 
 /** AI summary on the overview — every field optional; older servers send none of it. */
@@ -144,6 +150,8 @@ export type Overview = {
   tasks_open: number; tasks_late: number;
   /** Messages sent today. Optional/backward-compatible: absent on older servers — Home hides it, never guesses 0. */
   sent_today?: number;
+  /** #45: আজ সহকারী নিজে যে উত্তরগুলো পাঠিয়েছে — শেষ ৫টি। */
+  recent_auto?: { contact_id: string; name: string; at: string | null; text: string; voice: boolean; reason: string | null }[];
   /** A "শুধু জরুরি" (auto_level low) role is on: every non-urgent reply is held for the owner. */
   urgent_only_role?: boolean;
   /** AI state summary. Optional/backward-compatible; `ai` accepted as an alias of `ai_status`. */
@@ -333,6 +341,8 @@ export type BackupState = {
   on: boolean;
   last_ok_day: string | null;
   telegram_ready: boolean;
+  /** #87: Telegram ছাড়াই আপনার গোপন অনলাইন ভাণ্ডারে ব্যাকআপ রাখা যায়। */
+  store_ready?: boolean;
   last: { ok: boolean; why?: string; at?: string; bytes?: number; counts?: Record<string, number> } | null;
 };
 
@@ -419,6 +429,8 @@ export const va = {
   ownerMemoryRemove: (entry_id: string) => call<unknown>('DELETE', `/admin/wa/owner-memory/${entry_id}`),
   ownerMemoryPin: (entry_id: string, pinned: boolean) => call<unknown>('POST', `/admin/wa/owner-memory/${entry_id}/pin`, { pinned }),
   addTask: (title: string, due_at?: string, contact_id?: string) => call<unknown>('POST', '/admin/wa/tasks', { title, due_at, contact_id }),
+  /** #77: এই চ্যাট এখন খোলা / আপনি লিখছেন — নতুন বার্তা এলে আগে আপনাকে সুযোগ দেবে। কিছু পাঠায় না। */
+  watching: (id: string) => call<unknown>('POST', `/admin/wa/contacts/${id}/watching`),
   sentByHand: (id: string, text: string) => call<unknown>('POST', `/admin/wa/contacts/${id}/sent-by-hand`, { text }),
   clearChat: (id: string) => call<{ removed: number }>('POST', `/admin/inbox/contacts/${id}/clear`, {}),
   toggleTask: (id: string) => call<unknown>('POST', `/admin/wa/tasks/${id}/toggle`),

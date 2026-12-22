@@ -678,7 +678,7 @@ async def test_app_digest_includes_bluf_when_chief_briefing_on(Session, monkeypa
         ok = await alerts.send_app_digest(s)
         assert ok is True
         cmd = (await s.execute(select(InboxCommand).where(InboxCommand.kind == "alert"))).scalars().first()
-        assert cmd is not None and "সহকারী নিজে সামলেছে" in cmd.body and "উত্তরের অপেক্ষায়" in cmd.body
+        assert cmd is not None and "সহকারীর নিজে পাঠানো উত্তর" in cmd.body and "উত্তরের অপেক্ষায়" in cmd.body
 
 
 @pytest.mark.asyncio
@@ -755,7 +755,8 @@ def test_store_transcript_keeps_failure_reason_visible():
     m = WaMessage(contact_id=None, direction="in", kind="audio", body="", status="received", meta={})
     # visible in the thread, but never handed to the brain as the person's words (owner audit 2026-12-14)
     assert wa_flow._store_transcript(m, None, "ভয়েস লেখা যায়নি — অডিও ডাউনলোড হয়নি") is None
-    assert m.transcript.startswith("ভয়েস লেখা যায়নি") and m.meta["transcribe_error"].startswith("ভয়েস লেখা যায়নি")
+    # #64: the reason is kept in meta only — never as the person's words
+    assert m.transcript is None and m.meta["transcribe_error"].startswith("ভয়েস লেখা যায়নি")
     m2 = WaMessage(contact_id=None, direction="in", kind="audio", body="", status="received", meta={})
     assert wa_flow._store_transcript(m2, "আসসালামু আলাইকুম", "") == "আসসালামু আলাইকুম"
     assert "transcribe_error" not in (m2.meta or {})
@@ -909,7 +910,7 @@ def _engine_contact(engine, **kw):
 
 
 def _ai_answer(monkeypatch):
-    async def fake_analyze(db, cfg, body, recent, facts):
+    async def fake_analyze(db, cfg, body, recent, facts, **_kw):
         return {"kind": "work", "summary": "দাম জানতে চান", "need": "দাম জানা", "category": "business",
                 "urgent": False, "upset": False, "tasks": [], "answer": "AI-এর উত্তর: দামটা পরে জানাচ্ছি।"}
     monkeypatch.setattr(brain, "analyze", fake_analyze)

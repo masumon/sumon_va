@@ -88,7 +88,7 @@ def test_the_owner_s_own_reply_teaches_how_to_address_the_person():
     c = who("রাজু", None, is_family=False, category="friend")
     assert wa_flow.learn_owner_address(c, "কিরে তুই কই আছস?")
     assert c.profile["address_pronoun"] == "তুই" and c.profile["recent_owner_replies"]
-    assert brain.relation_addressing(c, "")["pronoun"] == "তুই"
+    assert brain.relation_addressing(c, "")["pronoun"] == "তুমি"  # #61 (owner 2026-12-22): learned, but the assistant never says তুই
     mom = who("আম্মা", "গুরুজন")
     wa_flow.learn_owner_address(mom, "আম্মা আপনি ঔষধ খেয়েছেন?")
     assert "recent_owner_replies" not in mom.profile  # family words are never kept

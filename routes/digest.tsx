@@ -79,7 +79,7 @@ export default function DigestScreen() {
         </View>
         {d ? (
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            {statBox(formatBangladeshNumber(d.freeRemaining, language), bn ? 'বিনা খরচে উত্তর বাকি' : 'Free replies left', 'emerald', '/sent-audit')}
+            {statBox(formatBangladeshNumber(d.freeRemaining, language), bn ? 'আজ আরও বিনা খরচে লেখা যাবে (উত্তর)' : 'Free replies left', 'emerald', '/sent-audit')}
             {statBox(formatBangladeshNumber(d.sent30, language), bn ? '৩০ দিনে উত্তর' : 'Replies in 30 days', 'ocean', '/sent-audit')}
           </View>
         ) : null}

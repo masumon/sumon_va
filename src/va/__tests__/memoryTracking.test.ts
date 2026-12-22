@@ -25,10 +25,10 @@ describe('countStatuses', () => {
     const counts = countStatuses([
       item('done'), item('abandoned'), item('stuck'), item('overdue'), item('due_soon'), item('open'), item('no_due'),
     ]);
-    expect(counts).toEqual({ total: 7, done: 1, abandoned: 1, stuck: 1, overdue: 1, due_soon: 1, open: 1, no_due: 1 });
+    expect(counts).toEqual({ total: 7, done: 1, abandoned: 1, stuck: 1, overdue: 1, due_soon: 1, open: 1, no_due: 1, proposed: 0 });
   });
 
   it('counts an empty list as all zeros', () => {
-    expect(countStatuses([])).toEqual({ total: 0, done: 0, abandoned: 0, stuck: 0, overdue: 0, due_soon: 0, open: 0, no_due: 0 });
+    expect(countStatuses([])).toEqual({ total: 0, done: 0, abandoned: 0, stuck: 0, overdue: 0, due_soon: 0, open: 0, no_due: 0, proposed: 0 });
   });
 });

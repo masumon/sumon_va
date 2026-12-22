@@ -169,7 +169,7 @@ export const NOCTURNE_PAGES: Record<NocturnePageId, NocturnePageSpec> = {
   contacts: { id: 'contacts', href: '/profile', bn: 'মানুষ ও সম্পর্ক', en: 'People & Relations', subBn: 'কে কে, কীভাবে কথা বলবে', subEn: 'Who is who, how to talk', ws: 'ocean' },
   tasks: { id: 'tasks', href: '/tasks', bn: 'কাজ ও গোপন খাতা', en: 'Tasks & Private Notes', subBn: 'বাকি কাজ ও মনে রাখার কথা', subEn: 'Open tasks & things to remember', ws: 'ocean' },
   brain: { id: 'brain', href: '/ai-audit', bn: 'সহকারী কী কী পারে', en: 'What the Assistant Can Do', subBn: 'সংযোগ, স্মৃতি ও কাজের হিসাব', subEn: 'Connection, memory & history', ws: 'emerald' },
-  tests: { id: 'tests', href: '/simulate', bn: 'উত্তর পরখ', en: 'Test a Reply', subBn: 'একটা বার্তা লিখে দেখুন কী উত্তর দেবে', subEn: 'Type a message, see the reply', ws: 'gold' },
+  tests: { id: 'tests', href: '/simulate', bn: 'উত্তর পরীক্ষা', en: 'Test a Reply', subBn: 'একটা বার্তা লিখে দেখুন কী উত্তর দেবে', subEn: 'Type a message, see the reply', ws: 'gold' },
   alerts: { id: 'alerts', href: '/alerts', bn: 'জরুরি খবর', en: 'Urgent Alerts', subBn: 'কোনটা কতটা জরুরি', subEn: 'How urgent each one is', ws: 'danger' },
   settings: { id: 'settings', href: '/settings', bn: 'সেটিংস', en: 'Settings', subBn: 'গোপনীয়তা, ভাষা ও সাহায্য', subEn: 'Privacy, language & help', ws: 'emerald' },
 };

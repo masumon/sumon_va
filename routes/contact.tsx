@@ -317,7 +317,9 @@ function Bubble({
   const audioTranscriptState = m.kind === 'audio' && !m.transcript?.trim()
     ? (m.transcribe_skipped === 'private'
       ? (bn ? 'পরিবারের কথা গোপন রাখা হয়েছে, তাই লেখা হয়নি — শুনে দেখুন। লেখা চাইলে নিয়ম পাতায় “পরিবারের চ্যাটেও সহকারী” চালু করুন।' : 'Kept private (family), so not written — please listen.')
-      : (bn ? 'কথাটা লেখা আকারে পাওয়া যায়নি — শুনে দেখুন।' : 'No written version — please listen.'))
+      : m.transcribe_error
+        ? (bn ? 'লেখায় আনা যায়নি — ওপরে চেপে শুনুন।' : 'Could not be written out — tap above to listen.')
+        : (bn ? 'কথাটা লেখা আকারে পাওয়া যায়নি — শুনে দেখুন।' : 'No written version — please listen.'))
     : '';
 
   // মিডিয়ার সৎ অবস্থা: আছে/নেই/মেয়াদ শেষ/আনা যায়নি — যা সত্যি শুধু তাই দেখানো হয়।
@@ -755,6 +757,7 @@ function Bubble({
                 : ` · ${bn ? (m.delivery === 'read' ? 'দেখেছে' : m.delivery === 'delivered' ? 'পৌঁছেছে' : st.bn) : (m.delivery === 'read' ? 'Read' : m.delivery === 'delivered' ? 'Delivered' : st.en)}`)
               : ''}
             {mine && m.tag ? ` · ${m.tag}` : ''}
+            {mine && m.audio_sent ? (bn ? ' · 🎤 ভয়েসে পাঠানো হয়েছে' : ' · 🎤 sent as voice') : ''}
             {mine && m.stale ? (bn ? ' · পুরোনো খসড়া, নিজে সরানো হয়েছে' : ' · old draft, set aside') : ''}
           </Text>
           {mine ? <Ticks m={m} /> : null}
@@ -809,6 +812,16 @@ const W5_ROWS: [string, string, string][] = [
   ['when', '🕐 কখন', 'When'], ['where', '📍 কোথায়', 'Where'], ['how', '🛠 কীভাবে', 'How'],
 ];
 
+/** #77: after the owner answers, the assistant is quiet only a short while, then carries on by itself. */
+function ownerStateLabel(c: { state?: string; hold_until?: string | null; profile?: Record<string, unknown> | null } | null | undefined, bn: boolean): string {
+  if (c?.state !== 'owner') return '';
+  if (c.profile?.quiet_window && c.hold_until) {
+    const t = formatBangladeshTime(c.hold_until, bn ? 'bn' : 'en');
+    return bn ? `আপনি উত্তর দিয়েছেন — সহকারী ${t} পর্যন্ত চুপ, তারপর নিজে চালাবে` : `You answered — assistant quiet till ${t}`;
+  }
+  return bn ? 'আপনি নিজে সামলাচ্ছেন' : 'You are handling it';
+}
+
 export default function ContactScreen() {
   const { id, info } = useLocalSearchParams<{ id: string; info?: string }>();
   const cid = typeof id === 'string' && id.trim() ? id.trim() : '';
@@ -825,6 +838,21 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config', 60000);
 
   const [text, setText] = useState('');
+  // #77: while this chat is open (app in front) the server knows the owner is here — a new message gives him the first
+  // chance; when he types, the ping is sent at once. Nothing is sent to the person.
+  const lastWatchRef = useRef(0);
+  useEffect(() => {
+    if (!cid || !appActive) return;
+    const ping = () => { lastWatchRef.current = Date.now(); void va.watching(cid).catch(() => undefined); };
+    ping();
+    const t = setInterval(ping, 60000);
+    return () => clearInterval(t);
+  }, [cid, appActive]);
+  useEffect(() => {
+    if (!cid || !text.trim() || Date.now() - lastWatchRef.current < 30000) return;
+    lastWatchRef.current = Date.now();
+    void va.watching(cid).catch(() => undefined);
+  }, [cid, text]);
   const [busy, setBusy] = useState(false);
   const [aliasText, setAliasText] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -961,10 +989,14 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
     const flat = (x: string) => x.replace(/[…]+$|\.{3}$/, '').replace(/\s+/g, ' ').trim();
     const body = flat(last?.body ?? '');
     const norm = flat(t);
+    // #42/#65: the same words already sit inside the newest message (its "যা বুঝেছে" line or its written-out voice) — say it once
+    const inside = [last?.gist, last?.transcript].map((x) => flat(x ?? '')).filter(Boolean);
+    if (inside.some((x) => x === norm || (norm.length >= 8 && (x.startsWith(norm) || norm.startsWith(x.slice(0, 60)))))) return '';
     return body && norm.length >= 8 && (body.startsWith(norm) || norm.startsWith(body.slice(0, 60))) ? '' : t;
   })();
   const contactApp = detail.data?.contact ? (detail.data.contact.source_label || (bn ? CHANNEL[detail.data.contact.channel]?.bn : CHANNEL[detail.data.contact.channel]?.en) || detail.data.contact.channel) : '';
   const chatApp = /^(ফোন অ্যাপ|Phone app)$/i.test(contactApp) && lastInSource ? lastInSource : contactApp;
+  const ownerStateText = ownerStateLabel(c, bn);
   const pr = c ? (PRIORITY[c.priority] ?? PRIORITY[5]!) : null;
   const chatPkg = c ? pkgForContact(c) : '';
   const chatName = c ? targetNameFor(c) : '';
@@ -982,12 +1014,20 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
     else showSnackbar(bn ? 'কল হচ্ছে…' : 'Calling…', 'success');
   };
 
+  // #41 (audit 2026-12-22): the chat reloads every 10 s and each reload is a NEW array — the list re-measured its rows
+  // (uneven heights, pictures) and jumped to old messages. While nothing in the thread changed, the same array is kept.
+  const rawMessages = detail.data?.messages;
+  const threadSig = useMemo(() => (rawMessages ?? []).map((m) => `${m.id}|${m.status}|${m.delivery ?? ''}|${m.transcript?.length ?? 0}|${m.body?.length ?? 0}|${m.reaction ?? ''}|${m.feedback ?? ''}|${m.transcribe_error ? 1 : 0}|${m.audio_sent ? 1 : 0}`).join(','), [rawMessages]);
+  // keyed on the signature on purpose: a reload with the same thread keeps the very same array
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const stableMessages = useMemo(() => rawMessages ?? [], [threadSig]);
+
   const filteredMessages = useMemo(() => {
-    const list = detail.data?.messages ?? [];
+    const list = stableMessages;
     const q = chatSearch.trim().toLowerCase();
     if (!q) return list;
     return list.filter((m) => `${m.body ?? ''} ${m.transcript ?? ''}`.toLowerCase().includes(q));
-  }, [detail.data?.messages, chatSearch]);
+  }, [stableMessages, chatSearch]);
 
   // P0-10 (verified: the thread had no dedup at all — the list above is rendered as-is):
   // display-only dedup, exact match only — same kind + same media_id + same created_at.
@@ -1567,7 +1607,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
                   <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: c.state === 'owner' ? k.ctx.gold.base : c.mode === 'notify' ? k.ctx.ocean.base : k.ctx.emerald.base }} />
                   <Text numberOfLines={1} style={{ flex: 1, fontSize: 12, lineHeight: 17, fontFamily: fonts.medium, color: k.pal.textMuted }}>
-                    {c.state === 'owner' ? (bn ? 'আপনি নিজে সামলাচ্ছেন' : 'You are handling it') : (bn ? 'সহকারী নজরে রেখেছে' : 'Assistant is watching')}
+                    {c.state === 'owner' ? ownerStateText : (bn ? 'সহকারী নজরে রেখেছে' : 'Assistant is watching')}
                     {chatApp ? ` · ${chatApp}` : ''}{c.ago ? ` · ${c.ago}` : ''}
                   </Text>
                 </View>
@@ -1611,7 +1651,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
           <ScrollView horizontal showsHorizontalScrollIndicator={false}>
             <Choices<ModeKey>
               scroll
-              options={MODE_STRIP.map((x) => x.key)}
+              options={/* #68: owner uses only WhatsApp — Telegram hidden unless already chosen */ MODE_STRIP.filter((x) => x.key !== 'telegram' || modeNow === 'telegram').map((x) => x.key)}
               value={modeNow}
               labelOf={(key) => { const x = MODE_STRIP.find((y) => y.key === key)!; return bn ? x.bn : x.en; }}
               onChange={(key) => {
@@ -1655,6 +1695,7 @@ function ContactScreenInner({ id, cid, initialInfo }: { id?: string; cid: string
             ref={listRef}
             data={displayMessages}
             keyExtractor={(m) => m.id}
+            maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
             onScroll={(e) => {
               const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
               const args = { offsetY: contentOffset.y, contentHeight: contentSize.height, layoutHeight: layoutMeasurement.height };
@@ -1850,7 +1891,7 @@ function ChatInfoSheet({ contact: c, pr, familyAi, isPrivate, onClose, children 
                 {bn ? `কতটা জরুরি: ${pr.explainBn}` : `Urgency: ${pr.explainEn}`}
               </Text>
               <Text style={{ fontSize: 13, lineHeight: 20, fontFamily: fonts.medium, color: k.pal.textSecondary }}>
-                {bn ? `উত্তর: ${c.state === 'owner' ? 'আপনি নিজে সামলাচ্ছেন' : MODE[c.mode]?.bn ?? c.mode} · লিখবে: ${ENGINE_LABEL[c.engine ?? 'combined'].bn}` : `Replies: ${c.state === 'owner' ? 'you handle it' : MODE[c.mode]?.en ?? c.mode} · Written by: ${ENGINE_LABEL[c.engine ?? 'combined'].en}`}
+                {bn ? `উত্তর: ${c.state === 'owner' ? ownerStateLabel(c, true) : MODE[c.mode]?.bn ?? c.mode} · লিখবে: ${ENGINE_LABEL[c.engine ?? 'combined'].bn}` : `Replies: ${c.state === 'owner' ? 'you handle it' : MODE[c.mode]?.en ?? c.mode} · Written by: ${ENGINE_LABEL[c.engine ?? 'combined'].en}`}
               </Text>
               {isPrivate ? (
                 <Section tone="ocean" style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 9, paddingVertical: 10 }}>

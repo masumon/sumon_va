@@ -38,17 +38,68 @@ MEDIA_STORAGE_ENABLED_DEFAULT = False  # Supabase Storage upload stays OFF until
 CUSTOMER_HOLD_HOURS = 24.0 * 3650  # "until the owner taps 'give back to the assistant'" (owner spec 2026-12-16, ch. 6)
 
 
-def takeover_hours(contact: Any, cfg: dict[str, Any] | None, default_hours: float) -> float:
+OWNER_QUIET_MIN = 15  # #77 (owner 2026-12-22): after the owner answers, the assistant is quiet only this long (renewed per reply)
+
+
+def owner_quiet_minutes(cfg: dict[str, Any] | None) -> int:
+    """Minutes the assistant stays quiet after the owner answered a chat himself (cfg owner_quiet_min, 1–240)."""
+    try:
+        val = int((cfg or {}).get("owner_quiet_min") or OWNER_QUIET_MIN)
+    except (TypeError, ValueError):
+        val = OWNER_QUIET_MIN
+    return max(1, min(240, val))
+
+
+def takeover_hours(contact: Any, cfg: dict[str, Any] | None, default_hours: float = 0) -> float:
     """How long the assistant stays quiet after the owner answered a chat himself.
 
-    Owner spec 2026-12-16 (human takeover): in a CUSTOMER chat the assistant stays off until the owner turns it back on
-    ("আবার সহকারীকে দিন" on the chat page); every other chat keeps the timed hold (12 h by default). Switch:
-    cfg["coex"]["customer_hold_until_resume"] (default on)."""
-    on = bool(((cfg or {}).get("coex") or {}).get("customer_hold_until_resume", True))
+    Owner 2026-12-22 (#77): the chat always stays in the assistant's hands — when the owner answers, the assistant is quiet
+    only a short while (owner_quiet_min, 15 min), renewed with each of his replies; then it carries on by itself. The older
+    customer rule (quiet until "give back") stays only as an opt-in switch: cfg["coex"]["customer_hold_until_resume"]
+    (default now off). `default_hours` is kept for old callers and no longer used."""
+    on = bool(((cfg or {}).get("coex") or {}).get("customer_hold_until_resume", False))
     customer = (getattr(contact, "category", None) or "") in ("business", "customer") and not getattr(contact, "is_family", False)
     if on and customer:
         return CUSTOMER_HOLD_HOURS
-    return max(0.1, float(default_hours or OWNER_TAKEOVER_HOLD_HOURS))
+    return owner_quiet_minutes(cfg) / 60.0
+
+
+OWNER_WATCH_FRESH_S = 150  # the app pings about once a minute while the chat is open / the owner types
+OWNER_CHANCE_MIN = 3  # owner has the chat open: he gets this long to answer before the assistant takes it back
+
+
+def owner_is_watching(contact: Any, now: datetime) -> bool:
+    """#77: the owner has this chat open in the app (or is typing) right now."""
+    raw = (getattr(contact, "profile", None) or {}).get("owner_watching")
+    try:
+        seen = datetime.fromisoformat(str(raw)) if raw else None
+    except ValueError:
+        return False
+    if seen is None:
+        return False
+    if seen.tzinfo is None:
+        seen = seen.replace(tzinfo=timezone.utc)
+    return timedelta(0) <= now - seen <= timedelta(seconds=OWNER_WATCH_FRESH_S)
+
+
+def owner_chance_minutes(cfg: dict[str, Any] | None) -> int:
+    """Minutes the owner gets to answer when a message arrives while he has the chat open (cfg owner_chance_min, 1–30)."""
+    try:
+        val = int((cfg or {}).get("owner_chance_min") or OWNER_CHANCE_MIN)
+    except (TypeError, ValueError):
+        val = OWNER_CHANCE_MIN
+    return max(1, min(30, val))
+
+def start_owner_quiet(contact: Any, cfg: dict[str, Any] | None, now: datetime) -> None:
+    """The owner answered this chat himself: the assistant steps back for a short, renewable window (#77). Marked
+    `quiet_window` in the profile, so a new message inside the window asks him "finish it yourself, or shall I go on?"
+    instead of silently waiting for hours."""
+    hours = takeover_hours(contact, cfg)
+    contact.state = "owner"
+    contact.hold_until = now + timedelta(hours=hours)
+    prof = {k: v for k, v in dict(getattr(contact, "profile", None) or {}).items() if k != "quiet_asked"}
+    prof["quiet_window"] = hours < CUSTOMER_HOLD_HOURS
+    contact.profile = prof
 
 
 def media_storage_enabled(cfg: dict[str, Any] | None) -> bool:
@@ -1298,8 +1349,7 @@ async def download_and_transcribe_owner_media(
                             "owner_voice_transcribed": True}
                 result["transcribed"] = True
             elif why:
-                # Allowed but failed: show the Bangla reason, like inbound.
-                row.transcript = privacy.seal(why) if privacy.is_private(contact) else why
+                # Allowed but failed: the Bangla reason in meta only, like inbound (#64) — never as the spoken words.
                 row.meta = {**(row.meta if isinstance(row.meta, dict) else {}),
                             "transcribe_error": why}
                 result["transcribed"] = False

@@ -117,7 +117,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
     "reply_by_en": "as soon as he can",
     "reply_by": "পরে সুযোগ পেলেই",  # said as {reply_by}; the owner usually sets e.g. "বিকেল ৪টার পর"
     "delay": {"min": 2, "max": 6},        # seconds to wait before an automatic reply
-    "hold_hours": 12,              # after the owner replies himself, the assistant stays quiet this long
+    "hold_hours": 12,              # the owner chose "আমি নিজে দেখব" on a chat: the assistant stays out this long
+    "owner_quiet_min": 15,         # #77: after the owner REPLIES himself, the assistant is quiet only this long (renewed per reply)
+    "owner_chance_min": 3,         # #77: a message arrives while the owner has the chat open: he gets this long to answer first
     "hold_minutes": 15,            # quick hold window after manual activity
     "quiet_after_reply_min": 20,   # don't answer again within this time unless it is urgent or a new question
     "per_sender_hour": 10,         # at most this many automatic replies to one person per hour
@@ -631,8 +633,34 @@ async def load_config(db: AsyncSession, force: bool = False, scope: str | None =
     if isinstance(cfg.get("active_roles"), list):
         cfg["active_roles"] = active_role_ids(cfg)
         cfg["active_role"] = cfg["active_roles"][0]
+    cfg["scripts"] = unmark_scripts(cfg.get("scripts"))
     _cache[sc] = (time.monotonic(), cfg)
     return copy.deepcopy(cfg)
+
+
+# Owner audit 2026-12-22 (#30): an older app saved the friendly marks ("«ভার্চুয়াল অ্যাসিস্ট্যান্ট»") instead of the
+# placeholders, so a stranger got "আমি «ভার্চুয়াল অ্যাসিস্ট্যান্ট»।" word for word. Every load turns them back.
+LEGACY_MARKS: dict[str, str] = {
+    "«সহকারীর নাম»": "{assistant}", "«ভার্চুয়াল অ্যাসিস্ট্যান্ট»": "{assistant}", "«ভার্চুয়াল সহকারী»": "{assistant}",
+    "«assistant name»": "{assistant}", "«আপনার নাম»": "{owner}", "«your name»": "{owner}", "«তার নাম»": "{name}",
+    "«their name»": "{name}", "«উত্তরের সময়»": "{reply_by}", "«reply time»": "{reply_by}", "«আপনার অবস্থা»": "{status}",
+    "«your status»": "{status}", "«নোট»": "{note}", "«note»": "{note}",
+}
+
+
+def unmark_text(text: Any) -> Any:
+    if not isinstance(text, str) or "«" not in text:
+        return text
+    for mark, key in LEGACY_MARKS.items():
+        text = text.replace(mark, key)
+    return text.replace("«", "").replace("»", "")  # an unknown mark never reaches a person with the brackets
+
+
+def unmark_scripts(scripts: Any) -> Any:
+    if not isinstance(scripts, dict):
+        return scripts
+    return {lang: ({k: unmark_text(v) for k, v in block.items()} if isinstance(block, dict) else block)
+            for lang, block in scripts.items()}
 
 
 async def save_config(db: AsyncSession, patch: dict[str, Any], scope: str | None = None) -> dict[str, Any]:

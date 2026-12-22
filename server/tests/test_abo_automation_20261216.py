@@ -215,12 +215,14 @@ async def test_action_retries_5xx_with_same_key_and_not_4xx(Session, monkeypatch
         assert (await abo_link.act(s, "delete_everything", {}, sleep=no_sleep))["result"] == "refused"
 
 
-def test_customer_chat_stays_with_owner_until_resumed():
+def test_owner_reply_gives_short_quiet_window_for_everyone():
+    # #77 (owner 2026-12-22): the chat always stays in the assistant's hands — a short quiet window after his reply;
+    # the old "customer stays with the owner until resumed" is an opt-in switch now.
     cust = SimpleNamespace(category="business", is_family=False)
     friend = SimpleNamespace(category="personal", is_family=False)
-    assert wa_coexist.takeover_hours(cust, {}, 12) == wa_coexist.CUSTOMER_HOLD_HOURS
-    assert wa_coexist.takeover_hours(friend, {}, 12) == 12
-    assert wa_coexist.takeover_hours(cust, {"coex": {"customer_hold_until_resume": False}}, 12) == 12
+    assert wa_coexist.takeover_hours(cust, {}, 12) == 15 / 60
+    assert wa_coexist.takeover_hours(friend, {"owner_quiet_min": 30}, 12) == 0.5
+    assert wa_coexist.takeover_hours(cust, {"coex": {"customer_hold_until_resume": True}}, 12) == wa_coexist.CUSTOMER_HOLD_HOURS
 
 
 def test_telegram_menu_buttons_map_to_commands():

@@ -58,7 +58,8 @@ def detect(text: str, now: datetime) -> list[dict[str, Any]]:
 
 def proposal_title(contact: Any, body: str, private: bool) -> str:
     if private:
-        return PRIVATE_TITLE
+        who_p = pr._short(str(getattr(contact, "name", None) or getattr(contact, "phone", None) or "").split(":")[-1], 40)
+        return f"{who_p}: {PRIVATE_TITLE}" if who_p else PRIVATE_TITLE  # #34: the name says whose task it is; the words stay sealed
     who = pr._short(str(getattr(contact, "name", None) or getattr(contact, "phone", None) or "").split(":")[-1], 40)
     return (f"{who}: কাজ: {body}" if who else f"কাজ: {body}")[:300]
 

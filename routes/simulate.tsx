@@ -48,7 +48,7 @@ function ResultCard({ r }: { r: Result }) {
 export default function SimulateScreen() {
   const { bn } = useNocturnePalette();
   return (
-    <Page title={bn ? 'উত্তর পরখ করুন' : 'Test a reply'} subtitle={bn ? 'সহকারী কী উত্তর দিত — কারো কাছে কিছু যায় না' : 'What the assistant would say — nothing is sent'} back={bn ? 'হোম' : 'Home'}>
+    <Page title={bn ? 'উত্তর পরীক্ষা' : 'Test a reply'} subtitle={bn ? 'সহকারী কী উত্তর দিত — কারো কাছে কিছু যায় না' : 'What the assistant would say — nothing is sent'} back={bn ? 'হোম' : 'Home'}>
       <FreeTest />
     </Page>
   );

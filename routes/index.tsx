@@ -4,8 +4,9 @@ import { router } from 'expo-router';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppIcon, type IconName } from '../src/ui/AppIcon';
 import { useAppFeedback } from '../src/ui/AppFeedback';
-import { formatBangladeshNumber } from '../src/i18n/date-time';
+import { formatBangladeshNumber, formatBangladeshTime } from '../src/i18n/date-time';
 import { fonts } from '../src/theme';
+import { localizeMediaText } from '../src/va/mediaText';
 import {
   ContextBadge, GlassCard, GlowDivider, HeroBento, NocturneButton, NocturneSheet, NocturneStrip, PulseRail,
   SquareActionCard, SquareIconBox, useNocturnePalette, type PulseRailNode,
@@ -138,7 +139,7 @@ function HomeBusiness() {
       ) : items.slice(0, 5).map((x: Contact) => (
         <Pressable key={x.id} accessibilityRole="button" onPress={() => openContact(x)} style={({ pressed }) => [s.bizRow, { borderTopColor: pal.glassBorder }, pressed && { opacity: 0.75 }]}>
           <Text numberOfLines={1} style={[s.stateLabel, { color: pal.textPrimary }]}>{displayName(x)}</Text>
-          <Text numberOfLines={1} style={[s.stateValue, { color: pal.textSecondary }]}>{x.need || x.summary || x.preview}</Text>
+          <Text numberOfLines={1} style={[s.stateValue, { color: pal.textSecondary }]}>{/* #46: phone/WhatsApp placeholders in plain Bangla */ localizeMediaText(x.need || x.summary || x.preview, true).replace(/\.(zip|rar|apk|exe|msi|pdf|docx?|xlsx?)$/iu, (e) => ` (${e.slice(1).toUpperCase()} ফাইল)`)}</Text>
         </Pressable>
       ))}
     </GlassCard>
@@ -227,6 +228,9 @@ export default function HomeScreen() {
   const family = useLoad(() => va.contacts('family'), 'family', 60000);
   const urgent = useLoad(() => va.contacts('urgent'), 'urgent', 60000);
   const drafts = useLoad(() => va.contacts('drafts'), 'drafts-home', 60000);
+  // #54: the tasks the assistant proposed also wait for the owner's OK — counted here as on the follow-up page
+  const followUp = useLoad(() => va.followUp(), 'follow-up', 60000);
+  const proposedN = followUp.data?.proposed ?? 0;
   // Wave 2 (below-the-fold charts & summary): starts right after overview arrives so DB pool isn't saturated on cold open
   const wave2 = Boolean(overview.data);
   const business = useLoad(() => va.contacts('business'), 'contacts:business-home', 60000, { enabled: wave2 });
@@ -299,7 +303,7 @@ export default function HomeScreen() {
   const summary = !o
     ? (bn ? 'আপনার বার্তাগুলো দেখে নিচ্ছি…' : 'Checking your messages…')
     : bn
-      ? `আসসালামু আলাইকুম ${first ? `${first} ` : ''}ভাই! আজ WhatsApp-এ সহকারী ${n(sent)}টি উত্তর পাঠিয়েছে — ${n(decisions.length)}টি অনুমোদন বাকি, ${n(o.waiting)}টি বার্তার উত্তর বাকি এবং ${bizHome.data?.available ? `ABO-তে ${n(bizHome.data.pending_orders ?? 0)}টি অর্ডার চলমান।` : `${n(o.tasks_open)}টি কাজ চলমান।`}`
+      ? `আসসালামু আলাইকুম ${first ? `${first} ` : ''}ভাই! আজ WhatsApp-এ সহকারী ${n(sent)}টি উত্তর পাঠিয়েছে — ${n(decisions.length + proposedN)}টি অনুমোদন বাকি, ${n(o.waiting)}টি বার্তার উত্তর বাকি এবং ${bizHome.data?.available ? `ABO-তে ${n(bizHome.data.pending_orders ?? 0)}টি অর্ডার চলমান।` : `${n(o.tasks_open)}টি কাজ চলমান।`}`
       : `${first ? `${first}, ` : ''}today the assistant sent ${sent} replies — ${decisions.length} approvals pending, ${o.waiting} waiting, ${o.tasks_open} open tasks.`;
 
   const { reload: reloadOverview } = overview;
@@ -415,7 +419,11 @@ export default function HomeScreen() {
               <FreshnessNote updatedAt={overview.updatedAt} fails={overview.fails} bn={bn} n={n} />
             ) : null}
           </View>
-          <SvgCircleRing pct={handledPct} color={ctx.emerald.hi} size={68} />
+          {/* #17: the ring is today's answered share — labelled, so it is never read as "all tasks done" */}
+          <View style={{ alignItems: 'center', gap: 2 }} accessibilityLabel={bn ? `আজকের বার্তার ${n(handledPct)}% উত্তর হয়েছে` : `${handledPct}% of today's messages answered`}>
+            <SvgCircleRing pct={handledPct} color={ctx.emerald.hi} size={68} />
+            <Text style={[s.meta, { color: pal.textMuted, textAlign: 'center' }]}>{bn ? 'আজ উত্তর হয়েছে' : 'Answered today'}</Text>
+          </View>
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <NocturneButton size="sm" variant="primary" icon="mic" style={{ flex: 1 }} label={bn ? 'কথা বলুন' : 'Talk to assistant'} onPress={() => setVoiceOpen(true)} />
@@ -516,7 +524,7 @@ export default function HomeScreen() {
               <SquareIconBox icon="cpu" tone="ocean" size={32} />
               <View style={{ flex: 1, minWidth: 0 }}>
                 <Text numberOfLines={1} style={[s.stateLabel, { color: pal.textPrimary }]}>
-                  {bn ? 'আজকের AI ও ব্রেইন হিসাব' : "Today's AI & brain summary"}
+                  {bn ? 'আজ সহকারী কতবার ভেবেছে' : "Today's AI & brain summary"}
                 </Text>
                 <Text numberOfLines={1} style={[s.meta, { color: pal.textSecondary }]}>
                   {bn
@@ -534,9 +542,15 @@ export default function HomeScreen() {
       <GlassCard style={{ gap: 8 }}>
         <SectionTitle
           title={bn ? 'আপনার অনুমতির অপেক্ষায়' : 'Waiting for your OK'}
-          right={<ContextBadge tone="gold" label={bn ? `${n(decisions.length)} বাকি` : `${decisions.length} Pending`} />}
+          right={<ContextBadge tone="gold" label={bn ? `${n(decisions.length + proposedN)} বাকি` : `${decisions.length + proposedN} Pending`} />}
         />
-        {decisions.length === 0 ? (
+        {proposedN > 0 ? (
+          <Pressable accessibilityRole="button" onPress={() => go('/followup')} style={({ pressed }) => [{ flexDirection: 'row', alignItems: 'center', gap: 8 }, pressed && { opacity: 0.7 }]}>
+            <AppIcon name="clipboard-check-outline" size={17} color={ctx.gold.hi} />
+            <Text style={[s.body, { color: pal.textPrimary, flex: 1 }]}>{bn ? `সহকারীর প্রস্তাবিত ${n(proposedN)}টি কাজ — দেখে নিশ্চিত করুন` : `${proposedN} proposed tasks — check and confirm`}</Text>
+          </Pressable>
+        ) : null}
+        {decisions.length === 0 && proposedN > 0 ? null : decisions.length === 0 ? (
           <Text style={[s.empty, { color: (family.loading || urgent.loading || drafts.loading) && !drafts.data ? pal.textMuted : ctx.emerald.hi }]}>
             {(family.loading || urgent.loading || drafts.loading) && !family.data && !urgent.data && !drafts.data
               ? (bn ? 'দেখে নিচ্ছি…' : 'Checking…')
@@ -554,10 +568,31 @@ export default function HomeScreen() {
         )}
       </GlassCard>
 
+      {/* #45/#50 (owner 2026-12-22): what the assistant itself sent today — who, when, what; tap = that chat */}
+      {o?.recent_auto && o.recent_auto.length > 0 ? (
+        <GlassCard style={{ gap: 8 }}>
+          <SectionTitle
+            title={bn ? 'সহকারী নিজে যা উত্তর পাঠিয়েছে' : 'Replies the assistant sent'}
+            right={<NocturneButton size="sm" variant="secondary" label={bn ? 'সব' : 'All'} onPress={() => go('/sent-audit')} />}
+          />
+          {o.recent_auto.map((r, i) => (
+            <Pressable key={`${r.contact_id}-${r.at ?? i}`} accessibilityRole="button" onPress={() => go('/contact', { id: r.contact_id })}
+              style={({ pressed }) => [{ gap: 2, paddingVertical: 4 }, pressed && { opacity: 0.7 }]}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <AppIcon name={r.voice ? 'microphone-outline' : 'message-reply-text-outline'} size={15} color={ctx.emerald.hi} />
+                <Text numberOfLines={1} style={[s.body, { color: pal.textPrimary, flex: 1, fontFamily: fonts.bold }]}>{r.name}</Text>
+                {r.at ? <Text style={[s.meta, { color: pal.textMuted }]}>{formatBangladeshTime(r.at, bn ? 'bn' : 'en')}</Text> : null}
+              </View>
+              {r.text ? <Text numberOfLines={2} style={[s.meta, { color: pal.textSecondary }]}>{r.voice ? (bn ? '🎤 ভয়েসে: ' : '🎤 Voice: ') : ''}{r.text}</Text> : null}
+            </Pressable>
+          ))}
+        </GlassCard>
+      ) : null}
+
       <GlowDivider />
       <View style={{ gap: 9 }}>
-        <SquareActionCard tone="gold" icon="bookmark" eyebrow={bn ? 'দ্রুত লগ • ভুলে না যেতে' : 'Quick log • never forget'} title={bn ? 'নতুন কাজ বা রিমাইন্ডার সংরক্ষণ করো' : 'Save a new task or reminder'} onPress={() => go('/tasks')} />
-        <SquareActionCard tone="emerald" icon="share" eyebrow={bn ? 'সেলফ-গাইডেন্স • সিলেটি সহায়ক' : 'Self-guide • Sylheti helper'} title={bn ? 'অ্যাপ ও ABO ওয়েবসাইট গাইড দেখো' : 'App & ABO website guide'} onPress={openGuide} />
+        <SquareActionCard tone="gold" icon="bookmark" eyebrow={bn ? 'ভুলে না যেতে' : 'Quick log • never forget'} title={bn ? 'নতুন কাজ বা মনে করিয়ে দেওয়া যোগ করুন' : 'Save a new task or reminder'} onPress={() => go('/tasks')} />
+        <SquareActionCard tone="emerald" icon="share" eyebrow={bn ? 'নিজে শিখুন • সিলেটিতেও' : 'Self-guide • Sylheti helper'} title={bn ? 'অ্যাপ ও ABO ওয়েবসাইট কীভাবে চালাবেন দেখুন' : 'App & ABO website guide'} onPress={openGuide} />
       </View>
 
       {/* Everything the old home could do — kept, in the new look */}
@@ -637,7 +672,7 @@ export default function HomeScreen() {
               right={<NocturneButton size="sm" variant="secondary" label={bn ? 'সংযোগ' : 'Connection'} onPress={() => go('/channels')} />}
             />
             <View style={{ flexDirection: 'row', gap: 8 }}>
-              {KEPT_MODULES.map((m) => (
+              {/* #48: owner uses only WhatsApp — the Telegram bot stays on the connection page, not on Home */ KEPT_MODULES.filter((m) => m.key !== 'telegram').map((m) => (
                 <Pressable key={m.key} accessibilityRole="button" onPress={() => go('/m/[key]', { key: m.key })}
                   style={({ pressed }) => [s.appTile, { borderColor: pal.glassBorder, backgroundColor: pal.glass }, pressed && { opacity: 0.78 }]}>
                   <AppIcon name={m.icon} size={20} color={ctx.emerald.hi} />

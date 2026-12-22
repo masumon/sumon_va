@@ -52,7 +52,6 @@ export default function TasksScreen() {
   const done = useLoad(() => va.tasks('done'), 'tasks-done', 20000);
   const ov = useLoad(() => va.overview(), 'overview', 30000);
   const cfg = useLoad(() => va.assistantConfig(), 'assistant-config-owner');
-  const late = ov.data?.tasks_late ?? 0;
 
   // "Now" is state refreshed once a minute — calling Date.now() during render is impure.
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -77,7 +76,8 @@ export default function TasksScreen() {
   const proposedOpen = openRows.filter((t) => !!t.proposed);
   const doneRows = done.data ?? [];
   const totalCount = confirmedOpen.length + doneRows.length;
-  const donePct = totalCount > 0 ? Math.round((doneRows.length / totalCount) * 100) : 0;
+  // Never show 100% while something is still open (199/200 would round up).
+  const donePct = totalCount > 0 ? Math.min(confirmedOpen.length > 0 ? 99 : 100, Math.round((doneRows.length / totalCount) * 100)) : 0;
   const shown = tab === 'today' ? confirmedOpen : tab === 'late' ? lateRows : tab === 'proposed' ? proposedOpen : doneRows;
 
   const reloadAll = () => Promise.all([open.reload(), done.reload(), ov.reload()]);
@@ -97,11 +97,12 @@ export default function TasksScreen() {
   ];
 
   const privateVoice = cfg.data?.config?.ai?.private_voice ?? true;
+  const familyAi = !!cfg.data?.config?.ai?.family_ai; // #38: say what really happens in family chats
   const separate = cfg.data?.vault?.family_store_separate;
   const vault: { title: string; masked: string; scope: string; lock: string }[] = [
     { title: bn ? 'কোড, OTP, পিন ও কার্ড নম্বর' : 'Codes, OTP, PIN, card numbers', masked: '••••', scope: bn ? 'সব বার্তা' : 'Every message', lock: bn ? 'সবসময় ঢাকা থাকে' : 'Always hidden' },
     { title: bn ? 'NID, পাসপোর্ট ও আর্থিক তথ্য' : 'NID, passport, money details', masked: '••••', scope: bn ? 'সহকারীর লেখা সব উত্তর' : 'All assistant replies', lock: bn ? 'আপনার অনুমতি ছাড়া কখনো নয়' : 'Never without your OK' },
-    { title: bn ? 'পরিবারের ভয়েস ও ছবি' : 'Family voice & photos', masked: privateVoice ? (bn ? 'সিল করা' : 'Sealed') : (bn ? 'খোলা হয় না' : 'Not opened'), scope: bn ? 'শুধু পরিবার' : 'Family only', lock: privateVoice ? (bn ? 'অর্থ বুঝে রাখে, নিজে উত্তর দেয় না' : 'Understood, never auto-replied') : (bn ? 'সহকারী একদমই খোলে না' : 'Never opened') },
+    { title: bn ? 'পরিবারের ভয়েস ও ছবি' : 'Family voice & photos', masked: privateVoice ? (bn ? 'সিল করা' : 'Sealed') : (bn ? 'খোলা হয় না' : 'Not opened'), scope: bn ? 'শুধু পরিবার' : 'Family only', lock: privateVoice ? (familyAi ? (bn ? 'অর্থ বুঝে রাখে, পরিবারের নিয়ম মেনে নিজে উত্তর দেয়' : 'Understood, replies by the family rules') : (bn ? 'অর্থ বুঝে রাখে, নিজে উত্তর দেয় না' : 'Understood, never auto-replied')) : (bn ? 'সহকারী একদমই খোলে না' : 'Never opened') },
     { title: bn ? 'পরিবারের ফাইল রাখার জায়গা' : 'Family file storage', masked: separate === undefined ? '…' : separate ? (bn ? 'আলাদা' : 'Separate') : (bn ? 'সাধারণ' : 'Shared'), scope: bn ? 'ছবি, ভয়েস, ফাইল' : 'Photos, voice, files', lock: separate ? (bn ? 'আলাদা নিরাপদ জায়গায়' : 'Kept apart') : (bn ? 'আলাদা জায়গা এখনো ঠিক হয়নি' : 'No separate place yet') },
     { title: bn ? 'আপনার অবস্থান' : 'Your location', masked: bn ? 'লুকানো' : 'Hidden', scope: bn ? 'শুধু চেনা মানুষ' : 'Known people only', lock: bn ? 'ম্যাপ কোড/ঠিকানা কখনো যায় না' : 'Map code/address never sent' },
   ];
@@ -164,8 +165,8 @@ export default function TasksScreen() {
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={[s.cardTitle, { color: pal.textPrimary }]}>{bn ? 'কাজের অগ্রগতি' : 'Task progress'}</Text>
           <Text style={[s.meta, { color: pal.textSecondary }]}>
-            {bn ? `খোলা ${num(confirmedOpen.length, true)} • অপেক্ষমাণ ${num(proposedOpen.length, true)} • দেরি ${num(late || lateRows.length, true)} • শেষ ${num(doneRows.length, true)}`
-              : `Open ${confirmedOpen.length} • Waiting ${proposedOpen.length} • Late ${late || lateRows.length} • Done ${doneRows.length}`}
+            {bn ? `খোলা ${num(confirmedOpen.length, true)} • অপেক্ষমাণ ${num(proposedOpen.length, true)} • দেরি ${num(lateRows.length, true)} • শেষ ${num(doneRows.length, true)}`
+              : `Open ${confirmedOpen.length} • Waiting ${proposedOpen.length} • Late ${lateRows.length} • Done ${doneRows.length}`}
           </Text>
         </View>
       </GlassCard>
@@ -207,7 +208,7 @@ export default function TasksScreen() {
       </GlassCard>
 
       <GlassCard tone="ocean" style={{ gap: 7 }}>
-        <Text style={[s.vaultTitle, { color: '#7DD3FC' }]}>🔒 {bn ? 'সুরক্ষিত ব্যক্তিগত ভল্ট (Masked Only)' : 'Protected private vault'}</Text>
+        <Text style={[s.vaultTitle, { color: '#7DD3FC' }]}>🔒 {bn ? 'সুরক্ষিত ব্যক্তিগত ভল্ট (সব ঢাকা থাকে)' : 'Protected private vault'}</Text>
         <Text style={[s.meta, { color: pal.textSecondary }]}>{bn ? 'NID, পাসপোর্ট, মামলা/জমি ও আর্থিক তথ্য কখনো অনুমতি ছাড়া প্রকাশ হবে না।' : 'NID, passport, case/land and money details are never shared without your OK.'}</Text>
         {vault.map((v) => (
           <GlassCard key={v.title} style={{ padding: 10, margin: 0 }}>

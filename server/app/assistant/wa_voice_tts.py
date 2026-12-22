@@ -102,6 +102,21 @@ def sanitize_for_speech(text: str, *, lang: str = "bn", max_chars: int = 1200) -
     return s.strip()
 
 
+# Owner 2026-12-22 (Khairul Canada): a fixed "received / he has been told" line spoken by the robot voice
+# sounds mechanical. Voice goes only to a real answer; these scripted acknowledgements always go as text.
+SCRIPT_REASONS = frozenset({
+    "voice", "media_ack", "doc", "hold_ack", "minimal_ack", "urgent", "urgent_repeat", "family", "sensitive",
+    "call", "repeat", "unknown", "quiet", "one_way_sms", "spam", "otp", "otp_or_code", "scam_guard", "injection",
+})
+
+
+def is_script_reply(reason: str | None, meta: dict[str, Any] | None = None) -> bool:
+    """True for a fixed acknowledgement (never spoken by TTS)."""
+    if str(reason or "") in SCRIPT_REASONS:
+        return True
+    return str((meta or {}).get("source") or "") == "minimal_ack"
+
+
 def resolve_voice_policy(cfg: dict[str, Any] | None, *, inbound_is_audio: bool = False) -> dict[str, Any]:
     """Return effective voice output settings from WaConfig."""
     c = cfg or {}

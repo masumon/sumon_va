@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@jest/globals';
-import { localizeMediaText } from '../mediaText';
+import { callDuration, localizeMediaText } from '../mediaText';
 
 describe('localizeMediaText', () => {
   it('turns phone-app English labels into Bangla', () => {
@@ -13,5 +13,11 @@ describe('localizeMediaText', () => {
   });
   it('explains a WhatsApp blocked attachment in Bangla', () => {
     expect(localizeMediaText('📄 Attachment blocked by Strict account settings')).toContain('কড়া নিরাপত্তা');
+  });
+  it('#59: a call record shows without brackets and 63 seconds as 1 minute 3 seconds', () => {
+    expect(localizeMediaText('[আপনি WhatsApp কল করেছেন · কথা: প্রায় ৬৩ সেকেন্ড]')).toBe('📞 আপনি WhatsApp কল করেছেন · কথা: প্রায় ১ মিনিট ৩ সেকেন্ড');
+    expect(callDuration('কথা: ২ মিনিট ৫ সেকেন্ড')).toBe('কথা: ২ মিনিট ৫ সেকেন্ড');
+    expect(callDuration('কথা: ১২০ সেকেন্ড')).toBe('কথা: ২ মিনিট');
+    expect(localizeMediaText('[image]')).toBe('📷 ছবি');
   });
 });

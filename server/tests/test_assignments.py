@@ -52,7 +52,7 @@ def test_at_most_two_candidates_per_message():
 def test_proposal_title_names_the_person_but_a_private_one_stores_no_words():
     c = SimpleNamespace(name="রহিম", phone="sms:+88017")
     assert asg.proposal_title(c, "লোগো পাঠান", False).startswith("রহিম: কাজ:")
-    assert asg.proposal_title(c, "আম্মার অপারেশন", True) == asg.PRIVATE_TITLE
+    assert asg.proposal_title(c, "আম্মার অপারেশন", True) == f"রহিম: {asg.PRIVATE_TITLE}"  # whose, never the words
 
 
 # -- status questions -------------------------------------------------------------

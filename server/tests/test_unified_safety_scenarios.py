@@ -167,7 +167,7 @@ def test_golden_generated_money_time_or_code_claims_fail_the_guard(candidate):
 
 
 def test_golden_ai_money_answer_is_rejected_by_decide(monkeypatch):
-    async def fake_analyze(db, c, body, recent, facts):
+    async def fake_analyze(db, c, body, recent, facts, **_kw):
         return {
             "kind": "work", "summary": "দাম জানতে চেয়েছেন", "need": "দাম",
             "category": "business", "urgent": False, "upset": False, "tasks": [],

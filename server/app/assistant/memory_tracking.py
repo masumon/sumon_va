@@ -160,7 +160,7 @@ DUE_SOON_HOURS = 24
 # "abandoned" is a closed-without-done lifecycle state carried in
 # WaTask.source (follow-up work, no schema change): it is never open work,
 # so it is never overdue/stuck and never gets a reminder.
-STATUSES = ("done", "abandoned", "stuck", "overdue", "due_soon", "open", "no_due")
+STATUSES = ("done", "abandoned", "proposed", "stuck", "overdue", "due_soon", "open", "no_due")
 
 
 def task_status(task: Any, now: datetime | None = None) -> str:
@@ -170,6 +170,8 @@ def task_status(task: Any, now: datetime | None = None) -> str:
         return "done"
     if getattr(task, "source", "") == "abandoned":
         return "abandoned"
+    if getattr(task, "source", "") == "proposed":
+        return "proposed"  # owner 2026-12-22 (#52-#55): a proposal waits for his yes — it is never "late" or "open"
     due = getattr(task, "due_at", None)
     if due is None:
         return "no_due"
@@ -216,13 +218,17 @@ def tracking_overview(rows: list[tuple[Any, str | None]], now: datetime | None =
         counts[it["status"]] += 1
     by: dict[str, dict[str, Any]] = {}
     for it in items:
-        key = it["contact_id"] or ""
-        entry = by.setdefault(key, {"contact_id": it["contact_id"], "who": it["who"],
-                                    "open": 0, "overdue": 0, "stuck": 0, "done": 0, "abandoned": 0})
+        # #55: one person = one row, even when the same name has two contacts (WhatsApp + phone notification)
+        who_key = " ".join(str(it["who"] or "").lower().split())
+        key = f"name:{who_key}" if who_key else (it["contact_id"] or "")
+        entry = by.setdefault(key, {"contact_id": it["contact_id"], "who": it["who"] or ("অজানা নম্বর" if it["contact_id"] else "কারো সাথে যুক্ত নয়"),
+                                    "open": 0, "overdue": 0, "stuck": 0, "done": 0, "abandoned": 0, "proposed": 0})
         if it["status"] == "done":
             entry["done"] += 1
         elif it["status"] == "abandoned":
             entry["abandoned"] += 1
+        elif it["status"] == "proposed":
+            entry["proposed"] += 1
         else:
             entry["open"] += 1
             if it["status"] == "overdue":
@@ -241,7 +247,8 @@ def tracking_overview(rows: list[tuple[Any, str | None]], now: datetime | None =
                       "no_due": [i for i in items if i["status"] == "no_due"],
                       "open": sorted([i for i in items if i["status"] in ("open", "due_soon")], key=by_due),
                       "done": sorted([i for i in items if i["status"] == "done"], key=lambda i: i["due_at"] or "", reverse=True)[:20],
-                      "abandoned": sorted([i for i in items if i["status"] == "abandoned"], key=by_due)}}
+                      "abandoned": sorted([i for i in items if i["status"] == "abandoned"], key=by_due),
+                      "proposed": sorted([i for i in items if i["status"] == "proposed"], key=by_due)}}
 
 
 # ── cron hook: one local note per stuck/overdue task ─────────────────────────

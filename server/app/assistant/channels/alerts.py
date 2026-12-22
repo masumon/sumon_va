@@ -791,7 +791,16 @@ async def send_held_digest(db: AsyncSession, cfg: dict[str, Any]) -> int:
         await db.commit()
         return 0
     names = ", ".join(dict.fromkeys(i["who"] for i in phone_items))[:300]
-    text = f"⏸ {brain.bn_digits(len(phone_items))}টি জরুরি বার্তা অপেক্ষায় ছিল ({phone_items[-1].get('why', '')}): {names}। অ্যাপে দেখুন।"
+    # #86 (audit 2026-12-22): only priority 1–2 is "জরুরি" — an ordinary (or not-yet-written) voice note is not
+    def _p(i: dict[str, Any]) -> int:
+        try:
+            return int(i.get("p") or 3)
+        except (TypeError, ValueError):
+            return 3
+    n_urgent = sum(1 for i in phone_items if _p(i) <= 2)
+    kind_txt = (f"বার্তা (জরুরি {brain.bn_digits(n_urgent)}টি)" if 0 < n_urgent < len(phone_items)
+                else "জরুরি বার্তা" if n_urgent else "বার্তা")
+    text = f"⏸ {brain.bn_digits(len(phone_items))}টি {kind_txt} অপেক্ষায় ছিল ({phone_items[-1].get('why', '')}): {names}। অ্যাপে দেখুন।"
     # Owner audit 2026-12-16: the same "⏸ N waiting" alert arrived twice a minute apart. Same text within 30 min = once.
     import hashlib as _h
     import time as _t
@@ -870,6 +879,7 @@ async def send_app_digest(db: AsyncSession) -> bool:
         app_cfg = await wcfg.load_config(db, scope="app")
         if _mp_switches.is_on("chief_briefing", app_cfg):
             _bluf = _briefing.compose_bluf({
+                "handled_n": brain.bn_digits(await assistant_sent_count(db, now - timedelta(hours=24))),
                 "waiting": [{"name": c.name or c.phone} for c in waiting],
                 "promises": [{"title": t.title} for t in tasks],
                 "window_rescue": flow.window_rescue_list(waiting, now),
@@ -908,6 +918,17 @@ async def send_app_digest(db: AsyncSession) -> bool:
     await db.commit()
     wake.notify()
     return True
+
+
+async def assistant_sent_count(db: AsyncSession, since: datetime) -> int:
+    """#57: replies the ASSISTANT itself sent since `since` (the owner's own answers are not counted)."""
+    from sqlalchemy import func, select
+
+    from app.models.wa import WaMessage
+
+    return int((await db.execute(select(func.count()).select_from(WaMessage).where(
+        WaMessage.direction == "out", WaMessage.status == "sent", WaMessage.sent_at >= since,
+        WaMessage.reason.is_(None) | ~WaMessage.reason.in_(("owner", "owner_voice"))))).scalar_one() or 0)
 
 
 async def owner_notice(db: AsyncSession, text: str, *, target: str = "p3", open_path: str = "alerts") -> bool:

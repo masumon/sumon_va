@@ -1,0 +1,131 @@
+"""Owner E2E audit 2026-12-22 (docs/E2E_AUDIT_2026-12-22.md): one batch of surgical fixes — each test names its ledger row."""
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+
+import pytest
+
+from app.assistant import call_context as cc
+from app.assistant import draft_writer as dw
+from app.assistant import f0
+from app.assistant import wa_brain as brain
+from app.assistant import wa_coexist
+from app.assistant import wa_config
+from app.assistant import wa_flow
+from app.assistant import wa_voice_tts as tts
+
+NOW = datetime(2026, 12, 22, 10, 0, tzinfo=timezone.utc)
+
+
+# -- #40 a fixed notice is never read out as a voice note ----------------------------------------------------------------
+def test_script_replies_never_go_as_voice():
+    assert tts.is_script_reply("voice") and tts.is_script_reply("hold_ack") and tts.is_script_reply("family")
+    assert tts.is_script_reply(None, {"source": "minimal_ack"})
+    assert not tts.is_script_reply("ai")
+
+
+# -- #20/#55 a talked call is the owner's own answer, only an unanswered one is "missed" ---------------------------------
+def test_talked_call_is_not_missed():
+    talked = {"kind": "call", "meta": {"call": True, "call_kind": "outgoing_talked"}, "body": ""}
+    missed = {"kind": "call", "meta": {"call": True, "call_kind": "missed"}, "body": ""}
+    assert cc.is_talked_call(talked) and not cc.is_missed_call(talked)
+    assert cc.is_missed_call(missed) and not cc.is_talked_call(missed)
+
+
+# -- #33/#34/#37 F0 ------------------------------------------------------------------------------------------------------
+def test_f0_name_is_the_owners_word_and_only_real_day_words_filter():
+    assert f0.name_from_text("Abid Hasan", "Abid ki bolse") == "Abid"
+    assert f0.name_from_text("Rahim", "ki khobor") is None
+    assert f0._day_window("bolse", NOW) == (None, None, "")
+    assert f0._day_window("আজ", NOW)[2] == "আজ"
+
+
+def test_bangla_clock_has_no_am_pm():
+    assert f0.bn_clock(datetime(2026, 12, 22, 22, 53)) == "রাত 10:53"
+    assert f0.bn_clock(datetime(2026, 12, 22, 9, 5)).startswith("সকাল")
+
+
+# -- #39 old «marks» never reach a person ---------------------------------------------------------------------------------
+def test_old_script_marks_become_placeholders():
+    out = wa_config.unmark_scripts({"bn": {"greeting": "আমি «ভার্চুয়াল অ্যাসিস্ট্যান্ট», «অজানা»"}})
+    assert out["bn"]["greeting"] == "আমি {assistant}, অজানা"
+
+
+# -- E: a product the shop does not have ----------------------------------------------------------------------------------
+def test_catalog_miss_question_is_recognised():
+    assert wa_flow.catalog_miss_ask("ভাই প্রিন্টার আছে?")
+    assert not wa_flow.catalog_miss_ask("")
+
+
+# -- #61 the assistant never says তুই ------------------------------------------------------------------------------------
+def test_assistant_never_uses_tui():
+    c = SimpleNamespace(name="Khairul", relation="বন্ধু", calls_him="", is_family=False, category="personal", tags=[],
+                        profile={"address_pronoun": "তুই", "address": "তুই"})
+    a = brain.relation_addressing(c, "কিরে কেমন আছস")
+    assert a["pronoun"] != "তুই" and a["possessive"] != "তোর"
+    assert dw.address_for(c) == ""
+
+
+# -- #62 the owner's own shop number -------------------------------------------------------------------------------------
+def test_own_number_flag():
+    assert wa_flow.is_own_number(SimpleNamespace(profile={"own_number": True}))
+    assert not wa_flow.is_own_number(SimpleNamespace(profile={}))
+    assert "own_number" in wa_flow.HANDLED
+
+
+# -- #77 short, renewable quiet window; the owner's open chat gets the first chance --------------------------------------
+def test_owner_reply_starts_a_short_quiet_window():
+    c = SimpleNamespace(category="business", is_family=False, state="assistant", hold_until=None, profile={"quiet_asked": "x"})
+    wa_coexist.start_owner_quiet(c, {}, NOW)
+    assert c.state == "owner" and c.hold_until == NOW + timedelta(minutes=15)
+    assert c.profile["quiet_window"] is True and "quiet_asked" not in c.profile
+    wa_coexist.start_owner_quiet(c, {"owner_quiet_min": 30}, NOW)
+    assert c.hold_until == NOW + timedelta(minutes=30)
+
+
+def test_owner_watching_is_fresh_only_for_a_short_while():
+    c = SimpleNamespace(profile={"owner_watching": (NOW - timedelta(seconds=60)).isoformat()})
+    assert wa_coexist.owner_is_watching(c, NOW)
+    assert not wa_coexist.owner_is_watching(c, NOW + timedelta(minutes=5))
+    assert not wa_coexist.owner_is_watching(SimpleNamespace(profile={}), NOW)
+    assert wa_coexist.owner_chance_minutes({}) == 3
+
+
+@pytest.mark.asyncio
+async def test_message_in_the_quiet_window_waits_and_asks_once(monkeypatch):
+    sent: list[str] = []
+
+    async def fake_notice(db, text, **kw):
+        sent.append(text)
+        return True
+
+    class FakeDb:
+        async def commit(self):
+            return None
+
+    monkeypatch.setattr(wa_flow.alerts, "owner_notice", fake_notice)
+    c = SimpleNamespace(id="c1", name="Rahim", phone="8801", state="owner", hold_until=NOW + timedelta(minutes=10),
+                        profile={"quiet_window": True}, is_blocked=False, is_family=False, category="personal", tags=[],
+                        relation="", calls_him="", mode="inherit")
+    m = SimpleNamespace(direction="in", meta={}, body="ভাই কালকে আসবেন?", transcript=None)
+    assert await wa_flow._running_chat_wait(FakeDb(), {}, c, m, NOW)
+    assert m.meta.get("owner_window") and len(sent) == 1 and "চলমান চ্যাট" in sent[0]
+    m2 = SimpleNamespace(direction="in", meta={}, body="আর একটা কথা", transcript=None)
+    assert await wa_flow._running_chat_wait(FakeDb(), {}, c, m2, NOW)
+    assert len(sent) == 1  # asked once per window
+    c.hold_until = NOW - timedelta(minutes=1)
+    assert not await wa_flow._running_chat_wait(FakeDb(), {}, c, m2, NOW)  # window over: the assistant goes on
+
+
+# -- #64 a failed transcription is never shown as the person's words ----------------------------------------------------
+def test_old_failure_text_is_not_sent_as_transcript():
+    from app.api.v1.routes import wa_assistant as r
+
+    m = SimpleNamespace(transcript="ভয়েস লেখা যায়নি — AI শুনতে পারেনি")
+    assert r._heard(m, {"transcribe_error": "ভয়েস লেখা যায়নি — AI শুনতে পারেনি"}) is None
+    assert r._heard(SimpleNamespace(transcript="আসসালামু আলাইকুম"), {}) == "আসসালামু আলাইকুম"
+
+
+# -- sick news about someone else -----------------------------------------------------------------------------------------
+def test_sick_patient_names_the_other_person():
+    assert brain.sick_patient("আমার মায়ের অপারেশন হবে") != ""
+    assert brain.sick_patient("আমার জ্বর") == ""

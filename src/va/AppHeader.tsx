@@ -138,7 +138,7 @@ export function AppHeader() {
         </Pressable>
         <NocturneIconButton
           icon="ai"
-          accessibilityLabel={bn ? 'সেলফ-গাইডেন্স খুলুন' : 'Open Self Guidance'}
+          accessibilityLabel={bn ? 'কীভাবে চালাবেন — দেখুন' : 'Open Self Guidance'}
           color={tok.emerald.hi}
           borderColor={tok.emerald.border}
           onPress={openGuide}

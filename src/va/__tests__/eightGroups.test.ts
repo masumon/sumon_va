@@ -74,7 +74,7 @@ describe('only WhatsApp Business + Telegram bot (owner 2026-12-17)', () => {
   it('home and the connection page show only the kept apps', () => {
     const home = readFileSync(join(ROUTES, 'index.tsx'), 'utf8');
     const channels = readFileSync(join(ROUTES, 'channels.tsx'), 'utf8');
-    expect(home).toContain('KEPT_MODULES.map(');
+    expect(home).toContain("KEPT_MODULES.filter((m) => m.key !== 'telegram').map("); // #48: Telegram not on Home
     expect(home).not.toMatch(/MODULES\.slice\(/);
     expect(channels).toContain('KEPT_MODULES');
   });

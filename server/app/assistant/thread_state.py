@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.assistant import wa_brain as brain
-from app.assistant.call_context import is_call
+from app.assistant.call_context import is_call, is_talked_call
 
 UTC = timezone.utc
 REAL_OUT = ("sent", "sending")  # actually out (or on its way out). "queued" is NOT an answer: the phone has not sent it yet.
@@ -72,6 +72,12 @@ def assess(recent: list[dict[str, Any]]) -> ReplyState:
     assistant_replied = False
     rest: list[dict[str, Any]] = []
     for m in recent:
+        if is_talked_call(m):
+            # owner 2026-12-22 (#4/#60): a call in which he spoke with the person = he answered them himself
+            if owner_reply is not None:
+                break
+            owner_reply = {**m, "body": m.get("body") or "📞", "reason": "owner"}
+            continue
         if is_call(m):
             continue
         if m.get("direction") == "in":

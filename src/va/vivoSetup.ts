@@ -31,7 +31,7 @@ export type VivoStep = {
 export const VIVO_STEPS: VivoStep[] = [
   {
     key: 'high-bg-power',
-    titleBn: 'পেছনে বেশি বিদ্যুৎ খরচ চালু (High background power)',
+    titleBn: 'পেছনে বেশি বিদ্যুৎ খরচ চালু (ফোনে যে নামে আছে: High background power)',
     // বোতামটি Vivo-র নিজের "Background power consumption management" পাতা খোঁজে —
     // না মিললে ব্যাটারি ব্যবহারের পাতায় পড়ে, তখন সেখান থেকে ফিরে সেটিংস → ব্যাটারি থেকে
     // নিজে খুঁজতে হয়। ব্যাটারি-ছাড়ের অনুরোধের পাতা এখানে ভুল পাতা, তাই আলাদা।
@@ -41,7 +41,7 @@ export const VIVO_STEPS: VivoStep[] = [
   },
   {
     key: 'battery-unrestricted',
-    titleBn: 'ব্যাটারি: কোনো বাধা নয় (Unrestricted)',
+    titleBn: 'ব্যাটারি: কোনো বাধা নয় (ফোনে: Unrestricted)',
     howBn: ['নিচের বোতামে ব্যাটারি-ছাড়ের অনুরোধ খুলবে', '“অনুমতি দিন” চাপুন — এই অ্যাপ ব্যাটারি অপ্টিমাইজেশনের বাইরে থাকবে'],
     open: 'battery',
     doneLabelBn: 'ছাড় পাওয়া আছে ✓',
@@ -57,14 +57,14 @@ export const VIVO_STEPS: VivoStep[] = [
   },
   {
     key: 'pause-if-unused',
-    titleBn: '“ব্যবহার না হলে থামিয়ে দিন” বন্ধ (Pause if unused)',
+    titleBn: '“ব্যবহার না হলে থামিয়ে দিন” বন্ধ (ফোনে: Pause if unused)',
     howBn: ['একই অ্যাপ-তথ্য পেজে “Pause app activity if unused” খুঁজুন', 'বন্ধ করুন — নইলে কয়েকদিন অ্যাপ না খুললে ফোন অনুমতি কেড়ে নিয়ে সহকারী থামিয়ে দেবে'],
     open: 'app',
     doneLabelBn: 'বন্ধ করা আছে ✓',
   },
   {
     key: 'recents-lock',
-    titleBn: 'সাম্প্রতিক অ্যাপে তালা (Recents lock)',
+    titleBn: 'সাম্প্রতিক অ্যাপে তালা (ফোনে: Recents lock)',
     howBn: ['নিচের ▢ বোতাম চেপে সাম্প্রতিক অ্যাপ খুলুন', 'এই অ্যাপের কার্ডে তালা চিহ্ন চাপুন — সোয়াইপে মুছবে না'],
     open: 'manual',
     doneLabelBn: 'তালা দেওয়া আছে ✓',

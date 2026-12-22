@@ -77,7 +77,7 @@ def menu_keyboard() -> dict[str, Any]:
     return {"keyboard": rows, "resize_keyboard": True, "is_persistent": True}
 
 
-CHANNEL_BN = {"whatsapp": "WhatsApp Business (Co Existence)", "sms": "SMS", "notif": "ফোনের অ্যাপ", "telegram": "Telegram", "email": "ই-মেইল",
+CHANNEL_BN = {"whatsapp": "WhatsApp Business", "sms": "SMS", "notif": "ফোনের অ্যাপ", "telegram": "Telegram", "email": "ই-মেইল",
               "device": "ফোন", "messenger": "Messenger", "imo": "imo"}
 SOURCE_BN = {"manual": "আপনি নিজে বেছেছেন", "schedule": "আপনার সাপ্তাহিক রুটিন অনুযায়ী", "place": "সংরক্ষিত জায়গার সঙ্গে ফোনের অবস্থান মিলেছে",
              "presence": "ফোন দেখে স্বয়ংক্রিয়", "default": "কোনো অবস্থা সেট করা নেই"}
@@ -702,8 +702,10 @@ async def _owner_reply_from_telegram(db: AsyncSession, chat_id: Any, reply_to: d
     stored_body = privacy.seal(raw_text) if privacy.is_private(contact) else raw_text
     m = WaMessage(contact_id=contact.id, direction="out", kind="text", body=stored_body, reason="owner", status="queued", send_after=now, meta={"via": "telegram"})
     db.add(m)
-    contact.state, contact.unread = "owner", 0
-    contact.hold_until = now + timedelta(hours=int((await wcfg.load_config(db)).get("hold_hours", 12)))
+    from app.assistant import wa_coexist  # local: wa_coexist → wa_flow → channels (no import cycle)
+
+    contact.unread = 0
+    wa_coexist.start_owner_quiet(contact, await wcfg.load_config(db), now)  # #77: short, renewed per owner reply
     await db.commit()
     ok = await flow.deliver(db, m.id)
     await db.refresh(m)
@@ -1056,8 +1058,10 @@ async def handle_update(db: AsyncSession, update: dict[str, Any]) -> list[uuid.U
             stored_tg_self = privacy.seal((text or "")[:4000]) if privacy.is_private(contact) else (text or "")[:4000]
             db.add(WaMessage(contact_id=contact.id, direction="out", channel="telegram", kind="text", body=stored_tg_self,
                              status="sent", reason="owner", sent_at=now))
-            contact.state, contact.unread = "owner", 0
-            contact.hold_until = now + timedelta(hours=int(cfg.get("hold_hours", 12)))
+            from app.assistant import wa_coexist  # local: no import cycle
+
+            contact.unread = 0
+            wa_coexist.start_owner_quiet(contact, cfg, now)  # #77: short, renewed per owner reply
             contact.last_outbound_at = contact.last_message_at = now
         return []
 

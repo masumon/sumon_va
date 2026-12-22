@@ -29,6 +29,7 @@ from app.api.v1.routes.wa_assistant import OWNER, _api_base, _audit
 from app.assistant import abo_link
 from app.assistant import channels as ch
 from app.assistant import privacy
+from app.assistant import wa_coexist as coexist
 from app.assistant import wa_config as wcfg
 from app.assistant import wa_flow as flow
 from app.assistant.channels import alerts, email_filter, imap_mail, phone_login, telegram, wake
@@ -498,8 +499,8 @@ async def device_ingest(body: IngestIn, background: BackgroundTasks, dev: InboxD
                                 stored_self = privacy.seal(text_in) if privacy.is_private(c) else text_in
                                 db.add(WaMessage(contact_id=c.id, direction="out", kind="text", body=stored_self, reason="owner",
                                                  status="sent", delivery="manual", sent_at=now, wa_id=self_wa_id, meta={"via": "phone-self"}))
-                        c.state, c.unread = "owner", 0
-                        c.hold_until = now + timedelta(hours=int(cfg.get("hold_hours", 12)))
+                        c.unread = 0
+                        coexist.start_owner_quiet(c, cfg, now)  # #77: short, renewed per owner reply
                         c.last_message_at = c.last_outbound_at = now
                         await alerts.clear_held_for_contact(db, c)
                         # The owner answered them on his phone: their open tasks MIGHT be done.

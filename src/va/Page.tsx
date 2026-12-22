@@ -17,7 +17,9 @@ import { setPageHeader } from './AppHeader';
  * The one page frame every screen of the app uses: background, width, spacing, header, pull-to-refresh and the room the
  * bottom bar needs. A new screen only supplies its title and content, so fonts, colours and spacing can never drift.
  */
-export function Page({ title, subtitle, right, back, children, onRefresh, refreshing = false, bottomPadding, footer, hideHeader = false, scroll = true }: {
+export function Page({ title, subtitle, right, back, children, onRefresh, refreshing = false, bottomPadding, footer, hideHeader = false, scroll = true, topOnOpen = false }: {
+  /** #83: open at the top every time the page is shown (settings), not at the old scroll place. */
+  topOnOpen?: boolean;
   title: string; subtitle?: string; right?: ReactNode; back?: string; children: ReactNode; onRefresh?: () => void; refreshing?: boolean; bottomPadding?: number; footer?: ReactNode; hideHeader?: boolean;
   /** scroll=false: children manage their own scrolling (e.g. a FlatList, audit F2) — the frame, header and bottom room stay identical. */
   scroll?: boolean;
@@ -63,6 +65,10 @@ export function Page({ title, subtitle, right, back, children, onRefresh, refres
   // On every screen that shows the floating Nocturne dock (all 11 routes), scrollable content must end cleanly above it.
   const barShown = NOCTURNE_DOCK_ROUTES.includes(pathname) && getWindowSizeClass(width) !== 'expanded';
   const bottom = bottomPadding ?? (barShown ? NAV_BAR_HEIGHT + NAV_BAR_GAP + insets.bottom + 24 : layout.compactNavHeight + insets.bottom + spacing.xl);
+  const scrollRef = useRef<ScrollView | null>(null);
+  useFocusEffect(useCallback(() => {
+    if (topOnOpen) scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [topOnOpen]));
   const header = !wantsHeader || shellHeader ? null : <ScreenHeader title={title} subtitle={subtitle} right={right} backLabel={back} hideBack={!back} />;
   const body = <View style={[styles.body, hideHeader && !back && { marginTop: 4 }, !scroll && { flex: 1 }]}>{children}</View>;
   return (
@@ -70,6 +76,7 @@ export function Page({ title, subtitle, right, back, children, onRefresh, refres
       <AppBackdrop />
       {scroll ? (
         <ScrollView
+          ref={scrollRef}
           style={styles.scroll}
           contentContainerStyle={[styles.content, { paddingBottom: bottom }]}
           showsVerticalScrollIndicator={false}

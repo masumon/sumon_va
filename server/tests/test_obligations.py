@@ -56,7 +56,7 @@ def test_official_wins_over_invitation():
 
 
 def test_a_private_title_stores_no_words():
-    assert ob.proposal_title(who(), "official", "আদালতের নোটিশ", True) == ob.PRIVATE_TITLE
+    assert ob.proposal_title(who(), "official", "আদালতের নোটিশ", True) == f"রহিম: {ob.PRIVATE_TITLE}"  # whose, never the words
     assert ob.proposal_title(who(), "invite", "জন্মদিনের দাওয়াত", False).startswith("রহিম: দাওয়াত:")
 
 
@@ -152,7 +152,7 @@ async def test_a_family_invitation_task_stores_no_words(Session, alerts_sent):
         c, m = await setup(s, "শুক্রবার বৌভাতে দাওয়াত, অবশ্যই আসবে", family=True)
         await wa_flow._process(s, m.id)
         titles = [t.title for t in (await s.execute(select(WaTask).where(WaTask.contact_id == c.id))).scalars().all()]
-        assert ob.PRIVATE_TITLE in titles and not any("বৌভাত" in t for t in titles)
+        assert any(t.endswith(ob.PRIVATE_TITLE) for t in titles) and not any("বৌভাত" in t for t in titles)
 
 
 # -- owner's own AI questions: people's names leave only as placeholders --------------

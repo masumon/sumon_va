@@ -128,7 +128,11 @@ function ContactsList() {
         const prof = profileFromContact(c);
         const group = categoryMeta(c.category) ? (bn ? categoryMeta(c.category)!.bn : categoryMeta(c.category)!.en) : '';
         const lang = prof.lang !== 'auto' ? LANG_BN[prof.lang] : (c.lang_learned ? LEARNED_BN[c.lang_learned] : '');
-        const style = [TONE_BN[prof.tone], lang, prof.address ? `“${prof.address}” বলে ডাকবে` : ''].filter(Boolean).join(' • ');
+        // #62: the owner's own shop number — the assistant never answers it
+        const own = !!(c.profile as { own_number?: boolean } | null | undefined)?.own_number;
+        const style = own
+          ? (bn ? 'নিজের দোকানের নম্বর — সহকারী উত্তর দেয় না' : 'Your own shop number — the assistant never replies')
+          : [TONE_BN[prof.tone], lang, prof.address && prof.address.trim() !== 'তুই' ? `“${prof.address}” বলে ডাকবে` : ''].filter(Boolean).join(' • ');
         return (
           <GlassCard key={c.id} onPress={() => router.push({ pathname: '/profile', params: { id: c.id } } as never)} accessibilityLabel={name}>
             <View style={[s.row, { marginBottom: 4 }]}>

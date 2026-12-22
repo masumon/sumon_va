@@ -54,8 +54,27 @@ _APP_MISSED = re.compile(r"^\s*(?:\d+\s+)?missed\s+(?:voice\s+|video\s+|audio\s+
 
 
 def is_call(m: dict[str, Any]) -> bool:
+    """Any call row: missed, answered or the phone's call-log record (owner 2026-12-22, #4: call-log rows were missed)."""
     body = (m.get("body") or "").strip()
-    return bool((m.get("meta") or {}).get("call")) or body == MISSED_TEXT or bool(_APP_MISSED.match(body))
+    meta = m.get("meta") or {}
+    return (bool(meta.get("call") or meta.get("call_record") or meta.get("talked")) or m.get("kind") == "call"
+            or body == MISSED_TEXT or bool(_APP_MISSED.match(body)))
+
+
+TALKED_KINDS = ("answered", "outgoing_talked", "talked_unknown_direction")
+
+
+def is_talked_call(m: dict[str, Any]) -> bool:
+    """A call where the owner actually spoke with the person — he handled them himself."""
+    if not is_call(m):
+        return False
+    meta = m.get("meta") or {}
+    return bool(meta.get("talked")) or meta.get("call_kind") in TALKED_KINDS
+
+
+def is_missed_call(m: dict[str, Any]) -> bool:
+    """A call nobody picked up — the only kind the assistant reacts to."""
+    return is_call(m) and not is_talked_call(m)
 
 
 @dataclass
@@ -83,7 +102,7 @@ def analyze(cfg: dict[str, Any], contact: Any, recent: list[dict[str, Any]], ope
     private = privacy.is_private(contact)
     out = CallInsight()
 
-    calls = [m for m in recent if m.get("direction") == "in" and is_call(m)]
+    calls = [m for m in recent if m.get("direction") == "in" and is_missed_call(m)]
     texts = [m for m in recent if m.get("direction") == "in" and not is_call(m)]
     in_burst = [m for m in calls if (a := _at(m.get("created_at"))) and now - a <= win]
     out.attempts_burst = 1 + len(in_burst)
@@ -276,6 +295,6 @@ def after_call_note(recent: list[dict[str, Any]], now: datetime, minutes: int = 
     now = _at(now) or datetime.now(UTC)
     for m in recent:
         a = _at(m.get("created_at"))
-        if m.get("direction") == "in" and is_call(m) and a and now - a <= timedelta(minutes=minutes):
+        if m.get("direction") == "in" and is_missed_call(m) and a and now - a <= timedelta(minutes=minutes):
             return f"ফোন করার পর {brain.bn_digits(int((now - a).total_seconds() // 60))} মিনিটের মধ্যে বার্তা পাঠিয়েছেন"
     return ""

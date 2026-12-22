@@ -16,7 +16,6 @@ import { NocturneSwitch } from '../src/ui/nocturne/NocturnePrimitives';
 import { fonts } from '../src/theme';
 import { useAppPreferences } from '../src/app/AppPreferences';
 import { isSoundEnabled, setSoundEnabled } from '../src/ui/haptics';
-import { SmsHistoryCard } from '../src/va/SmsHistoryCard';
 import { BackupCard } from '../src/va/BackupCard';
 import { va, type Limits, errTone } from '../src/va/api';
 import { clearOfflineCache, useAppActive, useLoad } from '../src/va/hooks';
@@ -217,7 +216,7 @@ export default function SettingsScreen() {
   );
 
   return (
-    <Page title={bn ? 'সেটিংস' : 'Settings'} subtitle={bn ? 'সব সেটিং এক জায়গায়' : 'Every setting in one place'}>
+    <Page topOnOpen title={bn ? 'সেটিংস' : 'Settings'} subtitle={bn ? 'সব সেটিং এক জায়গায়' : 'Every setting in one place'}>
       <View style={{ gap: 12 }}>
         <View style={s.tags}>
           <Tag tone={p.appLockEnabled ? 'emerald' : 'gold'} icon={p.appLockEnabled ? 'lock' : 'lock-open-variant-outline'} label={p.appLockEnabled ? (bn ? 'তালা চালু' : 'Lock on') : (bn ? 'তালা বন্ধ' : 'Lock off')} />
@@ -301,7 +300,7 @@ export default function SettingsScreen() {
         <Section fold icon="robot-outline" title={bn ? 'নিজে নিজে কাজ' : 'Automatic work'}>
           <SwitchRow icon="broom" title={bn ? 'পুরোনো বিজ্ঞাপন মুছে ফেলা' : 'Clear old ads'} hint={bn ? '৩ দিনের পুরোনো বিজ্ঞাপন নিজে সরে যাবে।' : 'Ads older than 3 days go away by themselves.'} value={autoCfg?.auto_spam_clean ?? true} onChange={(v) => void saveAuto({ auto_spam_clean: v })} />
           <SwitchRow icon="check-circle-outline" title={bn ? 'উত্তর দিলে কাজ শেষ' : 'Reply closes the task'} hint={bn ? 'আপনি উত্তর দিলে বা কল ফেরত দিলে কাজটি শেষ ধরা হবে।' : 'When you reply or call back, the task is marked done.'} value={autoCfg?.auto_callback_done ?? true} onChange={(v) => void saveAuto({ auto_callback_done: v })} />
-          <SwitchRow icon="weather-sunset-up" title={bn ? 'সকালের সারাংশ' : 'Morning summary'} hint={bn ? 'প্রতিদিন সকালে জরুরি বার্তা ও কাজের খবর WhatsApp ও Telegram-এ যাবে।' : 'Every morning, urgent messages and tasks go to WhatsApp and Telegram.'} value={autoCfg?.daily_briefing ?? true} onChange={(v) => void saveAuto({ daily_briefing: v })} />
+          <SwitchRow icon="weather-sunset-up" title={bn ? 'সকালের সারাংশ' : 'Morning summary'} hint={bn ? 'প্রতিদিন সকালে জরুরি বার্তা ও কাজের খবর অ্যাপে আসবে।' : 'Every morning, urgent messages and tasks arrive in the app.'} value={autoCfg?.daily_briefing ?? true} onChange={(v) => void saveAuto({ daily_briefing: v })} />
           {(autoCfg?.daily_briefing ?? true) ? (
             <Pick<(typeof DIGEST_TIMES)[number]>
               icon="clock-outline"
@@ -314,9 +313,9 @@ export default function SettingsScreen() {
           ) : null}
         </Section>
 
-        <Section fold icon="cloud-upload-outline" title={bn ? 'ব্যাকআপ ও পুরোনো SMS' : 'Backup & old SMS'}>
+        {/* #83: the owner uses only WhatsApp — the old-SMS card is hidden (its file is kept) */}
+        <Section fold icon="cloud-upload-outline" title={bn ? 'ব্যাকআপ' : 'Backup'}>
           <BackupCard />
-          <SmsHistoryCard />
         </Section>
 
         <Section fold icon="cellphone" title={bn ? 'এই ফোন' : 'This phone'}>

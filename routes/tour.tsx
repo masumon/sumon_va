@@ -13,7 +13,7 @@ import { Page } from '../src/va/Page';
 import { num } from '../src/va/bd';
 
 const STEPS: { icon: IconName; bn: string; en: string; bodyBn: string; bodyEn: string }[] = [
-  { icon: 'whatsapp', bn: 'WhatsApp ও কল এক জায়গায়', en: 'WhatsApp & calls in one place', bodyBn: 'WhatsApp Business Coexistence, ব্যক্তিগত বার্তা আর মিসড কল এক নজরে গোছানো থাকে।', bodyEn: 'WhatsApp Business Coexistence, personal messages, and missed calls stay organized in one place.' },
+  { icon: 'whatsapp', bn: 'WhatsApp এক জায়গায়', en: 'WhatsApp & calls in one place', bodyBn: 'আপনার WhatsApp Business-এর সব বার্তা, ভয়েস আর WhatsApp কল এক নজরে গোছানো থাকে।', bodyEn: 'WhatsApp Business Coexistence, personal messages, and missed calls stay organized in one place.' },
   { icon: 'microphone-message', bn: 'সিলেটি বা বাংলায় বললেই কাজ হবে', en: 'Just say it in Sylheti or Bangla', bodyBn: 'স্বাভাবিকভাবে কথা বলুন — সহকারী বুঝে উত্তর বলে আর বার্তা পাঠানোর আগে আপনাকে দেখায়।', bodyEn: 'Speak naturally in Sylheti or Bangla — it answers live and always confirms before sending.' },
   { icon: 'storefront-outline', bn: 'ABO ENTERPRISE ব্যবসার সহকারী', en: 'ABO ENTERPRISE business assistant', bodyBn: 'যাচাইকৃত পণ্য, দাম, অর্ডার ড্রাফট ও সাপোর্ট সামলায় — গুরুত্বপূর্ণ অনুমোদনে আপনার সম্মতি নেয়।', bodyEn: 'Handles verified products, order drafts, and customer support with owner approval.' },
   { icon: 'bell-ring-outline', bn: 'শুধু জরুরিতে জানাবে', en: 'Alerts only when urgent', bodyBn: 'পরিবার ও জরুরি খবর সঙ্গে সঙ্গে জানায়, বাকি কাজ নীরবে গুছিয়ে রাখে।', bodyEn: 'Family and urgent updates reach you immediately while routine noise stays quiet.' },

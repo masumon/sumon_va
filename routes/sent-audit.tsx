@@ -52,7 +52,7 @@ export default function SentAuditScreen() {
   const paths = (['business', 'phone', 'other', 'none'] as SentPath[]).filter((p) => (d?.by_path?.[p] ?? 0) > 0);
 
   return (
-    <Page title={bn ? 'যা পাঠানো হয়েছে' : 'What was sent'} subtitle={bn ? 'একটাই খাতা — কোন পথে গেছে সহ' : 'One ledger — with the road taken'} back={bn ? 'ব্রেইন' : 'Brain'} onRefresh={st.reload} refreshing={st.loading && !!d} bottomPadding={48}>
+    <Page title={bn ? 'যা পাঠানো হয়েছে' : 'What was sent'} subtitle={bn ? 'একটাই খাতা — কোন পথে গেছে সহ' : 'One ledger — with the road taken'} back={bn ? 'সহকারীর হিসাব' : 'Brain'} onRefresh={st.reload} refreshing={st.loading && !!d} bottomPadding={48}>
       <Status loading={st.loading && !d} error={d ? null : st.error} onRetry={st.reload} retryLabel={bn ? 'আবার চেষ্টা করুন' : 'Try again'} />
       {d ? (
         <>

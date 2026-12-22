@@ -23,15 +23,15 @@ export type PersonMemory = {
   ai_note: string;
 };
 
-export type TrackingStatus = 'done' | 'abandoned' | 'stuck' | 'overdue' | 'due_soon' | 'open' | 'no_due';
+export type TrackingStatus = 'done' | 'abandoned' | 'stuck' | 'overdue' | 'due_soon' | 'open' | 'no_due' | 'proposed';
 export type TrackingItem = {
   id: string; title: string; due_at: string | null; is_done: boolean; source: string;
   contact_id: string | null; who: string | null; status: TrackingStatus; days_overdue: number;
 };
 export type TrackingOverview = {
   counts: Record<TrackingStatus | 'total', number>;
-  by_contact: { contact_id: string | null; who: string | null; open: number; overdue: number; stuck: number; done: number; abandoned: number }[];
-  lists: { stuck: TrackingItem[]; overdue: TrackingItem[]; due_soon: TrackingItem[]; no_due: TrackingItem[]; open: TrackingItem[]; done: TrackingItem[]; abandoned: TrackingItem[] };
+  by_contact: { contact_id: string | null; who: string | null; open: number; overdue: number; stuck: number; done: number; abandoned: number; proposed?: number }[];
+  lists: { stuck: TrackingItem[]; overdue: TrackingItem[]; due_soon: TrackingItem[]; no_due: TrackingItem[]; open: TrackingItem[]; done: TrackingItem[]; abandoned: TrackingItem[]; proposed?: TrackingItem[] };
 };
 
 type Envelope<T> = { data: T; message?: string };
@@ -66,6 +66,7 @@ export function statusLabel(status: TrackingStatus, bn: boolean): string {
     due_soon: { bn: 'শিগগির', en: 'Due soon' },
     open: { bn: 'বাকি', en: 'Pending' },
     no_due: { bn: 'তারিখ নেই', en: 'No date' },
+    proposed: { bn: 'সহকারীর প্রস্তাব', en: 'Proposed' },
   };
   return bn ? map[status].bn : map[status].en;
 }
@@ -73,7 +74,7 @@ export function statusLabel(status: TrackingStatus, bn: boolean): string {
 /** Count items per status (pure — unit-tested). Same rule as the server: one status per task. */
 export function countStatuses(items: TrackingItem[]): Record<TrackingStatus | 'total', number> {
   const counts: Record<TrackingStatus | 'total', number> = {
-    total: items.length, done: 0, abandoned: 0, stuck: 0, overdue: 0, due_soon: 0, open: 0, no_due: 0,
+    total: items.length, done: 0, abandoned: 0, stuck: 0, overdue: 0, due_soon: 0, open: 0, no_due: 0, proposed: 0,
   };
   for (const it of items) counts[it.status] += 1;
   return counts;

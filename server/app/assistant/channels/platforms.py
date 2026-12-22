@@ -184,4 +184,21 @@ def visible_condition(cfg: dict[str, Any], model: Any) -> Any:
     listed = [ch for k in KEYS for ch in _channels(k)] + ["notif"]
     conds.append(or_(model.channel.is_(None), not_(model.channel.in_(listed))) if "whatsapp" in on else not_(model.channel.in_(listed)))
     conds.append(model.phone.like("abo:%"))  # the ABO website's own notices to the owner (orders, payments) are not a platform
-    return or_(*conds)
+    return and_(or_(*conds), not_(w4b_twin_condition(model)))
+
+
+def w4b_twin_condition(model: Any) -> Any:
+    """Owner audit 2026-12-22 (#20/#55/#72): a WhatsApp Business chat arrives twice — through the coexistence link (real
+    number) and as a phone notification (name only). The notification twin of a person who already has a real WhatsApp
+    row is hidden from every list and count; nothing is deleted, and the coexistence link itself is untouched."""
+    from sqlalchemy import and_, exists, false, select
+    from sqlalchemy.orm import aliased
+
+    try:
+        model.name, model.id  # noqa: B018 — a table without names/ids (old reports) has no twins to hide
+    except (AttributeError, KeyError):
+        return false()
+    # a mapped class (WaContact) or a plain table's columns (`table.c`, used by some reports and tests)
+    real = aliased(model) if hasattr(model, "__mapper__") else model.phone.table.alias().c
+    return and_(model.channel == "notif", model.phone.like("notif:com.whatsapp.w4b:%"), model.name.isnot(None),
+                exists(select(real.id).where(real.channel == "whatsapp", real.name == model.name)))

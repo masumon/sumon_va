@@ -10,7 +10,15 @@ import { Hero, HeroStat } from '../src/va/Hero';
 import { Page, Status } from '../src/va/Page';
 import { StatTile, TileGrid } from '../src/va/StatTile';
 
-const REASON_BN: Record<string, string> = { greeting: 'পরিচয়', thanks: 'ধন্যবাদ বা তথ্য নেওয়া', urgent: 'জরুরি বার্তা', ask: 'প্রশ্ন করা', unknown: 'জানা নেই', note: 'আপনার নোট', identity: 'মানুষ কি না জানতে চাওয়া', upset: 'বারবার লেখা', salam: 'সালাম', voice: 'ভয়েস', money_or_family: 'টাকা/পরিবার', work: 'কাজ', group: 'গ্রুপ', spam: 'স্প্যাম', general: 'সাধারণ', hold_ack: 'শুধু ‘বার্তা পেয়েছি’ জানানো', abo_lead: 'ABO-র নতুন আগ্রহী ক্রেতা', emoji: 'ইমোজিতে ছোট উত্তর', family: 'পরিবার', sensitive: 'সংবেদনশীল বিষয়', call_missed: 'মিসড কল', political: 'রাজনৈতিক (ধরে রাখা)' };
+const REASON_BN: Record<string, string> = { greeting: 'পরিচয়', thanks: 'ধন্যবাদ বা তথ্য নেওয়া', urgent: 'জরুরি বার্তা', ask: 'প্রশ্ন করা', unknown: 'জানা নেই', note: 'আপনার নোট', identity: 'মানুষ কি না জানতে চাওয়া', upset: 'বারবার লেখা', salam: 'সালাম', voice: 'ভয়েস', money_or_family: 'টাকা/পরিবার', work: 'কাজ', group: 'গ্রুপ', spam: 'স্প্যাম', general: 'সাধারণ', hold_ack: 'শুধু ‘বার্তা পেয়েছি’ জানানো', abo_lead: 'ABO-র নতুন আগ্রহী ক্রেতা', emoji: 'ইমোজিতে ছোট উত্তর', family: 'পরিবার', sensitive: 'সংবেদনশীল বিষয়', call_missed: 'মিসড কল', political: 'রাজনৈতিক (ধরে রাখা)',
+  // #23 (audit 2026-12-22): every reason the server sends has a Bangla name — no English codes on screen
+  auto_organize: 'নিজে গুছিয়ে উত্তর', answer: 'প্রশ্নের উত্তর', ask1: 'বুঝতে একটি প্রশ্ন', ask2: 'আরও একটি প্রশ্ন', minimal_ack: 'শুধু ‘বার্তা পেয়েছি’',
+  media_ack: 'ছবি/ভিডিও পাওয়া জানানো', doc: 'ফাইল পাওয়া জানানো', repeat: 'আবার লেখা', quiet: 'নীরব সময়', call: 'কল', otp: 'গোপন কোড (ধরে রাখা)',
+  otp_or_code: 'গোপন কোড (ধরে রাখা)', scam_guard: 'প্রতারণা থেকে সাবধান', injection: 'সন্দেহজনক নির্দেশ (ধরে রাখা)', vip_tactful: 'গুরুত্বপূর্ণ মানুষ',
+  condolence: 'শোক', sick: 'অসুস্থতার খবর', owner_active: 'আপনি নিজে উত্তর দিচ্ছিলেন', urgent_repeat: 'জরুরি — আবার লেখা', owner: 'আপনার নিজের উত্তর',
+  ai: 'বুদ্ধি দিয়ে লেখা উত্তর', rule: 'নিয়ম মেনে উত্তর', status: 'আপনার অবস্থা জানানো', order: 'অর্ডারের খবর', price: 'দামের খবর', catalog: 'পণ্যের খবর',
+};
+const reasonBn = (k: string): string => REASON_BN[k] ?? (/^[a-z0-9_]+$/u.test(k) ? 'অন্যান্য' : k);
 const DAYS = ['7', '14', '30'] as const;
 
 /** How the assistant did: how many messages came, how many it answered, how many drafts you approved. */
@@ -65,7 +73,7 @@ export default function ReportScreen() {
           </Card>
           <Card icon="format-list-bulleted" title={bn ? 'কী কারণে উত্তর গেছে' : 'Why replies were made'}>
             {Object.keys(d.by_reason).length === 0 ? <Text style={{ opacity: 0.7 }}>{bn ? 'এখনো নেই।' : 'None yet.'}</Text> : Object.entries(d.by_reason).sort((a, b) => b[1] - a[1]).map(([k, v]) => (
-              <Pressable key={k} accessibilityRole="button" onPress={() => router.push('/rules' as never)} style={({ pressed }) => [{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }, pressed && { opacity: 0.7 }]}><Text>{bn ? (REASON_BN[k] ?? k) : k}</Text><Text style={{ fontWeight: '700' }}>{n(v)}</Text></Pressable>
+              <Pressable key={k} accessibilityRole="button" onPress={() => router.push('/rules' as never)} style={({ pressed }) => [{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }, pressed && { opacity: 0.7 }]}><Text>{bn ? reasonBn(k) : k}</Text><Text style={{ fontWeight: '700' }}>{n(v)}</Text></Pressable>
             ))}
           </Card>
         </>

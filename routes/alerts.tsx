@@ -25,10 +25,13 @@ import { alertHistory, clearAlertHistory, testAlert, type AlertHistoryItem } fro
 import { HelperLinks } from '../src/va/ui/HelperLinks';
 
 const READ_KEY = 'sumonixAlertsReadUntil';
-const isUrgent = (a: AlertHistoryItem) => a.zone === 'danger' || /জরুরি|urgent/iu.test(`${a.title} ${a.sub} ${a.target}`);
-const isWaiting = (a: AlertHistoryItem) => !isUrgent(a) && /অপেক্ষ|waiting|খসড়া|draft|উত্তর বাকি/iu.test(`${a.title} ${a.text} ${a.sub} ${a.target}`);
+// #56: the alarm test ("পরীক্ষা: এভাবেই জরুরি বার্তা বাজবে") is not real news — shown, never counted as urgent
+const isTest = (a: AlertHistoryItem) => a.id?.startsWith('test-') || /^পরীক্ষা:/u.test(a.text ?? '');
+const isUrgent = (a: AlertHistoryItem) => !isTest(a) && (a.zone === 'danger' || /জরুরি|urgent/iu.test(`${a.title} ${a.sub} ${a.target}`));
+const isWaiting = (a: AlertHistoryItem) => !isTest(a) && !isUrgent(a) && /অপেক্ষ|waiting|খসড়া|draft|উত্তর বাকি/iu.test(`${a.title} ${a.text} ${a.sub} ${a.target}`);
 const prioOf = (a: AlertHistoryItem, bn: boolean) =>
-  isUrgent(a) ? (bn ? 'জরুরি' : 'Urgent')
+  isTest(a) ? (bn ? 'পরীক্ষা' : 'Test')
+    : isUrgent(a) ? (bn ? 'জরুরি' : 'Urgent')
     : a.zone === 'warning' || a.target === 'p2' ? (bn ? 'গুরুত্বপূর্ণ' : 'Important')
     : isWaiting(a) ? (bn ? 'অপেক্ষমাণ' : 'Waiting')
     : (bn ? 'খবর' : 'Info');

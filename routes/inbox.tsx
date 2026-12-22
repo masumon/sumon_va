@@ -51,7 +51,7 @@ const VIEW_HINT: Partial<Record<InboxView, { bn: string; en: string }>> = {
 /** The list's first two rows are the small intro and the sticky search+filter
  *  bar; every row after them is one chat. Scrolling leaves only search+filter
  *  pinned at the top — the rest of the screen belongs to the chat list. */
-type Row = { kind: 'intro' } | { kind: 'sticky' } | { kind: 'contact'; contact: Contact };
+type Row = { kind: 'intro' } | { kind: 'sticky' } | { kind: 'state' } | { kind: 'contact'; contact: Contact };
 const rowKey = (r: Row) => (r.kind === 'contact' ? r.contact.id : r.kind);
 const RowSeparator = ({ leadingItem }: { leadingItem: Row }) => (leadingItem.kind === 'contact' ? <View style={{ height: 8 }} /> : null);
 
@@ -103,7 +103,7 @@ export default function InboxScreen() {
   const total = list.data?.total ?? 0;
   const shown = useMemo(() => (items.length > 0 ? items : (list.data?.items ?? [])), [items, list.data]);
   const rows = useMemo<Row[]>(
-    () => [{ kind: 'intro' }, { kind: 'sticky' }, ...shown.map((contact) => ({ kind: 'contact' as const, contact }))],
+    () => [{ kind: 'intro' }, { kind: 'sticky' }, { kind: 'state' }, ...shown.map((contact) => ({ kind: 'contact' as const, contact }))],
     [shown],
   );
 
@@ -210,6 +210,13 @@ export default function InboxScreen() {
           ) : null}
         </Section>
       ) : null}
+    </View>
+  );
+
+  // #69 (audit 2026-12-22): the hint, the spam box and the empty/error card change with the filter — they now sit BELOW
+  // the pinned search + filter row, so that row never moves and the next tap lands where the eye expects.
+  const viewState = (
+    <View style={{ gap: 8, paddingTop: 2 }}>
       {VIEW_HINT[view] ? (
         <Text style={{ fontSize: 12, lineHeight: 18, fontFamily: fonts.medium, color: pal.textMuted }}>
           {bn ? VIEW_HINT[view]!.bn : VIEW_HINT[view]!.en}
@@ -222,7 +229,8 @@ export default function InboxScreen() {
               ? 'অপারেটর ও দোকানের অফার এখানে ৩ দিন থাকে, তারপর নিজে মুছে যায়। ভুল করে কেউ এলে তার মেনুতে “কোন ভাগের মানুষ” বদলে দিন।'
               : 'Operator and shop offers stay here 3 days, then delete themselves.'}
           </Text>
-          <Pill tone="danger" icon="delete-sweep-outline" disabled={items.length === 0} label={bn ? 'সব অদরকারি এখনই মুছুন' : 'Delete all spam now'} onPress={() => setAskClear(true)} />
+          {/* #73: nothing to delete — no red button */}
+          {items.length > 0 ? <Pill tone="danger" icon="delete-sweep-outline" label={bn ? 'সব অদরকারি এখনই মুছুন' : 'Delete all spam now'} onPress={() => setAskClear(true)} /> : null}
         </Section>
       ) : null}
       <Status
@@ -304,6 +312,7 @@ export default function InboxScreen() {
   const renderItem = ({ item }: { item: Row }) => {
     if (item.kind === 'intro') return intro;
     if (item.kind === 'sticky') return stickyBar;
+    if (item.kind === 'state') return viewState;
     const c = item.contact;
     return (
       <ContactRow

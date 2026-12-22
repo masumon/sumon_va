@@ -430,8 +430,7 @@ async def receive_meta_webhook(request: Request, background: BackgroundTasks, db
                                 cutoff=None if fresh_echo else ts + timedelta(seconds=120))
                             if fresh_echo or contact.last_message_at is None or ts >= coexist.aware_dt(contact.last_message_at):
                                 contact.unread = 0
-                                contact.state = "owner"
-                                contact.hold_until = _now() + timedelta(hours=coexist.takeover_hours(contact, cfg, hold_hrs))
+                                coexist.start_owner_quiet(contact, cfg, _now())  # #77: short, renewed per owner reply
                             if contact.last_outbound_at is None or ts > coexist.aware_dt(contact.last_outbound_at):
                                 contact.last_outbound_at = ts
                             if contact.last_message_at is None or ts > coexist.aware_dt(contact.last_message_at):
@@ -978,8 +977,7 @@ async def coex_send_voice(
     )
     db.add(msg)
     c.unread = 0
-    c.state = "owner"
-    c.hold_until = now + timedelta(hours=int((await wcfg.load_config(db)).get("hold_hours", 12)))
+    coexist.start_owner_quiet(c, await wcfg.load_config(db), now)  # #77: short, renewed per owner reply
     c.last_outbound_at = c.last_message_at = now
     await alerts_mod.clear_held_for_contact(db, c)
     await db.commit()

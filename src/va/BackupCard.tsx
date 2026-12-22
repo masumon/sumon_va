@@ -27,6 +27,7 @@ export function BackupCard() {
     'telegram-not-connected': 'টেলিগ্রাম যুক্ত নেই — আগে টেলিগ্রাম যুক্ত করুন',
     'verify-failed': 'ফাইল মিলিয়ে দেখায় গরমিল — পাঠানো হয়নি',
     'send-failed': 'টেলিগ্রামে পাঠানো যায়নি — একটু পরে আবার চাপুন',
+    'store-failed': 'অনলাইন ভাণ্ডারে রাখা যায়নি — একটু পরে আবার চাপুন',
   };
   const act = async (kind: 'on' | 'off' | 'now') => {
     setBusy(true);
@@ -64,16 +65,19 @@ export function BackupCard() {
         <NocturneSwitch value={!!d?.on} disabled={busy} onChange={(v) => void act(v ? 'on' : 'off')} accessibilityLabel={bn ? 'সাপ্তাহিক ব্যাকআপ' : 'Weekly backup'} />
       </View>
       <Text style={[s.body, { color: pal.textSecondary }]}>
-        {bn ? 'সব মানুষ, বার্তা, কাজ ও নোট একটা ফাইলে আপনার টেলিগ্রামে যাবে। কোনো চাবি বা পাসওয়ার্ড এতে থাকে না।'
-          : 'People, messages, tasks and notes go to your Telegram as one file. No keys or passwords inside.'}
+        {d && !d.telegram_ready && d.store_ready
+          ? (bn ? 'সব মানুষ, বার্তা, কাজ ও নোট একটা ফাইলে আপনার নিজের গোপন অনলাইন ভাণ্ডারে রাখা হবে, রাখা হলে অ্যাপে খবর আসবে। কোনো চাবি বা পাসওয়ার্ড এতে থাকে না।'
+            : 'People, messages, tasks and notes are kept as one file in your private online store; the app tells you. No keys or passwords inside.')
+          : (bn ? 'সব মানুষ, বার্তা, কাজ ও নোট একটা ফাইলে আপনার টেলিগ্রামে যাবে। কোনো চাবি বা পাসওয়ার্ড এতে থাকে না।'
+            : 'People, messages, tasks and notes go to your Telegram as one file. No keys or passwords inside.')}
       </Text>
-      {d && !d.telegram_ready ? (
+      {d && !d.telegram_ready && !d.store_ready ? (
         <View style={[s.warn, { backgroundColor: ctx.gold.soft, borderColor: ctx.gold.border }]}>
           <AppIcon name="alert-outline" size={15} color={ctx.gold.hi} />
           <Text style={[s.hint, { color: ctx.gold.hi, flex: 1 }]}>{bn ? 'আগে টেলিগ্রাম যুক্ত করুন — তারপর ব্যাকআপ যাবে।' : 'Connect Telegram first.'}</Text>
         </View>
       ) : null}
-      <Pill tone="primary" icon="cloud-upload-outline" label={bn ? 'এখনই ব্যাকআপ নিন' : 'Back up now'} loading={busy} disabled={busy || !d?.telegram_ready} onPress={() => void act('now')} />
+      <Pill tone="primary" icon="cloud-upload-outline" label={bn ? 'এখনই ব্যাকআপ নিন' : 'Back up now'} loading={busy} disabled={busy || !(d?.telegram_ready || d?.store_ready)} onPress={() => void act('now')} />
     </View>
   );
 }

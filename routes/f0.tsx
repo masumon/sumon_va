@@ -132,7 +132,7 @@ export default function F0Screen() {
     try {
       const r = await va.analyzeMedia(m.mime, m.dataB64, m.name ?? '');
       const fullAns = r.suggested_reply
-        ? `${r.summary}\n\nপ্রস্তাবিত কৌশলী উত্তর${r.pattern ? ` (${r.pattern})` : ''}:\n${r.suggested_reply}`
+        ? `${r.summary}\n\nযা উত্তর দেওয়া যায়${r.pattern ? ` (${r.pattern})` : ''}:\n${r.suggested_reply}`
         : r.summary;
       setRes({ intent: 'system', answer: fullAns, items: [], choices: [], draft: null });
     } catch (e) { showSnackbar(e instanceof Error ? e.message : '', errTone(e)); }
@@ -310,7 +310,7 @@ export default function F0Screen() {
               {res.intent === 'ai_answer'
                 ? (bn ? 'সহকারী • ক্লাউড AI / ফোনের AI' : 'Assistant • AI')
                 : res.intent === 'brain_fallback'
-                  ? (bn ? 'সহকারী • ব্রেইন ও ডাটাবেজ' : 'Assistant • Brain & DB')
+                  ? (bn ? 'সহকারী • নিজের খাতা দেখে' : 'Assistant • Brain & DB')
                   : (bn ? 'সহকারী • যাচাই করা তথ্য' : 'Assistant • Checked facts')}
             </Text>
           </View>

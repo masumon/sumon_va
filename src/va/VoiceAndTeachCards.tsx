@@ -26,7 +26,7 @@ export function VoiceSettingsCard({
   voice: AssistantConfig['voice'];
   onSave: (patch: Record<string, unknown>) => Promise<boolean>;
 }) {
-  const { bn } = useKit();
+  const { bn, colors } = useKit();
   const { showSnackbar } = useAppFeedback();
   const [testing, setTesting] = useState(false);
 
@@ -83,6 +83,13 @@ export function VoiceSettingsCard({
           }
           onChange={(m) => { if (m) void onSave({ voice: { ...cur, mode: m } }); }}
         />
+        {/* #85: say what "voice only" really means — short fixed notices ("বার্তা পেয়েছি") always go as text */}
+        {(cur.mode as VoiceMode) === 'VOICE_ONLY' ? (
+          <Text style={{ fontSize: 12, lineHeight: 18, color: colors.textSecondary }}>
+            {bn ? '“শুধু বাংলা কণ্ঠ” মানে আসল উত্তর শুধু ভয়েস নোটে যাবে, সাথে লেখা যাবে না। ছোট বাঁধা খবর (যেমন “বার্তা পেয়েছি”) সবসময় লেখায় যায়।'
+              : 'Voice only: the real answer goes as a voice note without text. Short fixed notices always go as text.'}
+          </Text>
+        ) : null}
 
         <ChipGroup<VoiceGender>
           label={bn ? 'কণ্ঠশিল্পী বেছে নিন' : 'Choose voice'}
@@ -95,7 +102,7 @@ export function VoiceSettingsCard({
         <ToggleRow
           icon="message-reply-text-outline"
           label={bn ? 'লিখিত বার্তাতেও কণ্ঠ পাঠান' : 'Send voice on text messages too'}
-          hint={bn ? 'বন্ধ থাকলে শুধু গ্রাহক ভয়েস পাঠালেই কণ্ঠে উত্তর যাবে।' : 'When off, replies with voice only to voice notes.'}
+          hint={bn ? 'বন্ধ থাকলে কেউ ভয়েস পাঠালে তবেই কণ্ঠে উত্তর যাবে।' : 'When off, replies with voice only to voice notes.'}
           value={Boolean(cur.on_text_inbound)}
           onChange={(v) => void onSave({ voice: { ...cur, on_text_inbound: v } })}
         />

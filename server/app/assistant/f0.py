@@ -26,7 +26,7 @@ from app.assistant import wa_config as wcfg
 from app.assistant.channels import alerts as alerts_mod
 from app.assistant import thread_state as ts
 from app.assistant import wa_flow as flow
-from app.assistant.call_context import is_call
+from app.assistant.call_context import is_missed_call
 from app.models.wa import WaContact, WaMessage, WaNote, WaTask
 
 _F0_HISTORY_KEY = "va_f0_history"  # the owner's last few free questions + answers (sealed), so follow-ups keep their context
@@ -328,6 +328,22 @@ _AI_SYSTEM = (
 )
 
 
+def name_from_text(ai_name: str, text: str) -> str | None:
+    """The person's name as the owner WROTE it. The AI may only point at words that are in his command:
+    its own longer/other name is replaced by his word ("Abid" stays "Abid"); a name not in the text at all → None."""
+    low = (text or "").casefold()
+    n = (ai_name or "").strip()
+    if not n or n.casefold() in low:
+        return n
+    tokens = [t for t in re.findall(r"[\w\u0980-\u09FF]+", text or "") if len(t) >= 2]
+    parts = [x.casefold() for x in re.findall(r"[\w\u0980-\u09FF]+", n)]
+    for t in tokens:
+        tl = t.casefold()
+        if any(p == tl or (len(tl) >= 3 and p.startswith(tl)) for p in parts):
+            return t
+    return None
+
+
 async def ai_parse(db: AsyncSession, text: str) -> dict[str, Any] | None:
     """When the fixed patterns do not fit, the owner's own command (never a contact's message) is read by the connected AI.
     Only an allowed intent is accepted; the server then does the real work with the owner's own data. None = AI unavailable/unsure."""
@@ -352,6 +368,10 @@ async def ai_parse(db: AsyncSession, text: str) -> dict[str, Any] | None:
     if raw_msg is not None and not isinstance(raw_msg, str):
         return None
     name, msg = (raw_name or "").strip()[:60], (raw_msg or "").strip()[:1000]
+    if name:
+        name = name_from_text(name, text)  # #33: the AI must not swap "Abid" for "Abidul Vai Rafi"
+        if name is None:
+            return None
     if raw_intent in ("reply", "remember", "task_status", "memory", "person") and not name:
         return None
     if raw_intent in ("reply", "remember", "add_task") and len(msg) < 2:
@@ -394,7 +414,7 @@ def _reply(intent: str, answer: str, items=None, choices=None, draft=None) -> di
     return {"intent": intent, "answer": answer, "items": clean_items, "choices": choices or [], "draft": draft}
 
 
-CHANNEL_BN = {"whatsapp": "WhatsApp Business (Co Existence)", "telegram": "Telegram", "sms": "SMS", "device": "SMS", "notif": "ফোনের চ্যাট-অ্যাপ", "email": "ইমেইল", "webhook": "ওয়েবসাইট"}
+CHANNEL_BN = {"whatsapp": "WhatsApp", "telegram": "Telegram", "sms": "SMS", "device": "SMS", "notif": "ফোনের চ্যাট-অ্যাপ", "email": "ইমেইল", "webhook": "ওয়েবসাইট"}
 
 
 def _label(c: WaContact) -> str:
@@ -648,10 +668,10 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
                                  .order_by(WaMessage.created_at.desc()).limit(200))).all()
         per: dict[Any, list[Any]] = {}
         for m, c in rows:
-            if is_call({"meta": m.meta, "body": m.body}):
+            if is_missed_call({"meta": m.meta, "body": m.body, "kind": m.kind}):
                 per.setdefault(c.id, [c, 0, m.created_at])
                 per[c.id][1] += 1
-        items = [{"title": _label(c), "subtitle": f"{n}টি মিসড কল, শেষটি {last.astimezone(dhaka_tz):%I:%M %p}", "contact_id": str(c.id)} for c, n, last in per.values()]
+        items = [{"title": _label(c), "subtitle": f"{n}টি মিসড কল, শেষটি {bn_clock(last.astimezone(dhaka_tz))}", "contact_id": str(c.id)} for c, n, last in per.values()]
         if not items:
             return _reply(intent, f"অ্যাপের হিসাবে {span} কোনো মিসড কল নেই।")
         names_said = ", ".join(i["title"] for i in items[:5]) + (f" এবং আরও {len(items) - 5} জন" if len(items) > 5 else "")
@@ -667,13 +687,19 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
                 items.append({"title": _label(c), "subtitle": f"{st.unanswered}টি বার্তা — {st.label}", "contact_id": str(c.id)})
         return _reply(intent, f"{len(items)} জনের উত্তর বাকি (কেউ উত্তর দিয়েছে এমন প্রমাণ নেই)" if items else "উত্তর বাকি আছে এমন কেউ পাইনি", items[:10])
     if intent == "tasks":
-        open_tasks = (await db.execute(select(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned").order_by(WaTask.due_at.asc().nullslast()).limit(10))).scalars().all()  # noqa: E712
+        open_q = select(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned")  # noqa: E712
+        all_open = (await db.execute(open_q.order_by(WaTask.due_at.asc().nullslast()))).scalars().all()
+        n_prop = sum(1 for t in all_open if t.source == "proposed")
+        n_conf = len(all_open) - n_prop
+        # #35: his confirmed tasks first, then the assistant's proposals; the count is the real total, not the 10 shown
+        open_tasks = sorted(all_open, key=lambda t: (t.source == "proposed",))[:10]
         items = [{"title": t.title, "subtitle": ("প্রস্তাবিত, নিশ্চিত করা হয়নি" if t.source == "proposed" else "খোলা") + (f", সময় {_when(t.due_at)}" if t.due_at else ""),
                   "contact_id": str(t.contact_id) if t.contact_id else ""} for t in open_tasks]
         if not items:
             return _reply(intent, "জি, অ্যাপ অনুযায়ী এখন কোনো খোলা কাজ নেই — সব কাজ শেষ।")
         spoken = "; ".join(f"{t.title}" + (f" ({_when(t.due_at)})" if t.due_at else "") for t in open_tasks[:5])
-        return _reply(intent, f"জি, অ্যাপ অনুযায়ী এখন {len(items)}টি কাজ বাকি আছে: {spoken}। "
+        split = f"আপনার নিশ্চিত করা {n_conf}টি" + (f", আর সহকারীর প্রস্তাব {n_prop}টি (আপনার হ্যাঁ বাকি)" if n_prop else "")
+        return _reply(intent, f"জি, অ্যাপ অনুযায়ী এখন মোট {len(all_open)}টি কাজ খোলা — {split}। প্রথমগুলো: {spoken}। "
                               "চাইলে এগুলো আমি করে দিতে পারি — কোনটা কীভাবে করব, আমাকে বলুন।", items)
     if intent == "add_task":
         title = p["msg"].strip()[:280]
@@ -729,8 +755,8 @@ async def run(db: AsyncSession, text: str, now: datetime | None = None) -> dict[
         )
         return _reply(
             "schedule_outbound",
-            f"ঠিক আছে — {when_dt.strftime('%d/%m %I:%M %p')} সময়ে {who}-কে জানানো হবে ({job['channel']}): “{job['message']}”",
-            [{"title": f"{who} · {when_dt.strftime('%d/%m %I:%M %p')}", "subtitle": job["message"], "contact_id": str(target.id)}],
+            f"ঠিক আছে — {when_dt:%d/%m} {bn_clock(when_dt)} সময়ে {who}-কে জানানো হবে ({job['channel']}): “{job['message']}”",
+            [{"title": f"{who} · {when_dt:%d/%m} {bn_clock(when_dt)}", "subtitle": job["message"], "contact_id": str(target.id)}],
         )
     if intent == "reply":
         res = await _reply_draft(db, contacts, p["msg"], now)
@@ -790,10 +816,20 @@ def _bn_date(dt: datetime) -> str:
     return f"{str(d.day).translate(str.maketrans('0123456789', '০১২৩৪৫৬৭৮৯'))} {_BN_MONTHS[d.month - 1]}"
 
 
+def bn_clock(local: datetime) -> str:
+    """'রাত ১০:৫৩' — Bangla part of day instead of AM/PM (#37)."""
+    h = local.hour
+    part = "রাত" if h < 4 or h >= 20 else "ভোর" if h < 6 else "সকাল" if h < 12 else "দুপুর" if h < 15 else "বিকাল" if h < 18 else "সন্ধ্যা"
+    return f"{part} {h % 12 or 12}:{local.minute:02d}"
+
+
 def _when(dt: datetime | None) -> str:
     if not dt:
         return ""
-    return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).astimezone(brain.now_dhaka().tzinfo or UTC).strftime("%d/%m %H:%M")
+    local = (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).astimezone(brain.now_dhaka().tzinfo or UTC)
+    if local.hour == 0 and local.minute == 0:
+        return local.strftime("%d/%m")  # #36: a date-only task never shows "00:00"
+    return f"{local:%d/%m} {bn_clock(local)}"
 
 
 def _day_window(day: str, now: datetime) -> tuple[datetime | None, datetime | None, str]:
@@ -802,7 +838,15 @@ def _day_window(day: str, now: datetime) -> tuple[datetime | None, datetime | No
     if not d:
         return None, None, ""
     local = now.astimezone(brain.DHAKA)
-    back = 0 if d in ("আজ", "আজকে", "today") else 2 if d == "পরশু" else 1
+    # #33: only a real day word sets a day — the AI's "search words" (e.g. "bolse") once became "গতকাল"
+    if d in ("আজ", "আজকে", "আইজ", "today", "aj", "ajke"):
+        back = 0
+    elif d in ("পরশু", "porshu"):
+        back = 2
+    elif _YESTERDAY.fullmatch(d) or d in ("গতকাল", "গতকাল"):
+        back = 1
+    else:
+        return None, None, ""
     start = (local - timedelta(days=back)).replace(hour=0, minute=0, second=0, microsecond=0)
     return start.astimezone(timezone.utc), (start + timedelta(days=1)).astimezone(timezone.utc), {0: "আজ", 1: "গতকাল", 2: "পরশু"}[back]
 

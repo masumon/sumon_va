@@ -42,7 +42,7 @@ async def test_personal_question_gets_no_abo_facts(monkeypatch):
     see any ABO shop/catalog text in its FACTS."""
     seen: dict[str, str] = {}
 
-    async def fake_analyze(db, cfg_, body, recent, facts):
+    async def fake_analyze(db, cfg_, body, recent, facts, **_kw):
         seen["facts"] = facts
         return {"kind": "other", "summary": "শরীর কেমন জানতে চান", "need": "খোঁজ নেওয়া",
                 "category": "personal", "urgent": False, "upset": False, "tasks": [],
@@ -61,7 +61,7 @@ async def test_shop_question_still_gets_abo_facts(monkeypatch):
     """Same contact asking about price DOES get the ABO facts (shop path intact)."""
     seen: dict[str, str] = {}
 
-    async def fake_analyze(db, cfg_, body, recent, facts):
+    async def fake_analyze(db, cfg_, body, recent, facts, **_kw):
         seen["facts"] = facts
         return {"kind": "work", "summary": "দাম জানতে চান", "need": "দাম জানা",
                 "category": "business", "urgent": False, "upset": False, "tasks": [],
@@ -79,7 +79,7 @@ async def test_personal_contact_never_gets_abo_facts(monkeypatch):
     get catalog facts (the shop gate needs a business contact)."""
     seen: dict[str, str] = {}
 
-    async def fake_analyze(db, cfg_, body, recent, facts):
+    async def fake_analyze(db, cfg_, body, recent, facts, **_kw):
         seen["facts"] = facts
         return {"kind": "other", "summary": "দাম জানতে চান", "need": "দাম জানা",
                 "category": "personal", "urgent": False, "upset": False, "tasks": [],

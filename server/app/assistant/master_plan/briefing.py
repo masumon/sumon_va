@@ -41,7 +41,8 @@ def compose_bluf(data: dict[str, Any]) -> dict[str, Any]:
                     key=lambda r: r.get("remaining_min", 0))
     money = data.get("money") or {}
     lines = [
-        f"সহকারী নিজে সামলেছে: {len(handled)}টি",
+        # #57: the real count of replies the assistant itself sent (last 24 h) — the same rows Home counts
+        f"সহকারীর নিজে পাঠানো উত্তর: {data.get('handled_n', len(handled))}টি",  # last 24 h; short: the alert body is capped
         f"উত্তরের অপেক্ষায়: {len(waiting)} জন · কথা দেওয়া আছে: {len(promises)}টি",
     ]
     if rescue:

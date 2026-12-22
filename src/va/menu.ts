@@ -74,11 +74,11 @@ export const MENU: MenuSection[] = [
     items: [
       { href: '/settings', icon: 'cog-outline', bn: 'সেটিংস', en: 'Settings', hintBn: 'পছন্দ ও সুরক্ষা', hintEn: 'Preferences and safety' },
       { href: '/rules', icon: 'robot-outline', bn: 'নিয়ম ও অবস্থা', en: 'Rules & status', hintBn: 'সব চালু/বন্ধ সুইচ ও ধরন', hintEn: 'All on/off switch and modes' },
-      { href: '/ai', icon: 'brain', bn: 'সহকারীর বুদ্ধি (চাবি)', en: 'AI connection (keys)', hintBn: 'বুদ্ধির সংযোগ', hintEn: 'The assistant’s brain' },
+      { href: '/ai', icon: 'brain', bn: 'সহকারীর বুদ্ধির সংযোগ', en: 'AI connection (keys)', hintBn: 'কোন কোন বুদ্ধি-সেবা যুক্ত', hintEn: 'The assistant’s brain' },
       { href: '/ondevice', icon: 'cellphone-cog', bn: 'ফোনের নিজের বুদ্ধি', en: 'Phone brain', hintBn: 'ইন্টারনেট ছাড়াও উত্তর', hintEn: 'Answers without internet' },
       { href: '/channels', icon: 'apps', bn: 'সংযোগ', en: 'Connections', hintBn: 'সংযোগ চালু বা বন্ধ', hintEn: 'Turn the connection on or off' },
       { href: '/setup', icon: 'shield-check-outline', bn: 'অনুমতি', en: 'Permissions', hintBn: 'ফোনের অনুমতি', hintEn: 'Phone permissions' },
-      { href: '/vivo-setup', icon: 'cellphone-cog', bn: 'ফোনের সাজানো (Vivo)', en: 'Phone setup (Vivo)', hintBn: 'অ্যাপ যাতে বন্ধ না হয়', hintEn: 'So the app keeps running' },
+      { href: '/vivo-setup', icon: 'cellphone-cog', bn: 'ফোন ঠিক রাখা', en: 'Phone setup (Vivo)', hintBn: 'অ্যাপ যাতে বন্ধ না হয়', hintEn: 'So the app keeps running' },
       { href: '/health', icon: 'heart-pulse', bn: 'সব ঠিক আছে কি না', en: 'Is everything OK?', hintBn: 'সমস্যা থাকলে এক চাপে ঠিক করুন', hintEn: 'Find and fix problems' },
       { href: '/simulate', icon: 'flask-outline', bn: 'উত্তর পরীক্ষা', en: 'Test a reply', hintBn: 'পাঠানোর আগে দেখে নিন', hintEn: 'See it before anything is sent' },
       { href: '/about', icon: 'information-outline', bn: 'অ্যাপ সম্পর্কে', en: 'About', hintBn: 'তথ্য ও সংস্করণ', hintEn: 'Information and version' },

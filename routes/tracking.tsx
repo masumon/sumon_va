@@ -12,10 +12,10 @@ import { Page, Status } from '../src/va/Page';
 import { num } from '../src/va/bd';
 import { memoryTracking, statusLabel, type TrackingItem, type TrackingStatus } from '../src/va/memoryTracking';
 
-type Tab = 'stuck' | 'overdue' | 'due_soon' | 'open' | 'done' | 'abandoned';
-const TABS: Tab[] = ['stuck', 'overdue', 'due_soon', 'open', 'done', 'abandoned'];
+type Tab = 'stuck' | 'overdue' | 'due_soon' | 'open' | 'proposed' | 'done' | 'abandoned';
+const TABS: Tab[] = ['stuck', 'overdue', 'due_soon', 'open', 'proposed', 'done', 'abandoned'];
 const TONE: Record<TrackingStatus, 'danger' | 'warning' | 'success' | 'neutral' | 'primary'> = {
-  done: 'success', abandoned: 'neutral', stuck: 'danger', overdue: 'warning', due_soon: 'primary', open: 'neutral', no_due: 'neutral',
+  done: 'success', abandoned: 'neutral', stuck: 'danger', overdue: 'warning', due_soon: 'primary', open: 'neutral', no_due: 'neutral', proposed: 'primary',
 };
 
 /**
@@ -33,7 +33,9 @@ export default function TrackingScreen() {
   const ov = useLoad(() => memoryTracking.tracking(), 'tracking-overview', 30000);
   const data = ov.data;
   const counts = data?.counts;
-  const shown: TrackingItem[] = data ? (tab === 'open' ? [...data.lists.open, ...data.lists.no_due] : data.lists[tab]) : [];
+  const shown: TrackingItem[] = data ? (tab === 'open' ? [...data.lists.open, ...data.lists.no_due] : (data.lists[tab] ?? [])) : [];
+  // #52: the summary and the filter count the same way — "বাকি" = open with or without a date
+  const openAll = (counts?.open ?? 0) + (counts?.no_due ?? 0);
 
   const toggle = async (it: TrackingItem) => {
     setBusyId(it.id);
@@ -60,12 +62,13 @@ export default function TrackingScreen() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             <AppBadge label={`${bn ? 'মোট' : 'Total'} ${num(counts.total, bn)}`} tone="neutral" />
             <Pressable accessibilityRole="button" onPress={() => setTab('done')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('done', bn)} ${num(counts.done, bn)}`} tone="success" /></Pressable>
-            <Pressable accessibilityRole="button" onPress={() => setTab('open')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('open', bn)} ${num(counts.open, bn)}`} tone="neutral" /></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setTab('open')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('open', bn)} ${num(openAll, bn)}`} tone="neutral" /></Pressable>
             <Pressable accessibilityRole="button" onPress={() => setTab('due_soon')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('due_soon', bn)} ${num(counts.due_soon, bn)}`} tone="primary" /></Pressable>
             <Pressable accessibilityRole="button" onPress={() => setTab('overdue')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('overdue', bn)} ${num(counts.overdue, bn)}`} tone="warning" /></Pressable>
             <Pressable accessibilityRole="button" onPress={() => setTab('stuck')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('stuck', bn)} ${num(counts.stuck, bn)}`} tone="danger" /></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setTab('proposed')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('proposed', bn)} ${num(counts.proposed ?? 0, bn)}`} tone="primary" /></Pressable>
             <Pressable accessibilityRole="button" onPress={() => setTab('abandoned')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('abandoned', bn)} ${num(counts.abandoned, bn)}`} tone="neutral" /></Pressable>
-            <Pressable accessibilityRole="button" onPress={() => setTab('open')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={`${statusLabel('no_due', bn)} ${num(counts.no_due, bn)}`} tone="neutral" /></Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setTab('open')} style={({ pressed }) => (pressed ? { opacity: 0.7 } : null)}><AppBadge label={bn ? `এর মধ্যে তারিখ নেই ${num(counts.no_due, bn)}` : `of which no date ${counts.no_due}`} tone="neutral" /></Pressable>
           </View>
         </Card>
       ) : null}
@@ -74,7 +77,7 @@ export default function TrackingScreen() {
           <ChipGroup<Tab>
             options={TABS}
             value={tab}
-            labelOf={(k) => `${statusLabel(k === 'open' ? 'open' : k, bn)} (${num(k === 'open' ? (counts?.open ?? 0) + (counts?.no_due ?? 0) : (counts?.[k] ?? 0), bn)})`}
+            labelOf={(k) => `${statusLabel(k, bn)} (${num(k === 'open' ? openAll : (counts?.[k] ?? 0), bn)})`}
             onChange={(k) => { if (k) setTab(k); }}
           />
           {shown.length === 0 ? (

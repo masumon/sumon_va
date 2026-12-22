@@ -56,7 +56,7 @@ export default function PendingScreen() {
           <View style={{ flexDirection: 'row', gap: 12 }}>
             <HeroStat value={formatBangladeshNumber(data.total, language)} label={bn ? 'সব মিলিয়ে (বার্তা + কাজ)' : 'All (messages + tasks)'} onPress={() => router.push({ pathname: '/inbox', params: { view: 'all' } } as never)} />
             <HeroStat value={formatBangladeshNumber(data.sections.held.count ?? 0, language)} label={bn ? 'আটকে থাকা' : 'Held'} onPress={() => router.push({ pathname: '/inbox', params: { view: 'held' } } as never)} />
-            <HeroStat value={formatBangladeshNumber(data.sections.tasks.count ?? 0, language)} label={bn ? 'খোলা কাজ' : 'Open tasks'} onPress={() => router.push('/tasks' as never)} />
+            <HeroStat value={formatBangladeshNumber(data.sections.tasks.count ?? 0, language)} label={bn ? 'খোলা ও প্রস্তাবিত কাজ' : 'Open & proposed tasks'} onPress={() => router.push('/tasks' as never)} />
           </View>
         ) : null}
       </Hero>

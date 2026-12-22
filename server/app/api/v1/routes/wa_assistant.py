@@ -26,6 +26,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.assistant import f0 as f0_mod
 from app.assistant import followup as followup_mod
 from app.assistant import history_import
+from app.assistant import wa_coexist as coexist
 from app.assistant import owner_memory as owner_memory_mod
 from app.assistant import task_details
 from app.assistant import identity, memory, presence, privacy, relationship
@@ -128,7 +129,7 @@ def _ago_bn(d: datetime | None) -> str:
 
 # Owner 2026-12-16: the two WhatsApps are always named apart — ~90% of the work comes through the
 # business number (WhatsApp Business app + this system on one number = "Co Existence").
-WA_BUSINESS = "WhatsApp Business (Co Existence)"
+WA_BUSINESS = "WhatsApp Business"  # #66: label only — the coexistence link itself is unchanged
 WA_PERSONAL = "WhatsApp Personal"
 
 
@@ -175,7 +176,7 @@ def _contact(c: WaContact, preview: str | None = None, draft_id: Any = None, dra
     purpose = (c.need or c.summary or "").strip()[:140]
     if not purpose and raw_prev:
         if "মিসড কল" in raw_prev:
-            purpose = "কল করেছেন — বিস্তারিত জানতে দেখুন"
+            purpose = "কল করেছিলেন, ধরা হয়নি — দরকার হলে ফিরতি কল দিন"  # #59: say what happened, not "দেখুন"
         else:
             from app.assistant import draft_writer as dw
             pat = dw.read_pattern(raw_prev)
@@ -261,7 +262,7 @@ def app_label(channel: str | None, meta: dict[str, Any] | None, kind: str | None
 
 def _message(m: WaMessage) -> dict[str, Any]:
     meta = m.meta or {}
-    return {"source": app_label(getattr(m, "channel", None), meta, getattr(m, "kind", None)) if getattr(m, "direction", None) == "in" else None,"id": str(m.id), "wa_id": m.wa_id, "direction": m.direction, "kind": m.kind, "body": privacy.unseal(m.body), "transcript": privacy.unseal(m.transcript), "status": m.status,
+    return {"source": app_label(getattr(m, "channel", None), meta, getattr(m, "kind", None)) if getattr(m, "direction", None) == "in" else None,"id": str(m.id), "wa_id": m.wa_id, "direction": m.direction, "kind": m.kind, "body": privacy.unseal(m.body), "transcript": _heard(m, meta), "status": m.status,
             "reason": m.reason, "delivery": m.delivery, "error": m.error, "feedback": m.feedback, "created_at": _iso(m.created_at),
             "send_after": _iso(m.send_after), "note": meta.get("note"), "ai": meta.get("ai"), "tag": _tag(m),
             "held_reason": meta.get("held_reason"), "decision": meta.get("decision"), "stale": bool(meta.get("stale")), "gist": privacy.unseal(meta.get("gist")) if meta.get("gist") else None, "w5": _w5(meta.get("w5")),
@@ -272,7 +273,18 @@ def _message(m: WaMessage) -> dict[str, Any]:
             "media_expires_at": None if meta.get("media_archive") else meta.get("media_expires_at"),
             "media_mime": meta.get("media_mime"), "media_size": meta.get("media_size"),
             "voice_duration_sec": meta.get("voice_duration_sec"),
-            "transcribe_skipped": meta.get("transcribe_skipped")}
+            "transcribe_skipped": meta.get("transcribe_skipped"),
+            "transcribe_error": meta.get("transcribe_error"),
+            "audio_sent": bool(meta.get("audio_sent"))}  # #67: the reply also went as a voice note
+
+
+def _heard(m: WaMessage, meta: dict[str, Any]) -> str | None:
+    """The written-out words of a voice note. Older rows kept the failure reason as the transcript (#64): that is not
+    the person's words, so it is sent as transcribe_error only."""
+    text = privacy.unseal(m.transcript)
+    if text and meta.get("transcribe_error") and text.strip() == str(meta.get("transcribe_error")).strip():
+        return None
+    return text
 
 
 async def _get_contact(db: AsyncSession, cid: uuid.UUID) -> WaContact:
@@ -445,7 +457,7 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
         func.count().filter((WaMessage.status == "failed") & (WaMessage.created_at >= now - timedelta(days=1)))).select_from(WaMessage)
         .where(WaMessage.status.in_(("draft", "queued", "failed")), WaMessage.contact_id.in_(shown_ids)))).one()
     tasks_open, tasks_late = (await db.execute(select(
-        func.count(), func.count().filter(WaTask.due_at.isnot(None) & (WaTask.due_at < now))).select_from(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned"))).one()  # noqa: E712
+        func.count(), func.count().filter(WaTask.due_at.isnot(None) & (WaTask.due_at < now) & WaTask.source.is_distinct_from("proposed"))).select_from(WaTask).where(WaTask.is_done == False, WaTask.source != "abandoned"))).one()  # noqa: E712  # #2/#17: a proposal is not late
     closing = (await db.execute(select(WaContact).where(
         platforms.visible_condition(cfg, WaContact), WaContact.unread > 0, WaContact.state != "done", WaContact.last_inbound_at != None,  # noqa: E711
         WaContact.last_inbound_at < now - timedelta(hours=20), WaContact.last_inbound_at > now - timedelta(hours=24)).limit(10))).scalars().all()
@@ -454,7 +466,8 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
     # rule labels only, never message text.
     day_start = now.astimezone(brain.DHAKA).replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
     sent_today = (await db.execute(select(func.count()).select_from(WaMessage).where(
-        WaMessage.direction == "out", WaMessage.status == "sent", WaMessage.sent_at >= day_start))).scalar_one()
+        WaMessage.direction == "out", WaMessage.status == "sent", WaMessage.sent_at >= day_start,
+        WaMessage.reason.is_(None) | ~WaMessage.reason.in_(("owner", "owner_voice"))))).scalar_one()  # #57: the assistant's own, like the morning brief
     held_reasons: dict[str, int] = {}
     # No row cap: the reasons must add up to the `drafts` count above — the
     # old LIMIT 200 silently dropped reasons past 200, so the breakdown never
@@ -493,7 +506,28 @@ async def overview(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_o
         "tasks_open": tasks_open, "tasks_late": tasks_late, "window_closing": [_contact(c) for c in closing],
         "presence": await presence.summary(db),
         "alerts_held": {"count": len(active_held), "items": active_held[-5:]},
+        "recent_auto": await _recent_auto(db, day_start),
     })
+
+
+async def _recent_auto(db: AsyncSession, day_start: datetime) -> list[dict[str, Any]]:
+    """#45/#50 (owner 2026-12-22): Home shows what the assistant itself sent today — the last 5, newest first: who, when,
+    what (a private chat shows only "ব্যক্তিগত উত্তর"), and the chat to open. The owner's own answers are not here."""
+    try:
+        rows = (await db.execute(select(WaMessage, WaContact).join(WaContact, WaContact.id == WaMessage.contact_id).where(
+            WaMessage.direction == "out", WaMessage.status == "sent", WaMessage.sent_at >= day_start,
+            WaMessage.reason.is_(None) | ~WaMessage.reason.in_(("owner", "owner_voice")))
+            .order_by(WaMessage.sent_at.desc()).limit(5))).all()
+    except Exception:  # noqa: BLE001 — Home must never break on this list
+        return []
+    out = []
+    for m, c in rows:
+        private = privacy.is_private(c)
+        text = "" if private else (privacy.unseal(m.body) or privacy.unseal(m.transcript) or "")
+        out.append({"contact_id": str(c.id), "name": c.name or c.phone.split(":", 1)[-1], "at": _iso(m.sent_at),
+                    "text": (text[:160] if text else ("ব্যক্তিগত উত্তর (লেখা সুরক্ষিত)" if private else "")),
+                    "voice": m.kind == "audio", "reason": m.reason})
+    return out
 
 
 @router.get("/admin/wa/held-alerts", response_model=ApiResponse)
@@ -537,7 +571,7 @@ async def pending_work(db: AsyncSession = Depends(get_db), _a: str = Depends(own
     msg_cids = {m.contact_id for m in drafts_rows + failed_rows if m.contact_id}
     names = {c.id: (c.name or (c.phone or "").split(":", 1)[-1]) for c in
              (await db.execute(select(WaContact).where(WaContact.id.in_(msg_cids)))).scalars().all()} if msg_cids else {}
-    tasks_late = [t for t in open_tasks if t.due_at and _aw(t.due_at) < now]
+    tasks_late = [t for t in open_tasks if t.due_at and _aw(t.due_at) < now and t.source != "proposed"]  # #26: proposals are not late
     tasks_long = [t for t in tasks_late if _aw(t.due_at) < now - timedelta(days=3)]
     tasks_proposed = [t for t in open_tasks if t.source == "proposed"]
     items: list[dict[str, Any]] = []
@@ -775,10 +809,12 @@ async def patch_contact(cid: uuid.UUID, body: ContactPatch, db: AsyncSession = D
         setattr(c, k, v)
     if privacy.is_private(c):
         await privacy.seal_contact_messages(db, c.id)
-    if data.get("state") == "owner":
+    if data.get("state") == "owner":  # the owner chose "আমি নিজে দেখব" on purpose: the long hold, no "running chat" question
         c.hold_until = _now() + timedelta(hours=int((await wcfg.load_config(db)).get("hold_hours", 12)))
+        c.profile = {k: v for k, v in (c.profile or {}).items() if k not in ("quiet_window", "quiet_asked")}
     elif "state" in data:
         c.hold_until = None
+        c.profile = {k: v for k, v in (c.profile or {}).items() if k not in ("quiet_window", "quiet_asked")}
         if data["state"] == "done":
             c.unread = 0
     if data.get("state") in ("done", "owner"):
@@ -885,8 +921,8 @@ async def owner_reply(cid: uuid.UUID, body: TextIn, db: AsyncSession = Depends(g
     stored_body = privacy.seal(raw_text) if privacy.is_private(c) else raw_text
     m = WaMessage(contact_id=c.id, direction="out", kind="text", body=stored_body, reason="owner", status="queued", send_after=_now())
     db.add(m)
-    c.state, c.unread = "owner", 0
-    c.hold_until = _now() + timedelta(hours=int((await wcfg.load_config(db)).get("hold_hours", 12)))
+    c.unread = 0
+    coexist.start_owner_quiet(c, await wcfg.load_config(db), _now())  # #77: short, renewed per owner reply
     c.last_message_at = _now()
     await _promise_task(db, c, raw_text)
     await flow.suggest_tasks_maybe_done(db, c)  # answered them: their open tasks MIGHT be done — suggest, never auto-close
@@ -906,6 +942,17 @@ async def _promise_task(db: AsyncSession, contact: WaContact | None, text: str |
         pass
 
 
+@router.post("/admin/wa/contacts/{cid}/watching", response_model=ApiResponse)
+async def owner_watching(cid: uuid.UUID, db: AsyncSession = Depends(get_db), admin_id: str = Depends(owner_or_device(OWNER))):
+    """#77 (owner 2026-12-22): the owner has this chat open in the app, or is typing an answer. The app says so about once a
+    minute; while that is fresh, a new message from this person gives him the first chance (the assistant waits, tells him,
+    and takes the chat back if he does not answer). Only a time stamp is stored — nothing is sent, the chat state is unchanged."""
+    c = await _get_contact(db, cid)
+    c.profile = {**(c.profile or {}), "owner_watching": _now().isoformat(timespec="seconds")}
+    await db.commit()
+    return ApiResponse(data={"ok": True})
+
+
 @router.post("/admin/wa/contacts/{cid}/sent-by-hand", response_model=ApiResponse)
 async def sent_by_hand(cid: uuid.UUID, body: TextIn, db: AsyncSession = Depends(get_db), admin_id: str = Depends(owner_or_device(OWNER))):
     """The owner sent this answer himself in the chat app ("open the chat" button). Keep the thread whole: record it as sent by the
@@ -918,8 +965,8 @@ async def sent_by_hand(cid: uuid.UUID, body: TextIn, db: AsyncSession = Depends(
     stored_body = privacy.seal(raw_text) if privacy.is_private(c) else raw_text
     db.add(WaMessage(contact_id=c.id, direction="out", kind="text", body=stored_body, reason="owner", status="sent", delivery="manual",
                      sent_at=now, meta={"via": "by-hand"}))
-    c.state, c.unread = "owner", 0
-    c.hold_until = now + timedelta(hours=int((await wcfg.load_config(db)).get("hold_hours", 12)))
+    c.unread = 0
+    coexist.start_owner_quiet(c, await wcfg.load_config(db), now)  # #77: short, renewed per owner reply
     c.last_message_at = c.last_outbound_at = now
     await _promise_task(db, c, raw_text)
     await flow.suggest_tasks_maybe_done(db, c)  # answered them himself: their open tasks MIGHT be done — suggest, never auto-close
@@ -1207,7 +1254,17 @@ async def _backup_state(db: AsyncSession) -> dict[str, Any]:
     except ValueError:
         result = None
     return {"on": await flow._get_val(db, "va_backup_on") == "1", "last_ok_day": await flow._get_val(db, "va_backup_last") or None,
-            "last": result, "telegram_ready": bool(tg.configured() and tg.owner_id())}
+            "last": result, "telegram_ready": bool(tg.configured() and tg.owner_id()),
+            "store_ready": _store_ready()}
+
+
+def _store_ready() -> bool:
+    """#87: the private online store (Cloudinary) can keep the weekly backup when Telegram is not used."""
+    try:
+        from app.assistant import media_store
+        return bool(media_store.configured())
+    except Exception:  # noqa: BLE001
+        return False
 
 
 @router.get("/admin/wa/backup", response_model=ApiResponse)
@@ -1389,7 +1446,8 @@ async def follow_up(db: AsyncSession = Depends(get_db), _a: str = Depends(owner_
     now = _now()
     cfg = await wcfg.load_config(db, force=True, scope="app")
     tasks_open, tasks_late = (await db.execute(select(
-        func.count(), func.count().filter(WaTask.due_at.isnot(None) & (WaTask.due_at < now))).select_from(WaTask).where(WaTask.is_done == False))).one()  # noqa: E712
+        func.count(), func.count().filter(WaTask.due_at.isnot(None) & (WaTask.due_at < now) & WaTask.source.is_distinct_from("proposed"))).select_from(WaTask).where(
+            WaTask.is_done == False, WaTask.source.is_distinct_from("abandoned")))).one()  # noqa: E712  # one truth with the overview (#53)
     tasks_done = (await db.execute(select(func.count()).select_from(WaTask).where(WaTask.is_done == True))).scalar_one()  # noqa: E712
     tasks_proposed = (await db.execute(select(func.count()).select_from(WaTask).where(
         WaTask.is_done == False, WaTask.source == "proposed"))).scalar_one()  # noqa: E712
@@ -1668,6 +1726,10 @@ async def simulate(body: SimIn, db: AsyncSession = Depends(get_db), _a: str = De
                             hold_until=None, mode="inherit", is_family=family, is_vip=False, profile=None, relation=rel or None,
                             category=("personal" if family or rel in ("বন্ধু", "প্রতিবেশী") else "business" if rel == "গ্রাহক" else None),
                             gender=("female" if rel in ("মা", "বোন", "স্ত্রী") else "male" if rel in ("বাবা", "ভাই") else None))
+    try:  # same shop/catalog facts a live chat gets (e.g. "printer আছে?" → not in the catalog → polite no)
+        notes += await flow.abo_order_facts(db, cfg, c, body.text)
+    except Exception:  # noqa: BLE001 — the test page must never fail because of catalog lookup
+        pass
     d = await brain.decide(db, cfg, c, body.text, body.kind, None, recent, notes)
     # Owner 2026-12-22: the test page showed only the brain's first reply, while a real chat then lets the AI
     # rewrite it with the relation/role/identity (wa_flow → smart_auto_reply). Run that same step here so

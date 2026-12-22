@@ -161,5 +161,7 @@ def address_for(contact) -> str:  # noqa: ANN001 — WaContact or a test stand-i
     """How the owner addresses this person (`profile.address`, learned or saved). `calls_him` is how THEY address the owner, so it is
     deliberately not used here; never a raw phone number."""
     p = getattr(contact, "profile", None) or {}
-    v = p.get("address")
-    return str(v).strip()[:30] if v and str(v).strip() else ""
+    v = str(p.get("address") or "").strip()
+    if v in ("তুই", "তুই বলে", "tui"):  # #61: the owner's own "তুই" is not a name, and the assistant never says it
+        return ""
+    return v[:30]

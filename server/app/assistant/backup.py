@@ -86,15 +86,30 @@ async def run(db: AsyncSession) -> dict[str, Any]:
     from app.assistant.channels import telegram as tg
 
     await tg.ensure_loaded(db)
-    if not tg.configured() or not tg.owner_id():
-        return {"ok": False, "why": "telegram-not-connected"}
+    tg_ready = bool(tg.configured() and tg.owner_id())
+    if not tg_ready:
+        from app.assistant import media_store
+        if not media_store.configured():
+            return {"ok": False, "why": "telegram-not-connected"}
     blob, counts = await build(db)
     if not verify(blob, counts):
         return {"ok": False, "why": "verify-failed", "counts": counts}
     n = lambda x: str(x).translate(str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯"))  # noqa: E731
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    if not tg_ready:
+        # #87 (owner 2026-12-22: he uses only WhatsApp, no Telegram): the verified file is kept in the private online store
+        # (the same Cloudinary account as the media copies, "authenticated" = never public) and the owner is told in the app.
+        from app.assistant import media_store
+        from app.assistant.channels import alerts
+        arc = await media_store.upload(blob, "application/gzip", f"backup-{stamp}")
+        if not arc:
+            return {"ok": False, "why": "store-failed", "counts": counts, "bytes": len(blob)}
+        await alerts.owner_notice(db, f"🗄 সাপ্তাহিক ব্যাকআপ রাখা হয়েছে ({stamp}) — যাচাই ✓\n"
+                                      f"খাতা {n(counts['wa_contacts'])}টি (লুকানো ও বাদ দেওয়া খাতাসহ — ইনবক্সে দেখানোগুলো এর চেয়ে কম) · বার্তা {n(counts['wa_messages'])} · কাজ {n(counts['wa_tasks'])} · নোট {n(counts['wa_notes'])}\n"
+                                      "ফাইলটা আপনার নিজের গোপন অনলাইন ভাণ্ডারে আছে; কোনো চাবি/পাসওয়ার্ড এতে নেই।", target="p3", open_path="settings")
+        return {"ok": True, "why": "", "where": "store", "counts": counts, "bytes": len(blob), "arc": {k: arc[k] for k in ("pid", "rt", "ver") if k in arc}}
     caption = (f"🗄 সাপ্তাহিক ব্যাকআপ ({stamp}) — যাচাই ✓\n"
-               f"মানুষ {n(counts['wa_contacts'])} · বার্তা {n(counts['wa_messages'])} · কাজ {n(counts['wa_tasks'])} · নোট {n(counts['wa_notes'])}\n"
+               f"খাতা {n(counts['wa_contacts'])}টি (লুকানো ও বাদ দেওয়া খাতাসহ — ইনবক্সে দেখানোগুলো এর চেয়ে কম) · বার্তা {n(counts['wa_messages'])} · কাজ {n(counts['wa_tasks'])} · নোট {n(counts['wa_notes'])}\n"
                "এই ফাইলটা রেখে দিন; দরকারে এখান থেকে সব ফেরানো যাবে। কোনো চাবি/পাসওয়ার্ড এতে নেই।")
     sent = await tg.send_document(tg.owner_id(), f"sumon-va-backup-{stamp}.jsonl.gz", blob, caption)
     return {"ok": bool(sent), "why": "" if sent else "send-failed", "counts": counts, "bytes": len(blob)}
