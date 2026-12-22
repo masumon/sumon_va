@@ -1,6 +1,7 @@
 # SUMONIX AI (Sumon VA) — প্রজেক্ট মেমরি ও হ্যান্ডওভার নোট
 
-**সর্বশেষ হালনাগাদ:** ১৮ ডিসেম্বর ২০২৬ (সন্ধ্যা) · **সংস্করণ:** `2.0.0` (Android `versionCode 53`) · **ব্রাঞ্চ:** `main` (`274dad5`)
+**সর্বশেষ হালনাগাদ:** ২২ ডিসেম্বর ২০২৬ (রাত) · **সংস্করণ:** `2.0.1` (Android `versionCode 54`) · **ব্রাঞ্চ:** `main` (`a3d477b`) · **লাইভ সার্ভার কমিট:** `af78046`
+**২২ ডিসেম্বরের পূর্ণ খাতা:** `docs/E2E_AUDIT_2026-12-22.md` (সব কাজ, পরীক্ষা ও বাকি বিষয়)
 **মালিক:** সুমন ভাই (ABO Enterprise) · **প্যাকেজ আইডি:** `com.masumon.sumonva`
 **লাইভ সার্ভার:** `https://va-api.aboenterprise.com` (Render, `/health` সচল ও শিডিউলার রানিং; WhatsApp Business Coexistence-ভিত্তিক)
 **Firebase প্রজেক্ট (Push Wake):** `sumonix-ai` (লোকাল `android/app/google-services.json` + Render Secret File `/etc/secrets/sumonix-ai-firebase-adminsdk-fbsvc-72c9a1fd9f.json` সেট করা আছে)

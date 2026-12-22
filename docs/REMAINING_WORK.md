@@ -1,4 +1,13 @@
 
+## 2026-12-22 (final state) — full ledger: docs/E2E_AUDIT_2026-12-22.md
+Done and pushed (main a3d477b; server af78046 live; final APK 8f76b36 on the phone):
+- instant replies (burst 5 s, owner-quiet 3 min), the Abid stale-draft/alarm fix, Gemini voice → PC ("ask"), PC screen player (fill, low network, ack/auto quality, touch like Remote Desktop, no auto-rotate, back key steps out, quick keys when upright)
+- one task card per person; prayer follows GPS (adhan → +30 min); pages never open empty; badges/counts match everywhere; all plain Bangla (PC tool names, ABO fields, no PID)
+- person sheet (⋮) redesigned as tidy rows; the last old grey alert replaced; test data hidden (nothing erased)
+STILL TO DO / owner:
+1. Supabase org over the free quota — projects restricted from 20 Jan 2027 (owner checks Usage/Billing).
+2. Owner checks on the phone: PC screen sideways/back key/quick keys (needs his fingerprint).
+
 ## 2026-12-18 real-phone pass (e38d90a + next commit)
 Done: swipe 'done' pane hidden till pulled (inbox, tasks); 4 tiles per row; helper page titles; plain words on alerts/shop/tasks/F0/people/AI/permissions; fake alert demos removed; shop order lines plain; map codes not used as place names; Telegram switches explain each other; Vivo battery+autostart buttons open this app's battery page (Funtouch 15: Vivo's own page needs a Vivo-only permission); assetlinks get_login_creds; reply reason group names in Bangla.
 Checked on phone: settings switch saves+reloads, keyboard lifts boxes (Android 15), GPS place works, all helper pages open.
