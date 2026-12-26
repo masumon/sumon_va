@@ -70,6 +70,26 @@ function Chip({ label, icon, on, onPress, dark, color, disabled }: {
     </Pressable>
   );
 }
+
+/** One key of the tidy key panel (owner 2026-12-26): every key in a row has the same width and height. */
+function KeyTile({ icon, label, a11y, onPress, on, dark, color, side }: {
+  icon: string; label?: string; a11y?: string; onPress: () => void; on?: boolean; dark: boolean; color: string; side?: boolean;
+}) {
+  const fg = on ? '#ffffff' : dark ? '#e2e8f0' : color;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={a11y ?? label} accessibilityState={{ selected: !!on }} onPress={onPress}
+      style={({ pressed }) => ({ flex: 1, minWidth: 0, minHeight: label && !side ? 62 : 52, borderRadius: 12, paddingHorizontal: side ? 12 : 4, paddingVertical: 6,
+        flexDirection: side ? 'row' : 'column', alignItems: 'center', justifyContent: side ? 'flex-start' : 'center', gap: side ? 10 : 4,
+        borderWidth: 1, borderColor: on ? '#10b981' : 'rgba(148,163,184,0.28)',
+        backgroundColor: on ? '#10b981' : dark ? 'rgba(30,41,59,0.9)' : 'rgba(148,163,184,0.10)', opacity: pressed ? 0.6 : 1 })}>
+      <AppIcon name={icon as never} size={side ? 20 : 22} color={fg} />
+      {label ? (
+        <Text numberOfLines={side ? 2 : 1} adjustsFontSizeToFit={!side} minimumFontScale={0.75}
+          style={{ flexShrink: 1, fontSize: side ? 13 : 12, lineHeight: side ? 19 : 17, color: fg, textAlign: side ? 'left' : 'center' }}>{label}</Text>
+      ) : null}
+    </Pressable>
+  );
+}
 type Ev = Record<string, unknown> & { type: string };
 
 /** Hold still this long, then move = drag (select / move a window). A quick swipe scrolls instead (owner 2026-12-22:
@@ -83,6 +103,7 @@ const SWIPE_STEP = 30;          // px of one-finger swipe per wheel notch
 const DOUBLE_MS = 320;          // a second tap this soon …
 const DOUBLE_PX = 28;           // … this close lands on the very same PC point, so Windows sees a double click
 const PAD_FLUSH_MS = 28;
+const OFFLINE_RETRY_MS = 15_000; // PC offline: look again this often while the page is open
 
 /**
  * Live PC screen, laid out like a video player (owner 2026-12-22): the picture as big as it fits, a short row of
@@ -225,7 +246,7 @@ export default function PcLiveScreen() {
     if (!r.timer) r.timer = setTimeout(flushRel, PAD_FLUSH_MS);
   };
 
-  // ── open: ticket → socket; reconnects by itself (up to 6 tries) when the line drops ──
+  // ── open: ticket → socket; reconnects by itself when the line drops (6 quick tries, then every 15 s) ──
   const qualityRef = useRef(quality);
   useEffect(() => { qualityRef.current = quality; }, [quality]);
   useEffect(() => {
@@ -296,7 +317,13 @@ export default function PcLiveScreen() {
     const retry = () => {
       if (!alive) return;
       tries += 1;
-      if (tries > 6) { setState('closed'); return; }
+      if (tries > 6) {
+        // PC off or asleep: keep looking quietly, so the picture comes back by itself once it is on (owner 2026-12-26)
+        setState('closed');
+        buf.current.loading = false;
+        retryTimer = setTimeout(connect, OFFLINE_RETRY_MS);
+        return;
+      }
       setState('retry');
       buf.current.loading = false;
       retryTimer = setTimeout(connect, retryDelay(tries));
@@ -604,7 +631,7 @@ export default function PcLiveScreen() {
   const title = mode === 'login' ? t('পিসির তালা খোলার পর্দা', 'PC sign-in screen') : t('পিসির লাইভ পর্দা', 'PC live screen');
   const msg = state === 'connecting' ? t('পিসির সাথে যুক্ত হচ্ছি…', 'Connecting to the PC…')
       : state === 'retry' ? t('সংযোগ কেটেছে — আবার যুক্ত হচ্ছি…', 'Connection dropped — reconnecting…')
-        : state === 'closed' ? t('সংযোগ বন্ধ হয়েছে। পিসি অফলাইন হতে পারে।', 'Connection closed. The PC may be offline.') : '';
+        : state === 'closed' ? t('পিসি এখন পাওয়া যাচ্ছে না। চালু হলে নিজে থেকেই যুক্ত হবে।', 'The PC is not reachable. It will connect by itself when it is on.') : '';
 
   const hot = (keys: string[]) => send({ type: 'hotkey', keys });
   const nextMonitor = () => {
@@ -767,33 +794,51 @@ export default function PcLiveScreen() {
   };
   // Shortcuts, arrows, full keyboard and PC↔phone copy: inside ⚙ settings, and (owner audit 2026-12-22) always shown
   // under the picture when the phone is upright, so the empty half of the screen is useful instead of blank.
+  // Owner 2026-12-26 ("অগোছালো"): equal tiles in fixed places — 4 × 2 shortcuts, arrows as on a real keyboard, then copy.
   const quickKeys = (dark: boolean) => {
     const c = dark ? '#e2e8f0' : pal.textPrimary;
+    const k = { dark, color: c };
+    const line = { flexDirection: 'row' as const, gap: 8 };
     return (
-      <View style={{ gap: 8 }}>
-        {head(t('কাজের বোতাম', 'Shortcuts'), dark)}
-        <View style={row}>
-          <Chip dark={dark} color={c} icon="content-copy" label={t('কপি', 'Copy')} onPress={() => hot(['ctrl', 'c'])} />
-          <Chip dark={dark} color={c} icon="content-paste" label={t('পেস্ট', 'Paste')} onPress={() => hot(['ctrl', 'v'])} />
-          <Chip dark={dark} color={c} icon="undo" label={t('আগের অবস্থায়', 'Undo')} onPress={() => hot(['ctrl', 'z'])} />
-          <Chip dark={dark} color={c} icon="select-all" label={t('সব বাছুন', 'Select all')} onPress={() => hot(['ctrl', 'a'])} />
-          <Chip dark={dark} color={c} icon="swap-horizontal" label={t('অন্য উইন্ডো', 'Switch window')} onPress={() => hot(['alt', 'tab'])} />
-          <Chip dark={dark} color={c} icon="keyboard-esc" label="Esc" onPress={() => key('esc')} />
-          <Chip dark={dark} color={c} icon="keyboard-tab" label="Tab" onPress={() => key('tab')} />
-          <Chip dark={dark} color={c} icon="microsoft-windows" label={t('স্টার্ট', 'Start')} onPress={() => key('win')} />
+      <View style={{ gap: 16, paddingTop: 4 }}>
+        <View style={{ gap: 8 }}>
+          <View style={line}>
+            <KeyTile {...k} icon="content-copy" label={t('কপি', 'Copy')} onPress={() => hot(['ctrl', 'c'])} />
+            <KeyTile {...k} icon="content-paste" label={t('পেস্ট', 'Paste')} onPress={() => hot(['ctrl', 'v'])} />
+            <KeyTile {...k} icon="select-all" label={t('সব বাছুন', 'Select all')} onPress={() => hot(['ctrl', 'a'])} />
+            <KeyTile {...k} icon="undo" label={t('আগের মতো', 'Undo')} a11y={t('আগের অবস্থায়', 'Undo')} onPress={() => hot(['ctrl', 'z'])} />
+          </View>
+          <View style={line}>
+            <KeyTile {...k} icon="microsoft-windows" label={t('স্টার্ট', 'Start')} onPress={() => key('win')} />
+            <KeyTile {...k} icon="swap-horizontal" label={t('উইন্ডো', 'Window')} a11y={t('অন্য উইন্ডো', 'Switch window')} onPress={() => hot(['alt', 'tab'])} />
+            <KeyTile {...k} icon="keyboard-tab" label="Tab" onPress={() => key('tab')} />
+            <KeyTile {...k} icon="keyboard-esc" label="Esc" onPress={() => key('esc')} />
+          </View>
         </View>
-        <View style={row}>
-          <Chip dark={dark} color={c} icon="arrow-left" label={t('বামে', 'Left')} onPress={() => key('left')} />
-          <Chip dark={dark} color={c} icon="arrow-up" label={t('উপরে', 'Up')} onPress={() => key('up')} />
-          <Chip dark={dark} color={c} icon="arrow-down" label={t('নিচে', 'Down')} onPress={() => key('down')} />
-          <Chip dark={dark} color={c} icon="arrow-right" label={t('ডানে', 'Right')} onPress={() => key('right')} />
+        <View style={{ flexDirection: 'row', gap: 16 }}>
+          <View style={{ flex: 1, gap: 8 }}>
+            <View style={line}>
+              <View style={{ flex: 1 }} />
+              <KeyTile {...k} icon="arrow-up" a11y={t('উপরে', 'Up')} onPress={() => key('up')} />
+              <View style={{ flex: 1 }} />
+            </View>
+            <View style={line}>
+              <KeyTile {...k} icon="arrow-left" a11y={t('বামে', 'Left')} onPress={() => key('left')} />
+              <KeyTile {...k} icon="arrow-down" a11y={t('নিচে', 'Down')} onPress={() => key('down')} />
+              <KeyTile {...k} icon="arrow-right" a11y={t('ডানে', 'Right')} onPress={() => key('right')} />
+            </View>
+          </View>
+          <View style={{ flex: 1, gap: 8 }}>
+            <View style={line}><KeyTile {...k} side icon="keyboard-variant" label={t('পুরো কীবোর্ড', 'Full keyboard')} on={fullKbd} onPress={() => setFullKbd((v) => !v)} /></View>
+            <View style={line}><KeyTile {...k} side icon="monitor-multiple" label={t(`মনিটর ${'০১২৩'[monitor] ?? monitor}`, `Monitor ${monitor}`)} onPress={nextMonitor} /></View>
+          </View>
         </View>
-        <Chip dark={dark} color={c} icon="dots-grid" label={t('পুরো কীবোর্ড (F1, Ctrl, Shift…)', 'Full keyboard (F1, Ctrl, Shift…)')} on={fullKbd} onPress={() => setFullKbd((v) => !v)} />
-        {head(t('পিসি ও ফোনের মধ্যে', 'Between PC and phone'), dark)}
-        <View style={row}>
-          <Chip dark={dark} color={c} icon="monitor-multiple" label={t(`মনিটর ${monitor}`, `Monitor ${monitor}`)} onPress={nextMonitor} />
-          <Chip dark={dark} color={c} icon="content-paste" label={t('পিসির কপি ফোনে আনুন', 'PC copy → phone')} onPress={pullClip} />
-          <Chip dark={dark} color={c} icon="content-copy" label={t('ফোনের কপি পিসিতে পাঠান', 'Phone copy → PC')} onPress={pushClip} />
+        <View style={{ gap: 8 }}>
+          {head(t('কপি আনা-নেওয়া', 'Move copied text'), dark)}
+          <View style={line}>
+            <KeyTile {...k} side icon="cellphone-arrow-down" label={t('পিসি থেকে ফোনে', 'PC to phone')} a11y={t('পিসির কপি ফোনে আনুন', 'PC copy to phone')} onPress={pullClip} />
+            <KeyTile {...k} side icon="monitor-arrow-down" label={t('ফোন থেকে পিসিতে', 'Phone to PC')} a11y={t('ফোনের কপি পিসিতে পাঠান', 'Phone copy to PC')} onPress={pushClip} />
+          </View>
         </View>
       </View>
     );
@@ -862,14 +907,7 @@ export default function PcLiveScreen() {
         </View>
         {note ? <Text style={{ color: pal.textSecondary }}>{note}</Text> : null}
         <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 8, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
-          {settings ? settingsPanel(false) : (
-            <>
-              <Text style={{ color: pal.textSecondary, fontSize: 12.5, lineHeight: 19 }}>
-                {t(`ছবির মান: ${qLabel(quality)} • ধীর নেটেও চলে • ফোন আড়াআড়ি ধরলে পুরো পর্দা। ছবির মান, মাপ ও ছোঁয়ার ধরন ⚙ সেটিং-এ।`, `Picture: ${qLabel(quality)} • works on slow internet • turn the phone sideways for full screen. Quality, size and touch in ⚙ Settings.`)}
-              </Text>
-              {quickKeys(false)}
-            </>
-          )}
+          {settings ? settingsPanel(false) : quickKeys(false)}
           {fullKbd ? <PcKeyboard bn={bn} mods={mods} onToggleMod={toggleMod} onKey={pressKey} onHotkey={hot} /> : null}
           {state === 'closed' ? <Pill tone="primary" icon="arrow-left" label={t('ফিরে যান', 'Go back')} onPress={() => router.back()} /> : null}
         </ScrollView>
