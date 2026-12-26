@@ -8,7 +8,7 @@ import { ApprovalCard, OfflineBanner, StateBox, useApprovals, useBn, usePcStatus
 
 /**
  * "অনুমতি": work the PC assistant wants to do that changes something (delete to the Recycle Bin, move, close a
- * program, power, commands). Nothing runs until the owner allows it with a fingerprint; finished deletes/moves can be brought back.
+ * program, power, commands). Nothing runs until the owner allows it; finished deletes/moves can be brought back.
  */
 export default function PcApprovalsScreen() {
   const { t } = useBn();
@@ -53,7 +53,7 @@ export default function PcApprovalsScreen() {
               </Text>
             ) : tab === 'pending' ? (
               <Text style={{ color: pal.textSecondary, lineHeight: 20 }}>
-                {t('লাল কার্ডের কাজ ঝুঁকির। অনুমতি দেওয়ার আগে আঙুলের ছাপ লাগবে। ৩০ মিনিট পর কার্ড নিজে বাতিল হয়।', 'Red cards are risky. Allowing needs your fingerprint. Cards expire after 30 minutes.')}
+                {t('লাল কার্ডের কাজ ঝুঁকির। আপনি "অনুমতি দিন" চাপলে তবেই হবে। ৩০ মিনিট পর কার্ড নিজে বাতিল হয়।', 'Red cards are risky. Nothing runs until you tap Allow. Cards expire after 30 minutes.')}
               </Text>
             ) : null}
             renderItem={({ item }) => (

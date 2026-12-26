@@ -6,7 +6,7 @@ import { fonts } from '../src/theme';
 import { Page } from '../src/va/Page';
 import { Choices, GlassInput, Pill, Section, Tag, useKitColors } from '../src/va/ui/Kit';
 import { errorText, pcPanel, type AiCatalog, type AiProvider } from '../src/va/pc';
-import { OfflineBanner, StateBox, confirmWithFinger, useBn, usePcStatus } from '../src/va/pcKit';
+import { OfflineBanner, StateBox, useBn, usePcStatus } from '../src/va/pcKit';
 import { useLoad } from '../src/va/hooks';
 
 /**
@@ -46,10 +46,7 @@ export default function PcAiScreen() {
   });
   const primary = (p: AiProvider) => run(`pri${p.id}`, () => pcPanel.aiAction('make_primary', p.id), t(`${p.label} এখন প্রধান`, `${p.label} is now first`));
   const toggle = (p: AiProvider) => run(`tog${p.id}`, () => pcPanel.aiAction('toggle', p.id), p.enabled ? t('বন্ধ করা হলো', 'Turned off') : t('চালু করা হলো', 'Turned on'));
-  const remove = async (p: AiProvider) => {
-    if (!(await confirmWithFinger(t('AI মুছতে আঙুল দিন', 'Confirm to remove'), t('বাতিল', 'Cancel')))) return;
-    await run(`del${p.id}`, () => pcPanel.aiAction('delete', p.id), t('মুছে ফেলা হয়েছে', 'Removed'));
-  };
+  const remove = (p: AiProvider) => run(`del${p.id}`, () => pcPanel.aiAction('delete', p.id), t('মুছে ফেলা হয়েছে', 'Removed'));
   const wipeKey = () => { keyRef.current = ''; keyBox.current?.clear(); setHasKey(false); };
   const add = () => run('add', async () => {
     const key = keyRef.current.trim();

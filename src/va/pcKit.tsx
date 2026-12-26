@@ -1,10 +1,9 @@
 /**
  * Shared pieces for the "আমার পিসি" pages: PC online status, the offline banner, the four page states
- * (loading / empty / problem / ready), the fingerprint gate for risky work, and the approval card.
+ * (loading / empty / problem / ready), and the approval card.
  */
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import * as LocalAuthentication from 'expo-local-authentication';
 import { AppText as Text } from '../ui/AppText';
 import { useAppPreferences } from '../app/AppPreferences';
 import { formatBangladeshDateTime } from '../i18n/date-time';
@@ -68,18 +67,6 @@ export function StateBox({ loading, error, empty, emptyText, onRetry, children }
   return <>{children}</>;
 }
 
-/** Fingerprint/face (or the phone's own PIN) before risky work. A phone with no lock set lets the owner through. */
-export async function confirmWithFinger(prompt: string, cancel: string): Promise<boolean> {
-  try {
-    const has = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
-    if (!has) return true;
-    const r = await LocalAuthentication.authenticateAsync({ promptMessage: prompt, cancelLabel: cancel });
-    return r.success;
-  } catch {
-    return false;
-  }
-}
-
 const RISKY = new Set(['delete_to_recycle', 'power_action', 'close_app', 'run_command', 'move_or_rename']);
 const STATUS_BN: Record<string, [string, TagTone]> = {
   pending: ['অনুমতির অপেক্ষায়', 'gold'], done: ['হয়েছে', 'emerald'], denied: ['না বলা হয়েছে', 'ocean'],
@@ -99,7 +86,7 @@ export function useApprovals(status: 'pending' | 'all' = 'pending', enabled = tr
 /** Owner rule (no technical words): "PID 15456" means nothing to the owner — the program's name follows in the result. */
 const plainPc = (v?: string | null) => (v ?? '').replace(/[:：]?\s*\(?\bPID\s*[:#]?\s*\d+\)?/gi, '').replace(/\s{2,}/g, ' ').trim();
 
-/** One approval card: what the assistant wants to do, then "allow" (fingerprint first) / "no" / "bring it back". */
+/** One approval card: what the assistant wants to do, then "allow" / "no" / "bring it back". */
 export function ApprovalCard({ item, onChanged, disabled }: { item: Approval; onChanged: (msg: string, ok: boolean) => void; disabled?: boolean }) {
   const { t, language } = useBn();
   const { pal } = useKitColors();
@@ -110,11 +97,6 @@ export function ApprovalCard({ item, onChanged, disabled }: { item: Approval; on
 
   const act = async (decision: 'approve' | 'deny' | 'undo') => {
     if (busy) return;
-    if (decision !== 'deny') {
-      const ok = await confirmWithFinger(
-        decision === 'approve' ? t('অনুমতি দিতে আঙুল দিন', 'Confirm to allow') : t('ফেরত আনতে আঙুল দিন', 'Confirm to undo'), t('বাতিল', 'Cancel'));
-      if (!ok) return;
-    }
     setBusy(decision);
     try {
       const r = await pcPanel.decide(item.id, decision);
@@ -138,7 +120,7 @@ export function ApprovalCard({ item, onChanged, disabled }: { item: Approval; on
       {item.result && item.status !== 'pending' && !plainPc(item.result).includes(plainPc(item.summary)) ? <Text style={{ color: pal.textSecondary, lineHeight: 20 }}>{plainPc(item.result)}</Text> : null}
       {item.status === 'pending' ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Pill flex tone={risky ? 'danger' : 'primary'} icon="fingerprint" label={t('অনুমতি দিন', 'Allow')} loading={busy === 'approve'} disabled={disabled || !!busy} onPress={() => void act('approve')} />
+          <Pill flex tone={risky ? 'danger' : 'primary'} icon="check" label={t('অনুমতি দিন', 'Allow')} loading={busy === 'approve'} disabled={disabled || !!busy} onPress={() => void act('approve')} />
           <Pill flex tone="neutral" icon="close" label={t('না', 'No')} loading={busy === 'deny'} disabled={disabled || !!busy} onPress={() => void act('deny')} />
         </View>
       ) : item.can_undo && item.status === 'done' ? (

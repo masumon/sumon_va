@@ -48,7 +48,7 @@ export default function PcAppsScreen() {
 
   const openApp = (target: string, label: string) => run(`o${target}`, () => pcPanel.openApp(target), t(`${label} খোলা হচ্ছে`, `Opening ${label}`));
   const askClose = (a: PcApp) => run(`c${a.pid}`, () => pcPanel.closeApp({ pid: a.pid }), t('বন্ধ করার অনুমতি-কার্ড তৈরি হয়েছে, নিচে অনুমতি দিন', 'Approval card created below'));
-  const askPower = (k: Power) => run(`p${k}`, () => pcPanel.power(k), t('অনুমতি-কার্ড তৈরি হয়েছে, নিচে আঙুলের ছাপ দিয়ে অনুমতি দিন', 'Approval card created below'));
+  const askPower = (k: Power) => run(`p${k}`, () => pcPanel.power(k), t('অনুমতি-কার্ড তৈরি হয়েছে, নিচে "অনুমতি দিন" চাপুন', 'Approval card created below'));
   const powerInfo = POWER.find((p) => p.k === power);
 
   return (
@@ -93,7 +93,7 @@ export default function PcAppsScreen() {
         ListFooterComponent={
           <Section tone="danger" icon="power" title={t('পাওয়ার', 'Power')}>
             <Text style={{ color: pal.textSecondary, lineHeight: 20 }}>
-              {t('প্রতিটা কাজে আগে নিশ্চিত করবেন, তারপর আঙুলের ছাপ দিয়ে অনুমতি দিলে তবেই হবে।', 'Each asks you first, then needs your fingerprint.')}
+              {t('প্রতিটা কাজে আগে নিশ্চিত করবেন, তারপর "অনুমতি দিন" চাপলে তবেই হবে।', 'Each asks you first, then waits for you to tap Allow.')}
             </Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
               {POWER.map((p) => (
@@ -106,7 +106,7 @@ export default function PcAppsScreen() {
       />
       <AppConfirmDialog visible={!!closeIt} danger icon="close-circle-outline"
         title={t('এই প্রোগ্রাম বন্ধ করবেন?', 'Close this program?')}
-        description={closeIt ? `${closeIt.title || closeIt.app}\n${t('সেভ না করা কাজ হারাতে পারে। এরপর আঙুলের ছাপ দিয়ে অনুমতি দিতে হবে।', 'Unsaved work may be lost. You will confirm with your fingerprint next.')}` : ''}
+        description={closeIt ? `${closeIt.title || closeIt.app}\n${t('সেভ না করা কাজ হারাতে পারে। এরপর "অনুমতি দিন" চাপতে হবে।', 'Unsaved work may be lost. You will tap Allow next.')}` : ''}
         confirmLabel={t('হ্যাঁ, অনুমতি চাই', 'Yes, ask')} cancelLabel={t('না', 'No')}
         onCancel={() => setCloseIt(null)} onConfirm={() => { const a = closeIt; setCloseIt(null); if (a) void askClose(a); }} />
       <AppConfirmDialog visible={!!power} danger={power !== 'cancel'} icon={(powerInfo?.icon ?? 'power') as never}

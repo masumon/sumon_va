@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, BackHandler, Image, PanResponder, ScrollView, Pressable, StatusBar, TextInput, View, useWindowDimensions, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import { Stack, router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
-import * as LocalAuthentication from 'expo-local-authentication';
 import { AppText as Text } from '../src/ui/AppText';
 import { AppIcon } from '../src/ui/AppIcon';
 import { useAppPreferences } from '../src/app/AppPreferences';
@@ -90,7 +89,8 @@ const PAD_FLUSH_MS = 28;
  * touch-friendly controls under it, everything else inside the player's own settings panel.
  * Touch: tap = click (at once), two quick taps = double click, hold = right click, hold-then-move = drag,
  * swipe = scroll (or move the zoomed picture), two fingers = scroll & pinch zoom.
- * Every opening asks for the phone's fingerprint/face first, and at the Windows lock screen the PIN is typed here.
+ * Opens and connects by itself: the app's own lock (PIN) is the guard, no fingerprint here (owner 2026-12-26).
+ * At the Windows lock screen the PIN is typed here.
  */
 /** Wall clock for the frame watchdog (kept outside the component: only event handlers call it). */
 const nowMs = () => Date.now();
@@ -104,7 +104,7 @@ export default function PcLiveScreen() {
   // Two picture layers: the new frame decodes in the hidden one and is shown only when ready → no black blink.
   const [layers, setLayers] = useState<[string, string]>(['', '']);
   const [front, setFront] = useState<0 | 1>(0);
-  const [state, setState] = useState<'auth' | 'connecting' | 'live' | 'retry' | 'closed' | 'denied'>('auth');
+  const [state, setState] = useState<'connecting' | 'live' | 'retry' | 'closed'>('connecting');
   const [mode, setMode] = useState<'desktop' | 'login'>('desktop');
   const [quality, setQuality] = useState<Quality>('auto');  // owner 2026-12-22: picks the picture size by the line's speed
   const [kbd, setKbd] = useState(false);
@@ -225,7 +225,7 @@ export default function PcLiveScreen() {
     if (!r.timer) r.timer = setTimeout(flushRel, PAD_FLUSH_MS);
   };
 
-  // ── open: biometric once → ticket → socket; reconnects by itself (up to 6 tries) when the line drops ──
+  // ── open: ticket → socket; reconnects by itself (up to 6 tries) when the line drops ──
   const qualityRef = useRef(quality);
   useEffect(() => { qualityRef.current = quality; }, [quality]);
   useEffect(() => {
@@ -301,16 +301,7 @@ export default function PcLiveScreen() {
       buf.current.loading = false;
       retryTimer = setTimeout(connect, retryDelay(tries));
     };
-    (async () => {
-      const has = (await LocalAuthentication.hasHardwareAsync()) && (await LocalAuthentication.isEnrolledAsync());
-      if (has) {
-        const r = await LocalAuthentication.authenticateAsync({ promptMessage: t('পিসি খুলতে আঙুল দিন', 'Confirm to open your PC'), cancelLabel: t('বাতিল', 'Cancel') });
-        if (!r.success) { if (alive) setState('denied'); return; }
-      }
-      if (!alive) return;
-      setState('connecting');
-      connect();
-    })();
+    void connect();
     return () => { alive = false; if (retryTimer) clearTimeout(retryTimer); if (rb.timer) clearTimeout(rb.timer); ws.current?.close(); ws.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -611,10 +602,8 @@ export default function PcLiveScreen() {
   const togglePrivacy = () => send({ type: 'privacy', enabled: !privacy });
 
   const title = mode === 'login' ? t('পিসির তালা খোলার পর্দা', 'PC sign-in screen') : t('পিসির লাইভ পর্দা', 'PC live screen');
-  const msg = state === 'auth' ? t('আঙুলের ছাপ দিন…', 'Confirm on your phone…')
-    : state === 'connecting' ? t('পিসির সাথে যুক্ত হচ্ছি…', 'Connecting to the PC…')
+  const msg = state === 'connecting' ? t('পিসির সাথে যুক্ত হচ্ছি…', 'Connecting to the PC…')
       : state === 'retry' ? t('সংযোগ কেটেছে — আবার যুক্ত হচ্ছি…', 'Connection dropped — reconnecting…')
-      : state === 'denied' ? t('যাচাই হয়নি — পিসি খোলা হয়নি', 'Not confirmed — PC not opened')
         : state === 'closed' ? t('সংযোগ বন্ধ হয়েছে। পিসি অফলাইন হতে পারে।', 'Connection closed. The PC may be offline.') : '';
 
   const hot = (keys: string[]) => send({ type: 'hotkey', keys });
@@ -882,7 +871,7 @@ export default function PcLiveScreen() {
             </>
           )}
           {fullKbd ? <PcKeyboard bn={bn} mods={mods} onToggleMod={toggleMod} onKey={pressKey} onHotkey={hot} /> : null}
-          {state === 'closed' || state === 'denied' ? <Pill tone="primary" icon="arrow-left" label={t('ফিরে যান', 'Go back')} onPress={() => router.back()} /> : null}
+          {state === 'closed' ? <Pill tone="primary" icon="arrow-left" label={t('ফিরে যান', 'Go back')} onPress={() => router.back()} /> : null}
         </ScrollView>
       </View>
     </Page>

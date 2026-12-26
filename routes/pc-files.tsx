@@ -175,7 +175,7 @@ export default function PcFilesScreen() {
       />
       <AppConfirmDialog visible={!!del} danger icon="delete-outline"
         title={t('রিসাইকেল বিনে পাঠাবেন?', 'Send to the Recycle Bin?')}
-        description={del ? `${del.name}\n${t('সহকারী একটা অনুমতি-কার্ড বানাবে। আঙুলের ছাপ দিলে তবেই মুছবে, আর পরে "ফেরত আনুন" দিয়ে ফেরানো যাবে।', 'An approval card is made first; it can be brought back later.')}` : ''}
+        description={del ? `${del.name}\n${t('সহকারী একটা অনুমতি-কার্ড বানাবে। "অনুমতি দিন" চাপলে তবেই মুছবে, আর পরে "ফেরত আনুন" দিয়ে ফেরানো যাবে।', 'An approval card is made first; it can be brought back later.')}` : ''}
         confirmLabel={t('হ্যাঁ, অনুমতি চাই', 'Yes, ask')} cancelLabel={t('না', 'No')}
         onCancel={() => setDel(null)} onConfirm={() => { const f = del; setDel(null); if (f) void askDelete(f); }} />
     </Page>
