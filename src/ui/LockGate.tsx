@@ -2,11 +2,11 @@ import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from
 import { AppState, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { AppText as Text } from './AppText';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import * as LocalAuthentication from 'expo-local-authentication';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useAppPreferences } from '../app/AppPreferences';
 import { stillFor } from '../../modules/va-bridge';
 import { AppIcon } from './AppIcon';
+import { askFingerprint, dropFingerprint } from './fingerprint';
 import { border, control, layout, opacity, radius, spacing, typography } from '../theme';
 
 const toBn = (n: number): string => String(n).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)]!);
@@ -48,6 +48,8 @@ export function LockGate({ children }: PropsWithChildren) {
   const backgroundedAt = useRef<number | null>(null);
   const bioTried = useRef(false);
   const [bioNonce, setBioNonce] = useState(0);
+  // The fingerprint box can open only while the app is on the screen; the lock often falls while it is in the background.
+  const [onScreen, setOnScreen] = useState(AppState.currentState === 'active');
   // PBKDF2 now yields to the event loop while it derives the key (see backup/crypto.ts),
   // so a verification in flight can be superseded by a later keystroke before it resolves.
   // Only the most recent call's result is allowed to act.
@@ -73,9 +75,12 @@ export function LockGate({ children }: PropsWithChildren) {
     const sub = AppState.addEventListener('change', state => {
       if (state === 'background' || state === 'inactive') {
         if (backgroundedAt.current === null) backgroundedAt.current = Date.now();
+        // Coming back to a locked app asks for the finger again (also when the lock fell in the background).
+        if (state === 'background') { setOnScreen(false); bioTried.current = false; dropFingerprint(); }
       } else if (state === 'active') {
         if (backgroundedAt.current !== null && Date.now() - backgroundedAt.current > GRACE_MS) { setUnlocked(false); bioTried.current = false; }
         backgroundedAt.current = null;
+        setOnScreen(true);
       }
     });
     return () => sub.remove();
@@ -106,22 +111,19 @@ export function LockGate({ children }: PropsWithChildren) {
   // Offer Face/Fingerprint as the fast path; the PIN pad is always the fallback.
   // মালিক আঙুলের ছাপ বন্ধ করে থাকলে (appLockBiometric off) নিজে থেকে বায়োমেট্রিক চাওয়া হয় না — শুধু PIN প্যাড থাকে।
   useEffect(() => {
-    if (!locked || !appLockBiometric || bioTried.current) return;
-    bioTried.current = true;
-    let cancelled = false;
-    (async () => {
-      try {
-        if (!(await LocalAuthentication.hasHardwareAsync()) || !(await LocalAuthentication.isEnrolledAsync())) return;
-        // `disableDeviceFallback: true` is load-bearing: without it, Android offers the
-        // phone's own screen-lock credential as a fallback inside the biometric prompt,
-        // which unlocks this app with a code that has nothing to do with the PIN the user
-        // set for it — anyone who knows the phone's lock defeats App Lock entirely.
-        const res = await LocalAuthentication.authenticateAsync({ promptMessage: bn ? 'SUMONIX AI খুলতে আঙুল দিন' : 'Unlock SUMONIX AI', disableDeviceFallback: true });
-        if (!cancelled && res.success) setUnlocked(true);
-      } catch { /* fall back to PIN */ }
-    })();
-    return () => { cancelled = true; };
-  }, [locked, appLockBiometric, bioNonce, bn]);
+    if (!locked || !appLockBiometric || !onScreen) return undefined;
+    // A short pause lets the screen settle first; a request made too early is lost by Android.
+    const id = setTimeout(() => {
+      if (bioTried.current) return;
+      bioTried.current = true;
+      void askFingerprint(bn ? 'SUMONIX AI খুলতে আঙুল দিন' : 'Unlock SUMONIX AI', bn ? 'PIN দিয়ে খুলব' : 'Use PIN')
+        .then((res) => {
+          if (res === 'ok') setUnlocked(true);
+          else if (res === 'not_now') bioTried.current = false;
+        });
+    }, 300);
+    return () => clearTimeout(id);
+  }, [locked, appLockBiometric, onScreen, bioNonce, bn]);
 
   const [wait, setWait] = useState(0);
   useEffect(() => {

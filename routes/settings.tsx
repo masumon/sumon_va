@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from 'react';
 import * as LocalAuthentication from 'expo-local-authentication';
+import { askFingerprint } from '../src/ui/fingerprint';
 import { StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -194,8 +195,8 @@ export default function SettingsScreen() {
       const has = await LocalAuthentication.hasHardwareAsync();
       const enrolled = has ? await LocalAuthentication.isEnrolledAsync() : false;
       if (!enrolled) { setAskOffPin(true); return; }
-      const res = await LocalAuthentication.authenticateAsync({ promptMessage: bn ? 'তালা বন্ধ করতে আঙুল দিন' : 'Confirm to turn off the lock', cancelLabel: bn ? 'বাতিল' : 'Cancel', disableDeviceFallback: true });
-      if (!res.success) { setAskOffPin(true); showSnackbar(bn ? 'আঙুলের ছাপ মেলেনি — PIN দিয়ে বন্ধ করুন' : 'Use your PIN to turn it off', 'info'); return; }
+      const res = await askFingerprint(bn ? 'তালা বন্ধ করতে আঙুল দিন' : 'Confirm to turn off the lock', bn ? 'বাতিল' : 'Cancel');
+      if (res !== 'ok') { setAskOffPin(true); showSnackbar(bn ? 'আঙুলের ছাপ মেলেনি — PIN দিয়ে বন্ধ করুন' : 'Use your PIN to turn it off', 'info'); return; }
       await p.setAppLockPin(null); setAskOffPin(false); setOffPin('');
       showSnackbar(bn ? 'তালা বন্ধ হয়েছে' : 'Lock turned off', 'info');
     } catch { setAskOffPin(true); }
