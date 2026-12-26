@@ -103,6 +103,7 @@ const SWIPE_STEP = 30;          // px of one-finger swipe per wheel notch
 const DOUBLE_MS = 320;          // a second tap this soon …
 const DOUBLE_PX = 28;           // … this close lands on the very same PC point, so Windows sees a double click
 const PAD_FLUSH_MS = 28;
+const PAGE_GUTTER = 16;         // the page's side space, given back to the picture
 const OFFLINE_RETRY_MS = 15_000; // PC offline: look again this often while the page is open
 
 /**
@@ -678,10 +679,13 @@ export default function PcLiveScreen() {
   // The picture box: full width in portrait; full screen = the WHOLE phone screen is the touch area and the picture
   // fills it (owner 2026-12-22: "ফিট টু স্কিন"), or the shape chosen in settings.
   const pic = geometry(bsz.w, bsz.h, ratio, fit, full);
+  // Upright (owner 2026-12-26 "আরও বড়"): edge to edge, and up to 1.3× taller where the phone has room. The true shape is
+  // kept while typing (the phone's keyboard needs the space) and when "পুরোটা দেখুন" is chosen in settings.
+  const tall = kbd || fullKbd || fit === 'fit' ? 1 : Math.max(1, Math.min(1.3, (H * 0.34) / (W / ratio)));
   const screen = (
     <View ref={boxRef} onLayout={onLayout} {...responder.panHandlers}
       style={full ? { width: '100%', height: '100%', overflow: 'hidden', backgroundColor: '#000' }
-        : { width: '100%', aspectRatio: ratio, overflow: 'hidden', backgroundColor: '#000', borderRadius: 10 }}>
+        : { marginHorizontal: -PAGE_GUTTER, aspectRatio: ratio / tall, overflow: 'hidden', backgroundColor: '#000' }}>
       <View pointerEvents="none" style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 }}>
         {([0, 1] as const).map((i) => (layers[i] ? (
           <Image key={i} source={{ uri: layers[i] }} fadeDuration={0} resizeMode="stretch" onLoad={(e) => {
@@ -769,7 +773,7 @@ export default function PcLiveScreen() {
             <Chip key={q} dark={dark} color={c} label={qLabel(q)} icon={q === 'auto' ? 'auto-fix' : undefined} on={quality === q} onPress={() => setQ(q)} />
           ))}
         </View>
-        {head(t('পর্দার মাপ (বড় পর্দায়)', 'Screen size (full screen)'), dark)}
+        {head(t('পর্দার মাপ', 'Screen size'), dark)}
         <View style={row}>
           <Chip dark={dark} color={c} icon="fit-to-screen-outline" label={t('পুরো পর্দা জুড়ে', 'Fill screen')} on={fit === 'fill'} onPress={() => { setFit('fill'); resetZoom(); }} />
           <Chip dark={dark} color={c} icon="arrow-expand-all" label={t('বড় করে', 'Bigger')} on={fit === 'cover'} onPress={() => { setFit('cover'); resetZoom(); }} />
